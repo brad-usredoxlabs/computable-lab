@@ -13,6 +13,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from '../shared/shell'
 import { OpenTabsProvider } from '../shared/shell/OpenTabsContext'
 import { LabLabwareNewPage } from './LabLabwareNewPage'
+import {apiClient} from "../shared/api/client"
 
 // u3anchorfix (ruling A): preserve-resolve vi.mock idiom (the old spyOn stub
 // stripped apiClient.resolve, so no anchor row could render); every save-asserting
@@ -33,6 +34,7 @@ vi.mock('../shared/api/client', async (importOriginal) => {
       resolve: (...args: unknown[]) => mockResolve(...args),
       searchMaterials: vi.fn().mockResolvedValue({ items: [] }),
       getFormulationsSummary: vi.fn().mockResolvedValue([]),
+      searchRecordsByKind:vi.fn(), getRecord:vi.fn(), vendorPdfBlobUrl:(id:string)=>"/api/vendor-pdfs/"+id+"/pdf",
       extractSpecSheetProposals: (...args: unknown[]) => mockExtract(...args),
       getSchema: (...args: unknown[]) => mockGetSchema(...args),
       createRecord: (...args: unknown[]) => mockCreateRecord(...args),
@@ -245,4 +247,43 @@ describe('LabLabwareNewPage manual geometry (u2geom)', () => {
     expect(payload.capacity.max_well_volume_uL).toBe(2000)
     expect('physical_geometry' in payload).toBe(false) // empty manual inputs contributed nothing
   })
+})
+
+it('reviews a labelled rack grid from a saved sheet without inferring a tube volume',async()=>{
+  vi.mocked(apiClient.searchRecordsByKind).mockResolvedValue({total:1,records:[{recordId:'VPDF-1',kind:'vendor-pdf',title:'Tube sheet'}]})
+  vi.mocked(apiClient.getRecord).mockResolvedValue({recordId:'VPDF-1',schemaId:'',payload:{extractedText:[
+    {pageNumber:1,text:'Rack format  8 x 12 - SBS (96 tubes)\nMax working volume - ml  0.3  0.49'},
+    {pageNumber:2,text:'Rack format  8 x 12 (24 tubes)'}
+  ]}})
+  mockGetSchema.mockResolvedValueOnce({schema:{...labwareSchemaShape,required:['display_name','topology']}})
+  mockCreateRecord.mockResolvedValueOnce({success:true})
+  renderAt('/lab/labware/new?prefillName=My%20rack')
+  fireEvent.click(screen.getByText('Find a layout in saved PDFs'))
+  fireEvent.change(screen.getByLabelText('Saved PDF filename'),{target:{value:'tube'}})
+  fireEvent.click(screen.getByText('Search library'))
+  fireEvent.click(await screen.findByText('Tube sheet'))
+  fireEvent.click(await screen.findByText('Use 8 × 12 tube rack'))
+  expect(screen.getByRole('img',{name:'8 × 12 tube rack preview'})).toBeVisible()
+  expect(mockCreateRecord).not.toHaveBeenCalled()
+  await pickAnchor()
+  fireEvent.click(screen.getByTestId('lab-labware-save-button'))
+  await waitFor(()=>expect(mockCreateRecord).toHaveBeenCalledTimes(1))
+  const payload=mockCreateRecord.mock.calls[0][1]
+  expect(payload.topology).toEqual({addressing:'grid',rows:8,columns:12})
+  expect(payload.render_hints.container).toBe('tube rack')
+  expect(payload.source.url).toBe('/api/vendor-pdfs/VPDF-1/pdf#page=1')
+  expect(payload.capacity).toBeUndefined()
+})
+
+it('switches between rack sizes, a reservoir and a flask without carrying stale preset values',()=>{
+  renderAt('/lab/labware/new')
+  for(const [label,count] of [['48 tubes',48],['24 tubes',24]] as const){
+    fireEvent.click(screen.getByText(new RegExp(label)))
+    expect(screen.getByRole('img').querySelectorAll('i')).toHaveLength(count)
+  }
+  fireEvent.click(screen.getByText('25 mL reservoir'))
+  expect(screen.getByTestId('lab-labware-geometry-max-volume')).toHaveValue('25000')
+  fireEvent.click(screen.getByText('T25 flask'))
+  expect(screen.getByTestId('lab-labware-geometry-addressing')).toHaveValue('single')
+  for(const key of ['rows','columns','max-volume'])expect(screen.getByTestId('lab-labware-geometry-'+key)).toHaveValue('')
 })

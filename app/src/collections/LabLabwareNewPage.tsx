@@ -15,8 +15,7 @@ import {parse} from 'yaml'
 import geometryFieldsYaml from '../../../config/agent/labware-geometry-fields.yaml?raw'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { labwareCreationIds, labwareOriginRoute, labwareReturnHref, readLabwareCreation } from '../agent/labwareCreation'
-import { PLATE_CONFIGS } from '../types/plate'
-import { PlateCanvas } from '../shared/plate/PlateCanvas'
+import { LabwareLayout, chooseLayout } from './LabwareLayout'
 import { VendorProductCreateModal } from './VendorProductCreateModal'
 import type { RecordEnvelope } from '../types/kernel'
 import { useCreationField } from './useCreationField'
@@ -468,7 +467,23 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
   // after — a field the person typed keeps their value; nothing is deleted.
   const allProposals: SpecSheetProposal[] = [...extractedRows, ...manualRows]
   const geometry=Object.fromEntries(allProposals.map(row=>[row.targetField,row.value]))
-  const layout=Object.values(PLATE_CONFIGS).find(p=>p.rows===Number(geometry['topology.rows'])&&p.columns===Number(geometry['topology.columns']))
+  function editGeometry(field:string,value:string) {
+    setManualGeometry(current=>{
+      const next={...current,[field]:value}
+      if(field==='capacity.max_well_volume_uL')delete next.presetCapacity
+      if(['topology.addressing','topology.rows','topology.columns','topology.linear_count'].includes(field)){
+        delete next.layoutLabel
+        delete next.layoutKind
+        delete next.layoutSource
+        delete next.layoutPassage
+        if(field==='topology.addressing'){
+          if(value==='single'||value==='linear') next['topology.rows']=next['topology.columns']=''
+          if(value==='single'||value==='grid') next['topology.linear_count']=''
+        }
+      }
+      return next
+    })
+  }
   const mergedSaveReady: boolean = allProposals.length > 0
 
   const handleExtract = async () => {
@@ -536,6 +551,15 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
     try {
       const info = await apiClient.getSchema(LABWARE_DEFINITION_SCHEMA)
       const payload = buildPayloadFromProposals(allProposals, name.trim(), info.schema, extractedFromUrl ?? undefined, ontologyRef ?? undefined, recordId)
+      if (manualGeometry.layoutKind) {
+        payload.render_hints={
+          container:manualGeometry.layoutKind, layout:manualGeometry.layoutLabel,
+          ...(manualGeometry.layoutSource ? {layoutSource:manualGeometry.layoutSource} : {})
+        }
+      }
+      if (manualGeometry.layoutSource && !payload.source) {
+        payload.source={kind:'imported',url:manualGeometry.layoutSource}
+      }
       if (!ontologyRef) {
         const reason = unanchoredReason.trim()
         if (!reason) {
@@ -574,29 +598,6 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 }}>
       <div style={{ padding: '1rem', flex: 1, minHeight: 0, overflow: 'auto' }} data-testid="lab-labware-new-page" data-journey-board="labware-creation" tabIndex={-1}>
         <h2>Add a labware definition</h2>
-        {onSave&&<section className="labware-layout" aria-label="Plate layout">
-          <strong>Plate layout</strong>
-          <p>Choose a grid to fill in rows and columns, or enter custom dimensions below.</p>
-          {Object.values(PLATE_CONFIGS).map(grid=><button type="button" key={grid.format} aria-pressed={grid===layout}
-            onClick={()=>setManualGeometry(current=>({...current,'topology.rows':String(grid.rows),'topology.columns':String(grid.columns)}))}>
-            {grid.format} wells · {grid.rows} × {grid.columns}
-          </button>)}
-          {layout&&<div role="img" aria-label={layout.format+'-well layout preview'} style={{maxWidth:420,pointerEvents:'none'}}>
-            <PlateCanvas key={layout.format} format={layout.format}/>
-          </div>}
-          <style>{`
-            .labware-layout { padding:12px; border:1px solid var(--cl-border); border-radius:8px; margin:12px 0; }
-            .labware-layout button { padding:8px 12px; margin:8px 8px 0 0; border:1px solid var(--cl-border); border-radius:6px; cursor:pointer; }
-            .labware-layout button[aria-pressed=true] { color:var(--cl-accent); background:var(--cl-accent-soft); border-color:currentColor; }
-            .labware-layout svg { width:100%; height:auto; }
-          `}</style>
-        </section>}
-        <p>
-          Enter a name and a spec-sheet URL, then propose fields from the sheet. Without a sheet,
-          declare the geometry you know below — only fields you fill in are saved; blank fields
-          are left out of the record.
-        </p>
-
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
           <input
             data-testid="lab-labware-name-input"
@@ -605,6 +606,25 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
             placeholder="Labware name"
             style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--cl-border)', borderRadius: '6px', background: 'var(--cl-bg-elev)' }}
           />
+        </div>
+        {proposals?.length ? <p>Choosing another layout will clear the proposed spec-sheet fields.</p> : null}
+        <LabwareLayout geometry={{...manualGeometry,...geometry}} select={(layout,source)=>{
+          if(!source && manualGeometry.layoutLabel===layout.label)return
+          setErrorMessage(null)
+          setManualGeometry(current=>({
+            ...chooseLayout(current,layout),
+            ...(source?{layoutSource:source.url,layoutPassage:source.passage}:{})
+          }))
+          if(proposals?.length){
+            setProposals(null)
+            setExtractedFromUrl(null)
+            setState('idle')
+          }
+        }}/>
+        <details style={{marginBottom:'1rem'}}>
+          <summary>Custom layout and automation measurements (optional)</summary>
+          <p>Enter only known values or propose them from a spec sheet. Manual entries take precedence. Confirm dimensions before automation.</p>
+          <div style={{display:'grid',gap:'0.5rem',marginBottom:'1rem'}}>
           <input
             data-testid="lab-labware-url-input"
             value={sheetUrl}
@@ -659,7 +679,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
           data-testid="lab-labware-geometry"
           style={{ border: '1px solid var(--cl-border)', borderRadius: '6px', padding: '0.75rem', marginBottom: '1rem' }}
         >
-          <h3 style={{ marginTop: 0 }}>Declare the geometry you know</h3>
+          <h3 style={{ marginTop: 0 }}>Layout and dimensions</h3>
           <p style={{ color: '#666', margin: '0.25rem 0 0.75rem', fontSize: '0.85rem' }}>
             No spec sheet, or the sheet did not state a field? Fill in only what you know.
             Blank fields are left out of the record.
@@ -676,7 +696,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
                     data-testid={`lab-labware-geometry-${field.testid}`}
                     value={manualGeometry[field.targetField]}
                     onChange={(e) =>
-                      setManualGeometry((m) => ({ ...m, [field.targetField]: e.target.value }))
+                      editGeometry(field.targetField,e.target.value)
                     }
                     style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--cl-border)', borderRadius: '6px', background: 'var(--cl-bg-elev)' }}
                   >
@@ -690,7 +710,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
                     data-testid={`lab-labware-geometry-${field.testid}`}
                     value={manualGeometry[field.targetField]}
                     onChange={(e) =>
-                      setManualGeometry((m) => ({ ...m, [field.targetField]: e.target.value }))
+                      editGeometry(field.targetField,e.target.value)
                     }
                     style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--cl-border)', borderRadius: '6px', background: 'var(--cl-bg-elev)' }}
                   />
@@ -700,6 +720,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
           </div>
         </div>
 
+        </details>
         {/* u3anchor — the ontology anchor. Rendered by the page route: search
             the EXISTING resolve spine, see namespace · curie — label per row,
             and pick ONE row. Nothing is picked without a click (D8 ghost-first);
@@ -823,7 +844,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
         </button>
         {!mergedSaveReady && (
           <div data-testid="lab-labware-save-disabled-reason" style={{ marginTop: '0.3rem', fontSize: '0.85rem' }}>
-            Nothing declared yet — enter a field above or propose fields from a spec sheet.
+            Choose a container or enter a custom layout.
           </div>
         )}
       </footer>

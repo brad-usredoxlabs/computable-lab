@@ -45,6 +45,7 @@ for(const specimen of ['materials','mixed'])test(`live AI composition: ${specime
     await expect(page.getByRole('img',{name:'96-well layout preview'})).toBeVisible()
     await expect(page.getByTestId('lab-labware-save-button')).toBeInViewport({ratio:1})
     await page.getByTestId('lab-labware-name-input').fill(step.query)
+    await page.getByText('Custom layout and automation measurements (optional)').click()
     await page.getByTestId('lab-labware-geometry-addressing').selectOption('grid')
     await page.getByTestId('lab-labware-geometry-rows').fill('16');await page.getByTestId('lab-labware-geometry-columns').fill('24')
     await page.getByRole('textbox',{name:/reason/i}).fill('Explicit geometry for this disposable browser test; no ontology anchor asserted.')

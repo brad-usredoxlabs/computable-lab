@@ -47,6 +47,7 @@ for(const specimen of ['A58941','reservoir','generic','A58941-live'])test(`labwa
    await inspectControllerJourney(laptop,request,conversationId,headers)
    await expect(laptop.getByTestId('harness-chat-pane')).toBeAttached()
    await laptop.getByTestId('lab-labware-name-input').fill(label)
+   await laptop.getByText('Custom layout and automation measurements (optional)').click()
    await laptop.getByTestId('lab-labware-geometry-addressing').selectOption(specimen==='reservoir'?'single':'grid')
    if(specimen==='reservoir'){
     await laptop.getByTestId('lab-labware-geometry-max-volume').fill('25000')
