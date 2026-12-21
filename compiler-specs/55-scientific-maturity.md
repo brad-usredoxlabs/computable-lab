@@ -1,6 +1,6 @@
 # 55 — Scientific maturity and intended use
 
-**Phase 1 implemented for project chat · 2026-12-20.** Later phases remain proposed.
+**Phases 1 and 2 implemented for project chat · 2026-12-20.** Later phases remain proposed.
 
 ## Phase 1 contract
 
@@ -8,7 +8,16 @@ The project composer offers an optional goal for the next message. Automatic mod
 
 The task stores `scientificIntent` on the individual chat turn alongside its source revisions. It contains `intendedUse`, `source` (scientist or model), and `originMessageId`. A bound follow-up inherits the goal. A scientist's selection takes precedence until changed or a new task begins. A later turn can change the goal without rewriting older turns. Legacy turns without this field remain readable.
 
-This phase changes no permissions, artifact lifecycle states, compiler requirements or journey decisions. A goal of validation or execution grants no authority. The remaining sections describe the target architecture.
+This phase changes no permissions, artifact lifecycle states, compiler requirements or journey decisions. A goal of validation or execution grants no authority.
+## Phase 2 requirements for project previews
+
+For a project chat shorthand preview, the compiler classifies each unresolved argument before chat creates clarification cards or journey checkpoints. The saved turn includes a requirements review with the goal, affected action and argument, reason, and whether the fact is needed now or at inventory binding. Expand **Draft requirements** to inspect those decisions. Counts refer to argument occurrences, so a shared name can affect more than one step.
+
+The [drafting policy](../config/drafting/shorthand-drafting.yaml) allows Explore and Design to defer an unmatched material or labware name when resolution offers inventory creation. An ambiguous match, a missing design input, an unsupported argument or a policy block still requires attention. With no recognized goal, no deferral policy, another goal or a non-preview operation, the existing requirements remain in force.
+
+When only inventory matches remain, chat retains the shorthand as a read-only draft. It creates no events, placeholder records or inventory journey. The underlying compile still requires clarification. Changing the goal affects the next submission and leaves previous reviews intact. Existing journeys are unchanged.
+
+The remaining sections describe the target architecture, including the future visual draft editor.
 
 ## First decision
 

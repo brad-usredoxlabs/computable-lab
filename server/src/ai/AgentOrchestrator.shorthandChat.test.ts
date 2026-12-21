@@ -629,7 +629,8 @@ actions:
     };
     expect(params.properties.intent.enum).toEqual([
       'event_graph', 'deck_layout', 'create_record', 'protocol_edit',
-      'workspace_action', 'compose_workstate', 'compose_analysis',
+      'workspace_action', 'run_execution', 'gc_review', 'protocol_method',
+      'compose_workstate', 'compose_analysis',
       'query_workstate_history', 'event_shorthand',
       // QMS7-7 (DELIBERATE golden diff): compose_record_draft on the ONE forced tool.
       // MATRES-RECV (OQ-2 RATIFIED): compose_receiving on the SAME forced tool.
@@ -811,3 +812,85 @@ actions:
   });
 });
 
+
+describe('project requirements',()=>{
+  const yaml = `intentId: study-layout
+actions:
+  - action: add_material
+    labware: Shelf plate
+    material: Unknown blue
+    volumeUl: 100
+    targetWells: [A1]
+  - action: add_material
+    labware: Stock rack
+    material: Unknown gold
+    volumeUl: 100
+    targetWells: [A1]`;
+  async function run(use:'explore'|'design'|'validate'|undefined, text=yaml, preview=true) {
+    const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
+    const call=shorthandCall(text);
+    const model=stubModel([{toolCalls:[{...call,args:{...call.args,intendedUse:'explore'}}]}]);
+    const orchestrator=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:1},orchestratorDeps());
+    const events:AgentEvent[]=[];
+    const result=await orchestrator.run({...RUN_CHAT_REQUEST,surface:'analysis',
+      context:{labwares:[],eventSummary:'',availableVerbs:[],[projectUse]:{
+        ...(preview?{preview:true as const}:{}),
+        ...(use?{current:{intendedUse:use,source:'scientist' as const,originMessageId:'one'}}:{})
+      }},onEvent:e=>events.push(e)});
+    return {result,events};
+  }
+  it('restores the preview on the same task without a checkpoint or automatic inventory plan', async()=>{
+    const {recordHarness,create}=await import('../contracts/recordHarness.js');
+    const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js');
+    const {CreationJourneyCheckpoint}=await import('../ai-threads/CreationJourneyCheckpoint.js');
+    const {join}=await import('node:path');
+    const f=await recordHarness();
+    try{
+      const actor='USR-CONTRACT',id='STU-LAYOUT',root=join(f.root,'var','ai-threads');
+      const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'layout',title:'Layout'});
+      await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
+      const plan=vi.fn(),chat=new ChatTaskService(f.ctx,root,plan);
+      const binding={endpoint:'browser' as const,scope:id,threadId:'layout-thread'};
+      const context={labwares:[],eventSummary:'',availableVerbs:[],studyId:id,recordId:id,activeTabKind:'project-details',
+        journeyThread:{...binding,messageId:'layout-one',originRoute:'/project/'+id}};
+      const call=shorthandCall(yaml);
+      const model=stubModel([{toolCalls:[{...call,args:{...call.args,intendedUse:'design'}}]}]);
+      const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+        {model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:1},orchestratorDeps());
+      const checkpoints=new CreationJourneyCheckpoint(root,f.ctx.store);
+      const prompt=RUN_CHAT_REQUEST.prompt;
+      const result=await chat.run(actor,prompt,'analysis',context,async(forward,_,effective)=>
+        checkpoints.run(actor,prompt,'analysis',effective!,restored=>agent.run({
+          ...RUN_CHAT_REQUEST,surface:'analysis',context:restored,...(forward?{onEvent:forward}:{})})),vi.fn());
+      expect(result.requirementsReview?.requirements).toHaveLength(4);
+      expect(plan).not.toHaveBeenCalled();
+      const restored=await new ChatTaskService(f.ctx,root).attach(actor,binding);
+      expect(restored?.projection.turnPurpose).toBe('revise');
+      expect(restored?.state.tasks[0]?.context.checkpoints).toBeUndefined();
+      expect(restored?.state.tasks[0]?.chatTurn?.delivery?.result.requirementsReview).toEqual(result.requirementsReview);
+      expect(restored?.state.tasks[0]?.actions).toEqual([]);
+    }finally{await f.close()}
+  },60000);
+  it('defers two containers and two materials for planning without inventing events or asks',async()=>{
+    const {result,events}=await run(undefined);
+    expect(result.error).toBeUndefined();
+    expect(result.requirementsReview?.requirements.map(r=>r.requiredFor)).toEqual(Array(4).fill('inventory-binding'));
+    expect(result.events).toEqual([]);
+    expect(result.clarificationRequests).toBeUndefined();
+    expect(result.loopAskCounts).toBeUndefined();
+    expect(result.shorthand).toContain('Stock rack');
+    expect(events.some(e=>e.type==='text_delta'&&e.delta.includes('Shelf plate'))).toBe(true);
+  });
+  it('preserves all inventory questions for validation or outside the project preview',async()=>{
+    for(const {result} of [await run('validate'),await run('design',yaml,false)]){
+      expect(result.clarificationRequests?.length).toBe(4);
+      expect(result.events).toEqual([]);
+    }
+  });
+  it('keeps unresolved design inputs separate from inventory',async()=>{
+    const {result}=await run('design',yaml.replace('    targetWells: [A1]\n',''));
+    expect(result.requirementsReview?.requirements.some(r=>r.requiredFor==='inventory-binding')).toBe(true);
+    expect(result.clarificationRequests?.map(q=>q.unresolvedFact?.actionLocation?.argument)).toEqual(['targetWells']);
+  });
+});

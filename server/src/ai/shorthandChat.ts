@@ -2125,6 +2125,7 @@ export function shorthandResultFromCompile(
   note: string,
   deck?: readonly DeckLabwareSummary[],
   options?: {
+    review?: AgentResult['requirementsReview'];
     /**
      * L2-FREEFORM-1 H4 (OQ4 ruling): the conversation's prior per-requestId
      * ask ledger (from the PREVIOUS done result's `loopAskCounts` — the
@@ -2152,6 +2153,16 @@ export function shorthandResultFromCompile(
   },
 ): AgentResult {
   if (compiled.outcome === 'needs-clarification') {
+    const review=options?.review;
+    if(review && review.requirements.length && !compiled.clarifications.length &&
+       review.requirements.every(r=>r.requiredFor==='inventory-binding')){
+      const names=[...new Set(review.requirements.map(r=>r.label))];
+      return {
+        success:true, events:[], shorthand:shorthandYaml, requirementsReview:review, proseDeliverable:true,
+        notes:['Draft only. I kept these names as written for planning: '+names.join(', ')+
+          '. Inventory matching can wait. No events or inventory records were created.'],
+      };
+    }
     const requests = foldSameNounCards(clarificationsFromUnresolvedFacts(compiled.clarifications, options?.canonicalLabels));
     const legacy = legacyClarificationFromRequests(requests);
     // L2-FREEFORM-1 H4 (OQ4 ruling): the requestId-identity loop detector.
@@ -2183,6 +2194,7 @@ export function shorthandResultFromCompile(
         success: true,
         events: [],
         error: clarificationLoopEscalation(loopedFacts),
+        ...(review ? {requirementsReview:review} : {}),
         ...(requests.length > 0 ? { clarificationRequests: requests } : {}),
         ...(legacy ? { clarification: legacy } : {}),
         ...(Object.keys(counts).length > 0 ? { loopAskCounts: counts } : {}),
@@ -2191,6 +2203,7 @@ export function shorthandResultFromCompile(
     }
     return {
       success: true,
+      ...(review ? {requirementsReview:review} : {}),
       events: [],
       ...(requests.length > 0 ? { clarificationRequests: requests } : {}),
       ...(legacy ? { clarification: legacy } : {}),

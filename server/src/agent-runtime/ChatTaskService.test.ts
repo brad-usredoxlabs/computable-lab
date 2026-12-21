@@ -306,7 +306,7 @@ it('tracks intended use per project instruction, permits correction and keeps th
  const thread=(messageId:string)=>({...binding,messageId,originRoute:'/project/'+id});
  const first={...base,journeyThread:thread('initial'),scientificIntent:{intendedUse:'execute',source:'scientist'}};
  await service.run(f.actor,'What might a layout look like?','analysis',first,async(forward,_,effective)=>{
-   expect(effective?.[projectUse]).toEqual({});
+   expect(effective?.[projectUse]).toEqual({preview:true});
    expect(effective).not.toHaveProperty('scientificIntent');
    forward?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',intendedUse:'explore'}});
    return {success:true,notes:['Preview']};
@@ -331,7 +331,7 @@ it('tracks intended use per project instruction, permits correction and keeps th
  const independent={...base,journeyThread:thread('fresh'),agentTaskTurn:{...ref(),purpose:'new-task' as const}};
  await expect(service.run(f.actor,'New task','analysis',{...independent,intendedUse:'approved'},vi.fn(),vi.fn())).rejects.toThrow(/intended use/);
  await service.run(f.actor,'New task','analysis',independent,async(forward,_,effective)=>{
-   expect(effective?.[projectUse]).toEqual({});
+   expect(effective?.[projectUse]).toEqual({preview:true});
    forward?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',intendedUse:'approved'}});
    return {success:true,notes:['OK']};
  },vi.fn());

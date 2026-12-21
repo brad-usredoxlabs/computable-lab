@@ -198,7 +198,7 @@ export class ChatTaskService {
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
-     if(followup&&currentTurn.mode==='preview'&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
+     if(followup&&currentTurn.mode==='preview'&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
      const reviewPolicy=effectivePolicy.nativeReview,proposal=reviewPolicy?object(result)[reviewPolicy.proposalField]:undefined;
      if(nativeContract&&result.success){
       await this.checkSources(actor,current,currentTurn);
@@ -290,7 +290,13 @@ export class ChatTaskService {
      const editor=object(current.context.editorContext);
      if(current.context.surface==='analysis' && editor.activeTabKind==='project-details' && state.binding.scope &&
        state.binding.scope===editor.studyId && editor.recordId===editor.studyId){
-       effectiveContext[projectUse]=currentTurn.scientificIntent?{current:currentTurn.scientificIntent}:{};
+       const preview=!current.currentActionId && !currentTurn.actionId && currentTurn.mode!=='dialogue'
+         && object(context).activeTabKind==='project-details' && object(context).studyId===state.binding.scope
+         && object(context).recordId===state.binding.scope && !object(context).runId && !object(context).eventGraphId;
+       effectiveContext[projectUse]={
+         ...(preview?{preview:true}:{}),
+         ...(currentTurn.scientificIntent?{current:currentTurn.scientificIntent}:{})
+       };
      }
      delete effectiveContext[decisionHistoryKey];
      const priorDecisions = [];

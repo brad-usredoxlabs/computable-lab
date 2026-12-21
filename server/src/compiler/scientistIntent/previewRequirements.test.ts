@@ -1,0 +1,44 @@
+import { expect, it } from 'vitest';
+import { assessPreviewRequirements } from './previewRequirements.js';
+import type { ScientistIntentCompileResult } from './compileScientistIntent.js';
+import type { ScientistIntentUnresolvedFact } from './types.js';
+
+const missing = {
+  label: 'Shelf plate',
+  reason: 'unknown-noun',
+  actionLocation: { actionIndex: 0, action: 'add_material', argument: 'labware' },
+  journey: { journeyId: 'journey-labware-definition' },
+} as const;
+const compile = (clarifications: ScientistIntentUnresolvedFact[]) =>
+  ({
+    outcome: 'needs-clarification',
+    diagnostics: [],
+    clarifications,
+    terminalArtifacts: { events: [], directives: [], gaps: [] },
+  }) as unknown as ScientistIntentCompileResult;
+
+it('keeps unsupported fields, ambiguity, real choices and missing binding proof mandatory', () => {
+  const { journey: _, ...backstop } = missing;
+  const needed = [
+    { ...missing, reason: 'unrealized-declared-argument' },
+    { ...missing, reason: 'ambiguous-noun' },
+    { ...missing, candidates: [{ ref: 'LW-1', label: 'Plate' }] },
+    { ...missing, actionLocation: { ...missing.actionLocation, argument: 'volumeUl' } },
+    backstop,
+  ];
+  const compiled = compile([missing, ...needed]);
+  const original = structuredClone(compiled);
+  expect(assessPreviewRequirements(compiled, 'design', ['design']).required).toEqual(needed);
+  expect(compiled).toEqual(original);
+});
+
+it('requires a declared use and never relaxes errors or a policy refusal', () => {
+  const compiled = compile([missing]);
+  for (const use of [undefined, 'standardize', 'qualify', 'validate', 'document', 'execute'] as const)
+    expect(assessPreviewRequirements(compiled, use, ['explore', 'design']).required).toEqual([missing]);
+  expect(assessPreviewRequirements(compiled, 'explore', undefined).required).toEqual([missing]);
+  for (const code of ['policy-blocked', 'execution-blocked', 'unknown']) {
+    compiled.diagnostics = [{ code, severity: 'error', message: 'Blocked' }];
+    expect(assessPreviewRequirements(compiled, 'explore', ['explore']).required).toEqual([missing]);
+  }
+});

@@ -20,6 +20,7 @@ const defaultPolicyPath = new URL('../../../config/drafting/shorthand-drafting.y
 export interface ShorthandDraftingPolicy {
   /** Surface ids whose event drafting is shorthand-only — membership is DATA. */
   surfaces: string[];
+  deferInventoryFor?: Array<'explore'|'design'>;
   compositionDrafting?: {
     repairReasons: string[];
     guidance: string;
@@ -73,7 +74,11 @@ export function loadShorthandDraftingPolicy(
     }
     compositionDrafting.contextualRepairs = contextual;
   }
-  return { surfaces: surfaces.map((s) => String(s).trim()), ...(compositionDrafting ? { compositionDrafting } : {}) };
+  const uses = (raw as Record<string, unknown>).deferInventoryFor;
+  if (uses !== undefined && (!Array.isArray(uses) || !uses.every(use=>use==='explore'||use==='design'))) {
+    throw new Error('shorthand drafting policy: deferInventoryFor only accepts explore and design');
+  }
+  return { ...(uses ? {deferInventoryFor:uses} : {}), surfaces: surfaces.map((s) => String(s).trim()), ...(compositionDrafting ? { compositionDrafting } : {}) };
 }
 
 /** Read only the context paths declared for extraction repair; no scientific defaults. */

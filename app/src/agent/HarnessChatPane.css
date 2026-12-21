@@ -72,3 +72,15 @@
 .harness-chat-pane__draft button { font: inherit; font-size: .85rem; color: var(--cl-accent); border: 1px solid var(--cl-border); padding: .35rem .6rem; border-radius: .4rem; background: var(--cl-bg-elev); cursor: pointer; }
 .harness-chat-pane__draft button:disabled { opacity: .55; cursor: default; }
 .harness-chat-pane__draft select { max-width: 100%; min-width: 0; padding: .3rem; background: var(--cl-bg-elev); color: var(--cl-text); border: 1px solid var(--cl-border); border-radius: .4rem; }
+
+.harness-chat-pane__requirements {
+  margin: .5rem 0;
+  padding: .65rem;
+  border: 1px solid var(--cl-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font-size: .88rem;
+}
+.harness-chat-pane__requirements summary { cursor: pointer; font-weight: 600; }
+.harness-chat-pane__requirements ul { padding-left: 1.1rem; margin: 0; }
+.harness-chat-pane__requirements li + li { margin-top: .5rem; }

@@ -221,6 +221,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const goal=task?.view?.state.binding.threadId===chat?.threadId ? settledTurn?.scientificIntent : undefined
   const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
     !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
+  const requirements=goal && !history?.selection?.through ? settledTurn?.delivery?.result.requirementsReview : undefined
   const reasoning = settledTurn?.delivery?.result.inquiryProposal
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
   const [localPrompt, setLocalPrompt] = useState('')
@@ -301,6 +302,16 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <ChatLog
         promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>
+          {requirements && <details key={settledTurn?.messageId} className="harness-chat-pane__requirements">
+            <summary>Draft requirements · {requirements.requirements.filter(r=>r.requiredFor==='current-request').length} needed now · {requirements.requirements.filter(r=>r.requiredFor==='inventory-binding').length} deferred</summary>
+            <p>Matching a name to inventory is required before using it as a verified record. This draft cannot be applied or executed.</p>
+            <ul>{requirements.requirements.map((r,index)=><li key={index}>
+              <strong>{r.label}</strong>{r.domain!=='other'?' · '+r.domain:''}
+              {r.location?.actionIndex!==undefined?' · Step '+(r.location.actionIndex+1):''}
+              {r.location?.argument?' · '+r.location.argument:''}
+              <div>{r.requiredFor==='inventory-binding'?'Deferred until inventory matching':'Needed now · '+r.reason.replaceAll('-',' ')}</div>
+            </li>)}</ul>
+          </details>}
           <div className="harness-chat-pane__task-notices" ref={task?.setNoticeContainer} />
           {reasoning && task?.view?.state.binding.scope === reasoning.studyId &&
             task.view.state.binding.threadId === chat.threadId && !selection?.through &&

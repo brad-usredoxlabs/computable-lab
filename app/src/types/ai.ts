@@ -629,6 +629,18 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  requirementsReview?: {
+    operation:'project-preview'
+    intendedUse:keyof typeof import('../../../server/src/agent-runtime/scientificUses.json')
+    requirements:Array<{
+      label:string
+      domain:'material'|'labware'|'other'
+      reason:string
+      location?:{actionIndex?:number;action?:string;argument?:string}
+      rule:'unresolved-inventory-identity'|'compiler'
+      requiredFor:'inventory-binding'|'current-request'
+    }>
+  }
   inquiryProposal?: import('../knowledge/inquiry/history').Proposal & { studyId: string }
   sourceCitations?: import('../../../server/src/retrieval/types').ResolvedCitationReference[]
   componentTransition?:{transitionId:string}

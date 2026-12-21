@@ -1,5 +1,6 @@
 import { projectJourneyResume } from './ProjectJourney.js';
-import { projectUse, withIntendedUse, intendedUseGuidance } from '../agent-runtime/ScientificIntent.js';
+import { assessPreviewRequirements } from '../compiler/scientistIntent/previewRequirements.js';
+import { isIntendedUse, projectUse, withIntendedUse, intendedUseGuidance } from '../agent-runtime/ScientificIntent.js';
 import { reasoningScope, reasoningTool, reasoningGuidance } from '../knowledge/InquiryIntent.js';
 import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
@@ -100,6 +101,7 @@ import {
   emptyShorthandRepairPrompt,
   parseShorthandForChat,
   factRequestId,
+  clearHeldShorthandIntent,
   shorthandResultFromCompile,
   canonicalLabelsForFacts,
   acceptedShorthandBindingsFor,
@@ -1558,6 +1560,13 @@ export function createAgentOrchestrator(
     if (forceDraftTool && goal && tools[0]) {
       tools[0] = withIntendedUse(tools[0]);
       systemSections.push(intendedUseGuidance);
+      if (goal.preview) {
+        systemSections.push(
+          "For exploratory and design previews, retain the scientist's own labels in shorthand. " +
+          "Ask about details that change the design. Let the compiler decide which inventory identities need confirmation. " +
+          "Never invent record identifiers or claim that an unbound draft has been applied."
+        );
+      }
     }
     if (forceDraftTool && reasoningScope(args.context) && tools[0]) {
       tools[0] = reasoningTool(tools[0]);
@@ -1720,7 +1729,8 @@ export function createAgentOrchestrator(
       // quoting repair re-ask, then the honest last-resort failure.
       let emptyShorthandRepairAsked = false;
       let compositionRepairAsked = false;
-      const compositionDrafting = shorthandSurface ? loadShorthandDraftingPolicy()?.compositionDrafting : undefined;
+      const draftingPolicy = shorthandSurface || context[projectUse]?.preview ? loadShorthandDraftingPolicy() : null;
+      const compositionDrafting = shorthandSurface ? draftingPolicy?.compositionDrafting : undefined;
       const conversationKey = deriveContextCacheKey(surface, context);
       // L2-INTENTID-REDRAFT-1 (spec §2): the ANSWER turn's identity-stability
       // capture. The fold arm consumes the held intent (takeHeldShorthandIntent)
@@ -1984,11 +1994,14 @@ export function createAgentOrchestrator(
                 ...(held.answeredSlots ?? []),
                 ...folded.answeredSlots.filter((s) => !reDerivedSlotKeys.has(slotKey(s.actionIndex, s.argument))),
               ];
-              const survivingFacts = dropSatisfiedFacts(
+              const remainingFacts = dropSatisfiedFacts(
                 compiledFold.clarifications,
                 ledger,
                 folded.doc,
               );
+              const scope=context[projectUse];
+              const {required:survivingFacts,review}=assessPreviewRequirements(
+                compiledFold,scope?.preview?scope.current?.intendedUse:undefined,draftingPolicy?.deferInventoryFor,remainingFacts);
               if (survivingFacts.length > 0) {
                 // L2-FREEFORM-1 H4: the re-hold carries the ADVANCED ledger
                 // (the fold re-asked the surviving slots). The fold mapper
@@ -2056,12 +2069,13 @@ export function createAgentOrchestrator(
                 );
               }
               const foldResult = shorthandResultFromCompile(
-                { ...foldBinding.boundCompiled, clarifications: survivingFacts },
+                { ...foldBinding.boundCompiled, clarifications: [...survivingFacts] },
                 folded.yaml,
                 'Clarification answer folded into the held shorthand; re-compiled deterministically (no model call).',
                 shorthandDeckLabwares,
                 {
                   ...(foldH4Seed ? { priorLoopAskCounts: foldH4Seed } : {}),
+                  ...(review?{review}:{}),
                   canonicalLabels: foldCanonicalLabels,
                 },
               );
@@ -2075,6 +2089,8 @@ export function createAgentOrchestrator(
               if (foldResult.error) foldSummary.error = foldResult.error;
               logAgentSummary(tid, foldSummary);
               console.log(`[agent ${tid}] done shorthand-fold success=${foldResult.success} events=${foldResult.events?.length ?? 0} elapsedMs=${foldElapsed}`);
+              if(foldResult.proseDeliverable && foldResult.requirementsReview)
+                onEvent?.({type:'text_delta',delta:foldResult.notes!.join('\n')});
               return foldResult;
             }
           } else {
@@ -3899,18 +3915,22 @@ export function createAgentOrchestrator(
               // turn's content-keyed fact ids) rides the hold (the fold
               // re-hold's live seed) and the same count rides the result
               // (the wire seam); both advance identically.
+              const scope=context[projectUse];
+              const intendedUse=scope?.current?.source==='scientist' ? scope.current.intendedUse
+                : isIntendedUse(submitArgs.intendedUse) ? submitArgs.intendedUse : scope?.current?.intendedUse;
+              const {required,review}=assessPreviewRequirements(compiledSh,scope?.preview?intendedUse:undefined,draftingPolicy?.deferInventoryFor);
               const h4Seed = h4AskCountSeed();
-              if (compiledSh.outcome === 'needs-clarification') {
+              if (compiledSh.outcome === 'needs-clarification' && (required.length || !review)) {
                 // Hold the VALIDATED intent per conversation (the held localMacro
                 // precedent) so an answer folds deterministically next turn.
                 const h4HoldCounts = clarificationAskCount(
                   h4Seed,
-                  compiledSh.clarifications.map((fact) => factRequestId(fact)),
+                  required.map((fact) => factRequestId(fact)),
                 );
                 holdShorthandIntent(conversationKey, {
                   yaml: shorthandYaml,
                   doc: shorthandDoc,
-                  clarifications: compiledSh.clarifications,
+                  clarifications: required,
                   ...(Object.keys(h4HoldCounts).length > 0 ? { loopAskCounts: h4HoldCounts } : {}),
                 });
               }
@@ -3919,9 +3939,10 @@ export function createAgentOrchestrator(
               // local-term record titles (STAGE A) via the store, built per
               // call (never process-cached); absent store ⇒ empty map ⇒ STAGE
               // B identity form for every card.
-              const shCanonicalLabels = await canonicalLabelsForFacts(compiledSh.clarifications ?? [], deps.store);
+              if(review && !required.length)clearHeldShorthandIntent(conversationKey);
+              const shCanonicalLabels = await canonicalLabelsForFacts(required, deps.store);
               let shResult = shorthandResultFromCompile(
-                compiledSh,
+                {...compiledSh,clarifications:[...required]},
                 shorthandYaml,
                 'Draft compiled deterministically from the scientist-intent shorthand.',
                 shorthandDeckLabwares,
@@ -3930,11 +3951,17 @@ export function createAgentOrchestrator(
                 // with no seed).
                 {
                   ...(h4Seed ? { priorLoopAskCounts: h4Seed } : {}),
+                  ...(review?{review}:{}),
                   canonicalLabels: shCanonicalLabels,
                 },
               );
               if (extraSubmissionNotes.length > 0) {
                 shResult.notes = [...(shResult.notes ?? []), ...extraSubmissionNotes];
+              }
+              if (shResult.proseDeliverable && shResult.requirementsReview) {
+                onEvent?.({ type: 'text_delta', delta: (shResult.notes ?? []).join('\n') });
+                shorthandSummary(shResult);
+                return shResult;
               }
               // L2-FREEFORM-1 H5 (b): the ONE server guard at the shorthand
               // return — the H1/H4 mapper already turns its only empty shape

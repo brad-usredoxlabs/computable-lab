@@ -1,0 +1,67 @@
+import type { IntendedUse } from '../../agent-runtime/ScientificIntent.js';
+import { UNRESOLVED_ARGUMENTS_CODE } from '../resolution/resolveNounsPass.js';
+import type { ScientistIntentCompileResult } from './compileScientistIntent.js';
+import type { ScientistIntentUnresolvedFact } from './types.js';
+import { defaultScientistIntentVocabulary } from './vocabulary.js';
+
+export interface DraftRequirement {
+  label: string;
+  reason: string;
+  location?: NonNullable<ScientistIntentUnresolvedFact['actionLocation']>;
+  domain: 'material' | 'labware' | 'other';
+  requiredFor: 'current-request' | 'inventory-binding';
+  rule: 'compiler' | 'unresolved-inventory-identity';
+}
+
+export interface RequirementsReview {
+  intendedUse: IntendedUse;
+  operation: 'project-preview';
+  requirements: DraftRequirement[];
+}
+
+// Classify questions, never change the compiler outcome, terminal artifacts,
+// or binding evidence. Even an entirely deferred draft remains unbound.
+export function assessPreviewRequirements(
+  compiled: ScientistIntentCompileResult,
+  intendedUse: IntendedUse | undefined,
+  deferInventoryFor: readonly ('explore' | 'design')[] | undefined,
+  facts: readonly ScientistIntentUnresolvedFact[] = compiled.clarifications,
+): { required: readonly ScientistIntentUnresolvedFact[]; review?: RequirementsReview } {
+  if (!intendedUse || compiled.outcome !== 'needs-clarification' || !facts.length) return { required: facts };
+  const preview =
+    deferInventoryFor?.some((use) => use === intendedUse) &&
+    compiled.diagnostics.every((d) => d.severity !== 'error' || d.code === UNRESOLVED_ARGUMENTS_CODE);
+  const vocabulary = defaultScientistIntentVocabulary();
+  const required: ScientistIntentUnresolvedFact[] = [];
+  const requirements = facts.map((fact): DraftRequirement => {
+    const loc = fact.actionLocation;
+    const declared =
+      loc?.action && loc.argument
+        ? vocabulary.argContracts(loc.action).find((c) => c.name === loc.argument)?.domain
+        : undefined;
+    const domains = Array.isArray(declared) ? declared : [declared];
+    const domain =
+      domains.length === 1 && (domains[0] === 'material' || domains[0] === 'labware') ? domains[0] : 'other';
+    // Require an inventory creation offer from resolution. Never relax the
+    // unbound-slot backstop or a choice between real candidates.
+    const defer =
+      preview &&
+      domain !== 'other' &&
+      fact.reason === 'unknown-noun' &&
+      !!fact.label.trim() &&
+      'journey' in fact &&
+      !!fact.journey &&
+      !('readings' in fact) &&
+      !fact.candidates?.some((c) => c.ref);
+    if (!defer) required.push(fact);
+    return {
+      domain,
+      label: fact.label,
+      reason: fact.reason,
+      ...(loc ? { location: loc } : {}),
+      requiredFor: defer ? 'inventory-binding' : 'current-request',
+      rule: defer ? 'unresolved-inventory-identity' : 'compiler',
+    };
+  });
+  return { required, review: { intendedUse, operation: 'project-preview', requirements } };
+}

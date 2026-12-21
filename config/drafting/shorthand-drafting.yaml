@@ -26,6 +26,10 @@
 # that emits shorthand anyway raises a clarification that can never fold.
 surfaces: [run-workspace, event-editor]
 
+# Only these intended uses can defer missing inventory identities on read-only
+# project previews. Removing the list restores all compiler questions.
+deferInventoryFor: [explore, design]
+
 # Structural validity alone does not establish that a stated mixture was extracted.
 # Re-ask the model from compiler evidence; the harness never parses chemistry prose.
 compositionDrafting:

@@ -431,3 +431,23 @@ it('shows the source of a project goal and submits a correction only with the ne
     expect(sendPrompt).toHaveBeenCalledWith('What happened today',undefined,{intendedUse:'document'})
   } finally { controller.mockRestore() }
 })
+
+it('keeps deferred inventory visible in draft details without a creation step',()=>{
+  const chat=stubChat({threadId:'test',projectConversation:true})
+  const requirementsReview={requirements:[
+    {label:'Shelf plate',domain:'labware',requiredFor:'inventory-binding',reason:'unknown-noun'},
+    {label:'Layout',domain:'other',requiredFor:'current-request',reason:'missing-required-argument'},
+  ]}
+  const task={taskId:'t',context:{},chatTurn:{messageId:'one',phase:'responded',
+    scientificIntent:{intendedUse:'explore',source:'scientist'},delivery:{result:{success:true,requirementsReview}}}}
+  const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+    view:{state:{binding:{threadId:'test'},tasks:[task],activeTaskId:'t'},projection:{}},
+  } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+  try {
+    render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    fireEvent.click(screen.getByText('Draft requirements · 1 needed now · 1 deferred'))
+    expect(screen.getByText('Shelf plate')).toBeVisible()
+    expect(screen.getByText('Deferred until inventory matching')).toBeVisible()
+    expect(screen.getByText('Needed now · missing required argument')).toBeVisible()
+  } finally { controller.mockRestore() }
+})
