@@ -23,6 +23,7 @@ import {
 const POLICY_SCHEMA_ID = 'https://computable-lab.com/schema/computable-lab/material-selection-policy.schema.yaml'
 
 const VENDOR_DISPLAY_NAMES: Record<VendorName, string> = {
+  corning: 'Corning',
   thermo: 'Thermo Fisher',
   sigma: 'Sigma-Aldrich',
   fisher: 'Fisher Scientific',

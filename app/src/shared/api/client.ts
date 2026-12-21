@@ -1554,7 +1554,7 @@ export interface MaterialLineageResponse {
   }
 }
 
-export type VendorName = 'thermo' | 'sigma' | 'fisher' | 'vwr' | 'cayman' | 'thomas'
+export type VendorName = 'corning' | 'thermo' | 'sigma' | 'fisher' | 'vwr' | 'cayman' | 'thomas'
 
 export interface VendorSearchResult {
   vendor: VendorName

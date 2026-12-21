@@ -1,3 +1,4 @@
+import {createCatalogLookup, indexedSupplier} from '../../vendor-products/LabwareCatalog.js';
 import { contextualDiscovery, discovery } from '../../ingestion/SourceDiscovery.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
@@ -35,8 +36,9 @@ import type {
 
 export type VendorName = 'thermo' | 'sigma' | 'fisher' | 'vwr' | 'cayman' | 'thomas';
 
+type CatalogVendor = VendorName | 'corning';
 export interface VendorSearchResultItem {
-  vendor: VendorName;
+  vendor: CatalogVendor;
   name: string;
   catalogNumber: string;
   productUrl?: string;
@@ -50,7 +52,7 @@ export interface VendorSearchResultItem {
 export interface VendorSearchResponse {
   items: VendorSearchResultItem[];
   vendors: Array<{
-    vendor: VendorName;
+    vendor: CatalogVendor;
     success: boolean;
     error?: string;
   }>;
@@ -920,6 +922,7 @@ function summarizeProtocolCandidate(candidate: ProtocolCandidate, options: {
 export function createVendorSearchHandlers(options: VendorSearchHandlerOptions = {}) {
   // Resolve config live on each call so a key added in Settings after boot is
   // picked up without a server restart. Falls back to the static snapshot.
+  const lookupCatalog = createCatalogLookup();
   const getAppConfig = options.getAppConfig ?? (() => options.appConfig);
   const workspaceRoot = options.workspaceRoot;
   const store = options.store;
@@ -997,15 +1000,20 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       }
 
       const requestedVendors = parseVendorIds(request.query.vendors || '');
-      const vendors: VendorName[] = requestedVendors.length > 0 ? Array.from(new Set(requestedVendors)) : [...VALID_VENDOR_IDS];
       const labware = request.query.category === 'labware';
+      const requested = new Set<CatalogVendor>(requestedVendors);
+      if (labware && request.query.vendors?.toLowerCase().split(',').some(id=>id.trim()==='corning')) requested.add('corning');
+      const vendors: CatalogVendor[] = requested.size ? [...requested] : [...VALID_VENDOR_IDS];
+      if (labware && !requested.size) vendors.push('corning');
       const limit = Math.min(Math.max(Number(request.query.limit) || 10, 1), labware ? 60 : 25);
 
       const results: Array<VendorStatus & { items: VendorSearchResultItem[] }> = await Promise.all(vendors.map(async (vendor) => {
         try {
-          const items = labware && vendor === 'thermo'
-            ? await searchThermoLabware(q, limit)
-            : await VENDOR_SEARCH_MAP[vendor](q, limit);
+          let items: VendorSearchResultItem[];
+          if (labware && vendor === 'thermo') items = await searchThermoLabware(q,limit);
+          else if (vendor === 'corning' || (labware && indexedSupplier(vendor))) {
+            items = await lookupCatalog(getAppConfig(),vendor,q,limit);
+          } else items = await VENDOR_SEARCH_MAP[vendor](q,limit);
           return {
             vendor,
             success: true as const,
@@ -1911,7 +1919,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         return { items: [], foundryCandidates: [], vendors: [] };
       }
 
-      const results: Array<VendorStatus & { items: VendorSearchResultItem[] }> = await Promise.all(
+      const results: Array<ProtocolIdeDocumentSearchResponse['vendors'][number] & { items: VendorSearchResultItem[] }> = await Promise.all(
         curatedVendors.map(async (vendor) => {
           try {
             const items = await VENDOR_SEARCH_MAP[vendor](q, limit);
@@ -1951,7 +1959,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         if (items.length >= limit) break;
       }
 
-      const vendorStatuses: VendorSearchResponse['vendors'] = results.map((entry) => ({
+      const vendorStatuses: ProtocolIdeDocumentSearchResponse['vendors'] = results.map((entry) => ({
         vendor: entry.vendor,
         success: entry.success,
         ...(entry.error ? { error: entry.error } : {}),

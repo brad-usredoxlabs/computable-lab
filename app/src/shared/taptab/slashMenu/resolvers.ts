@@ -81,22 +81,39 @@ const MATERIAL_PAGE = 12
 // The product phase already owns a saved definition. Other labware
 // definitions and material concepts cannot substitute for a catalog item.
 const catalogVendors = {
+  corning: 'Corning',
   thermo: 'Thermo Fisher Scientific', sigma: 'Sigma-Aldrich', fisher: 'Fisher Scientific',
   vwr: 'VWR', cayman: 'Cayman Chemical', thomas: 'Thomas Scientific',
 }
 
 export function labwareCatalogQuery(query: string) {
-  const thermo = /\bthermo(?:\s+fisher)?(?:\s+scientific)?\b/i
-  return { q:query.replace(thermo, ' ').trim().replace(/\s+/g, ' '), thermoOnly:thermo.test(query) }
+  const aliases: Array<[keyof typeof catalogVendors, RegExp]> = [
+    ['thermo', /\bthermo(?:\s+fisher)?(?:\s+scientific)?\b/gi],
+    ['fisher', /\bfisher(?:\s*sci(?:entific)?)?\b/gi],
+    ['corning', /\bcorning\b/gi],
+    ['vwr', /\b(?:vwr|avantor)\b/gi],
+    ['thomas', /\bthomas(?:\s*sci(?:entific)?)?\b/gi],
+    ['sigma', /\bsigma(?:[- ]aldrich)?\b/gi],
+    ['cayman', /\bcayman(?: chemical)?\b/gi],
+  ]
+  const suppliers: Array<keyof typeof catalogVendors> = []
+  let text=query
+  for(const [id,pattern] of aliases){
+    const next=text.replace(pattern,' ')
+    if(next!==text)suppliers.push(id)
+    text=next
+  }
+  return {q:text.replace(/\s+/g,' ').trim(),suppliers}
 }
 
 export const resolveLabwareProduct: SlashResolver = async (query, ctx) => {
   if (query.includes('://')) return []
-  const {q, thermoOnly} = labwareCatalogQuery(query)
+  const {q, suppliers} = labwareCatalogQuery(query)
   if (q.length < 2) return []
   const seen = new Set<string>()
-  const groups: Array<Array<keyof typeof catalogVendors>> = [['thermo']]
-  if (!thermoOnly) groups.push(['sigma','fisher','vwr','cayman','thomas'])
+  const groups: Array<Array<keyof typeof catalogVendors>> = suppliers.length
+    ? suppliers.map(id=>[id])
+    : [['thermo'],['corning'],['vwr'],['fisher'],['thomas'],['sigma','cayman']]
   ctx.onVendorStatus?.('searching')
   let available = false
   const batches = await Promise.all(groups.map(async vendors => {

@@ -95,3 +95,22 @@ it('treats a supplier name as a filter and keeps all descriptive terms', async (
   expect(apiClient.searchVendorProducts).toHaveBeenCalledTimes(1)
   expect(screen.getByText(/See all results/)).toHaveAttribute('href','https://www.thermofisher.com/search/results?query=96-well%20plate%20cell%20culture%20treated')
 })
+
+it('mixes suppliers and filters locally before choosing a catalog product', async () => {
+  const productUrl='https://ecatalog.corning.com/en/p/3595'
+  vi.mocked(apiClient.searchVendorProducts).mockResolvedValue({vendors:[{vendor:'corning',success:true}],items:[
+    {vendor:'thermo',name:'First plate',catalogNumber:'T1',productUrl:'https://www.thermofisher.com/p/T1'},
+    {vendor:'thermo',name:'Second plate',catalogNumber:'T2',productUrl:'https://www.thermofisher.com/p/T2'},
+    {vendor:'corning',name:'Third plate',catalogNumber:'3595',productUrl},
+  ]})
+  const save=openReview()
+  const filter=await screen.findByRole('button',{name:'Corning (1)'})
+  expect(screen.getByText('Third plate').compareDocumentPosition(screen.getByText('Second plate')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(filter)
+  expect(screen.queryByText('First plate')).toBeNull()
+  fireEvent.mouseDown(screen.getByText('Third plate'))
+  expect(screen.getByTestId('vendor-product-vendor-input')).toHaveValue('Corning')
+  expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('3595')
+  expect(vendorProductApi.extract).toHaveBeenCalledWith(expect.objectContaining({url:productUrl,labwareDraft:true}),expect.any(AbortSignal))
+  expect(save).not.toHaveBeenCalled()
+})

@@ -38,13 +38,14 @@ export function MaterialSearch({ labwareProduct = false, initialQuery = '', mate
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [vendorStatus, setVendorStatus] = useState<VendorSearchStatus>('ready')
+  const [supplier, setSupplier] = useState('')
   const [source, setSource] = useState<ResultSource>('all')
   const selection = useSelection()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<SlashSuggestionListHandle>(null)
   useEffect(() => {
     const controller = new AbortController()
-    setItems([]); setError(''); setLoading(true); setVendorStatus('ready')
+    setSupplier(''); setItems([]); setError(''); setLoading(true); setVendorStatus('ready')
     const merge = (more: SlashSuggestion[]) => {
       if (controller.signal.aborted) return
       setItems(current => {
@@ -64,14 +65,37 @@ export function MaterialSearch({ labwareProduct = false, initialQuery = '', mate
         .then(merge)
         .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    }, 200)
+    }, labwareProduct ? 450 : 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [query, selection, materialLayer, labwareProduct])
   const permitted = allowedKinds ? items.filter(item => item.mention.type === 'material' && allowedKinds.includes(item.mention.entityKind)) : items
-  const visible = source === 'all' ? permitted : permitted.filter(item => resultSource(item) === source)
+  const suppliers = new Map<string, SlashSuggestion[]>()
+  if (labwareProduct) {
+    for (const item of permitted) {
+      const name = item.catalogProduct?.vendor
+      if (!name) continue
+      if (!suppliers.has(name)) suppliers.set(name, [])
+      suppliers.get(name)!.push(item)
+    }
+  }
+  let visible = source === 'all' ? permitted : permitted.filter(item => resultSource(item) === source)
+  if (suppliers.size > 1) {
+    // Show one match per supplier before showing any supplier's second match.
+    const groups = [...suppliers.values()]
+    visible = suppliers.get(supplier) ?? Array.from(
+      { length: Math.max(...groups.map(group => group.length)) },
+      (_, index) => groups.flatMap(group => group[index] ? [group[index]] : [])
+    ).flat()
+  }
   return <div className="material-search-page">
     <label>{labwareProduct ? 'Search labware products' : 'Search materials'}<input ref={input} autoFocus disabled={disabled} value={query} placeholder={labwareProduct ? 'Product name, catalog number or URL' : 'Material name or catalog number'}
       onChange={event => { setQuery(event.target.value); onQueryChange?.(event.target.value) }} onKeyDown={event => { if (list.current?.onKeyDown(event.nativeEvent)) event.preventDefault() }} /></label>
+    {suppliers.size > 1 && <div className="material-search-sources" role="group" aria-label="Filter by supplier">
+      {['', ...suppliers.keys()].map(name => <button type="button" key={name} aria-pressed={supplier === name}
+        disabled={disabled} onClick={() => setSupplier(name)}>
+        {name || 'All suppliers'} ({suppliers.get(name)?.length ?? permitted.length})
+      </button>)}
+    </div>}
     {!labwareProduct && <div className="material-search-sources" role="group" aria-label="Result sources">
       {(Object.keys(sourceLabels) as ResultSource[]).map(value => <button type="button" key={value} aria-pressed={source === value} disabled={disabled} onClick={() => setSource(value)}>
         {sourceLabels[value]} ({value === 'all' ? permitted.length : permitted.filter(item => resultSource(item) === value).length})

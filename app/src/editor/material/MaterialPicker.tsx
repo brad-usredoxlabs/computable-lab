@@ -31,6 +31,7 @@ import { DerivedMaterialBuilderModal } from './DerivedMaterialBuilderModal'
 import { VOCABULARY_BADGE } from '../../shared/taptab/slashMenu/tokens'
 
 const VENDOR_DISPLAY_NAMES: Record<VendorName, string> = {
+  corning: 'Corning',
   thermo: 'Thermo Fisher',
   sigma: 'Sigma-Aldrich',
   fisher: 'Fisher Scientific',
