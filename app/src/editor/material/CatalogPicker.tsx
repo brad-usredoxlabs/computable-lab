@@ -1,3 +1,4 @@
+import './CatalogPicker.css'
 import {useEffect,useState} from 'react'
 import {request,type VendorExaHit} from '../../shared/api/client'
 
@@ -25,19 +26,35 @@ export function CatalogPicker({candidate,path,onPick,onBack,onRestore}:{
     }catch(e){setError((e as Error).message);setBusy(false)}
   }
   const filtered=choices?.filter(c=>(c.title+' '+c.catalog).toLowerCase().includes(query.trim().toLowerCase()))
-  return <section className="material-acquisition" data-journey-board="material-acquisition">
+  return <section className="material-acquisition catalog-picker" data-journey-board="material-acquisition">
     <div className="material-acquisition__content">
-      <button type="button" disabled={busy} onClick={onBack}>Back to search</button>
+      <div className="catalog-picker__nav">
+        <button type="button" disabled={busy} onClick={onBack}><span aria-hidden="true">← </span>Back to search</button>
+        <a href={candidate.url} target="_blank" rel="noreferrer">Open vendor page <span aria-hidden="true">↗</span></a>
+      </div>
       <h2>Choose a catalog product</h2>
-      <p>{candidate.title}</p>
-      {onRestore&&<p><button type="button" disabled={busy} onClick={onRestore}>Open saved review</button> Selecting a different product will start a new review.</p>}
-      <p>Select a product to start finding its documents in the background.</p>
+      <p className="catalog-picker__title">{candidate.title}</p>
+      {onRestore&&<div className="catalog-picker__saved">
+        <button type="button" disabled={busy} onClick={onRestore}>Open saved review</button>
+        <span>Selecting a different product starts a new review.</span>
+      </div>}
+      <p>Select a product to find its documents in the background.</p>
       {choices===null?<p role="status">Reading the catalog…</p>:choices.length===0?
         <p>Couldn’t read the product list. Open the vendor page and enter a product link below.</p>:
-        <><label>Filter by name or catalog number <input value={query} onChange={e=>setQuery(e.target.value)}/></label>
-        {!filtered?.length&&<p>No matching products on this page.</p>}
-        <ul>{filtered?.map(c=><li key={c.url}><button type="button" disabled={busy} onClick={()=>void choose(c)}>{c.title} · {c.catalog}</button></li>)}</ul></>}
-      <a href={candidate.url} target="_blank" rel="noreferrer">Open vendor page</a>
+        <>
+          <div className="catalog-picker__filter">
+            <input type="search" aria-label="Filter by name or catalog number" placeholder="Filter by name or catalog number" value={query} onChange={e=>setQuery(e.target.value)}/>
+            <span role="status">{filtered?.length} of {choices.length}</span>
+          </div>
+          {!filtered?.length?<p>No matching products on this page.</p>:
+            <ul className="catalog-picker__list">{filtered.map(c=><li key={c.url}>
+              <button type="button" aria-label={c.title+' · '+c.catalog} disabled={busy} onClick={()=>void choose(c)}>
+                <span>{c.title}</span>
+                <code>{c.catalog}</code>
+                <span aria-hidden="true">›</span>
+              </button>
+            </li>)}</ul>}
+        </>}
       <form onSubmit={e=>{
         e.preventDefault()
         const match=/^https:\/\/(?:www\.)?thermofisher\.com\/order\/catalog\/product\/(?:[a-z]{2}\/[a-z]{2}\/)?([a-z0-9][\w.-]*)\/?(?:[?#].*)?$/iu.exec(manual.trim())
