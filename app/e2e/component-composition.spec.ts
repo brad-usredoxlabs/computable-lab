@@ -41,6 +41,9 @@ for(const specimen of ['materials','mixed'])test(`live AI composition: ${specime
     await expect(confirm).toBeEnabled();await confirm.scrollIntoViewIfNeeded();await expect(confirm).toBeInViewport({ratio:1});await confirm.click()
    }else{
     await page.waitForURL(url=>url.pathname==='/lab/labware/new')
+    await page.getByRole('button',{name:/^96 wells/}).click()
+    await expect(page.getByRole('img',{name:'96-well layout preview'})).toBeVisible()
+    await expect(page.getByTestId('lab-labware-save-button')).toBeInViewport({ratio:1})
     await page.getByTestId('lab-labware-name-input').fill(step.query)
     await page.getByTestId('lab-labware-geometry-addressing').selectOption('grid')
     await page.getByTestId('lab-labware-geometry-rows').fill('16');await page.getByTestId('lab-labware-geometry-columns').fill('24')
