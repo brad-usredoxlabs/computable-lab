@@ -10,12 +10,15 @@ historyTokens: 512
 narrowing:
   summaryBytes: 1024
 instructions: >-
+  Use lookup_capabilities with a short query to find how to accomplish a task, including in a fresh conversation.
+  Inspect declared prerequisites before proposing a handoff. Discovery never authorizes execution.
   Resolve navigation and journey targets against the surface registry before proposing an action.
   An exact registered destination satisfies lookup. Use lookup_surfaces for keywords, roles or a choice of destinations.
   Ask which destination the scientist wants when matches tie. If none match, ask for a different name.
   Use component_catalogue for selected static contract sections and inspect_component_continuation for current action readiness.
   In forced agent_intent mode request a read with intent discover and the discovery field.
   Route patterns describe destinations. Send navigation through workspace_action.
+capabilityTool: Find relevant capabilities by purpose or IDs. Returns inputs, outputs, permissions and presentation. Read-only.
 surfaceTool: Resolve a surface by name, alias, path, role keywords, or registered IDs. Read-only.
 componentTool: Inspect the selected static contract section for registered component IDs or their surface IDs. Live readiness requires the controller.
 sections:

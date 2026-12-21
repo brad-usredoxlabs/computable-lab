@@ -18,6 +18,7 @@ export const discoveryPolicy = z
     historyTokens: positive,
     narrowing: z.strictObject({ summaryBytes: positive }),
     instructions: z.string().min(1),
+    capabilityTool: z.string().min(1),
     surfaceTool: z.string().min(1),
     componentTool: z.string().min(1),
     sections: z.record(z.string(), strings),
@@ -46,7 +47,7 @@ for (const section of discoveryPolicy.planning.sections)
 
 const policy = discoveryPolicy;
 const names = z.array(z.string().min(1).max(160)).min(1).max(policy.batchSize);
-const queryInput = z.union([
+export const queryInput = z.union([
   z.strictObject({ query: z.string().trim().min(1).max(256) }),
   z.strictObject({ ids: names }),
 ]);
@@ -77,15 +78,30 @@ function tool(name: string, description: string, parameters: Record<string, unkn
 }
 export const lookupTool = tool('lookup_surfaces', policy.surfaceTool, surfaceParams);
 export const contractTool = tool('component_catalogue', policy.componentTool, componentParams);
-export const discoveryTools = [lookupTool, contractTool];
-export function withDiscoveryIntent(terminal: ToolDefinition): ToolDefinition {
+export const capabilityTool = tool('lookup_capabilities', policy.capabilityTool, surfaceParams);
+export const discoveryTools = [lookupTool, contractTool, capabilityTool];
+// Exhausting reads must preserve the scoped terminal schema, including
+// intended use, project reasoning and native proposals.
+export function withoutDiscovery(tools: ToolDefinition[], forced = false): ToolDefinition[] {
+  return tools
+    .filter((t) => !discoveryTools.some((d) => d.function.name === t.function.name))
+    .map((t) => {
+      if (!forced || t.function.name !== 'agent_intent') return t;
+      const copy = structuredClone(t);
+      const fields = copy.function.parameters.properties as Record<string, { enum?: string[] }>;
+      delete fields.discovery;
+      if (fields.intent?.enum) fields.intent.enum = fields.intent.enum.filter((i) => i !== 'discover');
+      return copy;
+    });
+}
+export function withDiscoveryIntent(terminal: ToolDefinition, offered = discoveryTools): ToolDefinition {
   const def = structuredClone(terminal);
   const fields = def.function.parameters.properties as Record<string, Record<string, unknown>>;
   fields.intent = { ...fields.intent, enum: [...(fields.intent!.enum as string[]), 'discover'] };
   fields.discovery = {
     type: 'object',
     properties: {
-      tool: { type: 'string', enum: discoveryTools.map((t) => t.function.name) },
+      tool: { type: 'string', enum: offered.map((t) => t.function.name) },
       query: surfaceParams.properties.query,
       ids,
       section: componentParams.properties.section,

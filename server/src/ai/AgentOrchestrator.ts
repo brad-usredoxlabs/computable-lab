@@ -6,7 +6,8 @@ import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
 import { committedChat, type ChatWarmup } from './warm/ChatWarmup.js';
 import type { WarmPrefix } from './warm/PromptWarmupManager.js';
-import { boundedContinuation, boundedDiscovery, createSurfaceDiscovery, decisionHistoryKey, discoveryPolicy, discoveryTools, lookupTool, recentDecisions, withDiscoveryIntent, type SurfaceDecision } from './surfaceDiscovery.js';
+import { capabilityDiscovery } from './capabilityDiscovery.js';
+import { withoutDiscovery, capabilityTool, queryInput, boundedContinuation, boundedDiscovery, createSurfaceDiscovery, decisionHistoryKey, discoveryPolicy, discoveryTools, lookupTool, recentDecisions, withDiscoveryIntent, type SurfaceDecision } from './surfaceDiscovery.js';
 import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
 import {object} from '../revisions/RecordRevisionService.js';
 import type {ComponentCatalogue} from '../agent-runtime/ComponentCatalogue.js';
@@ -1427,8 +1428,8 @@ export function createAgentOrchestrator(
   const forcedIntent = discovery ? withDiscoveryIntent(intentToolDef) : intentToolDef;
   const staticPrefix = discovery ? [discovery.prefix]
     : discoveryPolicy.enabled && deps.componentDiscovery ? ['Component discovery is unavailable. Ask for a registered destination before proposing navigation.'] : [];
-  function buildToolDefs(forceDraftTool?: boolean, toolFilter?: readonly string[], nativeContext?:EditorContext, surface?: string, allowDiscovery = true) {
-    const offeredDiscovery = discovery && allowDiscovery
+  function buildToolDefs(forceDraftTool?: boolean, toolFilter?: readonly string[], nativeContext?:EditorContext, surface?: string) {
+    const offeredDiscovery = discovery
       ? discoveryTools.filter(t => !toolFilter || toolFilter.includes(t.function.name)) : [];
     if(nativeContext&&isNativeDialogue(nativeContext))return [nativeDialogueTool(intentToolDef,nativeContext,deps.sequenceActionSchema),...(nativeContext.agentDiscussionReadTools??[]), ...offeredDiscovery];
     if (forceDraftTool) {
@@ -1451,7 +1452,8 @@ export function createAgentOrchestrator(
       // functions up (see the `args.surface==='sequences'` guidance push) —
       // shipping the arm to every other surface was pure prompt weight, paid
       // on every turn's prefill.
-      const terminal = offeredDiscovery.length ? forcedIntent : intentToolDef;
+      const terminal = offeredDiscovery.length === 0 ? intentToolDef :
+        offeredDiscovery.length === discoveryTools.length ? forcedIntent : withDiscoveryIntent(intentToolDef,offeredDiscovery);
       return [deps.sequenceActionSchema && surface === 'sequences'
         ? sequenceIntentTool(terminal, deps.sequenceActionSchema)
         : terminal];
@@ -2580,6 +2582,17 @@ export function createAgentOrchestrator(
       // buildToolDefs is shared with the prompt-warm prefix so warm and real
       // requests render identical tool blocks (prefix-relevant).
       let toolDefs = prefix.tools ?? [];
+      const allowed = discoveryTools.map(t=>t.function.name).filter(name=>!toolFilter || toolFilter.includes(name));
+      const capabilities = discovery && allowed.includes(capabilityTool.function.name)
+        ? capabilityDiscovery({context, tools:toolDefs, allowed, limit:discoveryPolicy.batchSize,
+            ...(deps.componentDiscovery ? {catalogue:deps.componentDiscovery} : {})})
+        : undefined;
+      // Keep request-specific recommendations out of the shared warm prefix.
+      if (capabilities && context[projectUse] && !nativeDialogue && !isDocDiscussionTurn) {
+        const hints=await capabilities.hints(prompt);
+        const user=messages.at(-1);
+        if (hints && user?.role==='user') user.content=hints+'\n\n'+user.content;
+      }
       const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
       let outputLimit=inferenceConfig.maxTokens;
       if(outputLimit===undefined)try{outputLimit=await inferenceClient.getModelOutputLimit?.(model)}catch{console.warn(`[agent ${tid}] model output allowance is unavailable; leaving the output limit unspecified`)}
@@ -2852,7 +2865,9 @@ export function createAgentOrchestrator(
             let content:string,success=true;
             onEvent?.({type:'tool_call',toolName:name,args:input??{}});
             try {
-              if (name===lookupTool.function.name) {
+              if (name===capabilityTool.function.name && capabilities) {
+                content=boundedDiscovery(await capabilities.search(queryInput.parse(input)));
+              } else if (name===lookupTool.function.name) {
                 const lookup=discovery.resolve(input);
                 if (input?.query) lastQuery=lookup;
                 remember(lookup.decision);
@@ -2875,7 +2890,7 @@ export function createAgentOrchestrator(
             turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});
             discoveryReads++;
             if (discoveryReads === discoveryPolicy.readRounds) {
-              toolDefs = isDocDiscussionTurn ? [] : buildToolDefs(forceDraftTool,toolFilter,context,surface,false);
+              toolDefs = withoutDiscovery(toolDefs, forceDraftTool);
             }
             effectiveMaxTurns++;
             continue;

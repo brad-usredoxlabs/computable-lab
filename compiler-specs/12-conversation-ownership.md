@@ -42,8 +42,17 @@ Shared context includes saved reasoning, library retrieval, intended use, previo
 
 The [controller tests](../server/src/agent-runtime/ChatTaskService.test.ts) cover page changes among Project, Labware, Settings and an empty workspace, question identity, retry, and access revocation. The [library test](../server/src/retrieval/ManualUpload.test.ts) checks saved evidence in independent conversations. The [session tests](../app/src/agent/SurfaceChatSession.test.tsx) cover unfinished input, binding continuity and releasing callbacks. The [provider tests](../app/src/agent/AgentTaskProvider.test.tsx) cover restoring a project task without navigation.
 
+### Phase 2 — Capability discovery
+
+The [conversation catalogue](../config/agent/conversation-capabilities.yaml) describes shared capabilities, their inputs, outputs, permissions and presentation. Optional goals restrict suggestions by intended use. [Discovery](../server/src/ai/capabilityDiscovery.ts) combines these entries with installed component contracts for the current turn. It checks the offered tools and server context. Presentation describes where a result belongs and does not require that page to be open.
+
+A fresh project request receives short suggestions from the request text and a separate indication of available library evidence. The suggestions stay outside the reusable prompt prefix. For example, a request to navigate to a plate layout and design an experiment should surface both draft compilation and the plate preview. The compiler determines preview eligibility.
+
+The AI can call `lookup_capabilities` with a short query or up to three IDs. Forced turns use the same read through `agent_intent` with `intent: discover`. The read shares the existing inspection budget. It does not grant access, bind a record, start a component, change the active view or replace preflight. A failed component lookup leaves shared discovery available.
+
+The [discovery tests](../server/src/ai/capabilityDiscovery.test.ts) cover ranking with no history, page independence, scoped results, installation failure and retention of the terminal proposal schema after inspection.
+
 ### Remaining work
 
-1. Give the AI a shared catalogue of authorized capabilities and separate tool requirements from presentation.
-2. Keep the draft host above page mounts. Browser-test manual navigation, AI navigation, a second tab and an unfinished message.
-3. Resolve return destinations through the task and registered capabilities. Test reload during a detour, duplicate and stale receipts, an unavailable editor and a late reply after switching threads. Verify zero unintended writes and no duplicate review.
+1. Keep the draft host above page mounts. Browser-test manual navigation, AI navigation, a second tab and an unfinished message.
+2. Resolve return destinations through the task and registered capabilities. Test reload during a detour, duplicate and stale receipts, an unavailable editor and a late reply after switching threads. Verify zero unintended writes and no duplicate review.
