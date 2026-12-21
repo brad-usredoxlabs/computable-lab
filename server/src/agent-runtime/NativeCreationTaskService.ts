@@ -1,3 +1,4 @@
+import {markProjectReturn} from './JourneyDestination.js';
 import {nativeCreationPolicy} from './nativeCreationPolicy.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -88,7 +89,10 @@ export abstract class NativeCreationTaskService {
    const returned=await this.returned(action),parked=await this.origin(action),prompt=parked.request_anchor.verbatim_text,surface=parked.origin.surface as AiSurface;
    if(!this.compiler)throw new AgentRuntimeError('The original compiler is temporarily unavailable; the saved creation is preserved.',503);
    const answers=[...task.actions.flatMap(a=>a.continuation?.answer?[a.continuation.answer as unknown as AgentClarificationAnswer]:[]),returned.answer];
-   const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,surface,returned.context,(restored,scoped)=>this.compiler!(prompt,restored,scoped??answers,surface,this.actor),answers);
+   const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,surface,returned.context,async(restored,scoped)=>{
+        await markProjectReturn(this.ctx,state,task,restored);
+        return this.compiler!(prompt,restored,scoped??answers,surface,this.actor);
+      },answers);
    const sources=Object.values(action.boundResult.references).map(r=>({record_id:r.recordId,revision:r.revision}));
    state=await this.runtime.recordContinuation(id,taskId,action.actionId,{deliveryId:'delivery-'+action.actionId,prompt,result,answer:returned.answer,...(returned.delivery??{}),originRecordRevisions:[...parked.origin.record_revisions,...sources]});task=this.task(state,taskId);action=this.action(task);
   }

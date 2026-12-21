@@ -60,6 +60,10 @@ The [workspace executor](../app/src/shared/session/workstateExecutor.ts) reads t
 
 The [Chromium test](../app/e2e/conversation-draft.spec.ts) uses a fixture with the session, shell and navigation handler. It checks manual and AI navigation, temporary corrections, unfinished text and independent browser tabs with simulated responses and zero API writes. Temporary layout edits live in memory for the current review. Reload restores submitted work through the controller.
 
-### Remaining work
+### Phase 4 — Journey returns
 
-Resolve return destinations through the task and registered capabilities. Test reload during a detour, duplicate and stale receipts, an unavailable editor and a late reply after switching threads. Verify zero unintended writes and no duplicate review.
+The server records the authorized project on a new conversation task. [Journey destinations](../server/src/agent-runtime/JourneyDestination.ts) use that binding and a saved source revision. A project composition can start on a different page. For a registered project or run return, the controller fills the registry path from saved task data. The original page remains in the task for provenance. Checkpoints, source access, revision checks, native receipts and compiler review still govern resumption.
+
+A restored interaction can follow a completed detour back to review. Passive refresh respects a page the scientist opened independently. A conversation can receive shared questions without an editor. The [delivery bridge](../app/src/agent/AgentTaskBridge.tsx) waits for a compatible editor before delivering a graph. A saved proposal remains visible as a pending review in the meantime. Changing threads invalidates pending deliveries.
+
+[Composition tests](../server/src/agent-runtime/CompositionService.test.ts) cover restart, duplicate selections, changed sources and a partial return from a different workspace. [Controller tests](../app/src/agent/AgentTaskProvider.test.tsx) distinguish a detour bookmark from manual navigation. [Bridge tests](../app/src/agent/AgentTaskBridge.test.tsx) cover missing handlers and duplicate delivery. [Chat tests](../app/src/shared/hooks/useAiChat.taskDelivery.test.tsx) cover late replies and explicit acceptance.

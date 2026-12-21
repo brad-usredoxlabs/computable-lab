@@ -223,6 +223,15 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
     !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
   const requirements=goal && !history?.selection?.through ? settledTurn?.delivery?.result.requirementsReview : undefined
+  const projection = task?.view?.projection
+  const savedReview = activeTask && !activeTask.currentActionId && activeTask.taskId === projection?.taskId &&
+    task?.view?.state.binding.threadId === chat?.threadId && activeTask.actions?.length
+    ? projection.proposal ?? (projection.delivery?.mode === 'preview' ? projection.delivery.payload : undefined)
+    : undefined
+  const waitingForEditor = savedReview && !task?.loading && !task?.error && !chat?.isStreaming &&
+    !chat?.previewEvents?.length && !chat?.previewLabwareAdditions?.length &&
+    savedReview.result.assurance?.decision !== 'CONFIRM' &&
+    Boolean(savedReview.result.events?.length || savedReview.result.labwareAdditions?.length)
   const reasoning = settledTurn?.delivery?.result.inquiryProposal
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
   const [localPrompt, setLocalPrompt] = useState('')
@@ -360,6 +369,15 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           ) : null}
           {/* Staged deck proposal: apply/discard + per-event drop, reachable even
               when the deck itself is off screen (mobile drawer). */}
+          {waitingForEditor && savedReview && <div className="chat-log-msg">
+            <p role="status">Your proposal is saved. A compatible editor is required to apply it.</p>
+            <details>
+              <summary>Pending review · {savedReview.result.events?.length ?? 0} events · {savedReview.result.labwareAdditions?.length ?? 0} labware additions</summary>
+              <ul>{savedReview.result.events?.map(event => <li key={event.eventId}>{event.event_type}</li>)}</ul>
+            </details>
+            {projection && window.location.pathname !== new URL(projection.originRoute, window.location.origin).pathname &&
+              <button type="button" onClick={() => void task?.returnToCurrent().catch(() => {})}>Return to review</button>}
+          </div>}
           {!ownsCreation&&<ChatPreviewCard chat={chat} {...(session && !session.canApplyPreview ? { applyUnavailableReason: 'Return to the event editor to apply this proposal.' } : {})} />}
           {proposalFlow?.card ? (
             <div className="harness-chat-pane__proposal" data-testid="harness-chat-proposal">

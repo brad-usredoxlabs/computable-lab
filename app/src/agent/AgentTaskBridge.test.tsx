@@ -11,3 +11,45 @@ it('delivers a verified completed native selection to the still-open original ch
  render(<MemoryRouter initialEntries={['/runs/RUN-one']}><AgentTaskBridge session={session} options={{endpoint:'event-editor',scope:'RUN-one',aiContext:{surface:'analysis',summary:'Original run',surfaceContext:{runId:'RUN-one'}}}} ready /></MemoryRouter>)
  await waitFor(()=>expect(receive).toHaveBeenCalledWith(task.view.projection.delivery.payload,{conversationId:'CNV-one',taskId:'TASK-one'},'preview'))
 })
+
+it('waits for the editor and ignores duplicate, stale task and other thread deliveries',async()=>{
+ const original=task.view
+ const receive=vi.fn().mockResolvedValue(undefined),switchThread=vi.fn()
+ const payload={deliveryId:'review',prompt:'Saved proposal',result:{success:true,events:[{eventId:'one'}]}}
+ const state={...original.state,activeTaskId:'TASK-one',tasks:[{taskId:'TASK-one',status:'active',actions:[]}]}
+ const projection={...original.projection,delivery:{mode:'preview',payload}}
+ const show=(editor:boolean,threadId='original')=>{
+   const session={chat:{threadId,switchThread,previewEvents:[],receiveTaskContinuation:receive}} as unknown as SurfaceChat
+   return <MemoryRouter initialEntries={['/runs/RUN-one']}><AgentTaskBridge session={session}
+     options={{endpoint:'event-editor',scope:'RUN-one',aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}},
+       ...(editor?{onProposalDrafted:vi.fn()}:{})}} ready /></MemoryRouter>
+ }
+ try{
+   Object.assign(task,{view:{state,projection:{...projection,taskId:'stale'}}})
+   const {rerender}=render(show(true))
+   expect(receive).not.toHaveBeenCalled()
+   Object.assign(task,{view:{state,projection}})
+   rerender(show(false))
+   rerender(show(true,'different'))
+   expect(switchThread).not.toHaveBeenCalled()
+   expect(receive).not.toHaveBeenCalled()
+   rerender(show(true))
+   await waitFor(()=>expect(receive).toHaveBeenCalledTimes(1))
+   rerender(show(false))
+   rerender(show(true))
+   expect(receive).toHaveBeenCalledTimes(1)
+ }finally{task.view=original}
+})
+
+it('restores project questions on an empty pane without an editor or a route change',async()=>{
+ const original=task.view,receive=vi.fn().mockResolvedValue(undefined)
+ const session={chat:{projectConversation:true,threadId:'original',previewEvents:[],receiveTaskContinuation:receive}} as unknown as SurfaceChat
+ const state={...original.state,binding:{endpoint:'browser',scope:'STU-one',threadId:'original'},activeTaskId:'TASK-one',tasks:[{taskId:'TASK-one',status:'active',actions:[]}]}
+ const payload={deliveryId:'ask',prompt:'Review',result:{success:true,clarificationRequests:[{id:'width'}]}}
+ try{
+   Object.assign(task,{view:{state,projection:{...original.projection,originRoute:'/project/STU-one',delivery:{mode:'preview',payload}}}})
+   render(<MemoryRouter initialEntries={['/settings']}><AgentTaskBridge session={session} retained ready={false}
+     options={{endpoint:'browser',scope:'STU-one',aiContext:{surface:'analysis',summary:'',surfaceContext:{}}}} /></MemoryRouter>)
+   await waitFor(()=>expect(receive).toHaveBeenCalledTimes(1))
+ }finally{task.view=original}
+})

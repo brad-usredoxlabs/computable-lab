@@ -263,3 +263,13 @@ it('restores an active project task for answers without navigating off settings'
  act(()=>result.current!.observe(reply as any))
  expect(screen.getByTestId('route').textContent).toBe('/settings')
 })
+
+it.each([true,false])('follows a saved return only from a bookmarked detour (detour=%s)',async detour=>{
+ const route=detour?view.projection.route+'&agentAction=action-test':'/settings?agentConversation=CNV-test&agentTask=TASK-test'
+ const returned={...view,state:{...view.state,activeTaskId:null,tasks:[{...view.state.tasks[0]!,status:'completed',currentActionId:undefined}]},
+   projection:{...view.projection,route:'/runs/RUN-test?agentConversation=CNV-test&agentTask=TASK-test'}}
+ vi.mocked(agentTaskApi.get).mockResolvedValue(returned)
+ render(<MemoryRouter initialEntries={[route]}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>)
+ expect(await screen.findByText('original-thread')).toBeTruthy()
+ expect(screen.getByTestId('route').textContent).toBe(detour?returned.projection.route:route)
+})

@@ -55,6 +55,21 @@ const taskOf=(view:AgentTaskView)=>view.state.tasks.find(task=>task.taskId===vie
 const ownerIdentity=(view:AgentTaskView|null)=>view&&[view.state.conversationId,view.state.activeTaskId,taskOf(view)?.currentActionId].join(':')
 const hasPendingChat=(task:ReturnType<typeof taskOf>)=>(task?.turns?.at(-1)??task?.chatTurn)?.phase==='compiling'
 const hasContinuation=(view:AgentTaskView)=>{const task=taskOf(view);return Boolean(task&&!task.currentActionId&&(view.projection.delivery?.mode==='preview'||task.actions.some(action=>action.continuation)))}
+// A passive response can finish a bookmarked detour. A URL identifying only
+// the conversation is also used while the scientist browses other pages.
+function followsSavedReturn(location:{pathname:string;search:string}, view:AgentTaskView, previous:AgentTaskView|null) {
+  const params=new URLSearchParams(location.search)
+  if(params.has('agentInspect'))return false
+  if(location.pathname===new URL(view.projection.originRoute,window.location.origin).pathname)return true
+  if(params.get('agentTask')!==view.projection.taskId)return false
+  if(params.has('agentAction'))return true
+  // Older bookmarks only identified the task. Follow a transition when
+  // the prior controller view confirms this is still its interaction page.
+  return previous?.state.conversationId===view.state.conversationId &&
+    previous.projection.taskId===view.projection.taskId && !!taskOf(previous)?.currentActionId &&
+    location.pathname===new URL(previous.projection.route,window.location.origin).pathname
+}
+
 // Passive refreshes must keep a bookmarked analysis on its requested owner.
 function inspectingGcBookmark(route: {pathname:string;search:string}, next:AgentTaskView) {
   if (!/^\/runs\/[^/]+\/analysis\/?$/.test(route.pathname)) return false
@@ -100,10 +115,10 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
   const projectedWorkspaces=useRef(new Set<string>())
   const adopt=useCallback((next:AgentTaskView,project=false,mode:'attach'|'restore'|'refresh'|'command'='command')=>{
     if(!live.current || !acceptsBinding(next.state.binding))return
+    if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
     // Warm-return cache: remember the adopted view so a tab return can paint
     // synchronously while the next GET revalidates (identity-scoped, bounded).
     viewCache.put(getCurrentUserId()??'',next.state.conversationId,next)
-    if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
     const previous=current.current
     const changed=previous?.state.conversationId!==next.state.conversationId||previous.state.revision!==next.state.revision
     const keepBookmark=mode!=='command' && inspectingGcBookmark(route.current,next) &&
@@ -135,6 +150,8 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     if(current.current||!acceptsBinding(binding)||(!chatThread && new URLSearchParams(route.current.search).has('agentConversation')))return
     const generation=observed.current,next=await agentTaskApi.attach(binding)
     if(generation!==observed.current||current.current)return
+    if(next.view && (next.view.state.binding.threadId!==binding.threadId || next.view.state.binding.endpoint!==binding.endpoint ||
+      next.view.state.binding.scope!==binding.scope))throw new Error('The restored task belongs to a different conversation.')
     if(next.view)adopt(next.view,!chatThread && !preservePage,preservePage?'attach':'command')
   },[adopt,chatThread,acceptsBinding])
   const detach=useCallback(()=>{
@@ -165,7 +182,7 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     // The GET below still runs and adopts the fresh revision when it arrives.
     const cached=viewCache.get(getCurrentUserId()??'',id)
     if(cached&&current.current?.state.conversationId!==id)adopt(cached,false,'restore')
-    agentTaskApi.get(id).then(next=>{if(active){const action=new URLSearchParams(route.current.search).get('agentAction');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==taskOf(next)?.currentActionId)),'restore')}}).catch(cause=>{if(active)setError((cause as Error).message)}).finally(()=>{if(active)setLoading(false)})
+    agentTaskApi.get(id).then(next=>{if(active&&next.state.conversationId===id){const action=new URLSearchParams(route.current.search).get('agentAction');adopt(next,followsSavedReturn(route.current,next,current.current)&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==taskOf(next)?.currentActionId)),'restore')}}).catch(cause=>{if(active)setError((cause as Error).message)}).finally(()=>{if(active)setLoading(false)})
     return()=>{active=false}
     // A route change in one task retains the same state and binding.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,9 +191,10 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     const conversation=conversationId()
     if(!conversation||pendingWrites.current||editBase.current)return current.current
     if(refreshFlight.current?.conversationId===conversation)return refreshFlight.current.promise
+    const generation=observed.current
     const promise=(async()=>{
       const next=await agentTaskApi.get(conversation)
-      if(conversationId()!==conversation)return current.current
+      if(generation!==observed.current||conversationId()!==conversation||next.state.conversationId!==conversation)return current.current
       // A completed chat transition may arrive only through polling after its
       // stream disconnects. Older bookmarks have no agentAction to compare.
       const ownerChanged=Boolean(current.current&&ownerIdentity(current.current)!==ownerIdentity(next))
@@ -184,7 +202,7 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
       const project = chatThread ? ownerChanged && !!task?.currentActionId :
         ownerChanged || !next.state.activeTaskId || hasContinuation(next) || Boolean(action && action!==task?.currentActionId)
       setError('')
-      adopt(next, project && !params.has('agentInspect'), 'refresh')
+      adopt(next, project && (chatThread ? !params.has('agentInspect') : followsSavedReturn(route.current,next,current.current)), 'refresh')
       // Polling may predate a native compile adopted while the read was in flight.
       // Mutations use the newest adopted revision, never that stale reply.
       return current.current
@@ -207,7 +225,7 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     const key=view.state.conversationId+':'+view.state.revision
     if(advanced.current===key)return;advanced.current=key
     let active=true
-    agentTaskApi.advance(view.state.conversationId,task.taskId).then(next=>{if(active)adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(hasContinuation(next)||taskOf(next)?.currentActionId!==action.actionId))}).catch(cause=>{if(active)setError((cause as Error).message)})
+    agentTaskApi.advance(view.state.conversationId,task.taskId).then(next=>{if(active)adopt(next,followsSavedReturn(route.current,next,current.current)&&(hasContinuation(next)||taskOf(next)?.currentActionId!==action.actionId))}).catch(cause=>{if(active)setError((cause as Error).message)})
     return()=>{active=false}
   },[view,loading,error,adopt,chatThread])
   const update=useCallback(async(patch:Record<string,unknown>|((values:Record<string,unknown>)=>Record<string,unknown>),review?:TaskReview)=>{

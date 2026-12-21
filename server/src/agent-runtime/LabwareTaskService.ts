@@ -1,3 +1,4 @@
+import {markProjectReturn} from './JourneyDestination.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import type {AppContext} from '../server.js';
@@ -130,7 +131,10 @@ export class LabwareTaskService {
    const prompt=parked.request_anchor.verbatim_text,surface=parked.origin.surface as AiSurface;
    if(action.compositionStep)return projectAgentTask(this.ctx,await this.runtime.recordCompositionReturn(id,taskId,action.actionId,{answer,context:{...parked.restoration_state.context as EditorContext,journeyReturn:binding},delivery:{labwareBinding:binding}}));
    if(!this.compile)throw new AgentRuntimeError('The placement compiler is temporarily unavailable; saved records are preserved.',503);
-   const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,surface,{...parked.restoration_state.context as EditorContext,journeyReturn:binding},(restored,scoped)=>this.compile!(prompt,restored,scoped??answers,surface,this.actor),answers);
+   const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,surface,{...parked.restoration_state.context as EditorContext,journeyReturn:binding},async(restored,scoped)=>{
+        await markProjectReturn(this.ctx,state,task,restored);
+        return this.compile!(prompt,restored,scoped??answers,surface,this.actor);
+      },answers);
    const originRecordRevisions=await Promise.all(parked.origin.record_revisions.map(async source=>{const record=await this.read(source.record_id);if(record.meta?.contentSha!==source.revision&&record.meta?.commitSha!==source.revision)throw new AgentRuntimeError('The original working records changed before placement review.');return {...source,...(object(record.payload).kind==='run'?{placementSnapshot:object(record.payload)}:{})}}));
    state=await this.runtime.recordContinuation(id,taskId,action.actionId,{originRecordRevisions,deliveryId:'delivery-'+action.actionId,result,answer,prompt,labwareBinding:binding});task=this.task(state,taskId);action=this.action(task,action.actionId);
   }

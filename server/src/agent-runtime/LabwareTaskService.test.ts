@@ -55,7 +55,11 @@ it('saves definition and product separately and returns one exact product-backed
  await expectControllerJourney(f.ctx,f.root,actor,finished,'labware-creation');
  expect(finished.projection.route).toContain('/runs/RUN-LABWARE-TASK');expect(finished.state.activeTaskId).toBe(taskId);expect(action.boundResult).toMatchObject({stage:'saved',references:{definition:{recordKind:'labware-definition'},product:{recordKind:'vendor-product'}}});
  expect((action.continuation!.result as AgentResult).events).toHaveLength(1);expect(action.continuation!.labwareBinding).toMatchObject({productId:action.boundResult!.references.product!.recordId,definitionId:action.boundResult!.references.definition!.recordId});
- expect(await f.ctx.store.list({kind:'labware-instance'})).toHaveLength(0);expect(await f.ctx.store.get(f.context.eventGraphId!)).toEqual(f.graph);
+ expect(await f.ctx.store.list({kind:'labware-instance'})).toHaveLength(0);
+ // gitCommit identifies the repository snapshot, which includes the new product.
+ // Compare every graph field including both content revisions across snapshots.
+ const graph=await f.ctx.store.get(f.context.eventGraphId!);
+ expect(graph).toEqual({...f.graph,meta:{...f.graph!.meta,gitCommit:graph!.meta.gitCommit}});
  expect((await f.make().advance(id,{taskId})).state).toEqual(finished.state);expect(f.compile).toHaveBeenCalledTimes(1);
  expect((await save(f,defined,'product',product)).state).toEqual(finished.state);expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(1);
 });

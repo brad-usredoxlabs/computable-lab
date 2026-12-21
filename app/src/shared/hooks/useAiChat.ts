@@ -852,6 +852,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const prepareTaskTurn=useRef(taskController?.prepareTurn);prepareTaskTurn.current=taskController?.prepareTurn
   const taskDeliveryRef=useRef<TaskOwner|null>(null)
   const taskSourcesRef=useRef<TaskDelivery['originRecordRevisions']>(undefined)
+  const deliveryGeneration = useRef(0)
   const restoringTasks=useRef(new Map<string,Promise<void>>())
   const deliveredTasks=useRef(new Set<string>())
   const taskSettlement=useRef<Promise<void>>(Promise.resolve())
@@ -1100,6 +1101,9 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   scopeStatusRef.current = scopeStatus ?? 'settled'
 
   const resetChatState = useCallback(() => {
+    deliveryGeneration.current++
+    abortRef.current?.abort()
+    setIsStreaming(false)
     setMessages([])
     // L2-PROSE-SHORTHAND-SALVAGE-1: a transcript wipe (switchThread /
     // newThread / re-key) also drops the recovery marker — it belonged to the
@@ -1587,24 +1591,32 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // ------------------------------------------------------------------
   const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
     activeThread.scope !== (scope ?? '') || !hydratedRef.current))
-  useEffect(()=>{deliveredTasks.current.clear();taskDeliveryRef.current=null},[endpoint,scope,activeThread?.id])
+  useEffect(()=>{
+    deliveredTasks.current.clear()
+    taskDeliveryRef.current=null
+    return () => { deliveryGeneration.current++ }
+  },[endpoint,scope,activeThread?.id])
   const receiveTaskContinuation=useCallback((delivery:TaskDelivery,interaction:TaskOwner,mode:'dialogue'|'preview'='preview')=>{
-    const key=[interaction.conversationId,interaction.taskId,delivery.deliveryId].join(':')
+    const generation = deliveryGeneration.current
+    const thread = activeThreadRef.current
+    const current = () => generation === deliveryGeneration.current && thread === activeThreadRef.current
+    const key=[generation,interaction.conversationId,interaction.taskId,delivery.deliveryId].join(':')
     const pending=restoringTasks.current.get(key);if(pending)return pending
     const operation=(async()=>{
     if(isThreadLoading||isStreaming)throw new Error('The original conversation is still loading.')
     if(deliveredTasks.current.has(delivery.deliveryId))return
     const submittedScope=proposalScopeRef.current
     const result=delivery.result
-    if(result.workstateProposal&&mode!=='dialogue'){if(!workstateProposalRef.current)throw new Error('This surface cannot review the saved workspace request.');await workstateProposalRef.current(result.workstateProposal)}
-    if(result.gcReviewProposal){if(!gcReviewRef.current)throw new Error('Open the conversation-owned GC review before changing its fields.');await gcReviewRef.current(result.gcReviewProposal,delivery.deliveryId)}
-    if(result.runExecutionProposal&&mode!=='dialogue'){if(!runExecutionRef.current)throw new Error('This surface cannot review execution observations.');await runExecutionRef.current(result.runExecutionProposal)}
-    if(result.protocolMethodProposal&&mode!=='dialogue'){if(!protocolMethodRef.current)throw new Error('This surface cannot review a reusable method operation.');await protocolMethodRef.current(result.protocolMethodProposal)}
+    if(result.workstateProposal&&mode!=='dialogue'){if(!workstateProposalRef.current)throw new Error('This surface cannot review the saved workspace request.');await workstateProposalRef.current(result.workstateProposal);if(!current())return}
+    if(result.gcReviewProposal){if(!gcReviewRef.current)throw new Error('Open the conversation-owned GC review before changing its fields.');await gcReviewRef.current(result.gcReviewProposal,delivery.deliveryId);if(!current())return}
+    if(result.runExecutionProposal&&mode!=='dialogue'){if(!runExecutionRef.current)throw new Error('This surface cannot review execution observations.');await runExecutionRef.current(result.runExecutionProposal);if(!current())return}
+    if(result.protocolMethodProposal&&mode!=='dialogue'){if(!protocolMethodRef.current)throw new Error('This surface cannot review a reusable method operation.');await protocolMethodRef.current(result.protocolMethodProposal);if(!current())return}
     const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
     const hasProposal=mode!=='dialogue'&&result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
     if(hasProposal&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
     if(hasProposal){
       const labwareRecords=await taskLabwareRecords(result,interaction,delivery.deliveryId,delivery.labwareBinding,delivery.originRecordRevisions??delivery.labwareBinding?.checkpoint?.originRecordRevisions,aiContextRef.current.surfaceContext.labwares)
+      if(!current())return
       if(submittedScope!==proposalScopeRef.current)throw new Error('The original working context changed while restoring its preview.')
       onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(Object.keys(labwareRecords).length?{labwareRecords}:{}),...(result.resolvedLabwares?{resolvedLabwares:result.resolvedLabwares}:{}),...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
       stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
@@ -1681,6 +1693,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       const revising = options?.taskPurpose!=='new-task'&&(previewEvents.length > 0 || previewLabwareAdditions.length > 0)
       let boundTurn:TaskTurn|undefined
       const boundThread=activeThreadRef.current
+      const generation = deliveryGeneration.current
+      const stillSelected = () => generation === deliveryGeneration.current && boundThread === activeThreadRef.current
       // A deck Apply can publish its graph before its conversation task is
       // completed. Do not bind the next request to that finishing task.
       try{await taskSettlement.current}catch{
@@ -1691,6 +1705,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         try{boundTurn=await prepareTaskTurn.current?.({endpoint,threadId:boundThread.id,...(boundThread.scope?{scope:boundThread.scope}:{})},options?.taskPurpose)}
         catch(cause){setHonestWall((cause as Error).message);return}
       }
+      if (!stillSelected()) return
       let turnMode:'dialogue'|'preview'=boundTurn&&boundTurn.purpose!=='new-task'&&(boundTurn.actionId||boundTurn.purpose==='continue')?'dialogue':'preview'
       // L2-CHAT-1 FIX1 D3: the staged draft's source prompt rides back as
       // `currentPreviewDraft.sourcePrompt` (the legacy pane's shape) — captured
@@ -1780,8 +1795,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // context builders below run inside it, so a rejection there settles
       // the turn (flag cleared in the finally) instead of leaking the flag
       // and permanently suppressing every re-key reset.
-      try {
       const controller = new AbortController()
+      try {
       abortRef.current = controller
 
       await waitForNextPaint()
@@ -1937,7 +1952,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           // the server drop survives a cold reload.)
           resendAnswers,
         )) {
+          if (!stillSelected()) return
           if(event.type==='agent_task'){
+            const binding = event.view.state.binding
+            if (boundThread && (binding.threadId !== boundThread.id || binding.endpoint !== endpoint ||
+                (binding.scope ?? '') !== boundThread.scope)) continue
             persistedIdsRef.current.add(assistantId)
             taskObserver.current?.(event.view)
             const owned=event.view.state.tasks.find(task=>task.taskId===event.view.state.activeTaskId)
@@ -1952,6 +1971,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             if(delivery){
               if(delivery.result.workstateProposal&&turnMode!=='dialogue'&&!deliveredTasks.current.has(delivery.deliveryId)){if(!workstateProposalRef.current)throw new Error('This surface cannot review the saved workspace request.');await workstateProposalRef.current(delivery.result.workstateProposal);deferredWorkstate=null}
               if(delivery.result.gcReviewProposal&&!deliveredTasks.current.has(delivery.deliveryId)){if(!gcReviewRef.current)throw new Error('Open the conversation-owned GC review before changing its fields.');await gcReviewRef.current(delivery.result.gcReviewProposal,delivery.deliveryId)}
+              if (!stillSelected()) return
               deliveredTasks.current.add(delivery.deliveryId)
               if(turnMode!=='dialogue')taskDeliveryRef.current={conversationId:event.view.state.conversationId,taskId:owned!.taskId}
               persistedIdsRef.current.add(delivery.deliveryId)
@@ -2678,6 +2698,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           }
         }
       } catch (err: unknown) {
+        if (!stillSelected()) return
         if ((err as Error).name === 'AbortError') {
           setMessages((prev) =>
             prev.map((m) =>
@@ -2700,11 +2721,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           )
         }
       } finally {
-        setIsStreaming(false)
-        abortRef.current = null
-        // LEG F: the turn has settled (done / error / cancel) — re-key
-        // resets regain their full pre-fix behavior from here on.
-        turnInFlightRef.current = false
+        if (abortRef.current === controller) {
+          setIsStreaming(false)
+          abortRef.current = null
+          turnInFlightRef.current = false
+        }
       }
     },
     [isStreaming, isThreadLoading, endpoint, previewEvents, messages]

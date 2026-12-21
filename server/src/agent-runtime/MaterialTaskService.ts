@@ -1,3 +1,4 @@
+import {markProjectReturn} from './JourneyDestination.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -255,7 +256,10 @@ export class MaterialTaskService {
       const prompt=String(task.context.intentPrompt??task.prompt);
       if(action.compositionStep)return this.view(await this.runtime.recordCompositionReturn(id,taskId,action.actionId,{answer,context:{...original,materialReturn:binding}}));
       if(!this.compile)throw new AgentRuntimeError('The agent continuation is temporarily unavailable. The saved intake is preserved.',503);
-      const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,task.context.surface as AiSurface,{...original,materialReturn:binding},(context,scoped)=>this.compile!(prompt,context,scoped??answers,task.context.surface as AiSurface,this.actor),answers);
+      const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,task.context.surface as AiSurface,{...original,materialReturn:binding},async(context,scoped)=>{
+        await markProjectReturn(this.ctx,state,task,context);
+        return this.compile!(prompt,context,scoped??answers,task.context.surface as AiSurface,this.actor);
+      },answers);
       state=await this.runtime.recordContinuation(id,taskId,action.actionId,{deliveryId:`delivery-${action.actionId}`,result,answer,prompt});
       task=this.task(state,taskId);action=this.action(task,action.actionId);
     }

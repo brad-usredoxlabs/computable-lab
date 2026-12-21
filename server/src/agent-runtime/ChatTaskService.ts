@@ -115,7 +115,7 @@ export class ChatTaskService {
     {surface,path:origin.pathname,project:object(context).projectId}),
     action:followup?reference?.actionId:null,sources:sources.map(s=>[s.recordId,s.revision])});
   const turn:ChatTurn={...(scientificIntent?{scientificIntent}:{}),...(answers.length?{answers}:{}),discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context,...(planningChat&&submitted?.length?{submitted}:{})}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
-  const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
+  const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{...(project?{conversationProjectId:project.recordId}:{}),originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
   const task=state.tasks.find(task=>followup?task.taskId===reference!.taskId:task.requestId===requestId)!;

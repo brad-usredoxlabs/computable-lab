@@ -1,3 +1,4 @@
+import {journeyDestination,projectJourneyScope} from './JourneyDestination.js';
 import {independentAfterIntake} from './compositionTypes.js';
 import {createHash} from 'node:crypto';
 // RFC 9562 UUID v5, URL namespace; matches the browser's uuid.v5 placement key.
@@ -30,7 +31,8 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  if(!task)throw new AgentRuntimeError('This conversation has no task.',404);
  const action=task.actions.find(action=>action.actionId===task.currentActionId);
  const latestSaved=task.actions.filter(a=>a.status==='consumed'&&a.continuation).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)).at(-1),genomics=object(parse(readFileSync(new URL('../../../config/sequence-analysis/journey.yaml',import.meta.url),'utf8')).transitions);
- let route=String(task.context.originRoute??'');
+ const originRoute=journeyDestination(ctx,state,task);
+ let route=originRoute;
  const workspace=object(task.context.workspaceProjection),workspaceSurface=typeof workspace.surfaceId==='string'?loadDefaultSurfacesRegistry(ctx.schemaDir).get(workspace.surfaceId):undefined;
  if(!action&&workspaceSurface){const input=object(workspace.input),pattern=[workspaceSurface.path,...(workspaceSurface.paths??[])].find(path=>[...path.matchAll(/:([A-Za-z0-9_]+)/g)].every(m=>typeof input[m[1]!] ==='string'));if(pattern)route=pattern.replace(/:([A-Za-z0-9_]+)/g,(_match,key:string)=>encodeURIComponent(String(input[key])));}
 
@@ -81,7 +83,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).requirementsReview||(proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
  const nextIntake=independentAfterIntake(task.composition,task.actions,action);
- return {state,projection:{...(nextIntake?{nextAfterIntake:nextIntake.query}:{}),route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
+ return {state,projection:{...(nextIntake?{nextAfterIntake:nextIntake.query}:{}),route:url.pathname+url.search+url.hash,originRoute,binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata
@@ -99,6 +101,8 @@ export async function readAgentTask(ctx:AppContext,root:string,actor:string,id:s
    if(!await ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError('Task source access denied.',403);
    return record;
   };
+  const project=task && projectJourneyScope(state,task);
+  if(project && object((await read(project)).payload).kind!=='study')throw new AgentRuntimeError('The conversation project is unavailable.');
   if(task?.status==='active'&&delivery){
    if(task.composition?.status==='completed'){const {verifyComposition}=await import('./CompositionCompiler.js');await verifyComposition(ctx,state,task,{completed:true,checkSources:false});}
    const result=delivery.result as AgentResult,events=result.events??[],ref=task.context.checkpoint as unknown as JourneyCheckpointRef|undefined;

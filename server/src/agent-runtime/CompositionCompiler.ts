@@ -1,3 +1,4 @@
+import {projectJourneyScope} from './JourneyDestination.js';
 import {factRequestId} from '../ai/clarificationIdentity.js';
 import {compositionResumeOwners} from './CompositionResumeOwners.js';
 import type {AppContext} from '../server.js';
@@ -66,11 +67,7 @@ export async function compositionCandidates(ctx:AppContext,root:string,actor:str
 export function compositionOrigin(state:AgentTaskState,task:RuntimeTask){
  const surface=String(task.context.surface??'');
  if(surface!=='analysis')return surface==='project-details'?'':surface;
- const editor=object(task.context.editorContext),id=state.binding.scope;
- if(!id||editor.activeTabKind!=='project-details'||editor.studyId!==id||editor.recordId!==id||
-    editor.runId||editor.eventGraphId||!task.chatTurn?.sources.some(s=>s.recordId===id))return '';
- const route=new URL(String(task.context.originRoute),'http://task.invalid');
- return route.pathname==='/project/'+encodeURIComponent(id)?'project-details':'';
+ return projectJourneyScope(state,task)?'project-details':'';
 }
 
 export async function compileComposition(ctx:AppContext,root:string,actor:string,state:AgentTaskState,task:RuntimeTask,raw:unknown,preflightDiagnostics:CompilerDiagnostic[]=[]):Promise<CompositionState>{

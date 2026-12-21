@@ -22,7 +22,7 @@ import type {AgentResult,EditorContext} from '../ai/types.js';
 
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],keys:string[]=[];
 afterEach(async()=>{vi.restoreAllMocks();keys.splice(0).forEach(clearHeldShorthandIntent);await Promise.all(fixtures.splice(0).map(f=>f.close()));});
-async function setup(mixed=false,cold=false,project=false){
+async function setup(mixed=false,cold=false,project:boolean|string=false){
  const f=await recordHarness();fixtures.push(f);const actor='USR-CONTRACT',root=join(f.root,'var/ai-threads');
  await create(f.ctx,'event-graph',{kind:'event-graph',id:'EVG-COMPOSITION',name:'Original',events:[],labwares:[]});
  await create(f.ctx,'run',{kind:'run',recordId:'RUN-COMPOSITION',title:'Original',status:'planned',methodEventGraphId:'EVG-COMPOSITION',createdBy:actor});
@@ -35,8 +35,8 @@ async function setup(mixed=false,cold=false,project=false){
  if(project){
    await create(f.ctx,'study',{kind:'study',recordId:'STU-ARCHIVE',shortSlug:'archive',title:'Archive'});
    delete context.runId;delete context.eventGraphId;
-   Object.assign(context,{recordId:'STU-ARCHIVE',studyId:'STU-ARCHIVE',activeTabKind:'project-details'});
-   Object.assign(context.journeyThread!,{endpoint:'browser',scope:'STU-ARCHIVE',originRoute:'/project/STU-ARCHIVE'});
+   if(project===true)Object.assign(context,{recordId:'STU-ARCHIVE',studyId:'STU-ARCHIVE',activeTabKind:'project-details'});
+   Object.assign(context.journeyThread!,{endpoint:'browser',scope:'STU-ARCHIVE',originRoute:typeof project==='string'?project:'/project/STU-ARCHIVE'});
  }
  const key=deriveContextCacheKey(surface,context);keys.push(key);holdShorthandIntent(key,{yaml,doc:parseShorthandForChat(yaml),clarifications:facts});
  const result:AgentResult={success:true,events:[],notes:[],clarificationRequests:facts.map(fact=>({id:factRequestId(fact),kind:mixed&&fact.actionLocation.argument==='labware'?'labware':'material',prompt:'Clarify '+fact.label,query:fact.label,options:[],absence:{mention:fact.label,reason:'Missing'}}))};
@@ -71,11 +71,16 @@ it('normalizes an exact echo of a supplied origin but refuses a fabricated check
  const forged=structuredClone(proposal);forged.steps[0]!.inputs.origin.value.checkpoint.threadId='different-thread';
  expect((await f.propose(forged)).state.tasks[0]!.composition!.status).toBe('blocked');
 });
-it.each([false,true])('advances from real selections through one objective and compiles only after both steps, including a lost acknowledgement and restart (project=%s)',async project=>{
+it.each([false,true,'/lab/labware/new?journeyMap=old&prefillName=other','/settings'])('advances from real selections through one objective and compiles only after both steps, including a lost acknowledgement and restart (project=%s)',async project=>{
  const f=await setup(false,false,project);let view=await f.start();const taskId=f.taskId;
  expect(view.state.activeTaskId).toBe(taskId);expect(view.projection.route).toContain('/ingestion/materials');
  await create(f.ctx,'material',{kind:'material',id:'MAT-PLAN-FIRST',name:'first ingredient',domain:'chemical'});
  await create(f.ctx,'material',{kind:'material',id:'MAT-PLAN-SECOND',name:'second ingredient',domain:'chemical'});
+ if(project){
+   const reloaded=await f.make().get(f.id);
+   expect(reloaded.projection.originRoute).toBe('/project/STU-ARCHIVE');
+   expect(reloaded.projection.route).toBe(view.projection.route);
+ }
  const first=view.state.tasks[0]!.currentActionId!;
  const input={taskId,actionId:first,expectedRevision:view.state.revision,recordId:'MAT-PLAN-FIRST'};
  view=await f.controller().dispatch(f.id,'select',input) as typeof view;
@@ -310,3 +315,27 @@ it('attaches a finished background draft without moving the active project form'
  expect(restored.state.tasks[0]!.actions.find(a=>a.actionId===actionId)).toMatchObject({review,status:'suspended'});
  expect(f.compile).not.toHaveBeenCalled();
 })
+
+it('resumes one project checkpoint from a different workspace without creating a plan or writing a graph', async()=>{
+ const f=await setup(false,false,'/lab/labware/new?journeyMap=other');
+ const question=f.result.clarificationRequests![0]!;
+ await create(f.ctx,'material',{kind:'material',id:'MAT-PLAN-FIRST',name:'first ingredient',domain:'chemical'});
+ const opened=await f.controller().start({adapterId:'material-acquisition',input:{
+   checkpoint:question.pendingCheckpoint,requestId:question.id,doorId:'add-from-vendor-or-ontology'
+ }}) as Awaited<ReturnType<typeof f.start>>;
+ const restored=await f.make().get(f.id);
+ expect(restored.state.activeTaskId).toBe(f.taskId);
+ expect(restored.projection.route).toBe(opened.projection.route);
+ const input={taskId:f.taskId,actionId:restored.state.tasks[0]!.currentActionId,expectedRevision:restored.state.revision,recordId:'MAT-PLAN-FIRST'};
+ const view=await f.controller().dispatch(f.id,'select',input) as typeof restored;
+ expect(view.projection.originRoute).toBe('/project/STU-ARCHIVE');
+ expect(view.projection.route).not.toContain('journeyMap');
+ expect(view.projection.delivery?.payload.result).toMatchObject({success:true,events:[]});
+ const remaining=(view.projection.delivery?.payload.result as AgentResult).clarificationRequests??[];
+ expect(remaining.map(request=>request.id)).toContain(f.result.clarificationRequests![1]!.id);
+ expect(remaining.map(request=>request.id)).not.toContain(question.id);
+ expect(view.state.tasks[0]!.composition).toBeUndefined();
+ await f.controller().dispatch(f.id,'select',input);
+ expect(f.compile).toHaveBeenCalledTimes(1);
+ expect((await f.ctx.store.get('EVG-COMPOSITION'))!.payload.events).toEqual([]);
+});

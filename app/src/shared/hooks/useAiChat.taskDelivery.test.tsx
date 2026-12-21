@@ -148,3 +148,21 @@ it.each([false,true])('waits for deck acceptance before binding the next request
  expect(agentTaskApi.settle).toHaveBeenCalledTimes(lostAck?2:1)
  expect(vi.mocked(streamAssist).mock.calls[0][2].agentTaskTurn).toEqual({conversationId:state.conversationId,taskId:'TASK-first',expectedRevision:4,purpose:'new-task'})
 })
+
+it('drops a late restore after a thread switch in the same scope',async()=>{
+ let release!:()=>void
+ const waiting=new Promise<void>(resolve=>{release=resolve})
+ const onGcReviewProposal=vi.fn(()=>waiting)
+ const {result}=renderHook(()=>useAiChat({endpoint:'browser',scope:'STU-late',aiContext:{surface:'analysis',summary:'Review',surfaceContext:{}},onGcReviewProposal}))
+ await waitFor(()=>expect(result.current.isThreadLoading).toBe(false))
+ const delivery={deliveryId:'old-review',prompt:'Before switching',result:{success:true,events:[],gcReviewProposal:{},notes:['Old thread']}}
+ const owner={conversationId:'CNV-old',taskId:'TASK-old'}
+ const pending=result.current.receiveTaskContinuation!(delivery,owner)
+ expect(result.current.receiveTaskContinuation!(delivery,owner)).toBe(pending)
+ act(()=>result.current.switchThread!('new-thread'))
+ await waitFor(()=>expect(result.current.threadId).toBe('new-thread'))
+ await act(async()=>{release();await pending})
+ expect(onGcReviewProposal).toHaveBeenCalledTimes(1)
+ expect(result.current.messages.some(m=>m.id===delivery.deliveryId)).toBe(false)
+ expect(result.current.previewEvents).toEqual([])
+})
