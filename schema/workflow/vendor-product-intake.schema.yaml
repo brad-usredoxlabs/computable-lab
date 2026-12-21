@@ -33,7 +33,9 @@ $defs:
     type: object
     additionalProperties: false
     required: [url, title]
+    not: {required: [labwareDraft, task]}
     properties:
+      labwareDraft: {const: true}
       url: {type: string, format: uri, pattern: '^https?://'}
       title: {type: string, minLength: 1}
       snippet: {type: string}

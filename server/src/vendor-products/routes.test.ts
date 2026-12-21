@@ -54,6 +54,10 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   const text='Clofibrate\nFixture Vendor\nTEST-123\nCAS 637-07-0\nMolecular weight 242.70 g/mol.';
   const before=await productSnapshot(),calls=vi.mocked(fetch).mock.calls.length;
   const response=await post('/api/vendor-product-intake',{url:'https://vendor.example/pasted',title:'Pasted fixture',pastedSource:{text}});
+  const labware=await post('/api/vendor-product-intake',{url:'https://vendor.example/fixture',title:'Labware fixture',pastedSource:{text},labwareDraft:true});
+  expect(labware.statusCode,labware.payload).toBe(200);
+  expect(labware.json()).toMatchObject({requiresReview:true,extractionId:expect.stringMatching(/^XDR-/)});
+  expect(labware.json().compiled).toBeUndefined();
   expect(response.statusCode,response.payload).toBe(200);
   expect(vi.mocked(fetch).mock.calls).toHaveLength(calls);
   const result=response.json();expect(result.compiled.canAccept,JSON.stringify(result.compiled.diagnostics)).toBe(true);

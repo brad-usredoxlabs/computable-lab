@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSelection } from '../../context/SelectionContext'
-import { resolveMaterial } from './resolvers'
+import { resolveMaterial, resolveLabwareProduct } from './resolvers'
 import { SlashSuggestionList, type SlashSuggestionListHandle } from './SlashSuggestionList'
 import type { SlashResolverContext, SlashSuggestion, VendorSearchStatus } from './types'
 import './MaterialSearch.css'
@@ -24,7 +24,8 @@ const vendorStatusText: Record<VendorSearchStatus, string> = {
 
 /** The /m resolver and list, presented as a search surface. Selecting a row
  * only stages it; the caller owns explicit acceptance and any writes. */
-export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds, disabled = false, onQueryChange, onSelect }: {
+export function MaterialSearch({ labwareProduct = false, initialQuery = '', materialLayer, allowedKinds, disabled = false, onQueryChange, onSelect }: {
+  labwareProduct?: boolean
   initialQuery?: string
   materialLayer?: SlashResolverContext['materialLayer']
   allowedKinds?: readonly string[]
@@ -54,7 +55,8 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
       })
     }
     const timer = window.setTimeout(() => {
-      resolveMaterial(query, {
+      const resolve = labwareProduct ? resolveLabwareProduct : resolveMaterial
+      resolve(query, {
         selection, signal: controller.signal, onUpdate: merge,
         onVendorStatus: status => { if (!controller.signal.aborted) setVendorStatus(status) },
         ...(materialLayer ? { materialLayer } : {}),
@@ -64,19 +66,19 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [query, selection, materialLayer])
+  }, [query, selection, materialLayer, labwareProduct])
   const permitted = allowedKinds ? items.filter(item => item.mention.type === 'material' && allowedKinds.includes(item.mention.entityKind)) : items
   const visible = source === 'all' ? permitted : permitted.filter(item => resultSource(item) === source)
   return <div className="material-search-page">
-    <label>Search materials<input ref={input} autoFocus disabled={disabled} value={query} placeholder="Material name or catalog number"
+    <label>{labwareProduct ? 'Search labware products' : 'Search materials'}<input ref={input} autoFocus disabled={disabled} value={query} placeholder={labwareProduct ? 'Product name, catalog number or URL' : 'Material name or catalog number'}
       onChange={event => { setQuery(event.target.value); onQueryChange?.(event.target.value) }} onKeyDown={event => { if (list.current?.onKeyDown(event.nativeEvent)) event.preventDefault() }} /></label>
-    <div className="material-search-sources" role="group" aria-label="Result sources">
+    {!labwareProduct && <div className="material-search-sources" role="group" aria-label="Result sources">
       {(Object.keys(sourceLabels) as ResultSource[]).map(value => <button type="button" key={value} aria-pressed={source === value} disabled={disabled} onClick={() => setSource(value)}>
         {sourceLabels[value]} ({value === 'all' ? permitted.length : permitted.filter(item => resultSource(item) === value).length})
       </button>)}
-    </div>
+    </div>}
     {error && <p role="alert">{error}</p>}
-    {vendorStatusText[vendorStatus] && <p role="status">{vendorStatusText[vendorStatus]}</p>}
-    <SlashSuggestionList ref={list} items={visible.map(item => disabled ? { ...item, disabled: true } : item)} loading={loading || source === 'vendor' && vendorStatus === 'searching'} command={item => { input.current?.blur(); onSelect(item) }} emptyLabel={source === 'vendor' ? 'No vendor products found for this search. Try a supplier name or catalog number.' : source === 'local' ? 'No saved materials match this search.' : 'No matches. Try a material name, synonym or catalog number.'} />
+    {vendorStatusText[vendorStatus] && <p role="status">{labwareProduct ? vendorStatusText[vendorStatus].split('.')[0] : vendorStatusText[vendorStatus]}</p>}
+    <SlashSuggestionList ref={list} items={visible.map(item => disabled ? { ...item, disabled: true } : item)} loading={loading || (labwareProduct || source === 'vendor') && vendorStatus === 'searching'} command={item => { input.current?.blur(); onSelect(item) }} emptyLabel={labwareProduct || source === 'vendor' ? 'No vendor products found for this search. Try a supplier name or catalog number.' : source === 'local' ? 'No saved materials match this search.' : 'No matches. Try a material name, synonym or catalog number.'} />
   </div>
 }

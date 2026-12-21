@@ -64,4 +64,5 @@
 }
 
 
-.journey-map-group{max-height:45vh;max-height:45dvh;overflow:auto;flex-shrink:0;min-width:0}.journey-map-group>.journey-map{max-height:none;overflow:visible}
+.journey-map-group{max-height:45vh;max-height:45dvh;overflow:auto;flex-shrink:0;min-width:0}.journey-map-group>.journey-map{max-height:none;overflow:visible}.journey-map__back { flex:none; cursor:pointer; border:1px solid var(--cl-border); border-radius:6px; padding:5px 9px; color:var(--cl-accent); background:var(--cl-bg); font:inherit; font-weight:600; }
+.journey-map__back:hover { border-color:currentColor; }

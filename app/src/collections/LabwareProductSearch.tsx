@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { parse } from 'yaml'
 import registry from '../../../config/ingestion/vendor-documents.yaml?raw'
 import { catalogIdentity } from '../../../server/src/vendor-products/catalogIdentity'
 import type { VendorExaHit } from '../shared/api/client'
-import { useVendorExaSearch } from '../shared/vendor-exa/useVendorExaSearch'
+import { MaterialSearch } from '../shared/taptab/slashMenu/MaterialSearch'
+import { vendorProductApi } from '../shared/api/vendorProductClient'
+import { pendingProductJob } from '../shared/api/productJobs'
 import { CatalogPicker, categoryPath } from '../editor/material/CatalogPicker'
 import './LabwareProductSearch.css'
 
@@ -22,6 +24,9 @@ export interface LabwareChoice {
   url: string
   vendor: string
   catalog: string
+  extractionId?: string
+  sources?: Array<{id:string; title:string}>
+  warnings?: string[]
 }
 
 function choice(title: string, url: URL): LabwareChoice {
@@ -29,61 +34,81 @@ function choice(title: string, url: URL): LabwareChoice {
   return { title, url: url.href, vendor: known?.vendor ?? '', catalog: known?.catalog_number ?? '' }
 }
 
-export function LabwareProductSearch({initial, selected, onPick}: {
+export function LabwareProductSearch({initial, selected, onPick, onDraft}: {
   initial: string
   selected: LabwareChoice | null
   onPick: (product: LabwareChoice | null) => void
+  onDraft: (product: LabwareChoice) => void
 }) {
   const [text, setText] = useState(initial)
-  const [query, setQuery] = useState('')
   const [category, setCategory] = useState<VendorExaHit | null>(null)
-  const {exaResults, loading, configured, error} = useVendorExaSearch({category:'labware', controlled:{query}})
-  const results = exaResults.filter(item => webLink(item.url))
+  const [error, setError] = useState('')
   const path = category && categoryPath(category.url)
   const link = webLink(text.trim())
+  const [running,setRunning] = useState(false)
+  const active = useRef<AbortController | null>(null)
+  const draftCallback = useRef(onDraft)
+  draftCallback.current = onDraft
+
+  function ingest(product: LabwareChoice, snippet?: string) {
+    active.current?.abort()
+    const controller = new AbortController()
+    active.current = controller
+    setRunning(true)
+    setError('')
+    void vendorProductApi.extract({
+      labwareDraft:true, url:product.url, title:product.title || product.url,
+      ...(snippet ? {snippet} : {}),
+    }, controller.signal).then(result => {
+      if (controller.signal.aborted) return
+      const field = (name: string) => {
+        const values = new Set(result.suggestedMappings?.filter(m => m.field === name).map(m => String(m.value).trim()).filter(Boolean))
+        return values.size === 1 ? [...values][0]! : ''
+      }
+      draftCallback.current({...product, extractionId:result.extractionId,
+        vendor:product.vendor || field('vendor'), catalog:product.catalog || field('catalog_number'),
+        sources:result.sources.map(({id,title}) => ({id,title})),
+        warnings:[...result.warnings,...result.candidate.warnings]})
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('Document intake failed. Retry or confirm the product details manually.')
+    })
+  }
+
+  useEffect(() => {
+    if (selected && !selected.extractionId && pendingProductJob({labwareDraft:true,url:selected.url})) ingest(selected)
+    return () => active.current?.abort()
+  }, [])
 
   function choose(hit: VendorExaHit) {
     if (categoryPath(hit.url)) { setCategory(hit); return }
     const url = webLink(hit.url)
     if (!url) return
+    const product = choice(hit.title, url)
     setCategory(null)
-    setQuery('')
-    onPick(choice(hit.title, url))
+    onPick(product)
+    ingest(product,hit.snippet)
   }
 
   if (selected) return <div className="labware-choice">
     <a href={selected.url} target="_blank" rel="noreferrer">{selected.title || selected.url} ↗</a>
-    <button type="button" onClick={() => onPick(null)}>Change product</button>
+    <button type="button" onClick={() => {active.current?.abort();onPick(null)}}>Change product</button>
+    {selected.extractionId ? <>
+      <a href={'/record/'+encodeURIComponent(selected.extractionId)} target="_blank" rel="noreferrer">Review document draft ↗</a>
+      {selected.sources?.map(source => <a key={source.id} href={'/record/'+encodeURIComponent(source.id)} target="_blank" rel="noreferrer">{source.title}</a>)}
+      {selected.warnings?.map((warning,i) => <small key={i}>{warning}</small>)}
+    </> : error || !running ? <>
+      {error && <p role="alert">{error}</p>}
+      <button type="button" onClick={()=>ingest(selected)}>{error ? 'Retry document intake' : 'Ingest documents'}</button>
+    </> : <small role="status">Ingesting documents in the background. You can save the product separately.</small>}
     <small>Check the vendor and catalog number against the listing before saving.</small>
   </div>
   if (category && path) return <CatalogPicker labware candidate={category} path={path}
     onPick={async hit => choose(hit)} onBack={() => setCategory(null)} />
 
-  return <section className="catalog-picker labware-search">
-    <form onSubmit={event => {
-      event.preventDefault()
-      if (link) choose({id:link.href, url:link.href, title:'', source:'exa', category:'labware'})
-      else setQuery(text.trim())
-    }}>
-      <label htmlFor="labware-search">Search vendor catalogs or paste a product link</label>
-      <input id="labware-search" type="search" value={text} onChange={e => {setText(e.target.value); setQuery('')}} />
-      <button disabled={text.trim().length < 2 || loading || (!link && text.includes('://'))}>
-        {link ? 'Use product link' : 'Search vendors'}
-      </button>
-    </form>
-    {query && (loading ? <p role="status">Searching vendor catalogs…</p> :
-      !configured || error ? <p role="status">Vendor search is unavailable. Paste a product link or enter the details below.</p> :
-      !results.length ? <p role="status">No results. Try a manufacturer or catalog number.</p> :
-      <ul className="catalog-picker__list">{results.map(hit => {
-        const url = new URL(hit.url)
-        const product = choice(hit.title, url)
-        return <li key={hit.id}>
-          <button type="button" onClick={() => choose(hit)}>
-            <span>{hit.title}<small>{product.vendor || url.hostname}</small></span>
-            <code>{product.catalog}</code><span aria-hidden="true">›</span>
-          </button>
-        </li>
-      })}</ul>)}
-    <small>Or enter the vendor and catalog number below.</small>
+  return <section className="labware-search">
+    <MaterialSearch labwareProduct initialQuery={text} onQueryChange={setText}
+      onSelect={item=>{if(item.vendorCandidate)choose(item.vendorCandidate)}} />
+    {link && <button type="button" onClick={()=>choose({id:link.href, url:link.href, title:'', source:'exa', category:'labware'})}>Use product link</button>}
+    <small>Select a result to ingest its documents, paste a product link, or enter the details below.</small>
   </section>
 }

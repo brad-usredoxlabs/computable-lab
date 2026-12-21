@@ -15,6 +15,7 @@ import { storedSourceUrl, type DocumentCandidate } from './VendorDocumentRegistr
 import { exaGetContents, resolveExaConfig } from '../integrations/exa.js';
 
 export interface ProductIntakeRequest {
+  labwareDraft?: true;
   task?: {conversationId: string; taskId: string; actionId: string};
   url: string; title: string; snippet?: string; documentUrl?: string; documentKind?: string; priorExtractionId?: string;
   upload?: { fileName: string; contentBase64: string };

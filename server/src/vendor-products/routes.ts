@@ -87,6 +87,9 @@ export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: App
           acquired.sources = [...new Map([...acquired.sources, selection].map(source => [`${source.id}:${source.documentKind}`, source])).values()];
           stage?.('Extracting facts from '+acquired.sources.length+' sources');
           const extracted = await extractProductCandidate(ctx, actorId, request.body, acquired.sources, { client: createInferenceClient({ ...inference, streamMaxMs:inference.streamMaxMs??300_000 }), inference }, reviewedMappings ? { mappings: reviewedMappings, facts: previousFacts } : undefined);
+          // Labware owns its definition-backed save. Never stage a second,
+          // material-backed product for the same catalog selection.
+          if(request.body.labwareDraft)return {...extracted,requiresReview:true,warnings:acquired.warnings};
           stage?.('Checking the draft');
           const compiled = await new FormDraftService(ctx, actorId).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks}});
           if(request.body.task)await taskService!.linkReview(request.body.task.conversationId,request.body.task.taskId,request.body.task.actionId,compiled,{extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks,vendorCandidate:{...vendorCandidate,url:request.body.url,title:request.body.title,id:request.body.url,category:'catalog',source:'exa'},...(request.body.pastedSource||request.body.documentUrl||request.body.upload?{pastedSource:null,pastedDocumentKind:null}:{}),...(request.body.pastedSource?{paused:true}:{})});

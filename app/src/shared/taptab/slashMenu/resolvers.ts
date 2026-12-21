@@ -78,6 +78,14 @@ const MATERIAL_PAGE = 12
  * byte-stability guarantee for delimiter-free queries like 'tris' or 'dmem'.
  */
 
+// The product phase already owns a saved definition. Other labware
+// definitions and material concepts cannot substitute for a catalog item.
+export const resolveLabwareProduct: SlashResolver = async (query, ctx) => {
+  const q = query.trim()
+  if (q.length >= 2 && !q.includes('://')) appendVendorExaHits(ctx, new Set(), q, 'labware')
+  return []
+}
+
 export const resolveMaterial: SlashResolver = async (query, ctx) => {
   const q = query.trim()
   const layer = ctx.materialLayer

@@ -1,6 +1,8 @@
 import {afterEach, expect, it, vi} from 'vitest'
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {VendorProductCreateModal} from './VendorProductCreateModal'
+import {vendorProductApi} from '../shared/api/vendorProductClient'
+vi.mock('../shared/api/vendorProductClient',()=>({vendorProductApi:{extract:vi.fn(()=>new Promise(()=>{}))}}))
 import {apiClient} from '../shared/api/client'
 
 vi.mock('../shared/lib/integrationFlags', () => ({exaVendorEnabled: async () => true}))
@@ -23,8 +25,9 @@ it('uses labware search and the saved definition, then submits only on explicit 
   const save = openReview()
   expect(screen.queryByTestId('vendor-product-definition-select')).toBeNull()
   expect(apiClient.searchVendorExa).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByText('Search vendors'))
-  fireEvent.click(await screen.findByText('Example plate'))
+  expect(screen.queryByText('Search vendors')).toBeNull()
+  fireEvent.mouseDown(await screen.findByText('Example plate'))
+  expect(vendorProductApi.extract).toHaveBeenCalledWith(expect.objectContaining({labwareDraft:true,url}),expect.any(AbortSignal))
   expect(apiClient.searchVendorExa).toHaveBeenCalledWith(expect.objectContaining({q:'Fixture plate',category:'labware'}))
   expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('TEST-42')
   expect(save).not.toHaveBeenCalled()
@@ -38,7 +41,7 @@ it('uses labware search and the saved definition, then submits only on explicit 
 it('accepts direct links and clears stale vendor details when changing products', () => {
   const save = openReview()
   const pick = (url:string) => {
-    fireEvent.change(screen.getByLabelText(/Search vendor catalogs/),{target:{value:url}})
+    fireEvent.change(screen.getByLabelText(/Search labware products/),{target:{value:url}})
     fireEvent.click(screen.getByText('Use product link'))
   }
   pick('https://www.thermofisher.com/order/catalog/product/ABC42')
@@ -49,4 +52,20 @@ it('accepts direct links and clears stale vendor details when changing products'
   fireEvent.click(screen.getByText('Save product and continue'))
   expect(save).not.toHaveBeenCalled()
   expect(apiClient.searchVendorExa).not.toHaveBeenCalled()
+})
+
+it('uses document suggestions for empty fields without overwriting edits or accepting a material', async () => {
+  vi.mocked(vendorProductApi.extract).mockResolvedValueOnce({
+    extractionId:'XDR-123', sources:[], warnings:[], candidate:{facts:[],warnings:[]},
+    policy:{} as import('../types/vendorProductIntake').ProductIntakePolicy,
+    suggestedMappings:[{factId:'v',field:'vendor',value:'Reported vendor'},{factId:'c',field:'catalog_number',value:'F-123'}]
+  })
+  const save=openReview()
+  fireEvent.change(screen.getByLabelText(/Search labware products/),{target:{value:'https://vendor.example/fixture'}})
+  fireEvent.click(screen.getByText('Use product link'))
+  fireEvent.change(screen.getByTestId('vendor-product-vendor-input'),{target:{value:'My edit'}})
+  expect(await screen.findByText(/Review document draft/)).toHaveAttribute('href','/record/XDR-123')
+  expect(screen.getByTestId('vendor-product-vendor-input')).toHaveValue('My edit')
+  expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('F-123')
+  expect(save).not.toHaveBeenCalled()
 })

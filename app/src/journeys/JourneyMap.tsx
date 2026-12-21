@@ -57,6 +57,10 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep,guidance}:{guid
   const steps=model.lanes.flatMap(lane=>lane.steps),current=guidance ? undefined : steps.find(step=>step.id===model.currentStepId)
   const requested=viewedStepId===undefined?localView:viewedStepId
   const selected=steps.find(step=>step.id===requested)??current??(guidance ? steps.find(step=>step.status==='expected') : undefined)??[...steps].reverse().find(step=>step.status==='completed'&&step.canOpen)??steps.at(-1)
+  const lane=model.lanes.find(item=>item.steps.some(step=>step.id===selected?.id))
+  const previous=lane?.steps.slice(0,lane.steps.findIndex(step=>step.id===selected?.id))
+    .reverse().find(step=>step.status!=='expected'&&step.status!=='cancelled')
+    ??steps.find(step=>step.id===lane?.parentStepId)
   const inspecting=!!selected&&selected.id!==current?.id
   const select=(id:string|null)=>{if(onView)onView(id);else setLocalView(id)}
   const attention=steps.filter(step=>step.attention||step.status==='attention')
@@ -81,6 +85,9 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep,guidance}:{guid
   const position=current?`Current: ${current.label}`:model.status==='completed'||!model.status&&steps.every(step=>step.status==='completed')?'Journey complete':model.status==='cancelled'?'Journey cancelled':model.status==='active'&&steps.every(step=>step.status==='completed')?'Steps saved · original request pending':'Saved journey'
   return <section className="journey-map" aria-label="Journey Map" data-testid="journey-map" onKeyDown={event=>{if(event.key==='Escape'&&detailsOpen){event.stopPropagation();closeDetails()}}}>
     <header className="journey-map__header">
+      {previous&&<button type="button" className="journey-map__back"
+        aria-label={'Previous stop: '+previous.label} title={'Inspect '+previous.label}
+        onClick={()=>{select(previous.id);openDetails()}}>← Back</button>}
       <h2 className="journey-map__title">{model.title}</h2>
       <span className="journey-map__position">{guidance?.label??position}</span>
       <button ref={toggleRef} type="button" className="journey-map__details-toggle" aria-expanded={detailsOpen} aria-controls={`${uid}-detail`} onClick={()=>detailsOpen?closeDetails():openDetails()}>Details</button>
@@ -112,7 +119,7 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep,guidance}:{guid
       <div className="journey-map__detail-heading"><h3 id={uid} ref={headingRef} tabIndex={-1}>{inspecting?'Viewing: ':''}{selected.label}</h3>{inspecting&&current&&<button type="button" onClick={()=>{select(null);setDetailsOpen(false);currentButtonRef.current?.focus()}}>Return to current</button>}</div>
       <p>{selected.description}</p>{selected.completion==='saved'&&selected.freshness&&selected.freshness!=='current'&&<p>Saved evidence retained · {selected.freshness==='needs-review'?'Inputs need review':'Evidence verification unresolved'}</p>}{selected.detail&&<p>{selected.detail}</p>}
       {selected.attention&&<p className="journey-map__attention">{selected.attention}</p>}
-      {selected.sources?.length? <details><summary>Saved records and revisions ({selected.sources.length})</summary><ul>{selected.sources.map((source,i)=><li key={source.label+':'+source.recordId+':'+source.revision+':'+i}><a href={'/record/'+encodeURIComponent(source.recordId)} target="_blank" rel="noreferrer">{source.label} · {source.recordId}</a>{source.revision&&<span> · revision <code>{source.revision}</code></span>}</li>)}</ul></details>:null}
+      {selected.sources?.length? <details key={selected.id} open={inspecting}><summary>Saved records and revisions ({selected.sources.length})</summary><ul>{selected.sources.map((source,i)=><li key={source.label+':'+source.recordId+':'+source.revision+':'+i}><a href={'/record/'+encodeURIComponent(source.recordId)} target="_blank" rel="noreferrer">{source.label} · {source.recordId}</a>{source.revision&&<span> · revision <code>{source.revision}</code></span>}</li>)}</ul></details>:null}
       {selected.canOpen&&onOpenStep&&<button type="button" className="journey-map__open" onClick={()=>onOpenStep(selected)}>Open {selected.label}</button>}
     </section>}
     {attention.length>0&&<p className="journey-map__attention">Needs attention: {attention.map(step=>step.label).join(', ')}.</p>}

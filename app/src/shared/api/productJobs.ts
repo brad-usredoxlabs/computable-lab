@@ -3,9 +3,9 @@ import { request } from './client'
 import type { TaskInteraction } from '../../types/agentTask'
 import type { ProductExtraction } from '../../types/vendorProductIntake'
 
-type Target = {url:string; task?:TaskInteraction}
+type Target = {labwareDraft?:true;url:string; task?:TaskInteraction}
 type Status = {status:'running';stage:string;elapsed:number}|{status:'ready';result:ProductExtraction}|{status:'failed';error:string}
-type Notice = {key:string;route:string;message:string;user:string|null;done:boolean}
+type Notice = {draftUrl?:string;key:string;route:string;message:string;user:string|null;done:boolean}
 let notices:Notice[]=[]
 const watching=new Map<string,symbol>()
 const listeners=new Set<()=>void>()
@@ -15,8 +15,8 @@ export function dismissJob(key:string){
   notices=notices.filter(n=>n.key!==key)
   listeners.forEach(fn=>fn())
 }
-export function jobKey({url,task}:Target){
-  return 'cl.product.'+JSON.stringify([getCurrentUserId(),task?.conversationId,task?.taskId,task?.actionId,url])
+export function jobKey({url,task,labwareDraft}:Target){
+  return (labwareDraft?'cl.labware.product.':'cl.product.')+JSON.stringify([getCurrentUserId(),task?.conversationId,task?.taskId,task?.actionId,url])
 }
 export function pendingProductJob(target:Target){
   try{return sessionStorage.getItem(jobKey(target))}catch{return null}
@@ -41,8 +41,8 @@ export async function backgroundIntake(body:Target & {title:string;documentUrl?:
     throw error
   }
   try{sessionStorage.setItem(key,id)}catch{/* The server still owns the job. */}
-  const notify=(message:string,done=false)=>{
-    notices=[...notices.filter(n=>n.key!==key),{key,user,route,message,done}]
+  const notify=(message:string,done=false,draftUrl?:string)=>{
+    notices=[...notices.filter(n=>n.key!==key),{key,user,route,message,done,...(draftUrl?{draftUrl}:{})}]
     listeners.forEach(fn=>fn())
   }
   notify('Intake queued')
@@ -53,7 +53,7 @@ export async function backgroundIntake(body:Target & {title:string;documentUrl?:
       if(watching.get(key)!==watcher)throw new Error('The review has moved to another request.')
       if(job.status==='failed')throw new Error(job.error)
       if(job.status==='ready'){
-        if(signal?.aborted)notify('Product review ready',true)
+        if(signal?.aborted)notify('Product review ready',true,body.labwareDraft?'/record/'+encodeURIComponent(job.result.extractionId):undefined)
         else dismissJob(key)
         return resumed?{...job.result,requiresReview:true}:job.result
       }

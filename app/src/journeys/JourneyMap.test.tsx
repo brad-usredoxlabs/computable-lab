@@ -125,3 +125,17 @@ it('shows an unstarted plan without selecting the last stop and previews the fir
  expect(screen.getByText('First preview')).toBeVisible()
  expect(document.querySelector('[aria-current=step]')).toBeNull()
 })
+
+it('inspects a previous stop without opening another form or advancing the journey',()=>{
+ const open=vi.fn()
+ render(<JourneyMap onOpenStep={open} model={{id:'review',title:'Review',currentStepId:'product',lanes:[{id:'main',label:'Main',steps:[
+  {id:'def',status:'completed',label:'Definition',description:'Saved dimensions',sources:[{label:'Plate',recordId:'PLATE-1'}]},
+  {id:'product',status:'current',label:'Product',description:'Product draft'}
+ ]}]}}/>)
+ fireEvent.click(screen.getByRole('button',{name:'Previous stop: Definition'}))
+ expect(screen.getByText('Saved dimensions')).toBeVisible()
+ expect(screen.getByText(/Plate · PLATE-1/)).toBeVisible()
+ expect(screen.getByRole('button',{name:'Product You are here'})).toHaveAttribute('aria-current','step')
+ fireEvent.click(screen.getByText('Return to current'))
+ expect(open).not.toHaveBeenCalled()
+})

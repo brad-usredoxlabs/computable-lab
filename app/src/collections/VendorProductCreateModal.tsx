@@ -145,6 +145,12 @@ export function VendorProductCreateModal({
           {linked && <LabwareProductSearch
             initial={String(linked.payload.display_name ?? linked.payload.name ?? '')}
             selected={selected}
+            onDraft={product => {
+              if (saving || product.url !== selected?.url) return
+              setSelected(product)
+              if (!vendor.trim()) setVendor(product.vendor)
+              if (!catalogNumber.trim()) setCatalogNumber(product.catalog)
+            }}
             onPick={product => {
               setError(null)
               setSelected(product)
