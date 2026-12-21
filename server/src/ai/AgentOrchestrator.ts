@@ -1563,7 +1563,7 @@ export function createAgentOrchestrator(
       if (goal.preview) {
         systemSections.push(
           "For exploratory and design previews, retain the scientist's own labels in shorthand. " +
-          "Ask about details that change the design. Let the compiler decide which inventory identities need confirmation. " +
+          "Keep stated grid dimensions with their container label. Leave unknown addresses unassigned. Ask about details that change the design. Let the compiler decide which inventory identities need confirmation. " +
           "Never invent record identifiers or claim that an unbound draft has been applied."
         );
       }
@@ -2001,7 +2001,7 @@ export function createAgentOrchestrator(
               );
               const scope=context[projectUse];
               const {required:survivingFacts,review}=assessPreviewRequirements(
-                compiledFold,scope?.preview?scope.current?.intendedUse:undefined,draftingPolicy?.deferInventoryFor,remainingFacts);
+                compiledFold,scope?.preview?scope.current?.intendedUse:undefined,draftingPolicy?.deferInventoryFor,remainingFacts,folded.doc);
               if (survivingFacts.length > 0) {
                 // L2-FREEFORM-1 H4: the re-hold carries the ADVANCED ledger
                 // (the fold re-asked the surviving slots). The fold mapper
@@ -3918,7 +3918,7 @@ export function createAgentOrchestrator(
               const scope=context[projectUse];
               const intendedUse=scope?.current?.source==='scientist' ? scope.current.intendedUse
                 : isIntendedUse(submitArgs.intendedUse) ? submitArgs.intendedUse : scope?.current?.intendedUse;
-              const {required,review}=assessPreviewRequirements(compiledSh,scope?.preview?intendedUse:undefined,draftingPolicy?.deferInventoryFor);
+              const {required,review}=assessPreviewRequirements(compiledSh,scope?.preview?intendedUse:undefined,draftingPolicy?.deferInventoryFor,compiledSh.clarifications,shorthandDoc);
               const h4Seed = h4AskCountSeed();
               if (compiledSh.outcome === 'needs-clarification' && (required.length || !review)) {
                 // Hold the VALIDATED intent per conversation (the held localMacro

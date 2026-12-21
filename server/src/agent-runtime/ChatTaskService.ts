@@ -293,7 +293,14 @@ export class ChatTaskService {
        const preview=!current.currentActionId && !currentTurn.actionId && currentTurn.mode!=='dialogue'
          && object(context).activeTabKind==='project-details' && object(context).studyId===state.binding.scope
          && object(context).recordId===state.binding.scope && !object(context).runId && !object(context).eventGraphId;
+       const prior = preview && currentTurn.purpose === 'revise'
+         ? [current.chatTurn, ...(current.turns ?? [])].reverse().find(t => t && t.messageId !== currentTurn.messageId)
+         : undefined;
+       const result = prior?.delivery?.result;
+       const priorDraft = result?.requirementsReview?.containers?.length ? result.shorthand : undefined;
+       if (priorDraft) await this.checkSources(actor, current, prior);
        effectiveContext[projectUse]={
+         ...(priorDraft && priorDraft.length <= 16000 ? {priorDraft} : {}),
          ...(preview?{preview:true}:{}),
          ...(currentTurn.scientificIntent?{current:currentTurn.scientificIntent}:{})
        };

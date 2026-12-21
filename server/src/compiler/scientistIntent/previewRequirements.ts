@@ -1,7 +1,8 @@
+import { projectDraftLayout, type DraftContainer } from './draftLayout.js';
 import type { IntendedUse } from '../../agent-runtime/ScientificIntent.js';
 import { UNRESOLVED_ARGUMENTS_CODE } from '../resolution/resolveNounsPass.js';
 import type { ScientistIntentCompileResult } from './compileScientistIntent.js';
-import type { ScientistIntentUnresolvedFact } from './types.js';
+import type { ScientistIntent, ScientistIntentUnresolvedFact } from './types.js';
 import { defaultScientistIntentVocabulary } from './vocabulary.js';
 
 export interface DraftRequirement {
@@ -17,6 +18,7 @@ export interface RequirementsReview {
   intendedUse: IntendedUse;
   operation: 'project-preview';
   requirements: DraftRequirement[];
+  containers?: DraftContainer[];
 }
 
 // Classify questions, never change the compiler outcome, terminal artifacts,
@@ -26,6 +28,7 @@ export function assessPreviewRequirements(
   intendedUse: IntendedUse | undefined,
   deferInventoryFor: readonly ('explore' | 'design')[] | undefined,
   facts: readonly ScientistIntentUnresolvedFact[] = compiled.clarifications,
+  doc?: ScientistIntent,
 ): { required: readonly ScientistIntentUnresolvedFact[]; review?: RequirementsReview } {
   if (!intendedUse || compiled.outcome !== 'needs-clarification' || !facts.length) return { required: facts };
   const preview =
@@ -63,5 +66,14 @@ export function assessPreviewRequirements(
       rule: defer ? 'unresolved-inventory-identity' : 'compiler',
     };
   });
-  return { required, review: { intendedUse, operation: 'project-preview', requirements } };
+  const containers = preview && doc ? projectDraftLayout(doc, facts) : [];
+  return {
+    required,
+    review: {
+      intendedUse,
+      operation: 'project-preview',
+      requirements,
+      ...(containers.length ? { containers } : {}),
+    },
+  };
 }

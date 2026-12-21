@@ -1,6 +1,6 @@
 # 55 — Scientific maturity and intended use
 
-**Phases 1 and 2 implemented for project chat · 2026-12-20.** Later phases remain proposed.
+**Phases 1–3 implemented for project chat · 2026-12-20.** Later phases remain proposed.
 
 ## Phase 1 contract
 
@@ -9,6 +9,7 @@ The project composer offers an optional goal for the next message. Automatic mod
 The task stores `scientificIntent` on the individual chat turn alongside its source revisions. It contains `intendedUse`, `source` (scientist or model), and `originMessageId`. A bound follow-up inherits the goal. A scientist's selection takes precedence until changed or a new task begins. A later turn can change the goal without rewriting older turns. Legacy turns without this field remain readable.
 
 This phase changes no permissions, artifact lifecycle states, compiler requirements or journey decisions. A goal of validation or execution grants no authority.
+
 ## Phase 2 requirements for project previews
 
 For a project chat shorthand preview, the compiler classifies each unresolved argument before chat creates clarification cards or journey checkpoints. The saved turn includes a requirements review with the goal, affected action and argument, reason, and whether the fact is needed now or at inventory binding. Expand **Draft requirements** to inspect those decisions. Counts refer to argument occurrences, so a shared name can affect more than one step.
@@ -17,7 +18,15 @@ The [drafting policy](../config/drafting/shorthand-drafting.yaml) allows Explore
 
 When only inventory matches remain, chat retains the shorthand as a read-only draft. It creates no events, placeholder records or inventory journey. The underlying compile still requires clarification. Changing the goal affects the next submission and leaves previous reviews intact. Existing journeys are unchanged.
 
-The remaining sections describe the target architecture, including the future visual draft editor.
+## Phase 3 visual preview
+
+On the Project tab, a new Explore or Design shorthand review with eligible container references opens **Plate layout · Draft** beside chat. **Back to project** hides the drawing. **Show draft layout** reopens it. An active journey retains its own view. This phase does not migrate existing chat turns or change the inventory workflow.
+
+The compiler projects container labels and their action roles into the saved turn. A slot that accepts both material and labware needs an explicit labware interpretation to appear as a container. Identical container labels share a drawing within the turn. Content labels remain separate per step. A highlighted position means the draft references that address. It carries no claim of occupancy, volume or verified identity. Unsupported, symbolic and out-of-grid selections stay visible in text.
+
+The editor uses the label's proposed grid or recognized well count when unambiguous. Otherwise choose a grid or enter rows and columns. The schematic has no physical dimensions. Changes to labels, contents and grids are temporary. **Add corrections to chat** puts the differences in the composer for review. Send the message to request a new compilation. The server supplies the preceding draft on a same-task revision after checking its sources, up to 16,000 characters. Reload restores the last submitted review. The drawing creates no inventory record, deck, event or command.
+
+The remaining sections describe the target architecture.
 
 ## First decision
 

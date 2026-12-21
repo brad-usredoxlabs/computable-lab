@@ -18,7 +18,7 @@ import {
 } from './labwareDefinition'
 import { deriveGridFootprintMm } from './labwareFootprint'
 
-function alphaRowLabels(count: number): string[] {
+export function alphaRowLabels(count: number): string[] {
   return Array.from({ length: count }, (_, index) => {
     let n = index
     let label = ''

@@ -1,3 +1,4 @@
+import { DraftLayout } from '../event-editor/projects/DraftLayout'
 import { useNextChatWarm } from './useNextChatWarm'
 import {CompositionCard} from './CompositionCard'
 import {compositionMessages} from './compositionMessages'
@@ -302,6 +303,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <ChatLog
         promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>
+          {chat.projectConversation && activeTask && !composition && !activeTask.currentActionId &&
+            requirements?.containers?.length && requirements.intendedUse === goal?.intendedUse &&
+            <DraftLayout key={choiceScope} containers={requirements.containers}
+              study={task?.view?.state.binding.scope}
+              onRevise={text => setPrompt([prompt,text].filter(Boolean).join('\n'))} />}
           {requirements && <details key={settledTurn?.messageId} className="harness-chat-pane__requirements">
             <summary>Draft requirements · {requirements.requirements.filter(r=>r.requiredFor==='current-request').length} needed now · {requirements.requirements.filter(r=>r.requiredFor==='inventory-binding').length} deferred</summary>
             <p>Matching a name to inventory is required before using it as a verified record. This draft cannot be applied or executed.</p>

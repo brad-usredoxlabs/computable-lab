@@ -1,3 +1,4 @@
+import { DraftStage } from './DraftLayout'
 import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
 /**
  * ProjectWorkspacePage — route component for `/project/:studyId` and
@@ -172,6 +173,7 @@ function WorkspaceShellHost({
 }: WorkspaceShellHostProps) {
   const ws = useWorkspace()
   const openTabs = useOptionalOpenTabs()
+  const [draftStage, setDraftStage] = useState<HTMLDivElement | null>(null)
   const [studyTitle, setStudyTitle] = useState<string | null>(null)
 
   // Fetch the study title so the top-level project tab isn't a raw STU- id.
@@ -274,15 +276,20 @@ function WorkspaceShellHost({
 
   const shellContent = (
     <ProtocolSelectionProvider>
-      <AppShell
-        brand="Project"
-        topbarTabs={<WorkspaceTabStrip />}
-        layout="workspace"
-        panelAutoSaveId={`project:${studyId}`}
-        viewerToolbar={<ViewerToolbar tab={activeTab} />}
-        leftPane={<LeftPane activeTab={activeTab} studyId={studyId} />}
-        rightPaneHasChat rightPane={<RightPane />}
-      />
+      <DraftStage.Provider value={activeTab?.kind === 'project-details' ? draftStage : null}>
+        <AppShell
+          brand="Project"
+          topbarTabs={<WorkspaceTabStrip />}
+          layout="workspace"
+          panelAutoSaveId={`project:${studyId}`}
+          viewerToolbar={<ViewerToolbar tab={activeTab} />}
+          leftPane={activeTab?.kind === 'project-details' ? <div className="draft-stage">
+            <LeftPane activeTab={activeTab} studyId={studyId} />
+            <div className="draft-stage__host" data-study={studyId} ref={setDraftStage} />
+          </div> : <LeftPane activeTab={activeTab} studyId={studyId} />}
+          rightPaneHasChat rightPane={<RightPane />}
+        />
+      </DraftStage.Provider>
     </ProtocolSelectionProvider>
   )
 

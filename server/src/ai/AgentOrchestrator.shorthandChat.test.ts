@@ -864,12 +864,26 @@ actions:
         checkpoints.run(actor,prompt,'analysis',effective!,restored=>agent.run({
           ...RUN_CHAT_REQUEST,surface:'analysis',context:restored,...(forward?{onEvent:forward}:{})})),vi.fn());
       expect(result.requirementsReview?.requirements).toHaveLength(4);
+      expect(result.requirementsReview?.containers).toMatchObject([
+        {label:'Shelf plate',mentions:[{contents:'Unknown blue',positions:['A1']}]},
+        {label:'Stock rack',mentions:[{contents:'Unknown gold',positions:['A1']}]},
+      ]);
       expect(plan).not.toHaveBeenCalled();
       const restored=await new ChatTaskService(f.ctx,root).attach(actor,binding);
       expect(restored?.projection.turnPurpose).toBe('revise');
       expect(restored?.state.tasks[0]?.context.checkpoints).toBeUndefined();
       expect(restored?.state.tasks[0]?.chatTurn?.delivery?.result.requirementsReview).toEqual(result.requirementsReview);
       expect(restored?.state.tasks[0]?.actions).toEqual([]);
+      const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
+      const state=restored!.state;
+      const revision={...context,journeyThread:{...context.journeyThread,messageId:'layout-two'},
+        agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
+      const revise=vi.fn(async (_forward:unknown,_task:unknown,effective?:import('./types.js').EditorContext)=>{
+        expect(effective?.[projectUse]?.priorDraft).toBe(result.shorthand);
+        return {success:true,notes:['Revision received.']};
+      });
+      await chat.run(actor,'Change the shelf plate label','analysis',revision,revise,vi.fn());
+      expect(revise).toHaveBeenCalledOnce();
     }finally{await f.close()}
   },60000);
   it('defers two containers and two materials for planning without inventing events or asks',async()=>{
@@ -884,6 +898,7 @@ actions:
   });
   it('preserves all inventory questions for validation or outside the project preview',async()=>{
     for(const {result} of [await run('validate'),await run('design',yaml,false)]){
+      expect(result.requirementsReview?.containers).toBeUndefined();
       expect(result.clarificationRequests?.length).toBe(4);
       expect(result.events).toEqual([]);
     }

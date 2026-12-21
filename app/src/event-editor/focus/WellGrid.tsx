@@ -22,8 +22,14 @@ export interface ComputedWellLayout {
   wells: WellGeometry[]
 }
 
+// Schematic drawings have addresses but no physical dimensions or inventory identity.
+type GridSubject = Labware | {
+  labwareType: 'schematic'
+  addressing: { type: 'grid'; rowLabels: string[]; columnLabels: string[] }
+}
+
 interface WellGridProps {
-  labware: Labware
+  labware: GridSubject
   orientation: LabwareOrientation
   size: number // long-edge size in CSS pixels
   hoveredWellId: WellId | null
@@ -103,7 +109,7 @@ export function WellGrid({
   const rowLabels = orientation === 'portrait' ? grid?.columnLabels : grid?.rowLabels
   const columnLabels = orientation === 'portrait' ? grid?.rowLabels : grid?.columnLabels
 
-  const isTipRack = isTipRackType(labware.labwareType)
+  const isTipRack = labware.labwareType !== 'schematic' && isTipRackType(labware.labwareType)
 
   // Touch long-press → context menu. We attach a single handler at the
   // SVG level and walk the touch target up to a `[data-well-id]` element
@@ -248,7 +254,7 @@ export function WellGrid({
         rx={4}
         className="well-grid__frame"
       />
-      {onWellInspect && rowLabels && columnLabels && pxPerMm >= 3 && (
+      {onWellInspect && rowLabels && columnLabels && (labware.labwareType === 'schematic' || pxPerMm >= 3) && (
         <g pointerEvents="none" aria-hidden="true" fill="var(--cl-text)" fontSize={2.35}
           textAnchor="middle" dominantBaseline="middle">
           {columnLabels.map((label, i) => <text key={'col-' + i} x={layout.wells[i]?.cx} y={2.1}>{label}</text>)}
@@ -350,17 +356,22 @@ export function WellGrid({
   )
 }
 
-function computeLayout(labware: Labware, orientation: LabwareOrientation): ComputedWellLayout {
+function computeLayout(labware: GridSubject, orientation: LabwareOrientation): ComputedWellLayout {
   const isPortrait = orientation === 'portrait'
   // Frame = the physical object. Landscape footprint is the base; portrait
   // swaps the axes (see labwareFootprintMm) so the frame is the object as it
   // actually sits. Wells then fill the frame interior — a pitch-derived
   // footprint (columns·pitch + 2·edge margin) puts them on their real spacing.
-  const frame = labwareFootprintMm(labware, isPortrait ? 'portrait' : 'landscape')
+  const frame = labware.labwareType === 'schematic'
+    ? {
+        length: (isPortrait ? labware.addressing.rowLabels : labware.addressing.columnLabels).length * 10 + 10,
+        width: (isPortrait ? labware.addressing.columnLabels : labware.addressing.rowLabels).length * 10 + 10,
+      }
+    : labwareFootprintMm(labware, isPortrait ? 'portrait' : 'landscape')
   const width = frame.length
   const height = frame.width
   const addressing = labware.addressing
-  const isTipRack = isTipRackType(labware.labwareType)
+  const isTipRack = labware.labwareType !== 'schematic' && isTipRackType(labware.labwareType)
   const framePadding = addressing.type === 'grid' && !isTipRack
     ? GRID_FRAME_PADDING_MM
     : DEFAULT_FRAME_PADDING_MM
@@ -396,7 +407,7 @@ function computeLayout(labware: Labware, orientation: LabwareOrientation): Compu
     }
   } else if (addressing.type === 'linear') {
     const labels = addressing.linearLabels ?? []
-    const linearAxis = labware.linearAxis ?? 'x'
+    const linearAxis = 'linearAxis' in labware ? labware.linearAxis ?? 'x' : 'x'
     const visualAxis = isPortrait ? (linearAxis === 'x' ? 'y' : 'x') : linearAxis
     if (visualAxis === 'x') {
       const cellW = innerW / labels.length

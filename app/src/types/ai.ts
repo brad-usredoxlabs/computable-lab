@@ -631,6 +631,7 @@ export interface DraftOntologyBinding {
 export interface AiAgentResult {
   requirementsReview?: {
     operation:'project-preview'
+    containers?: import('../../../server/src/compiler/scientistIntent/draftLayout').DraftContainer[]
     intendedUse:keyof typeof import('../../../server/src/agent-runtime/scientificUses.json')
     requirements:Array<{
       label:string
