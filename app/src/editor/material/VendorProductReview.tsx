@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import {jobKey,pendingProductJob,productNotices,subscribeJobs} from '../../shared/api/productJobs'
+import { useSyncExternalStore, useEffect, useId, useRef, useState } from 'react'
 import type { VendorExaHit } from '../../shared/api/client'
 import { vendorProductApi } from '../../shared/api/vendorProductClient'
 import type { ProductAccepted, ProductCompiled, ProductExtraction, ProductIntakePolicy, ProductReview } from '../../types/vendorProductIntake'
@@ -14,6 +15,8 @@ import {retainProductMappings} from '../../../../server/src/vendor-products/Prod
 export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=false,returnToConversation=true}: {candidate:VendorExaHit;onBack:()=>void;onAccepted:(result:ProductAccepted)=>void|Promise<void>;autoComplete?:boolean;returnToConversation?:boolean}) {
   const task=useAgentTask(),interaction=task?.interaction
   const taskLink=interaction?{conversationId:interaction.conversationId,taskId:interaction.taskId,actionId:interaction.actionId}:undefined
+  const target={url:candidate.url,...(taskLink?{task:taskLink}:{})}
+  const progress=useSyncExternalStore(subscribeJobs,productNotices).find(n=>n.key===jobKey(target))
   const pendingPaste=interaction?.workingValues.pastedSource as {text?:string;url?:string}|null|undefined
   const [policy,setPolicy]=useState<ProductIntakePolicy|null>(null), [data,setData]=useState<ProductExtraction|null>(null)
   const [mappings,setMappings]=useState<ProductReview['mappings']>([]), [ontologyLinks,setOntologyLinks]=useState<ProductReview['ontologyLinks']>([])
@@ -61,10 +64,10 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     mounted.current=true;let current=true
     const generation=requestGeneration.current
     void vendorProductApi.policy().then(value=>{if(current)setPolicy(value)}).catch(()=>{/* Intake also returns the policy. */})
-    if(pendingPaste){setBusy('');return()=>{current=false;mounted.current=false}}
+    if(pendingPaste&&!pendingProductJob(target)){setBusy('');return()=>{current=false;mounted.current=false}}
     if(!initialRequest.current){
       controller.current=new AbortController()
-      initialRequest.current=taskLink?agentTaskApi.review(taskLink.conversationId).then(restored=>restored??vendorProductApi.extract({url:candidate.url,title:candidate.title,...(candidate.snippet?{snippet:candidate.snippet}:{}),task:taskLink},controller.current!.signal)):vendorProductApi.extract({url:candidate.url,title:candidate.title,...(candidate.snippet?{snippet:candidate.snippet}:{})},controller.current.signal)
+      initialRequest.current=pendingProductJob(target)?vendorProductApi.extract({...target,title:candidate.title},controller.current.signal):taskLink?agentTaskApi.review(taskLink.conversationId).then(restored=>restored??vendorProductApi.extract({url:candidate.url,title:candidate.title,...(candidate.snippet?{snippet:candidate.snippet}:{}),task:taskLink},controller.current!.signal)):vendorProductApi.extract({url:candidate.url,title:candidate.title,...(candidate.snippet?{snippet:candidate.snippet}:{})},controller.current.signal)
     }
     void initialRequest.current.then(async result=>{
       if(!current||!mounted.current||generation!==requestGeneration.current)return
@@ -163,7 +166,8 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
         <label>Upload document<input disabled={!!busy} type="file" accept=".pdf,.html,.htm,.txt" onChange={event=>setUpload(event.target.files?.[0]??null)}/></label>
         {data&&<button type="button" disabled={!!busy||(!upload&&!documentUrl.trim())} onClick={()=>void extract()}>Add source and extract again</button>}
       </details>
-      {busy&&<p role="status">{busy}</p>}
+      {busy&&<p role="status">{progress?.message??busy}</p>}
+      {busy&&taskLink&&!busy.startsWith('Saving')&&<p>Intake continues in the background. You can leave this page and return to the journey for review.</p>}
       {data&&<>
         {data.requiresReview&&<p>Product details from the selected result, URL, or an earlier review are filled in. Review them before saving.</p>}
         {materialOnly&&<p role="status">The material concept can be saved with the recovered facts. Vendor and catalog number are needed only to create a linked product. All scraped details and source evidence are retained.</p>}

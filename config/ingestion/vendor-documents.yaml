@@ -39,6 +39,15 @@ documentRoles:
     searchTerms: 'product datasheet PDF'
     pattern: 'datasheet|data.?sheet|technical.?data|technical.?sheet|product.?sheet|product.?information'
 vendors:
+  - id: thermo-fisher
+    name: Thermo Fisher Scientific
+    productHosts: [thermofisher.com]
+    documentHosts: [thermofisher.com]
+    identityPattern: '/order/catalog/product/(?:[a-z]{2}/[a-z]{2}/)?(?<productId>[a-z0-9_-]+)'
+    access:
+      mode: public
+      challenge: report-and-fallback
+      notes: Search for public documents matching the selected catalog number.
   - id: abcam
     name: Abcam
     productHosts: [abcam.com, abcam.cn, abcam.co.jp]

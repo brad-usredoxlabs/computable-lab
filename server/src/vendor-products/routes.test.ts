@@ -213,3 +213,25 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
  });
 
 });
+
+it('lists distinct catalog products without starting an extraction',async()=>{
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(
+    '{"title":"Example &trade;","titleUrl":"/order/catalog/product/A123"},{"title":"Other","titleUrl":"https://elsewhere.example/"}',
+    {headers:{'content-type':'text/html'}}))
+  const response=await app.inject({method:'GET',url:'/api/vendor-product-intake/catalog/us-en-1234'})
+  expect(response.json().choices).toEqual([{catalog:'A123',title:'Example ™',url:'https://www.thermofisher.com/order/catalog/product/A123'}])
+})
+it('queues one background review, isolates it by actor and never accepts the draft',async()=>{
+  const before=await productSnapshot()
+  const start=()=>app.inject({method:'POST',url:'/api/vendor-product-intake',headers:{prefer:'respond-async'},payload:{url:'https://vendor.example/background',title:'Fixture'}})
+  const queued=await start()
+  expect(queued.statusCode).toBe(202)
+  const url='/api/vendor-product-intake/jobs/'+queued.json().jobId
+  expect((await start()).json()).toEqual(queued.json())
+  expect((await app.inject({method:'GET',url,headers:{'x-user-id':'USR-OTHER'}})).statusCode).toBe(404)
+  await vi.waitFor(async()=>{
+    const response=(await app.inject({method:'GET',url})).json()
+    expect(response).toMatchObject({status:'ready',result:{compiled:{draftId:expect.any(String),canAccept:expect.any(Boolean),diagnostics:expect.any(Array)}}})
+  },{timeout:20000,interval:100})
+  expect(await productSnapshot()).toEqual(before)
+})

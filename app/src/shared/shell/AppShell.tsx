@@ -1,3 +1,4 @@
+import {ProductJobNotice} from './ProductJobNotice'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { type ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
@@ -174,6 +175,7 @@ export function AppShell({
             <a href="/settings" target="_blank" rel="noopener noreferrer">Settings (new tab)</a>
             {topbarRight}
           </div>}
+          <ProductJobNotice />
         </header>
       ) : (
         <AppShellTopBar

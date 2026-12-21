@@ -134,7 +134,7 @@ export class MaterialTaskService {
       // specifications must not replace that newer source choice.
       if(action.workingValues.pastedSource&&!Object.hasOwn(values,'pastedSource'))return state;
       const expected=object(action.workingValues.vendorCandidate).url,received=object(values.vendorCandidate).url;
-      if(expected&&received&&expected!==received)throw new AgentRuntimeError('A newer vendor selection replaced this extraction.');
+      if(received&&(expected||action.workingValues.vendorCandidate===null)&&expected!==received)throw new AgentRuntimeError('A newer vendor selection replaced this extraction.');
       const reference={draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash};
       return this.command(id, { type:'update-action',taskId,actionId,review:reference,workingValues:{...action.workingValues,...values,nativeReview:reference} });
     });

@@ -1,3 +1,4 @@
+import {CatalogPicker,categoryPath} from './CatalogPicker'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../shared/api/client'
@@ -32,6 +33,7 @@ export function MaterialAcquisition({initialQuery,onResolved}:{initialQuery?:str
   const [savedSelection, setSavedSelection] = useCreationField<{ key: string; label: string } | null>(checkpoint?.checkpointId, 'search-selection', null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [restoredCategory,setRestoredCategory]=useState('')
   const [vendorReview, setVendorReview] = useState<VendorExaHit | null>(null)
   const [query,setQuery]=useState(initialQuery??params.get('prefillName')??'')
   const queryEdited=useRef(false)
@@ -99,7 +101,13 @@ export function MaterialAcquisition({initialQuery,onResolved}:{initialQuery?:str
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
     finally { setBusy(false) }
   }
-  if (vendorReview) return <VendorProductReview key={`${interaction?.actionId??checkpoint?.checkpointId??''}:${vendorReview.url}`} candidate={vendorReview} autoComplete={Boolean(interaction||checkpoint)} returnToConversation={Boolean(interaction||checkpoint)} onBack={() => {setVendorReview(null);if(interaction)void task!.update({vendorCandidate:null,nativeReview:null,extractionId:null}).catch(()=>{})}}
+  const backToSearch=() => {setRestoredCategory('');setVendorReview(null);if(interaction)void task!.update({vendorCandidate:null,nativeReview:null,extractionId:null}).catch(()=>{})}
+  const category=vendorReview&&categoryPath(vendorReview.url)
+  if(vendorReview&&category&&restoredCategory!==vendorReview.url)return <CatalogPicker onRestore={interaction?.workingValues.nativeReview?()=>setRestoredCategory(vendorReview.url):undefined} candidate={vendorReview} path={category} onBack={backToSearch} onPick={async next=>{
+    if(interaction)await task!.update({vendorCandidate:next,nativeReview:null,extractionId:null,mappings:[],ontologyLinks:[],pastedSource:null,pastedDocumentKind:null,paused:false})
+    setVendorReview(next)
+  }}/>
+  if (vendorReview) return <VendorProductReview key={`${interaction?.actionId??checkpoint?.checkpointId??''}:${vendorReview.url}`} candidate={vendorReview} autoComplete={!category&&Boolean(interaction||checkpoint)} returnToConversation={Boolean(interaction||checkpoint)} onBack={backToSearch}
     onAccepted={result => finish({kind:'record',type:result.productId?'vendor-product':'material',id:result.productId??result.materialId,label:result.label})}/>
   return <section className="material-acquisition" aria-label="Choose a material" data-journey-board="material-acquisition" tabIndex={-1}>
     <TaskSurfaceContext summary="Choose the material for the original request" fields={{query,selection:selected?.mention}}/>

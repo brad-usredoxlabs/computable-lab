@@ -59,6 +59,13 @@ async function vendorReview(h: Awaited<ReturnType<typeof setup>>,materialOnly=fa
   return {draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash};
 }
 
+// A separate material commit changes HEAD for every read. Compare all
+// graph fields including the record's own content and revision hashes.
+async function expectUnchangedGraph(f:Awaited<ReturnType<typeof setup>>){
+  const current=await f.ctx.store.get('EVG-TASK')
+  expect(current).toEqual({...f.graph,meta:{...f.graph!.meta,gitCommit:current?.meta?.gitCommit}})
+}
+
 describe('conversation-owned material acquisition', () => {
   it('saves partial material intake and resumes the original request without requiring a product output',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!,review=await vendorReview(f,true);
@@ -69,7 +76,7 @@ describe('conversation-owned material acquisition', () => {
     const saved=continued.state.tasks[0]!.actions[0]!;
     expect(saved.status).toBe('consumed');expect(saved.boundResult?.references.material).toBeDefined();expect(saved.boundResult?.references.product).toBeUndefined();
     expect(saved.continuation?.result).toMatchObject({success:true});
-    expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(0);expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+    expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(0);await expectUnchangedGraph(f);
   });
   it('returns a refused pre-write save to editable review and continues after a real recheck',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!,review=await vendorReview(f);
@@ -88,7 +95,7 @@ describe('conversation-owned material acquisition', () => {
     await f.make().update(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,workingValues:{},review:reference});
     const continued=await f.make().save(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,review:reference});
     expect(continued.state.tasks[0]!.actions[0]!.status).toBe('consumed');
-    expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+    await expectUnchangedGraph(f);
   });
   it('resolves two missing ingredients in separate interactions while retaining the first answer across restart',async()=>{
     const f=await setup('unknown-noun',true),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;
@@ -106,7 +113,7 @@ describe('conversation-owned material acquisition', () => {
     expect(final.events.filter(event=>event.event_type==='add_material')).toHaveLength(2);
     const composition=object(final.events.find(event=>event.event_type==='add_material')!.details).composition_snapshot as unknown[];
     expect(composition.map(entry=>object(object(entry).component_ref).id)).toEqual(['MAT-FIRST','MAT-SECOND']);
-    expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+    await expectUnchangedGraph(f);
   });
   it('keeps an unfinished paste across restart and refuses a late download review until the pasted source is extracted',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!,review=await vendorReview(f);
@@ -156,7 +163,7 @@ describe('conversation-owned material acquisition', () => {
     const result=continuation.result as AgentResult;
     expect(result.events.filter(event=>event.event_type==='add_material').map(event=>object(event.details).well)).toEqual(['E4','F5']);
     expect(result.events.some(event=>event.event_type==='incubate')).toBe(true);
-    expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+    await expectUnchangedGraph(f);
     const again=await f.make().advance(opened.state.conversationId,{taskId:task.taskId});
     expect(again.state).toEqual(finished.state);
     expect(f.compile).toHaveBeenCalledTimes(1);
@@ -173,16 +180,20 @@ describe('conversation-owned material acquisition', () => {
     const products=await f.ctx.store.list({kind:'vendor-product'});
     clearHeldShorthandIntent(f.key);
     const restored=await f.make().advance(state.conversationId,{taskId:task.taskId});
-    expect(restored.state.tasks[0]!.actions[0]).toMatchObject({status:'consumed',workingValues:{packageSize:'5 g'},resolvedResult:accepted});
+    // The transaction receipt accompanies accept. The resumed action holds
+    // the compiler result, without the HTTP transaction envelope.
+    const {transaction,...result}=accepted
+    expect(transaction).toMatchObject({status:'committed',receipt:{commit:expect.any(String)}})
+    expect(restored.state.tasks[0]!.actions[0]).toMatchObject({status:'consumed',workingValues:{packageSize:'5 g'},resolvedResult:result});
     expect(await f.ctx.store.list({kind:'vendor-product'})).toEqual(products);
-    expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+    await expectUnchangedGraph(f);
   });
   it('blocks continuation when a selected result changed before the server could compile it',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;
     const selected=await create(f.ctx,'material',{kind:'material',id:'MAT-CHANGED-RESULT',name:'Reagent',domain:'chemical'}),runtime=new AgentTaskRuntime(f.ctx,f.root,actor);
     await runtime.command(opened.state.conversationId,{commandId:'selected-before-disconnect',expectedRevision:opened.state.revision,command:{type:'record-result',taskId:task.taskId,actionId:action.actionId,result:{kind:'selection',records:[{recordId:selected.recordId,revision:selected.meta!.contentSha!}]}}});
     await f.ctx.store.update({envelope:{...selected,payload:{...object(selected.payload),name:'Replaced after selection'}}});
-    await expect(f.make().advance(opened.state.conversationId,{taskId:task.taskId})).rejects.toThrow(/changed/);expect(f.compile).not.toHaveBeenCalled();expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+    await expect(f.make().advance(opened.state.conversationId,{taskId:task.taskId})).rejects.toThrow(/changed/);expect(f.compile).not.toHaveBeenCalled();await expectUnchangedGraph(f);
   });
   it('rejects a product without a material identity before remembering any alias',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;

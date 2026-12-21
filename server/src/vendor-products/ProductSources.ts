@@ -38,7 +38,7 @@ export function discoverProductDocuments(html: string, base: string) {
   }
   return docs;
 }
-async function fetchDocument(url: string) {
+export async function fetchDocument(url: string) {
   const config = productIntakePolicy().source;
   const response = await fetch(httpUrl(url), { signal: AbortSignal.timeout(config.timeoutMs), headers: {
     'User-Agent': config.userAgent, Accept: 'application/pdf,text/html;q=0.9,*/*;q=0.5',
@@ -133,11 +133,12 @@ export async function captureProductSelection(ctx: AppContext, actor: string, in
   if (bytes.length > productIntakePolicy().source.maxBytes) throw new Error('Selected product metadata exceeds the configured source limit');
   return saveSource(ctx, actor, bytes, {url: input.url, title: 'Selected search result', mediaType: 'text/plain', documentKind: 'other', fileName: 'selected-search-result.txt', retrievalMethod: 'search-result'});
 }
-export async function acquireProductSources(ctx: AppContext, actor: string, input: ProductIntakeRequest, previousSources: ProductSource[] = []) {
+export async function acquireProductSources(ctx: AppContext, actor: string, input: ProductIntakeRequest, previousSources: ProductSource[] = [], stage?: (value:string)=>void) {
   // Resolve storage before any download: never silently put originals in git.
   if (!ctx.storageService.listDevices().length) {
     throw new Error('Product intake needs a storage device for original files. Add one in Settings under Storage Devices and restart the server, then try again. No vendor download was attempted.');
   }
+  stage?.('Reading the product page');
   const sources: ProductSource[] = [...previousSources], warnings: string[] = [];
   const config = productIntakePolicy().source;
   if (input.documentKind && config.documentRoles.some(role => role.kind === input.documentKind && role.target !== 'vendor-product'))
@@ -174,6 +175,7 @@ export async function acquireProductSources(ctx: AppContext, actor: string, inpu
       sources.unshift(await saveSource(ctx, actor, bytes, {url: input.url, title: config.exaContents.title, fileName: config.exaContents.fileName, mediaType: 'text/plain', documentKind: 'other', retrievalMethod: 'exa-contents'}));
     } catch (error) { warnings.push(`Exa page text: ${error instanceof Error ? error.message : String(error)}`); }
   }
+  stage?.('Looking for product documents');
   const productRoles = productIntakePolicy().source.documentRoles.filter(role => role.target === 'vendor-product');
   const registered = await discoverVendorDocuments(ctx, input, html, queue, {skipSearch:true});
   queue.unshift(...registered.documents); warnings.push(...registered.warnings);
@@ -185,6 +187,7 @@ export async function acquireProductSources(ctx: AppContext, actor: string, inpu
     if (attempted.has(document.url)) return;
     attempted.add(document.url);
     try {
+      stage?.('Downloading '+document.documentKind.replaceAll('_',' '));
       const downloaded = await fetchDocument(document.url);
       if (document.formats && !document.formats.includes(downloaded.mediaType)) throw new Error('The vendor returned an unexpected document format');
       sources.push(await saveSource(ctx, actor, downloaded.bytes, { ...document, url: downloaded.url, mediaType: downloaded.mediaType }));
@@ -192,6 +195,7 @@ export async function acquireProductSources(ctx: AppContext, actor: string, inpu
     } catch (error) { warnings.push(`${document.title}: ${error instanceof Error ? error.message : String(error)}`); }
   }
   for (const document of queue) await download(document);
+  stage?.('Searching for missing documents');
   const searched = await discoverVendorDocuments(ctx, input, html, sources.filter(source => source.url).map(source => ({url:source.url!, title:source.title,documentKind:source.documentKind})), {searchOnly:true});
   warnings.push(...searched.warnings);
   for (const document of searched.documents) await download(document);
