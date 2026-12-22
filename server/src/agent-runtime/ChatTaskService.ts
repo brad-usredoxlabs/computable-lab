@@ -251,8 +251,17 @@ export class ChatTaskService {
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>key==='componentTransition'||effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      delete result.sourceCitations;
-     const supplied=library && new Set(library.documents.flatMap(d=>d.passages.map(p=>p.citationId)));
-     const sourceCitations=(await readableCitationReferences(this.ctx)).filter(c=>!supplied||supplied.has(c.citationId)||(planningChat&&!knownCitations.has(c.citationId)));
+     // Keep the prompt boundary with the reply. A source read can return a
+     // longer chunk, and a later search may select different passages.
+     const supplied = library && new Map(library.documents.flatMap(doc =>
+       doc.passages.map(p => [p.citationId, {title: doc.title, length: p.excerpt.length}] as const)
+     ));
+     const sourceCitations = (await readableCitationReferences(this.ctx))
+       .filter(c => !supplied || supplied.has(c.citationId) || (planningChat && !knownCitations.has(c.citationId)))
+       .map(c => {
+         const libraryPassage = supplied?.get(c.citationId);
+         return libraryPassage && !library?.inventoryAnswer ? {...c, libraryPassage} : c;
+       });
      if(sourceCitations.length)result={...result,sourceCitations};
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
      if(result.success&&result.workstateProposal){

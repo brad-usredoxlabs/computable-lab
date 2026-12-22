@@ -181,6 +181,8 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
     for (const [index, observation] of [{route}, {activeTabKind:'settings'}, {}].entries()) {
       const thread = {...fresh, threadId: index ? 'independent-'+index : fresh.threadId}
       const emit = vi.fn()
+      let supplied = ''
+      const { documentEvidence } = await import('../ai/DocumentEvidence.js')
       const first = await service.run(
         actor,
         'What is the departure time for vehicles?',
@@ -188,6 +190,7 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
         {labwares:[],availableVerbs:[],eventSummary:'',...observation,
           journeyThread:{...workspace.journeyThread,...thread,originRoute:[route+'?journeyMap=old','/settings','/'][index]!}},
         async (_emit, _instruction, effective) => {
+          supplied = effective![documentEvidence]!.documents.flatMap(d => d.passages).find(p => p.page === 2)!.excerpt
           expect(buildVolatileContextMessage(effective!)).toContain('08:45')
           expect(buildVolatileContextMessage(effective!)).toContain('Why do the clocks differ?')
           return { success: true, notes: ['Workspace discussion'] }
@@ -196,7 +199,15 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
       )
       expect(emit).toHaveBeenCalledWith({ type: 'status', message: 'Searching saved documents…' })
       expect(first.sourceCitations?.some((c) => c.locator.anchor.pageNumber === 2)).toBe(true)
-      const pins = (await service.attach(actor, thread))?.state.tasks[0]?.chatTurn?.sources
+      const ref = first.sourceCitations!.find(c => c.locator.anchor.pageNumber === 2)!
+      expect(ref.libraryPassage).toEqual({title: 'ferry.pdf', length: supplied.length})
+      expect(ref).not.toHaveProperty('excerpt')
+      const saved = (await service.attach(actor, thread))?.state.tasks[0]?.chatTurn
+      expect(saved?.delivery?.result.sourceCitations).toContainEqual(ref)
+      const read = await app.inject({method:'POST', url:'/api/sources/read', headers,
+        payload:{locator:ref.locator, length:ref.libraryPassage!.length}})
+      expect(read.json().excerpt).toEqual(supplied)
+      const pins = saved?.sources
       expect(pins?.map((s) => s.recordId)).toEqual([studyId, expect.stringMatching(/^VPDF-/)])
     }
     const compound = await service.run(

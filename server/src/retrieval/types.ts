@@ -109,6 +109,10 @@ export class SourceUnavailable extends Error {
 export interface ResolvedCitationReference {
  citationId:string;locator:Locator;excerptHash:string;meaning:string;sourceState:string;usage:'retrieved-context';
 }
+/** Per-reply display metadata. Source text stays in the access-controlled repository. */
+export interface ChatCitation extends ResolvedCitationReference {
+  libraryPassage?: { title: string; length: number };
+}
 export interface HistoryRequest {target:{kind:'record'|'action';id:string};limit?:number;cursor?:string}
 export interface HistoryEvent {
  eventRef:import('../provenance/types.js').SourcePin|CommittedRecord;action:string;sourceRefs:import('../provenance/types.js').SourcePin[];

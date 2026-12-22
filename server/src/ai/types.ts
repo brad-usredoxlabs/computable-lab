@@ -814,7 +814,7 @@ export interface AgentResult {
   inquiryProposal?: import('../knowledge/InquiryProposal.js').ChatProposal;
   surfaceDecisions?: import('./surfaceDiscovery.js').SurfaceDecision[];
   /** Exact actor-authorized references retained with this delivery, without source excerpts. */
-  sourceCitations?:import('../retrieval/types.js').ResolvedCitationReference[];
+  sourceCitations?:import('../retrieval/types.js').ChatCitation[];
   componentTransition?:{transitionId:string};
   /** Server-owned marker that the fast journey lookup resolved a declared route
    * for this ordinary chat objective. ChatTaskService persists the durable plan

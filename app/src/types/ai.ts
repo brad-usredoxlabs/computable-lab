@@ -643,7 +643,7 @@ export interface AiAgentResult {
     }>
   }
   inquiryProposal?: import('../knowledge/inquiry/history').Proposal & { studyId: string }
-  sourceCitations?: import('../../../server/src/retrieval/types').ResolvedCitationReference[]
+  sourceCitations?: import('../../../server/src/retrieval/types').ChatCitation[]
   componentTransition?:{transitionId:string}
   workstateProposal?:Record<string,unknown>
   protocolEdit?: {protocolId?:string;ops:unknown[]}
@@ -738,7 +738,7 @@ export interface ChatMessageAttachment {
 }
 
 export interface ChatMessage {
-  sourceCitations?: import('../../../server/src/retrieval/types').ResolvedCitationReference[]
+  sourceCitations?: import('../../../server/src/retrieval/types').ChatCitation[]
   /** Verified material choice attached to the answer, retained through thread reload. */
   materialSelectionLabel?: string
   sequenceProposal?: Record<string, unknown>
