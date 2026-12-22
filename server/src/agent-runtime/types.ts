@@ -27,6 +27,8 @@ export interface ChatTurn {
     model?: string
     eventSchemaHash?: string
     workPlan?: string[]
+    objectiveChecks?:Array<'answer'|'preview'|'navigation'>
+    objectives?:import('./ObjectiveLoop.js').ObjectiveOutcome[]
     examples?:import('../corpus/ExampleRetrieval.js').ExampleRef[]
     plan?: import('./AgentPlan.js').AgentPlan
     tools: Array<{type:'tool_call'|'tool_result';toolName:string;intent?:string;success?:boolean;durationMs?:number}>

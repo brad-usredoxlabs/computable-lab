@@ -1,3 +1,4 @@
+import {ObjectiveLoop} from './ObjectiveLoop.js';
 import {proposeGraph,type GraphFallback} from '../ai/graphFallback.js';
 import {ChatCorpus} from '../corpus/ChatCorpus.js';
 import {resolveAiProfile} from '../config/types.js';
@@ -148,15 +149,23 @@ export class ChatTaskService {
        await this.checkSources(actor,current,currentTurn);
        effectiveContext[documentEvidence]=library;
      }
+     let loop:ObjectiveLoop|undefined
      const scope=effectiveContext[projectUse]
      if(project && scope?.preview && !library?.inventoryAnswer){
        // Use the original request on clarification turns, including tasks begun
        // before automatic planning shipped. Never start a second manual plan.
        const goal=current.prompt??prompt
-       const saved=[current.chatTurn,...current.turns??[]].reverse().find(t=>t?.capture?.workPlan)?.capture?.workPlan
+       const last=[current.chatTurn,...current.turns??[]].reverse().find(t=>t&&t.messageId!==currentTurn.messageId)
+       const prior=last?.capture
+       const lastStatus=prior?.objectives?.at(-1)?.status
+       const saved=prior?.workPlan && (!lastStatus || lastStatus==='waiting'||lastStatus==='failed'||lastStatus==='blocked') ? prior : undefined
        const compound=/\b(?:and then|then|after that|followed by)\b|\band\s+(?:do|perform|create|add|open|show|navigate|draft|set up|compare|summarize|review|run|prepare|build|check)\b|(?:^|\n)\s*2[.)]\s+/i.test(goal)
-       if(!planningOnly&&!current.agentPlan&&!current.currentActionId&&(saved||compound)){
-         Object.defineProperty(scope,'planning',{value:{goal,steps:saved,record:(steps:string[])=>{capture.workPlan=steps}}})
+       if(!planningOnly&&!current.agentPlan&&!current.currentActionId&&(saved||(!followup&&compound))){
+         if(saved)for(const sourceTurn of [current.chatTurn,...current.turns??[]]){
+           if(sourceTurn?.capture?.workPlan)await this.checkSources(actor,current,sourceTurn)
+         }
+         loop=new ObjectiveLoop(goal,capture,message=>emit({type:'status',message}),saved)
+         Object.defineProperty(scope,'planning',{value:loop})
        }
        const graphFallback:GraphFallback=async(result,generate)=>{
          const review=result.requirementsReview
@@ -207,16 +216,72 @@ export class ChatTaskService {
      if(library?.inventoryAnswer){
        streamedAnswer=library.inventoryAnswer;
        result={success:true,notes:[streamedAnswer]};
-     }else result=await execute(event=>{
-       // Keep a small trace of public operations. Never persist the live output feed.
-       if(event.type==='tool_call')capture.tools.push({type:event.type,toolName:event.toolName,
-         ...(typeof event.args?.intent==='string'?{intent:event.args.intent}:{})})
-       if(event.type==='tool_result')capture.tools.push({type:event.type,toolName:event.toolName,success:event.success,durationMs:event.durationMs})
-       if(planningChat && event.type==='tool_call' && event.toolName==='agent_intent' && currentTurn.scientificIntent?.source!=='scientist'){
-         const use=event.args?.intendedUse;
-         suggestion=isIntendedUse(use)?{intendedUse:use,source:'model',originMessageId:currentTurn.messageId}:undefined;
+     }else {
+      let preview:AgentResult|undefined
+      for(;;){
+       const beforeNavigation=navigations.length
+       let boundary=false
+       let intent:string|undefined
+       let answer=''
+       const forward=(event:AgentEvent)=>{
+         // Keep only public operations. The live model feed is never recorded here.
+         if(event.type==='tool_call'){
+           capture.tools.push({type:event.type,toolName:event.toolName,
+             ...(typeof event.args?.intent==='string'?{intent:event.args.intent}:{})})
+           if(event.toolName==='agent_intent'){
+             intent=String(event.args.intent)
+             const use=event.args.intendedUse
+             if(planningChat && currentTurn.scientificIntent?.source!=='scientist')
+               suggestion=isIntendedUse(use)?{intendedUse:use,source:'model',originMessageId:currentTurn.messageId}:scope?.current?.source==='model'?scope.current:undefined
+           }
+         }
+         if(event.type==='tool_result')
+           capture.tools.push({type:event.type,toolName:event.toolName,success:event.success,durationMs:event.durationMs})
+         if(!current.currentActionId && currentTurn.mode!=='dialogue' && event.type==='agent_action' && event.action.action==='open-surface'){
+           navigations.push(event)
+           return
+         }
+         if(!['status','thinking','tool_call','tool_result','text_delta','pipeline_diagnostics'].includes(event.type))boundary=true
+         if(event.type==='text_delta'){
+           answer+=event.delta
+           if(loop||library||nativeContract||facets.facets.length)return
+         }
+         if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){
+           deferredEvents.push(event)
+           return
+         }
+         if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)
        }
-       if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(library||nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+       result=await execute(forward,currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute)
+       streamedAnswer=answer
+       if(!loop)break
+       await this.checkSources(actor,current,currentTurn)
+       await facets.verifyCurrent()
+       const queued=navigations.length>beforeNavigation
+       const more=loop.finish(result,answer,intent,boundary||navigations.length>1,queued?navigations.at(-1)?.action.surface:undefined)
+       if(loop.pauseReason){
+         streamedAnswer=loop.pauseReason
+         result={...(preview??result),notes:[loop.pauseReason]}
+         break
+       }
+       if(!more){
+         if(preview && capture.objectives?.at(-1)?.status==='answered'){
+           result={...preview,notes:[...(preview.notes??[]),answer.trim()]}
+           streamedAnswer=result.notes!.join('\n')
+         }
+         break
+       }
+       if(scope && suggestion)scope.current=suggestion
+       if(result.shorthand && scope){
+         preview=result
+         scope.priorDraft=result.shorthand
+         delete scope.draftObservation
+       }
+       const latest=await runtime.get(state.conversationId)
+       if(latest.activeTaskId!==task.taskId||latest.revision!==state.revision)
+         throw new AgentRuntimeError('The conversation changed during objective review.')
+      }
+     }
      const availableCitations=new Set((await readableCitationReferences(this.ctx)).map(ref=>ref.citationId));
      const usedCitations=[...priorCitations,...(currentAction()?.retrievals?.()??[]).filter(ref=>!knownCitations.has(ref.citationId))];
      if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
@@ -335,7 +400,7 @@ export class ChatTaskService {
       if(workspaceProjection){const {workstateProposal:_projection,...rest}=result;result={...rest,notes:['Opened the requested workspace. Your current work is retained.']};state=await runtime.get(state.conversationId);}
      }
 
-     if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((library||nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
+     if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((loop||library||nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;

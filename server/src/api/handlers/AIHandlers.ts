@@ -417,6 +417,8 @@ export function createAIHandlers(
         const actor = resolveLedgerActor ? await resolveLedgerActor(request).catch(() => null) : null;
         if(chatTasks&&context.journeyThread&&!actor)throw new Error('Select or sign in as a lab user before starting a conversation task.');
         let forwardEvent=sendEvent,discussionInstruction:string|undefined,nativeReadTool:NativeReadTools['execute']|undefined;
+        // Share the opt-in monitor socket across all objectives in this request.
+        const liveSink = actor && context.journeyThread ? liveModelSink(request, reply, actor) : {};
         const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
           context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
@@ -432,7 +434,7 @@ export function createAIHandlers(
           // legacy body's run() args are byte-identical to before.
           ...(surface ? { surface } : {}),
           ...(actor ? { ledgerActor: actor } : {}),
-          ...(actor && context.journeyThread ? liveModelSink(request, reply, actor) : {}),
+          ...liveSink,
           ...(typeof request.headers['x-cl-thinking-level'] === 'string'
             ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
           onEvent: event=>forwardEvent(event),

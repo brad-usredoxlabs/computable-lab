@@ -375,3 +375,38 @@ it('rechecks the conversation study after revocation even on a blank workspace',
    expect(execute).not.toHaveBeenCalled();
  } finally {deny.mockRestore()}
 });
+
+it('keeps the compiled preview when a later objective summarizes it and avoids replaying a delivered turn',async()=>{
+ const {projectUse}=await import('./ScientificIntent.js')
+ const f=await recordHarness()
+ fixtures.push(f)
+ const actor='USR-CONTRACT',id='STU-OBJECTIVES'
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'objectives',title:'Objectives'})
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,actor)
+ const service=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'),vi.fn())
+ const binding={endpoint:'browser' as const,scope:id,threadId:'draft-summary'}
+ const page={labwares:[],eventSummary:'',availableVerbs:[],studyId:id,recordId:id,
+   journeyThread:{...binding,messageId:'one',originRoute:'/project/'+id}}
+ const steps=['Draft a layout','Summarize the layout']
+ let calls=0
+ const send=()=>service.run(actor,'Draft a layout and then summarize it','analysis',page,async(forward,_,context)=>{
+   const scope=context![projectUse]!
+   const planning=scope.planning!
+   planning.checks=['preview','answer']
+   const prompt=planning.begin(steps)
+   if(++calls===1){
+     forward!({type:'tool_call',toolName:'agent_intent',args:{intent:'event_shorthand',intendedUse:'design'}})
+     return {success:true,events:[],proseDeliverable:true,shorthand:'Layout A',notes:['Draft only.'],
+       requirementsReview:{operation:'project-preview',intendedUse:'design',requirements:[],
+         containers:[{id:'a',label:'Sample',mentions:[]}]}}
+   }
+   expect(scope.priorDraft).toBe('Layout A')
+   expect(prompt).toContain('Layout A')
+   forward!({type:'tool_call',toolName:'agent_intent',args:{intent:'answer'}})
+   forward!({type:'text_delta',delta:'Summary'})
+   return {success:true}
+ },vi.fn())
+ expect(await send()).toMatchObject({shorthand:'Layout A',notes:['Draft only.','Summary'],events:[]})
+ expect(await send()).toMatchObject({shorthand:'Layout A'})
+ expect(calls).toBe(2)
+})

@@ -1335,8 +1335,9 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
     const prompt='Review the project and then summarize its findings'
     const steps=['Read the records','Report findings']
     const model=stubModel([
-      {content:JSON.stringify({steps})},
+      {content:JSON.stringify({steps,checks:['answer','answer']})},
       {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'event_shorthand',clarificationRequests:[{id:'title',kind:'parameter',prompt:'Which document?'}]}}]},
+      {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:'Document one contains findings'}}]},
       {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:'Summary'}}]}
     ])
     const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1},orchestratorDeps())
@@ -1345,6 +1346,7 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
     const saved=await runtime.attach({binding})
     expect(saved.tasks[0]?.chatTurn?.capture?.workPlan).toEqual(steps)
     expect(saved.tasks[0]?.agentPlan).toBeUndefined()
+    expect(saved.tasks[0]?.chatTurn?.capture?.objectiveChecks).toEqual(['answer','answer'])
     expect(model.captured[0]?.tools).toBeUndefined()
     expect(JSON.stringify(model.captured[1]?.messages)).toContain('Read the records')
     const ref={conversationId:saved.conversationId,taskId:saved.activeTaskId!,purpose:'revise' as const,expectedRevision:saved.revision}
@@ -1352,7 +1354,11 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
       async(onEvent,_,context)=>agent.run({prompt:'First',surface:'analysis',context:context!,onEvent:onEvent!}),emit,[{requestId:'title',value:'First'}])
     const updated=await runtime.get(saved.conversationId)
     expect(updated.tasks[0]?.turns?.at(-1)?.capture?.workPlan).toEqual(steps)
-    expect(model.callCount()).toBe(3)
+    expect(model.callCount()).toBe(4)
+    expect(saved.tasks[0]?.chatTurn?.capture?.objectives).toEqual([{status:'waiting'}])
+    expect(updated.tasks[0]?.turns?.at(-1)?.capture?.objectives?.map(o=>o.status)).toEqual(['answered','answered'])
+    expect(JSON.stringify(model.captured[3]?.messages)).toContain('Document one contains findings')
+    expect(emit.mock.calls.filter(([e])=>e.type==='text_delta').map(([e])=>e.delta)).toEqual(['Summary'])
     expect(JSON.stringify(model.captured[2]?.messages)).toContain('Read the records')
   } finally {await f.close()}
 })

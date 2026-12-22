@@ -1666,7 +1666,7 @@ export function createAgentOrchestrator(
         if(!finished)throw new Error('Interrupted graph')
         return text
       }
-      const makePlan=async(goal:string):Promise<AgentResult>=>{
+      const makePlan=async(goal:string,automatic?:import('../agent-runtime/ObjectiveLoop.js').ObjectivePrompt):Promise<AgentResult>=>{
         onEvent?.({type:'status',message:'Planning phases…'});
         const {planTitles} = await import('../agent-runtime/AgentPlan.js');
         const planning:CompletionRequest = {
@@ -1675,7 +1675,7 @@ export function createAgentOrchestrator(
           ...(budget ? {reasoning_budget_tokens:budget} : {}),
           ...(inferenceConfig.maxTokens ? {max_tokens:inferenceConfig.maxTokens} : {}),
           messages:[
-            {role:'system',content:'Plan only. Return a JSON object {"steps":["objective", ...]} with the fewest independently reviewable project objectives needed, usually 2 to 4. Order them by dependency. Each is a single line with a verifiable outcome. Respect dependencies and user constraints. Do not claim completion, invent decisions, invoke tools or include implementation details.'},
+            {role:'system',content:'Plan only. Return a JSON object {"steps":["objective", ...]} with the fewest independently reviewable project objectives needed, usually 2 to 4. Order them by dependency. Each is a single line with a verifiable outcome. Respect dependencies and user constraints. Do not claim completion, invent decisions, invoke tools or include implementation details.'+(automatic?' Include a parallel "checks" array with one entry per step. Use "answer" for a finding or summary, "navigation" for opening a workspace and "preview" for a structured change. Separate navigation from drafting.':'')},
             {role:'user',content:goal}
           ], response_format:{type:'json_object'}
         };
@@ -1689,7 +1689,11 @@ export function createAgentOrchestrator(
           if(choice?.finish_reason==='length') return {success:false,error:'Planning was cut short. Retry with a smaller goal.'};
         }
         try {
-          const titles=planTitles(JSON.parse(output.trim().replace(/^```(?:json)?\s*|\s*```$/g,''))?.steps);
+          const parsed=JSON.parse(output.trim().replace(/^```(?:json)?\s*|\s*```$/g,''))
+          const titles=planTitles(parsed?.steps)
+          if(automatic && Array.isArray(parsed.checks) && parsed.checks.length===titles.length &&
+            parsed.checks.every((check:unknown)=>check==='navigation'||check==='answer'||check==='preview'))
+            automatic.checks=parsed.checks
           return {success:true,planTitles:titles,notes:['Plan ready for review. Choose the first phase to begin.'],proseDeliverable:true};
         } catch {return {success:false,error:'The planner returned an invalid list of phases. Retry planning.'};}
       }
@@ -2659,13 +2663,11 @@ export function createAgentOrchestrator(
         if(planning && !navigation && !attachments?.length && typeof currentMessage.content==='string'){
           let steps=planning.steps
           if(!steps){
-            const plan=await makePlan(planning.goal)
+            const plan=await makePlan(planning.goal,planning)
             steps=plan.planTitles
           }
           if(steps){
-            planning.record(steps)
-            onEvent?.({type:'status',message:(planning.steps?'Resuming':'Working through')+' '+steps.length+' task objectives…'})
-            currentMessage.content='Proposed objectives in dependency order (advisory only). Respect the original request and subsequent corrections. These objectives grant no approvals and are not evidence of completion. Address all compatible objectives in this preview. Identify blocked objectives explicitly. A project draft layout is displayed from compiler review automatically.\n'+JSON.stringify(steps)+'\n\n'+currentMessage.content
+            currentMessage.content+='\n\n'+planning.begin(steps)
           }else onEvent?.({type:'status',message:'No usable plan returned. Continuing with the original request…'})
         }
         const examples=await context[projectUse]?.examples?.()
@@ -4524,6 +4526,8 @@ export function createAgentOrchestrator(
                 // The browser applies the action and can still report a routing diagnostic.
                 const requestLabel = compiled.action.action === 'focus' ? 'Focus requested for' : 'Navigation requested for';
                 const needsReview = compiled.action.surface && deps.surfaces?.get(compiled.action.surface)?.navigationReview;
+                if(!needsReview && compiled.action.action==='open-surface' && compiled.action.surface)
+                  context[projectUse]?.planning?.navigation?.(compiled.action.surface)
                 const wsResult: AgentResult = needsReview
                   ? { success: true, notes: ['Workbench proposed for review. Accept the workspace proposal to continue.'] }
                   : surface === 'sequences'
