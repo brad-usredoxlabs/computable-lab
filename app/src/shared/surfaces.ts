@@ -6,6 +6,14 @@ import type { SurfaceId } from './context/SurfaceContext'
 
 export interface SurfaceSpec {
   id: SurfaceId
+  aliases?: string[]
+  chatNavigation?: {
+    names?: string[]
+    commands?: string[]
+    editorNames?: string[]
+    entryPath?: string
+    query?: string
+  }
   label: string
   path: string
   /**

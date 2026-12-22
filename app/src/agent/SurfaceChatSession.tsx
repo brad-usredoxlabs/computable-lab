@@ -3,6 +3,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import {parse} from 'yaml'
 import hostsYaml from '../../../config/chat/chat-hosts.yaml?raw'
 const nativeHosts=(parse(hostsYaml).hosts as Array<{route:string;ghost_mount?:boolean}>).filter(host=>host.ghost_mount).map(host=>host.route.split(/\s+/)[0])
+import { resolveChatNavigation } from './chatNavigation'
+import { useSurfaceRegistry } from '../shared/surfaces/registry'
 import { requestsProjectEditor } from './projectEditorRequest'
 import {matchPath, useLocation, useNavigate } from 'react-router-dom'
 import type { UseAiChatOptions } from '../shared/hooks/useAiChat'
@@ -191,6 +193,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
 function SessionRuntime({ options, runtime, synchronize, retained, bookmarked, expectedThread }: { options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null>; synchronize:boolean;retained:boolean;bookmarked:boolean;expectedThread:string|undefined }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const registry = useSurfaceRegistry()
   const current = useRef(options)
   current.current = options
   const prepareProjectEditor = useCallback((prompt: string, signal: AbortSignal) => {
@@ -213,7 +216,28 @@ function SessionRuntime({ options, runtime, synchronize, retained, bookmarked, e
       throw new Error('The project editor did not finish opening. No draft was requested.')
     })()
   }, [bookmarked, navigate, pathname])
-  const session = useOwnedSurfaceChat({ ...options, prepareProjectEditor })
+  const routeChatCommand = useCallback((prompt: string) => {
+    if (bookmarked || !registry?.length) return
+    const { aiContext, scope } = current.current
+    const decision = resolveChatNavigation(prompt, registry, pathname, aiContext.surfaceContext, scope)
+    if (!decision) return
+    if (decision.kind === 'question') return decision.message
+    const owner = runtime.current
+    if (!owner) return
+    if (owner.chat.previewEvents?.length || owner.chat.previewLabwareAdditions?.length || (owner.flow.card && owner.flow.card.phase !== 'applied') ||
+        owner.task?.interaction) return 'Finish or discard the pending review before switching workspaces.'
+    if (decision.kind === 'review') {
+      return owner.flow.handleAgentAction({action:'open-surface',surface:decision.surface,
+        target:{kind:'record', id:decision.id}}) ?? null
+    }
+    if (decision.kind === 'editor') {
+      navigate(decision.path, { state: { openChatDeck: Date.now().toString(36) } })
+    } else {
+      navigate(decision.path)
+    }
+    return null
+  }, [bookmarked, navigate, pathname, registry, runtime])
+  const session = useOwnedSurfaceChat({ ...options, prepareProjectEditor, routeChatCommand })
   runtime.current = session
   const latest = useRef(session)
   latest.current = session

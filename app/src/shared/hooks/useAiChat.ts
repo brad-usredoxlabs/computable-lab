@@ -545,6 +545,8 @@ export interface AiProposalDraft {
 export type AddLabwareFromRecordHandler = (record: Record<string, unknown>, addition?: AiLabwareAddition) => void
 
 export interface UseAiChatOptions {
+  /** Undefined continues to inference. Null means handled, a string is a local question. */
+  routeChatCommand?: (prompt: string) => string | null | undefined
   prepareProjectEditor?: (prompt: string, signal: AbortSignal) => Promise<void> | undefined
   /** Page-level AI context — determines surface and context payload. */
   aiContext: AiContext
@@ -820,7 +822,7 @@ export function unionClarificationAnswers(
   return out
 }
 
-export function useAiChat({ prepareProjectEditor, aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
+export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [isAccepting, setIsAccepting] = useState(false)
@@ -1667,6 +1669,16 @@ export function useAiChat({ prepareProjectEditor, aiContext, endpoint, scope, sc
       if (isThreadLoading) {
         setHonestWall('The conversation is still loading. Wait for it to finish, then send your request.')
         return
+      }
+      // Run before adding messages, rejecting a staged proposal or binding a
+      // task. Navigation alone never becomes a model turn.
+      if (routeChatCommand && !attachments?.length && !options?.clarificationAnswers?.length &&
+          !options?.materialReturn && !options?.labwareReturn && !options?.taskPurpose) {
+        const result = routeChatCommand(prompt)
+        if (result !== undefined) {
+          setHonestWall(result)
+          return
+        }
       }
       const submittedProposalScope = proposalScopeRef.current
 
@@ -2754,7 +2766,7 @@ export function useAiChat({ prepareProjectEditor, aiContext, endpoint, scope, sc
         }
       }
     },
-    [isStreaming, isThreadLoading, endpoint, previewEvents, messages, selectedLevel, thinkingMode, prepareProjectEditor]
+    [isStreaming, isThreadLoading, endpoint, previewEvents, messages, selectedLevel, thinkingMode, prepareProjectEditor, routeChatCommand]
   )
 
   // ------------------------------------------------------------------

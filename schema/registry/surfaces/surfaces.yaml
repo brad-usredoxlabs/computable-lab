@@ -17,6 +17,7 @@ description: >
 
 surfaces:
   - id: gc-analysis
+    chatNavigation: {"names": ["gc analysis"]}
     taskAdapter: gc-analysis
     label: "GC sample analysis"
     path: "/runs/:runId/analysis"
@@ -26,6 +27,7 @@ surfaces:
     selectableKinds: [measurement, analysis-run]
     aiRole: "Collect saved GC integrations and original folders against an exact annotated-standard version. Review per-sample integration settings and explicitly run only needed attempts. Match measured RT candidates without requiring sample names, nominal fractions or calibration facts. Save within-sample selected-area matrices and publish complete or partial reports with CSV, JSON and printable HTML exports. Reopen all saved boards without resuming an editing owner. Relative response and calibrated quantities are separate optional workflows. Unknown areas remain unresolved rather than zero."
   - id: gc-review
+    chatNavigation: {"names": ["gc review"]}
     taskAdapter: gc-review
     label: "GC standard review"
     path: "/runs/:runId/gc"
@@ -35,6 +37,7 @@ surfaces:
     selectableKinds: [measurement, analysis-run]
     aiRole: "Review attached GC acquisitions and explicit integration settings, save scientist-reviewed peak identities and publish a versioned annotated standard. Use the declared compare-multiple-samples component transition to open GC Analysis with that exact standard in the same task. A null pending review does not mean saved science is unfinished. The local single-sample preview is separate. Native saves and explicit integration execution remain required; confirmation is not calibration."
   - id: labware-create
+    chatNavigation: {"names": ["new labware", "labware registration"], "commands": ["create labware", "create new labware"]}
     label: "Create labware"
     path: "/lab/labware/new"
     taskAdapter: labware-creation
@@ -42,6 +45,7 @@ surfaces:
     selectableKinds: [labware-definition, vendor-product]
     aiRole: "Review labware geometry and product identity, preserving the original conversation. Definition and product saves precede a separate explicit deck-placement Apply."
   - id: formulation-create
+    chatNavigation: {"names": ["new formulation", "formulation editor"]}
     taskAdapter: formulation-preparation
     label: "Prepare a local formulation"
     path: "/lab/formulations/new"
@@ -49,12 +53,14 @@ surfaces:
     selectableKinds: [material]
     aiRole: "review a formulation and explicit preparation attestation"
   - id: find
+    chatNavigation: {"names": ["find", "search", "search page"]}
     label: "Find / Search"
     path: "/find"
     objectTypes: [project, run, well, collection]
     selectableKinds: [well, cell, event, material]
     aiRole: "search selection → AI context"
   - id: run-plan
+    chatNavigation: {"names": ["run plan", "protocol planning", "planning mode"], "query": "mode=protocol-planning"}
     label: "Run · Plan"
     path: "/runs/:runId"
     params:
@@ -63,6 +69,7 @@ surfaces:
     selectableKinds: [event, well, material, protocol-step]
     aiRole: "protocol localization & planning"
   - id: run-design
+    chatNavigation: {"names": ["design mode", "run design"], "query": "mode=plan"}
     label: "Run · Design"
     path: "/runs/:runId"
     params:
@@ -71,6 +78,7 @@ surfaces:
     selectableKinds: [event, well, material]
     aiRole: "event-graph editing"
   - id: run-execute
+    chatNavigation: {"names": ["execute mode", "execution view"], "query": "mode=execute"}
     label: "Run · Execute"
     path: "/runs/:runId"
     params:
@@ -79,6 +87,7 @@ surfaces:
     selectableKinds: [event, well, material]
     aiRole: "batch execution"
   - id: results
+    chatNavigation: {"names": ["run results", "data acquisition", "run data"], "query": "section=acquisition"}
     label: "Results"
     path: "/runs/:runId"
     params:
@@ -87,18 +96,21 @@ surfaces:
     selectableKinds: [well, measurement, event]
     aiRole: "readouts & results"
   - id: analysis
+    chatNavigation: {"names": ["analysis page"]}
     label: "Analysis"
     path: "/analysis"
     objectTypes: [project, run, collection]
     selectableKinds: [well, cell, event, material]
     aiRole: "interrogative goals answered in place"
   - id: knowledge
+    chatNavigation: {"names": ["literature", "literature library"], "entryPath": "/literature"}
     label: "Knowledge"
     path: "/knowledge"
     objectTypes: [claim, protocol, material, document]
     selectableKinds: [document, protocol, material]
     aiRole: "literature & knowledge base"
   - id: project
+    chatNavigation: {"names": ["project workspace", "current project"], "editorNames": ["plate layout", "plate layout view", "event editor", "project deck"]}
     label: "Project"
     path: "/project/:studyId"
     params:
@@ -107,6 +119,7 @@ surfaces:
     selectableKinds: []
     aiRole: "project home"
   - id: protocol-workbench
+    chatNavigation: {"names": ["protocol workbench"]}
     aliases: [vendor protocol workbench, vendor protocol intake, vendor protocol ingestion, ingestion]
     taskAdapter: protocol-workbench
     label: "Protocol workbench"
@@ -120,6 +133,7 @@ surfaces:
     selectableKinds: [document]
     aiRole: "Acquire a protocol source for this run. Propose workspace_action open-surface; the current run is bound by the compiler and navigation requires Accept. A kit name is a source search phrase, never the target run. Extraction, protocol acceptance and attachment are separate actions."
   - id: material-acquisition
+    chatNavigation: {"names": ["material creation", "new material", "materials", "material search", "material registration"], "commands": ["create a material", "create a new material", "add a material"]}
     label: "Add materials"
     path: "/ingestion/materials"
     taskAdapter: material-acquisition
@@ -127,6 +141,7 @@ surfaces:
     selectableKinds: [material, vendor-product]
     aiRole: "Find materials using the shared material search; explicit acceptance saves a concept or product and returns to the interrupted instruction."
   - id: ingestion
+    chatNavigation: {"names": ["add source", "source intake"]}
     label: "Ingestion"
     path: "/ingestion"
     scopedSurface:
@@ -136,6 +151,7 @@ surfaces:
     selectableKinds: [material, labware]
     aiRole: "source documents and extraction jobs"
   - id: protocol-review
+    chatNavigation: {"names": ["document review"]}
     aliases: [ingestion review]
     label: "Protocol review"
     path: "/ingestion/vendor-pdf/:recordId"
@@ -146,6 +162,7 @@ surfaces:
     aiRole: "extract a protocol from a source document"
 
   - id: oligo-comparison
+    chatNavigation: {}
     taskAdapter: oligo-comparison
     label: "Oligo comparison"
     path: "/sequences/oligo-comparison/:alignmentRunId"
@@ -157,6 +174,7 @@ surfaces:
     selectableKinds: [sequence, oligo-spec, analysis-run]
     aiRole: "Compare primers/probes against a successful saved MAFFT alignment. Open this surface with the exact alignment run ID. Choose oligos and contextual roles in the native form; Run comparison explicitly accepts preparation and executes both orientations. Never invent bases, save or execute while navigating."
   - id: oligo-intake
+    chatNavigation: {"names": ["oligo intake"]}
     taskAdapter: oligo-intake
     label: "Add oligo"
     path: "/sequences/oligo-comparison/:alignmentRunId/intake"
@@ -166,6 +184,7 @@ surfaces:
     selectableKinds: [oligo-spec]
     aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
   - id: paper-intake
+    chatNavigation: {"names": ["paper intake", "research paper", "paper search"], "commands": ["find a paper"]}
     aliases: [paper ingestion, research paper intake, ingestion]
     taskAdapter: paper-intake
     label: Paper Intake
@@ -174,6 +193,7 @@ surfaces:
     selectableKinds: [paper-source, paper-claim-draft]
     aiRole: Paper ingestion and literature PDF intake. Open this surface without a target to choose a paper, download a scientific paper by DOI or URL, summarize its claims, edit ontology bindings and review PDF evidence. No project is required.
   - id: sequence-library
+    chatNavigation: {"names": ["sequence library"]}
     taskAdapter: sequence-library
     label: "Sequence Library"
     aliases: [download sequences, sequence download, sequences to download, retrieve sequences]
@@ -182,6 +202,7 @@ surfaces:
     selectableKinds: [sequence, sequence-collection]
     aiRole: "Curate supplied and retrieved sequence revisions and collections before analysis. Project filing is optional. Import and collection saves require native review; opening never runs an alignment."
   - id: sequence-alignment
+    chatNavigation: {"names": ["dna alignment"]}
     taskAdapter: dna-alignment
     label: "DNA ingestion and alignment"
     aliases: [multiple sequence alignment, msa, sequence alignment, align sequences]
@@ -195,6 +216,7 @@ surfaces:
     selectableKinds: [sequence, sequence-collection, analysis-run]
     aiRole: "Align project DNA: start here by ingesting multiple DNA sequences, review and save an immutable reference collection, then explicitly run MAFFT. For project 16S alignment use workspace_action open-surface with this surface; the compiler binds the current studyId. Do not invent sequences or execute the analysis while navigating."
   - id: sequences
+    chatNavigation: {"names": ["sequence collection"]}
     label: "Sequences"
     path: "/sequences"
     objectTypes: [sequence, oligo-spec, assay-definition, analysis-run]
@@ -203,6 +225,7 @@ surfaces:
     tabs: [ Editor, Assay, Analysis, Setup, Import, Knowledge ]
 
   - id: equipment-create
+    chatNavigation: {"names": ["equipment registration", "new equipment", "equipment form"], "commands": ["register equipment", "register new equipment"]}
     label: "Create local equipment"
     path: "/record/new/equipment"
     taskAdapter: local-equipment-creation
@@ -210,6 +233,7 @@ surfaces:
     selectableKinds: []
     aiRole: "Review local equipment identity and explicit physical-existence attestation; placement and execution remain separate."
   - id: record-create
+    chatNavigation: {"names": ["new record"]}
     taskAdapter: local-record-creation
     label: "Record create"
     path: "/record/new/:nodeType"
@@ -220,6 +244,7 @@ surfaces:
     aiRole: "author a new record in place"
 
   - id: protocol-handoff
+    chatNavigation: {"names": ["protocol handoff"]}
     taskAdapter: protocol-handoff
     label: Attach reviewed protocol
     path: /runs/:runId/protocol/handoff
@@ -232,6 +257,7 @@ surfaces:
     aiRole: Review attachment and selection of the saved source procedure in the original
       conversation.
   - id: sequence-regions
+    chatNavigation: {"names": ["sequence regions"]}
     taskAdapter: sequence-regions
     label: Alignment regions
     path: /sequences/regions/:alignmentRunId
@@ -249,6 +275,7 @@ surfaces:
       on a pinned alignment. Save regions is the native commit; navigating and inspecting never save or run tools.
 
   - id: primer-design
+    chatNavigation: {"names": ["primer design"]}
     taskAdapter: primer-design
     label: Primer and probe design
     path: /sequences/design/:regionSetId
@@ -261,6 +288,7 @@ surfaces:
     aiRole: Review explicit Primer3 constraints and a reference from a saved region decision. Run design computes; Save assay adopts the chosen candidate. Supplied bases remain authored. Inspecting never saves or runs an engine.
 
   - id: sequence-specificity
+    chatNavigation: {"names": ["specificity review"]}
     taskAdapter: sequence-specificity
     label: Bounded specificity
     path: /sequences/specificity/:designId

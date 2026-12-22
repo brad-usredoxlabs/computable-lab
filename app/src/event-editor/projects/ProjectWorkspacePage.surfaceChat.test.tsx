@@ -14,6 +14,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { parse } from 'yaml'
+import registryYaml from '../../../../schema/registry/surfaces/surfaces.yaml?raw'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ThemeProvider } from '../../shared/shell/useTheme'
 import { OpenTabsProvider } from '../../shared/shell/OpenTabsContext'
@@ -30,7 +32,7 @@ vi.mock('../../shared/api/client', () => ({
     }),
     loadWorkspace: vi.fn().mockResolvedValue({ state: defaultWorkspaceState('STU-1') }),
     saveWorkspace: vi.fn().mockResolvedValue({ state: defaultWorkspaceState('STU-1') }),
-    getSurfaces: vi.fn().mockResolvedValue({ surfaces: [] }),
+    getSurfaces: vi.fn(async () => parse(registryYaml)),
   },
 }))
 
@@ -99,6 +101,7 @@ import { appendThreadMessage } from '../../shared/api/aiThreadClient'
 import { HarnessChatPane } from '../../agent/HarnessChatPane'
 import { SurfaceChatSessionProvider } from '../../agent/SurfaceChatSession'
 import { streamAssist } from '../../shared/api/aiClient'
+import { loadSurfaceRegistry } from '../../shared/surfaces/registry'
 import { ProjectWorkspacePage } from './ProjectWorkspacePage'
 
 function renderHost(shared=false, initial='/project/STU-1') {
@@ -109,6 +112,7 @@ function renderHost(shared=false, initial='/project/STU-1') {
           <AiPanelProvider>
             {shared ? <SurfaceChatSessionProvider>
               <Routes>
+                <Route path="/sequences/library" element={<h1>Library destination</h1>} />
                 <Route path="/ingestion" element={<HarnessChatPane />} />
                 <Route path="/project/:studyId" element={<ProjectWorkspacePage />} />
               </Routes>
@@ -231,6 +235,19 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
     fireEvent.change(screen.getByLabelText('As understood'), { target: { value: 'new-purpose' } })
     fireEvent.click(screen.getByText(draft.text))
     expect(screen.queryByText('Propose experiment')).toBeNull()
+  })
+
+  it('switches panes from the shared composer without inference', async () => {
+    await loadSurfaceRegistry()
+    vi.mocked(streamAssist).mockClear()
+    window.sessionStorage.setItem('cl.ai-active-conversation', JSON.stringify({endpoint:'browser',scope:'STU-1'}))
+    renderHost(true, '/ingestion')
+    const input = await screen.findByLabelText('Message')
+    await waitFor(() => expect(input).toBeEnabled())
+    fireEvent.change(input,{target:{value:'Take me to the sequence library'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    expect(await screen.findByText('Library destination')).toBeTruthy()
+    expect(streamAssist).not.toHaveBeenCalled()
   })
 
   it.each(['/ingestion','/project/STU-1'])('opens the editor from %s before sending the project turn', {timeout:30000},async(initial)=>{

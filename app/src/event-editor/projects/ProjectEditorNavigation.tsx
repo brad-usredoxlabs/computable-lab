@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 import { useAgentTask } from '../../agent/AgentTaskProvider'
 import { pendingProjectCanvas, requestsProjectEditor } from '../../agent/projectEditorRequest'
 import { useEffect, useRef } from 'react'
@@ -19,7 +20,9 @@ export function ProjectEditorNavigation({studyId}: {studyId:string}) {
   const saved = pendingProjectCanvas(session?.session.task?.view ?? task?.view, chat?.threadId)
   const live = chat?.isStreaming && user?.role === 'user' && last?.role === 'assistant' &&
     !user.clarificationAnswers?.length && requestsProjectEditor(user.content)
-  const requestId = live ? last.id : !chat?.isStreaming && saved?.studyId === studyId ? saved.id : undefined
+  const standalone = useLocation().state?.openChatDeck
+  const requestId = live ? last.id : !chat?.isStreaming && saved?.studyId === studyId ? saved.id :
+    typeof standalone === 'string' ? standalone : undefined
   useEffect(() => {
     if (!ws.ready || !session || session.binding.scope !== studyId || session.workspaceThreadPending ||
         !chat?.threadId || chat.isThreadLoading || !requestId) return

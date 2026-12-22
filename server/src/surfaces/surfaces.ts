@@ -14,6 +14,13 @@ import type { SurfaceId } from '../surfaceContext/SurfaceContext.js';
 
 export interface SurfaceSpec {
   id: SurfaceId;
+  chatNavigation?: {
+    names?: string[]
+    commands?: string[]
+    editorNames?: string[]
+    entryPath?: string
+    query?: string
+  }
   label: string;
   path: string;
   paths?: string[];
@@ -110,6 +117,9 @@ function normalizeSurface(raw: unknown, index: number): SurfaceSpec {
   if (typeof obj.taskAdapter === 'string') spec.taskAdapter = obj.taskAdapter;
   if (obj.tabs !== undefined) {
     spec.tabs = stringArray(obj.tabs, `surfaces[${index}].tabs`);
+  }
+  if (obj.chatNavigation !== undefined) {
+    spec.chatNavigation = obj.chatNavigation as NonNullable<SurfaceSpec['chatNavigation']>;
   }
   if (obj.navigationReview !== undefined) {
     spec.navigationReview = obj.navigationReview as NonNullable<SurfaceSpec['navigationReview']>;
