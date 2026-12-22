@@ -22,8 +22,8 @@ import { clarificationAnswerPrompt } from '../shared/hooks/clarificationAnswerPr
 import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pane/ai/ClarificationPicker'
 // L2-CLARIFY-TARGET-1 (UI-gate fix1 / R1.5): the typed-answer fallback for a
 // request whose menu yields ZERO options (no declared slot, no options, no
-// picker) — the same component the grouped card falls back to
-// (ChatClarificationCard.tsx:243), so the single-request arm offers ONE
+// picker). Grouped questions stage typed responses in the card
+// until the shared submission. The single-request arm offers ONE
 // vocabulary for the typed answer, never a second control.
 import { ParameterAnswerInput } from '../event-editor/right-pane/ai/ParameterAnswerInput'
 // L2-CLARIFY-TARGET-1 (Change 2 + 4, RE-PIN NOTE S3): the declared-slot answer
@@ -203,8 +203,7 @@ function requestRendersPrompt(request: AiClarificationRequest): boolean {
  * request with NO declared slot, NO options and NO picker (the live 1/10
  * `kind: 'parameter'` / `menuProvider: 'choice'` shape — a parameter the model
  * must be TYPED, e.g. a volume) renders its OWN prompt through the
- * `ParameterAnswerInput` fallback (the SAME surface the grouped card falls
- * back to, ChatClarificationCard.tsx:243) instead of the render guard bailing
+ * `ParameterAnswerInput` fallback instead of the render guard bailing
  * and leaving the question with no actionable control. It must be added to
  * this SHARED predicate — not just the guard — because the bubble-suppression
  * arm (:486) keys on the SAME rule: if only the guard changed, the card would
@@ -734,6 +733,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
                 <ChatClarificationCard
                   key={`card-${message.id}`}
                   requests={message.clarificationRequests}
+                  review={message.streamEvents?.find(event => event.type === 'done')?.result.requirementsReview}
                   turnKey={`${message.id}:${message.clarificationRequests.map((r) => r.id).join('|')}`}
                   shownPrompts={groupedShownPrompts}
                   onClarificationSubmit={onClarificationSubmit}

@@ -320,3 +320,36 @@
   font-size: 12px;
   color: var(--cl-text-muted, var(--cl-text));
 }
+
+.chat-clarification-card__context {
+  display: block;
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+}
+.chat-clarification-card__option[aria-pressed=true] {
+  border-color: var(--cl-accent);
+  background: color-mix(in srgb, var(--cl-accent) 14%, var(--cl-bg-elev));
+}
+.chat-clarification-card input.message-log__clarification-search {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.chat-clarification-card :is(.clarify-assumed-chip, .clarify-well-target-slot) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.chat-clarification-card :is(.clarify-assumed-chip__value, .clarify-well-target-slot__value) {
+  min-width: 0;
+  width: 7rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 4px;
+  border: 1px solid var(--cl-border);
+  background: var(--cl-bg-elev);
+  color: var(--cl-text);
+}

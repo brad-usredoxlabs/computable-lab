@@ -736,3 +736,118 @@ describe('L2-P1-ABSENCE-SINGLE-ARM-1 (u1singlearm) — the single absence reques
     expect(node.querySelector('[data-testid="chat-clarification-absent-create"]')).not.toBeNull()
   })
 })
+
+describe('Editable grouped clarification answers', () => {
+  it('keeps text visible, deduplicates request IDs, and submits the latest trimmed values once in question order', () => {
+    const submit = vi.fn()
+    const requests = ['First?', 'Second?', 'Third?'].map((prompt, i) => ({
+      id: 'q' + i,
+      kind: 'parameter' as const,
+      prompt,
+      menuProvider: 'choice' as const,
+      options: [],
+    }))
+    const turn = {
+      ...message('reply', 'assistant', 'First?'),
+      clarificationRequests: [...requests, requests[0]!],
+      clarification: { id: 'q0', prompt: 'First?', entityType: 'parameter', options: [] },
+    }
+    const view = render(<ChatLog {...props} messages={[turn]} onClarificationSubmit={submit} />)
+    expect(screen.getAllByTestId('parameter-answer-input')).toHaveLength(3)
+    expect(screen.queryByText('Use this answer')).toBeNull()
+    const button = screen.getByRole('button', { name: 'Submit answers' }) as HTMLButtonElement
+    const type = (question: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(question), { target: { value } })
+    type('Third?', 'three')
+    type('First?', 'one')
+    type('Second?', 'two')
+    expect(button.disabled).toBe(false)
+    type('First?', '  ')
+    expect(button.disabled).toBe(true)
+    type('First?', ' revised ')
+    fireEvent.keyDown(screen.getByLabelText('First?'), { key: 'Enter' })
+    expect((screen.getByLabelText('First?') as HTMLInputElement).value).toBe(' revised ')
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![1]).toEqual(
+      ['revised', 'two', 'three'].map((value, i) => ({ requestId: 'q' + i, value, label: value })),
+    )
+    view.rerender(<ChatLog {...props} messages={[{ ...turn, id: 'next' }]} onClarificationSubmit={submit} />)
+    expect((screen.getByLabelText('First?') as HTMLInputElement).value).toBe('')
+    expect((screen.getByTestId('chat-clarification-submit') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('distinguishes identical quantity questions by step and contents without accepting untouched defaults', () => {
+    const submit = vi.fn()
+    const requests = [1, 2].map((actionIndex) => ({
+      id: 'qty' + actionIndex,
+      kind: 'general' as const,
+      prompt: 'How much?',
+      options: [],
+      menuProvider: 'choice' as const,
+      unresolvedFact: {
+        label: 'volume',
+        reason: 'missing-required-argument',
+        actionLocation: { actionIndex, action: 'add_material' },
+      },
+      clarifyControl: {
+        kind: 'quantity' as const,
+        label: 'volume',
+        value: 100,
+        unit: 'uL',
+        source: 'test',
+        question: 'How much?',
+      },
+    }))
+    const turn: ChatMessage = {
+      ...message('reply', 'assistant', 'How much?'),
+      clarificationRequests: requests,
+      streamEvents: [
+        {
+          type: 'done',
+          result: {
+            success: true,
+            events: [],
+            notes: [],
+            requirementsReview: {
+              operation: 'project-preview',
+              intendedUse: 'design',
+              requirements: [],
+              containers: [
+                {
+                  id: 'one',
+                  label: 'plate',
+                  mentions: ['Blue', 'Green'].map((contents, i) => ({
+                    actionIndex: i + 1,
+                    action: 'add_material',
+                    contents,
+                    role: 'labware' as const,
+                    positions: [],
+                    unresolved: [],
+                  })),
+                },
+              ],
+            },
+          },
+        },
+      ],
+    }
+    render(<ChatLog {...props} messages={[turn]} onClarificationSubmit={submit} />)
+    const button = screen.getByTestId('chat-clarification-submit') as HTMLButtonElement
+    const first = screen.getByLabelText(/Step 2 .*Blue/)
+    const second = screen.getByLabelText(/Step 3 .*Green/)
+    fireEvent.change(first, { target: { value: '20' } })
+    expect(button.disabled).toBe(true)
+    fireEvent.change(second, { target: { value: '30' } })
+    expect(button.disabled).toBe(false)
+    fireEvent.change(second, { target: { value: '' } })
+    expect(button.disabled).toBe(true)
+    fireEvent.change(second, { target: { value: '40' } })
+    fireEvent.click(button)
+    expect(submit.mock.calls[0]![1]).toMatchObject([
+      { requestId: 'qty1', value: '20' },
+      { requestId: 'qty2', value: '40' },
+    ])
+  })
+})

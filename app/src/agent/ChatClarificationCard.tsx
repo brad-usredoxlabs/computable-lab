@@ -24,12 +24,11 @@
  * stack-open pin — the pickers are still keyed by request.id, still
  * open-on-request, and the store still holds at most ONE open key.
  */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { JourneyDoorLink } from './JourneyDoorLink'
-import type { AiClarificationAnswer, AiClarificationRequest } from '../types/ai'
+import type { AiAgentResult, AiClarificationAnswer, AiClarificationRequest } from '../types/ai'
 import { clarificationAnswersPrompt } from '../shared/hooks/clarificationAnswerPrompt'
 import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pane/ai/ClarificationPicker'
-import { ParameterAnswerInput } from '../event-editor/right-pane/ai/ParameterAnswerInput'
 // L2-CLARIFY-TARGET-1 (Change 2 + 4, RE-PIN NOTE S2): the two declared-slot
 // answer surfaces — the ASSUMED-VALUE quantity chip and the TARGET-WELL slot.
 // They mount as the FIRST arms of the per-slot control ternary (the declared
@@ -44,6 +43,7 @@ import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './jou
 export interface ChatClarificationCardProps {
   /** The unresolved facts for ONE sentence (the message), in wire order. */
   requests: AiClarificationRequest[]
+  review?: AiAgentResult['requirementsReview']
   /**
    * The turn's identity (message.id + ordered request ids). A NEW fold REPLACES
    * the card (the panel's turnKey staleness argument, ClarificationPanel.tsx:58-64):
@@ -94,8 +94,14 @@ export interface ChatClarificationCardProps {
   selectedWells?: readonly string[]
 }
 
-export function ChatClarificationCard({
-  requests,
+export function ChatClarificationCard(props: ChatClarificationCardProps) {
+  // Remount the fields and their answers together when the turn changes.
+  return <QuestionGroup key={props.turnKey} {...props} />
+}
+
+function QuestionGroup({
+  requests: incoming,
+  review,
   turnKey,
   shownPrompts,
   disabled,
@@ -104,20 +110,14 @@ export function ChatClarificationCard({
 }: ChatClarificationCardProps) {
   // The one pick per slot, keyed by the request's OWN identity (the same
   // request.id the picker + the panel use). Never prefilled (never-guess).
-  const [picks, setPicks] = useState<Record<string, AiClarificationAnswer>>({})
+  const requests = [...new Map(incoming.map((request) => [request.id, request])).values()]
+  const [picks, setPicks] = useState(new Map<string, AiClarificationAnswer>())
   // The DECLARED surface registry (the authority for door routes), loaded only
   // when this card actually renders a journey door. Undefined until loaded: the
   // href builder falls back to the documented material route.
   const surfaceRegistry = useJourneyDoorSurfaces(
     requests.some((request) => request.journey !== undefined && request.journey.doors.length > 0),
   )
-
-  // The panel's turnKey staleness argument, verbatim: a new fold replaces the
-  // card, so a fresh turnKey clears the prior fold's picks (never a stale
-  // answer rides into a new sentence).
-  useEffect(() => {
-    setPicks({})
-  }, [turnKey])
 
   if (requests.length === 0) return null
 
@@ -139,17 +139,20 @@ export function ChatClarificationCard({
   // effect's re-render — the BLOCKER.)
   const promptShown = new Set<string>(shownPrompts)
 
-  const record = (request: AiClarificationRequest, answer: AiClarificationAnswer) => {
-    setPicks((prev) => ({ ...prev, [request.id]: answer }))
+  const record = (request: AiClarificationRequest, answer?: AiClarificationAnswer) => {
+    setPicks((prev) => {
+      const next = new Map(prev)
+      if (answer) next.set(request.id, answer)
+      else next.delete(request.id)
+      return next
+    })
   }
 
   // Submit is enabled only when EVERY slot has a pick (the
   // ProtocolLocalizationThread.tsx:765-772 rule: disabled until every slot is
   // answered). Nothing auto-answers, so an unanswered slot keeps it disabled.
-  const allAnswered = requests.every((r) => picks[r.id] != null)
-  const answers: AiClarificationAnswer[] = allAnswered
-    ? requests.map((r) => picks[r.id]!)
-    : []
+  const allAnswered = requests.every((r) => picks.has(r.id))
+  const answers: AiClarificationAnswer[] = allAnswered ? requests.map((r) => picks.get(r.id)!) : []
 
   const submit = () => {
     if (!allAnswered || !onClarificationSubmit || disabled) return
@@ -162,9 +165,27 @@ export function ChatClarificationCard({
   return (
     <div className="chat-clarification-card" data-testid="chat-clarification-card">
       <p className="chat-clarification-card__title">
-        Answer the unresolved facts — {requests.length} slot{requests.length === 1 ? '' : 's'}
+        {picks.size} of {requests.length} answered
       </p>
-      {requests.map((request) => {
+      {requests.map((request, index) => {
+        const location = request.unresolvedFact?.actionLocation
+        const step = location?.actionIndex
+        const contents =
+          step === undefined
+            ? []
+            : (review?.containers?.flatMap((c) =>
+                c.mentions.flatMap((m) => (m.actionIndex === step && m.contents ? [m.contents] : [])),
+              ) ?? [])
+        const repeated = requests.some((r) => r.id !== request.id && r.prompt === request.prompt)
+        const context =
+          step !== undefined
+            ? ['Step ' + (step + 1), location?.action?.replaceAll('_', ' '), ...new Set(contents)]
+                .filter(Boolean)
+                .join(' · ')
+            : repeated
+              ? 'Question ' + (index + 1)
+              : ''
+        const fieldLabel = [context, request.slot, request.prompt].filter(Boolean).join(' · ')
         const options = request.options ?? []
         const hasPicker = requestHasPicker(request)
         // L2-P1-CREATE-DOOR-1 (unit absdoor): the DECLARED ABSENCE (server/src/
@@ -194,7 +215,7 @@ export function ChatClarificationCard({
         // surface, not the generic picker/options/typed fallback. No new
         // state, no new Submit, `allAnswered` unchanged.
         const controlKind = request.clarifyControl?.kind
-        const declaredAnswer = (answer: AiClarificationAnswer) => record(request, answer)
+        const declaredAnswer = (answer?: AiClarificationAnswer) => record(request, answer)
         return (
           <section
             key={request.id}
@@ -202,14 +223,16 @@ export function ChatClarificationCard({
             data-testid="chat-clarification-slot"
             data-request-id={request.id}
           >
+            {context && <strong className="chat-clarification-card__context">{context}</strong>}
             {request.slot !== undefined ? (
-              <span className="chat-clarification-card__slot-identity" data-testid="chat-clarification-slot-identity">
+              <span
+                className="chat-clarification-card__slot-identity"
+                data-testid="chat-clarification-slot-identity"
+              >
                 {request.slot}
               </span>
             ) : null}
-            {!promptAlreadyShown ? (
-              <p className="chat-clarification-card__prompt">{request.prompt}</p>
-            ) : null}
+            {!promptAlreadyShown ? <p className="chat-clarification-card__prompt">{request.prompt}</p> : null}
             {/* Exactly ONE answer surface per slot (spec item 2): the DECLARED
                 ABSENCE first (CREATE-DOOR-1: the server's named miss + the ONE
                 create row to the existing /lab/labware/new surface — an ANCHOR,
@@ -249,18 +272,22 @@ export function ChatClarificationCard({
                         request.id,
                       )
                       return (
-                      <li key={door.id}>
-                        <JourneyDoorLink
-                          className="chat-clarification-card__journey-door"
-                          data-testid={`chat-clarification-door-${door.id}`}
-                          data-surface={door.surface}
-                          {...(href !== null ? { href } : {})}
-                          aria-disabled={href === null ? true : undefined}
-                          title={href !== null ? door.summary : `${door.summary} (no declared route is available)`}
-                        >
-                          {journeyDoorLabel(door.id)}
-                        </JourneyDoorLink>
-                      </li>
+                        <li key={door.id}>
+                          <JourneyDoorLink
+                            className="chat-clarification-card__journey-door"
+                            data-testid={`chat-clarification-door-${door.id}`}
+                            data-surface={door.surface}
+                            {...(href !== null ? { href } : {})}
+                            aria-disabled={href === null ? true : undefined}
+                            title={
+                              href !== null
+                                ? door.summary
+                                : `${door.summary} (no declared route is available)`
+                            }
+                          >
+                            {journeyDoorLabel(door.id)}
+                          </JourneyDoorLink>
+                        </li>
                       )
                     })}
                   </ul>
@@ -279,12 +306,16 @@ export function ChatClarificationCard({
                 requestId={request.id}
                 control={request.clarifyControl}
                 onAnswer={declaredAnswer}
+                onDraft={declaredAnswer}
+                fieldLabel={fieldLabel}
                 disabled={disabled}
               />
             ) : controlKind === 'wells' && request.clarifyControl ? (
               <ClarifyWellTargetSlot
                 requestId={request.id}
                 onAnswer={declaredAnswer}
+                onDraft={declaredAnswer}
+                fieldLabel={fieldLabel}
                 disabled={disabled}
                 selectedWells={selectedWells}
               />
@@ -310,6 +341,7 @@ export function ChatClarificationCard({
                         className="chat-clarification-card__option"
                         disabled={disabled}
                         data-testid={`chat-clarification-option-${request.id}`}
+                        aria-pressed={picks.get(request.id)?.optionId === option.id}
                         onClick={() => record(request, answer)}
                       >
                         {optionIndex + 1}. {option.label}
@@ -319,11 +351,18 @@ export function ChatClarificationCard({
                 })}
               </ol>
             ) : (
-              <ParameterAnswerInput
-                requestId={request.id}
+              <input
+                type="text"
+                aria-label={fieldLabel}
+                className="message-log__clarification-search"
+                data-testid="parameter-answer-input"
                 placeholder="Type your answer…"
                 disabled={disabled}
-                onAnswer={(answer) => record(request, { requestId: request.id, value: answer.value, label: answer.label })}
+                autoComplete="off"
+                onChange={(event) => {
+                  const value = event.target.value.trim()
+                  record(request, value ? { requestId: request.id, value, label: value } : undefined)
+                }}
               />
             )}
           </section>
