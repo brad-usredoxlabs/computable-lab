@@ -3793,7 +3793,7 @@ export function createAgentOrchestrator(
               // quantities in response to a clarification re-ask — trust them.
               const demotion = fallbackCarryIntentId
                 ? { doc: shorthandDoc, demoted: [], notes: [] }
-                : demoteUnstatedQuantities(shorthandDoc, effectivePrompt);
+                : demoteUnstatedQuantities(shorthandDoc, effectivePrompt, context[projectUse]?.answerTurns);
               if (demotion.demoted.length > 0) {
                 shorthandDoc = demotion.doc;
                 shorthandYaml = stringifyShorthandYaml({

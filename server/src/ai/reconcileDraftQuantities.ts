@@ -27,14 +27,46 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 type Dict = Record<string, unknown>;
 
+type QuantityPolicy = {
+  quantityStatementPatterns?: Record<string, string>;
+  quantityAnswerPatterns?: Record<string, Record<string, {question: string; answer: string}>>;
+};
+export type AnswerTurns = readonly (readonly {question: string; value: string}[])[];
+
+export function loadQuantityPolicy(): QuantityPolicy {
+  return parse(readFileSync(new URL('../../../config/drafting/shorthand-drafting.yaml', import.meta.url), 'utf8'));
+}
+
+// Do not scan the question for numbers (examples are not answers), or trust
+// model-generated request IDs. A compound question cannot assign a bare number.
+export function answeredQuantities(verb: string, turns: AnswerTurns, policy: QuantityPolicy): Map<string, number> {
+  const values = new Map<string, number>();
+  if (!turns.length) return values;
+  const rules = Object.entries(policy.quantityAnswerPatterns?.[verb] ?? {})
+    .map(([argument, rule]) => ({argument, question: new RegExp(rule.question, 'i'), answer: new RegExp(rule.answer, 'i')}));
+  for (const rule of rules) {
+    // Newest first. A correction supersedes older evidence even when ambiguous.
+    for (const turn of turns) {
+      const matches = turn.filter(a => rule.question.test(a.question.trim()));
+      if (!matches.length) continue;
+      const match = matches[0]!;
+      if (matches.length !== 1 || rules.some(other => other !== rule && other.question.test(match.question))) break;
+      const raw = rule.answer.exec(match.value.trim())?.[1];
+      if (raw && Number.isFinite(Number(raw))) values.set(rule.argument, Number(raw));
+      break;
+    }
+  }
+  return values;
+}
+
 /** Additional declared dimensions share this grounding seam. Undefined means
  * the argument retains the existing volume/count grammar. */
-export function declaredQuantityIsStated(words:string, argument:string, value:number|undefined):boolean|undefined {
-  const policy=parse(readFileSync(new URL('../../../config/drafting/shorthand-drafting.yaml',import.meta.url),'utf8')) as {quantityStatementPatterns?:Record<string,string>};
+export function declaredQuantityIsStated(words:string, argument:string, value:number|undefined, answered?: number, policy = loadQuantityPolicy()):boolean|undefined {
   const pattern=policy.quantityStatementPatterns?.[argument];
   if(!pattern)return undefined;
   if(value===undefined)return false;
-  return [...words.matchAll(new RegExp(pattern,'gi'))].some(match=>Number(match[1])===value);
+  const statements = [...words.matchAll(new RegExp(pattern,'gi'))];
+  return statements.length ? statements.some(match=>Number(match[1])===value) : answered === value;
 }
 
 function asDict(value: unknown): Dict | null {

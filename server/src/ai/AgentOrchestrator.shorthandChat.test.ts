@@ -1059,3 +1059,63 @@ actions:
     expect(result.clarificationRequests?.map(q=>q.unresolvedFact?.actionLocation?.argument)).toEqual(['targetWells']);
   });
 });
+
+it('keeps the answers from a grouped project clarification through draft compilation', async () => {
+  const {recordHarness,create}=await import('../contracts/recordHarness.js');
+  const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js');
+  const {CreationJourneyCheckpoint}=await import('../ai-threads/CreationJourneyCheckpoint.js');
+  const {join}=await import('node:path');
+  const f=await recordHarness();
+  try {
+    const actor='USR-CONTRACT', id='STU-ANSWERS', root=join(f.root,'var','ai-threads');
+    const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'answers',title:'Answers'});
+    await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
+    const chat=new ChatTaskService(f.ctx,root,vi.fn());
+    const binding={endpoint:'browser' as const,scope:id,threadId:'answers-thread'};
+    const context={labwares:[],eventSummary:'',availableVerbs:[],
+      journeyThread:{...binding,messageId:'one',originRoute:'/ingestion'}};
+    const questions=[
+      {id:'dilution-factor',kind:'parameter' as const,prompt:'What dilution factor should the left-to-right serial dilution use (e.g., 2-fold, 10-fold)?',options:[]},
+      {id:'dilution-points',kind:'parameter' as const,prompt:'How many dilution points (wells/columns) should the series span?',options:[]},
+      {id:'library-column',kind:'general' as const,prompt:'Which column?',options:[]},
+    ];
+    await chat.run(actor,'Design a draft','analysis',context,async()=>({success:true,clarificationRequests:questions}),vi.fn());
+    const {state}=(await chat.attach(actor,binding))!;
+    const turn={...context,journeyThread:{...context.journeyThread,messageId:'two',originRoute:'/project/'+id},
+      agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
+    const answers=[{requestId:'dilution-factor',value:'10-fold'},{requestId:'dilution-points',value:'8'},{requestId:'library-column',value:'1'}];
+    const prompt='Use 10-fold for parameter. Use 8 for parameter. Use 1 for general.';
+    const call=shorthandCall(`intentId: grouped-answers
+actions:
+  - action: serial_dilution
+    labware: "Shelf plate"
+    sourceWells: [A1]
+    factor: 10
+    points: 8
+    volumeUl: 10`);
+    const model=stubModel([{toolCalls:[{...call,args:{...call.args,intendedUse:'design'}}]}]);
+    const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model'},{maxTurns:1},orchestratorDeps());
+    const checkpoints=new CreationJourneyCheckpoint(root,f.ctx.store);
+    const result=await chat.run(actor,prompt,'analysis',turn,async(forward,_,effective)=>
+      checkpoints.run(actor,prompt,'analysis',effective!,restored=>agent.run({
+        ...RUN_CHAT_REQUEST,prompt,surface:'analysis',context:restored,clarificationAnswers:answers,
+        ...(forward?{onEvent:forward}:{})}),answers),vi.fn(),answers);
+    expect(result.shorthand).toContain('factor: 10');
+    expect(result.shorthand).toContain('points: 8');
+    expect(result.shorthand).not.toContain('volumeUl:');
+    const gaps=result.requirementsReview?.requirements.map(r=>r.location?.argument);
+    expect(gaps).toContain('sourceWells');
+    expect(gaps).not.toContain('factor');
+    expect(gaps).not.toContain('points');
+    const refreshed = (await chat.attach(actor,binding))!.state;
+    await chat.run(actor,'Review the same draft','analysis',{
+      ...turn,journeyThread:{...turn.journeyThread,messageId:'three'},
+      agentTaskTurn:{...turn.agentTaskTurn,expectedRevision:refreshed.revision},
+    },async (_forward,_instruction,effective) => {
+      const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
+      expect(effective?.[projectUse]?.answerTurns?.[0]).toMatchObject(answers);
+      return {success:true,notes:['Reviewed.']};
+    },vi.fn());
+  } finally {await f.close()}
+},60000);

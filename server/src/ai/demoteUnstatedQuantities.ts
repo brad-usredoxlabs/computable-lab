@@ -72,7 +72,7 @@
  */
 import type { ScientistIntent } from '../compiler/scientistIntent/types.js';
 import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vocabulary.js';
-import { extractQuantity, clauseStatesKind, declaredQuantityIsStated, declaredQuantityUnit } from './reconcileDraftQuantities.js';
+import { type AnswerTurns, loadQuantityPolicy, answeredQuantities, extractQuantity, clauseStatesKind, declaredQuantityIsStated, declaredQuantityUnit } from './reconcileDraftQuantities.js';
 
 /** One slot demoted by {@link demoteUnstatedQuantities} (for the note). */
 export interface DemotedSlot {
@@ -177,9 +177,13 @@ function slotDeclaredKind(contractName: string): 'volume' | 'count' {
 export function demoteUnstatedQuantities(
   doc: ScientistIntent,
   words: string,
+  answerTurns: AnswerTurns = [],
 ): DemoteUnstatedQuantitiesResult {
   const vocabulary = defaultScientistIntentVocabulary();
   const demoted: DemotedSlot[] = [];
+  const policy = loadQuantityPolicy();
+  const counts = new Map<string, number>();
+  for (const {action} of doc.actions) counts.set(action, (counts.get(action) ?? 0) + 1);
   let mutated = false;
 
   const actions = doc.actions.map((action) => {
@@ -194,6 +198,9 @@ export function demoteUnstatedQuantities(
     // (`clauseStatesKind`): an unrelated clause's or a wrong-kind's amount no
     // longer satisfies the slot (cycle 7 unit 2 / D1).
     const label = actionMaterialLabel(fields);
+    // An unscoped answer cannot choose between two instances of the same action.
+    const answers = answerTurns.length && counts.get(verb) === 1
+      ? answeredQuantities(verb, answerTurns, policy) : undefined;
 
     let actionMutated = false;
     for (const contract of contracts) {
@@ -238,7 +245,7 @@ export function demoteUnstatedQuantities(
         // clause test WITH slotValue — the VALUE-MATCH arm (value-equality)
         // prevents over-keep of an unrelated amount.
         // When there is no label, the full adjudicator runs (VALUE-MATCH + clause).
-        const stated = declaredQuantityIsStated(words,contract.name,slotValue)
+        const stated = declaredQuantityIsStated(words,contract.name,slotValue,answers?.get(contract.name),policy)
           ?? labelResult ?? clauseStatesKind(words, verb, slotDeclaredKind(contract.name), slotValue,typeof qObj?.unit==='string'?qObj.unit:declaredQuantityUnit(fieldName));
         if (stated) continue; // the scientist stated an amount for this slot — keep it
         // Demote: strip the field and disclose.

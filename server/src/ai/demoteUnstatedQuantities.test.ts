@@ -548,3 +548,31 @@ it('keeps the named factor and point count independently of invented volumes', (
   expect(dropped('Use The dilution factor is 1:10, 8 dilution points, for parameter.')).toEqual(['volumeUl']);
   expect(dropped('At 1:10, 8 channels')).toEqual(expect.arrayContaining(['factor', 'points', 'volumeUl']));
 });
+
+describe('project clarification evidence', () => {
+  const doc = addMaterialDoc(false);
+  doc.actions = [{action:'serial_dilution',factor:10,points:8,volumeUl:10}];
+  const factor = {question:'What dilution factor should the series use (e.g., 2-fold, 10-fold)?',value:'10-fold'};
+  const points = {question:'How many dilution points (wells/columns) should the series span?',value:'8'};
+  const words = 'Use 10-fold for parameter. Use 8 for parameter. Use 1 for general.';
+  const dropped = (...turns: (typeof factor)[][]) =>
+    demoteUnstatedQuantities(doc, words, turns).demoted.map(d => d.argument);
+
+  it.each(['10-fold','10 fold','1:10','10','10x'])('matches %s and the stated point count only', value => {
+    expect(dropped([{...factor,value},points])).toEqual(['volumeUl']);
+  });
+
+  it('rejects unrelated counts, mismatches, ambiguous questions and conflicting answers', () => {
+    expect(dropped([{...factor,value:'2-fold'},{question:'Which column?',value:'8'}])).toEqual(['factor','points','volumeUl']);
+    expect(dropped([{question:factor.question+' '+points.question,value:'8'}])).toContain('points');
+    expect(dropped([factor,{...factor,value:'3'},points])).toEqual(['factor','volumeUl']);
+    expect(dropped([{...factor,value:'10 uL'},points])).toEqual(['factor','volumeUl']);
+    expect(demoteUnstatedQuantities({...doc,actions:[...doc.actions,...doc.actions]},words,[[factor,points]]).demoted).toHaveLength(6);
+  });
+
+  it('keeps independent answers across revisions and respects corrections', () => {
+    expect(dropped([points],[factor])).toEqual(['volumeUl']);
+    expect(dropped([{...factor,value:'2-fold'}],[points,factor])).toEqual(['factor','volumeUl']);
+    expect(demoteUnstatedQuantities(doc,'Change the factor to factor 2 and use 6 points.',[[factor,points]]).demoted).toHaveLength(3);
+  });
+});

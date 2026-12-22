@@ -318,7 +318,20 @@ export class ChatTaskService {
        if (priorDraft) await this.checkSources(actor, current, prior);
        const draftObservation = priorDraft && prior && priorDraft.length <= 16000
          ? draftDeckObservation(context.draftDeck, prior.messageId) : undefined;
+       // Only server-paired question/value records from this preview chain.
+       // A new task or a dialogue/action boundary ends the chain.
+       const answerTurns: NonNullable<ChatTurn['answers']>[] = [];
+       if (preview && currentTurn.purpose === 'revise') {
+         for (const turn of [...(current.turns ?? [])].reverse()) {
+           if (turn.purpose !== 'revise' || turn.mode !== 'preview' || turn.actionId) break;
+           if (turn.messageId !== currentTurn.messageId &&
+               (turn.phase !== 'responded' || !turn.delivery?.result.requirementsReview)) break;
+           if (turn.answers?.length) answerTurns.push(turn.answers);
+
+         }
+       }
        effectiveContext[projectUse]={
+         ...(answerTurns.length ? {answerTurns} : {}),
          ...(draftObservation ? {draftObservation} : {}),
          projectId:project.recordId,
          ...(priorDraft && priorDraft.length <= 16000 ? {priorDraft} : {}),
