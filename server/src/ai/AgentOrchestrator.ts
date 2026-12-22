@@ -1652,7 +1652,7 @@ export function createAgentOrchestrator(
           ...(inferenceConfig.maxTokens ? {max_tokens:inferenceConfig.maxTokens} : {}),
           messages:[
             {role:'system',content:'Plan only. Return a JSON object {"steps":["objective", ...]} with the fewest independently reviewable project objectives needed, usually 2 to 4. Order them by dependency. Each is a single line with a verifiable outcome. Respect dependencies and user constraints. Do not claim completion, invent decisions, invoke tools or include implementation details.'},
-            {role:'user',content:prompt.replace(/^\/plan\s+/, '')}
+            {role:'user',content:(await context[projectUse]?.examples?.()??'')+prompt.replace(/^\/plan\s+/, '')}
           ], response_format:{type:'json_object'}
         };
         let output='';
@@ -2623,6 +2623,11 @@ export function createAgentOrchestrator(
         const hints=await capabilities.hints(prompt);
         const user=messages.at(-1);
         if (hints && user?.role==='user') user.content=hints+'\n\n'+user.content;
+      }
+      const currentMessage=messages.at(-1)
+      if(currentMessage?.role==='user' && !nativeDialogue && !isDocDiscussionTurn && !deterministicOnly){
+        const examples=await context[projectUse]?.examples?.()
+        if(examples)currentMessage.content=examples+currentMessage.content
       }
       const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
       let outputLimit=inferenceConfig.maxTokens;

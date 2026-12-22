@@ -2024,7 +2024,7 @@ export async function createServer(
       const {registerJourneyViewRoutes}=await import('./api/routes/journey-views.js');
       registerJourneyViewRoutes(instance,ctx,aiThreadsRoot);
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
-      registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer);
+      registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer,()=>inquiryModel);
     }
 
     // Protocol Evolution Routes (need ctx access)

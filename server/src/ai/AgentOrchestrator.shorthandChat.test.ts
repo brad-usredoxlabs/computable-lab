@@ -1271,3 +1271,47 @@ it('saves a project plan through the browser conversation service and checkpoint
     expect(reviewed.tasks[0]?.agentPlan?.steps[0]).toMatchObject({status:'review',messageId:'three'})
   } finally {await f.close()}
 })
+
+it('uses the latest authorized project correction on a different task without adding it to history',async()=>{
+  const {recordHarness,create}=await import('../contracts/recordHarness.js')
+  const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js')
+  const {AgentTaskRuntime}=await import('../agent-runtime/AgentTaskRuntime.js')
+  const {ChatCorpus}=await import('../corpus/ChatCorpus.js')
+  const {contentHash}=await import('../revisions/RecordRevisionService.js')
+  const {join}=await import('node:path')
+  const f=await recordHarness()
+  try{
+    const actor='USR-CONTRACT',id='STU-LAYOUT',root=join(f.root,'var','ai-threads')
+    const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'layout',title:'Layout'})
+    await f.ctx.authorizationService.ensureOwnerPolicy(study,actor)
+    const service=new ChatTaskService(f.ctx,root)
+    const runtime=new AgentTaskRuntime(f.ctx,root,actor)
+    const binding={endpoint:'browser' as const,scope:id,threadId:'examples'}
+    const page=(messageId:string)=>({labwares:[],eventSummary:'',availableVerbs:[],studyId:id,recordId:id,
+      journeyThread:{...binding,messageId,originRoute:'/project/'+id}})
+    const prompt='Compare the project documents'
+    await service.run(actor,prompt,'analysis',page('first'),async()=>({success:true,notes:['Discarded original']}),vi.fn())
+    const saved=await runtime.attach({binding})
+    const corpus=new ChatCorpus(f.ctx,root,actor)
+    const target={conversationId:saved.conversationId,replyId:'first-reply'}
+    const {example}=await corpus.preview(target)
+    const review={...target,expectedRevision:0,title:'Compare documents',category:'corrected',notes:'Present disagreements separately',digest:contentHash(example)}
+    await corpus.save(review)
+    const model=stubModel([{toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:'Reviewed'}}]}])
+    const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1},orchestratorDeps())
+    const send=(message:string)=>service.run(actor,prompt,'analysis',page(message),async(forward,_,context)=>agent.run({
+      prompt,surface:'analysis',context:context!,onEvent:forward!
+    }),vi.fn())
+    await send('second')
+    const captured=model.captured[0]!.messages
+    const messages=captured.slice(0,captured.map(m=>m.role).lastIndexOf('user')+1)
+    expect(messages.at(-1)?.content).toContain(review.notes)
+    expect(JSON.stringify(messages.slice(0,-1))).not.toContain(review.notes)
+    const task=(await runtime.get(saved.conversationId)).tasks.at(-1)!
+    expect(task.chatTurn?.capture?.examples?.[0]).toMatchObject({revision:1,category:'corrected'})
+    expect(JSON.stringify(task)).not.toContain(review.notes)
+    await corpus.save({...review,expectedRevision:1,category:'regression'})
+    await send('third')
+    expect(JSON.stringify(model.captured.at(-1)?.messages)).not.toContain(review.notes)
+  }finally{await f.close()}
+})

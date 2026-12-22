@@ -337,9 +337,17 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <ChatLog
         responseActions={message=>{
           const state=task?.view?.state
-          if(!state || state.binding.threadId!==chat.threadId || !state.tasks.some(t=>
-            t.chatTurn?.delivery?.deliveryId===message.id || t.turns?.some(turn=>turn.delivery?.deliveryId===message.id)))return null
-          return <ChatCorpus key={message.id} reply={{conversationId:state.conversationId,replyId:message.id}}/>
+          if(!state || state.binding.threadId!==chat.threadId)return null
+          const turn=state.tasks.flatMap(t=>[t.chatTurn,...t.turns??[]]).find(t=>t?.delivery?.deliveryId===message.id)
+          if(!turn)return null
+          const examples=turn.capture?.examples
+          return <>
+            <ChatCorpus key={message.id} reply={{conversationId:state.conversationId,replyId:message.id}}/>
+            {!!examples?.length && <details>
+              <summary>Corpus examples supplied ({examples.length})</summary>
+              <ul>{examples.map(e=><li key={e.id}>{e.title} · {e.category} · v{e.revision}</li>)}</ul>
+            </details>}
+          </>
         }}
         promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>

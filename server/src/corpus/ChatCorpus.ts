@@ -1,3 +1,6 @@
+import {exampleContext,matchExample,type ExampleQuery,type Match} from './ExampleRetrieval.js'
+import {evaluateEntry} from './CorpusEvaluation.js'
+import type {InquiryModel} from '../knowledge/InquiryRead.js'
 import {mkdir,readFile,readdir,rename,writeFile,rm} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {join} from 'node:path'
@@ -79,6 +82,21 @@ export class ChatCorpus {
       throw new AgentRuntimeError('Cannot read the saved example.',503)
     }
   }
+  async retrieve(query:ExampleQuery){
+    const names=await readdir(this.dir).catch(e=>{if(e.code==='ENOENT')return [];throw e})
+    const matches:Match[]=[]
+    for(const name of names.filter(n=>/^[a-f0-9]{64}\.json$/.test(n))){
+      try {
+        const entry=await this.load(name.slice(0,-5))
+        if(!entry)continue
+        const match=matchExample(entry,query)
+        if(!match)continue
+        await this.authorize(entry.example)
+        matches.push(match)
+      }catch{continue} // A missing, unreadable or revoked example contributes nothing.
+    }
+    return exampleContext(matches)
+  }
   async list(){
     const names=await readdir(this.dir).catch(e=>{if(e.code==='ENOENT')return [];throw e})
     const items=[]
@@ -131,8 +149,9 @@ export class ChatCorpus {
   }
 }
 
-export function registerChatCorpus(app:FastifyInstance,ctx:AppContext,root:string){
-  for(const action of ['list','preview','save'] as const){
+export function registerChatCorpus(app:FastifyInstance,ctx:AppContext,root:string,getModel:()=>InquiryModel|undefined=()=>undefined){
+  const evaluating=new Set<string>()
+  for(const action of ['list','preview','save','evaluate'] as const){
     app.post('/agent/corpus/'+action,async(request,reply)=>{
       reply.header('Cache-Control','no-store')
       try{
@@ -141,6 +160,25 @@ export function registerChatCorpus(app:FastifyInstance,ctx:AppContext,root:strin
         const corpus=new ChatCorpus(ctx,root,userId)
         return await withReadActor({userId},async()=>{
           if(action==='list')return corpus.list()
+          if(action==='evaluate'){
+            const input=object(request.body)
+            if(typeof input.id!=='string')throw new AgentRuntimeError('Select a saved example.',400)
+            const ai=getModel()
+            if(!ai)throw new AgentRuntimeError('The chat model is unavailable.',503)
+            if(evaluating.has(userId))throw new AgentRuntimeError('An evaluation is already running.')
+            evaluating.add(userId)
+            try {
+              const entry=await corpus.preview(input)
+              if(entry.reviews.at(-1)?.revision!==input.revision)throw new AgentRuntimeError('The example changed. Reload the corpus.')
+              const {example}=entry,last=example.history.at(-1)!
+              const projectId=example.history[0]?.sources[0]?.recordId
+              const examples=projectId ? await corpus.retrieve({prompt:example.prompt+' '+(last.prompt??''),projectId,
+                surface:example.initial.surface,taskId:example.taskId,planning:example.history.length===1&&!!last.capture?.plan,
+                ...(last.capture?.eventSchemaHash?{schemaHash:last.capture.eventSchemaHash}:{})}) : {refs:[],text:''}
+              try{return await evaluateEntry(entry,examples,ai)}
+              catch{throw new AgentRuntimeError('The model did not return a complete replay and valid grades. Retry this case.',502)}
+            }finally{evaluating.delete(userId)}
+          }
           const entry=await corpus[action](object(request.body))
           return {...entry,digest:contentHash(entry.example)}
         })

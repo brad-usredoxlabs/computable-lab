@@ -26,6 +26,7 @@ export interface ChatTurn {
   capture?: {
     model?: string
     eventSchemaHash?: string
+    examples?:import('../corpus/ExampleRetrieval.js').ExampleRef[]
     plan?: import('./AgentPlan.js').AgentPlan
     tools: Array<{type:'tool_call'|'tool_result';toolName:string;intent?:string;success?:boolean;durationMs?:number}>
   }

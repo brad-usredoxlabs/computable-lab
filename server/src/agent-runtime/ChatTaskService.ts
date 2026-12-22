@@ -1,3 +1,4 @@
+import {ChatCorpus} from '../corpus/ChatCorpus.js';
 import {resolveAiProfile} from '../config/types.js';
 import {draftDeckObservation} from './draftDeckObservation.js';
 import {conversationProjectSource} from './ConversationProject.js';
@@ -145,6 +146,24 @@ export class ChatTaskService {
      if(library){
        await this.checkSources(actor,current,currentTurn);
        effectiveContext[documentEvidence]=library;
+     }
+     const scope=effectiveContext[projectUse]
+     if(project && scope?.preview && !library?.inventoryAnswer){
+       // Lazy lookup keeps examples out of compiler inputs, task snapshots and warm prefixes.
+       Object.defineProperty(scope,'examples',{value:async()=>{
+         try {
+           const {refs,text}=await new ChatCorpus(this.ctx,this.root,actor).retrieve({
+             prompt:followup?current.prompt+' '+prompt:prompt,projectId:project.recordId,
+             surface,taskId:current.taskId,planning:planningOnly,
+             ...(capture.eventSchemaHash?{schemaHash:capture.eventSchemaHash}:{})
+           })
+           if(refs.length){
+             capture.examples=refs
+             emit({type:'status',message:'Using '+refs.length+' reviewed corpus '+(refs.length===1?'example':'examples')+'…'})
+           }
+           return text
+         }catch{return ''}
+       }})
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';

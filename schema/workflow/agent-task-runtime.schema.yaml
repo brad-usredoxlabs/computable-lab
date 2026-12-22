@@ -866,6 +866,18 @@ $defs:
         properties:
           model: {type: string}
           eventSchemaHash: {type: string}
+          examples:
+            type: array
+            maxItems: 3
+            items:
+              type: object
+              additionalProperties: false
+              required: [id, revision, category, title]
+              properties:
+                id: {type: string}
+                revision: {type: integer, minimum: 1}
+                title: {type: string}
+                category: {enum: [verified, corrected]}
           plan: {type: object}
           tools:
             type: array

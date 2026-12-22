@@ -408,7 +408,7 @@ export interface MaterialJourneyReturn {
 export interface EditorContext {
   draftDeck?: unknown;
   intendedUse?: string;
-  [projectUse]?: { projectId?:string; preview?:true; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
+  [projectUse]?: { examples?:()=>Promise<string>; projectId?:string; preview?:true; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
   [documentEvidence]?: DocumentEvidence;
   [committedChat]?: ChatScope;
   /** Registry decisions from prior delivered turns in this actor's conversation. */

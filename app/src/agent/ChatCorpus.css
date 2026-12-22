@@ -20,3 +20,6 @@
 .corpus-dialog p,.corpus-dialog pre { white-space: pre-wrap; font-size: .9rem; }
 .corpus-dialog pre { max-height: 15rem; overflow: auto; }
 .corpus-dialog .corpus-row { text-align: left; width: 100%; display: grid; gap: .35rem; margin-block: .4rem; }
+.corpus-evaluation { border-block: 1px solid var(--cl-border,GrayText); padding-block: .65rem; margin-block: .8rem; }
+.corpus-evaluation button + button { margin-inline-start: .5rem; }
+.corpus-evaluation article { border-inline-start: 3px solid var(--cl-border,GrayText); padding-inline-start: .7rem; margin-block: .6rem; }

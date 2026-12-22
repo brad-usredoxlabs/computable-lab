@@ -24,7 +24,10 @@ it('captures a task through the selected answer and keeps reviews private, immut
     const second=await runtime.finishBoundTurn(conversationId,taskId,'two',{deliveryId:'two-reply',prompt:'First',result:{success:true,notes:['Summary'],events:[]}}, {},undefined,undefined,undefined,
       {model:'local',eventSchemaHash:'version',tools:[{type:'tool_result',toolName:'read',success:true,durationMs:5}]})
     await runtime.beginBoundTurn(conversationId,{...ref,expectedRevision:second.revision},{...turn,messageId:'three',requestId:'three',prompt:'Exclude this'})
-    registerChatCorpus(api,{...f.ctx,localIdentityService:{resolveRequestUser:vi.fn(async()=>({userId:actor}))}} as unknown as typeof f.ctx,root)
+    const reply=(content:string)=>({choices:[{finish_reason:'stop',message:{content}}]})
+    const complete=vi.fn().mockResolvedValueOnce(reply('Summary'))
+      .mockResolvedValueOnce(reply(JSON.stringify({grades:[{verdict:'pass',reason:'Covered'}]})))
+    registerChatCorpus(api,{...f.ctx,localIdentityService:{resolveRequestUser:vi.fn(async()=>({userId:actor}))}} as unknown as typeof f.ctx,root,()=>({model:"test",client:{complete}}))
     const post=async(action:string,payload:object)=>api.inject({method:'POST',url:'/agent/corpus/'+action,payload})
     const target={conversationId,replyId:'two-reply'}
     const preview=(await post('preview',target)).json()
@@ -34,12 +37,15 @@ it('captures a task through the selected answer and keeps reviews private, immut
     const save={...target,title:'Document comparison',category:'verified',notes:'',expectedRevision:0,digest:preview.digest}
     expect((await post('save',{...save,digest:'wrong'})).statusCode).toBe(409)
     const first=(await post('save',save)).json()
+    const evaluation={id:first.id,revision:1}
+    expect((await post('evaluate',evaluation)).json().runs[0].verdict).toBe('pass')
     expect(first.reviews[0].revision).toBe(1)
     expect((await post('save',save)).json().reviews).toHaveLength(1)
     expect((await post('save',{...save,title:'Changed'})).statusCode).toBe(409)
     const revise={...save,expectedRevision:1,category:'corrected'}
     expect((await post('save',revise)).statusCode).toBe(400)
     const updated=(await post('save',{...revise,notes:'Corrected wording'})).json()
+    expect((await post('evaluate',evaluation)).statusCode).toBe(409)
     expect(updated.reviews).toHaveLength(2)
     expect(updated.example).toEqual(preview.example)
     expect((await post('list',{})).json()[0].revision).toBe(2)
@@ -48,6 +54,8 @@ it('captures a task through the selected answer and keeps reviews private, immut
     const {digest}=(await post('preview',question)).json()
     expect((await post('save',{...save,...question,digest})).statusCode).toBe(400)
     actor='USR-OTHER'
+    expect((await post('evaluate',evaluation)).statusCode).toBe(404)
+    expect(complete).toHaveBeenCalledTimes(2)
     expect((await post('list',{})).json()).toEqual([])
     expect((await post('preview',{id:first.id})).statusCode).toBe(404)
     expect((await post('preview',target)).statusCode).toBe(404)

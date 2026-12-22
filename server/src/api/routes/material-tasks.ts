@@ -20,8 +20,8 @@ import {withUserDecision} from '../../provenance/ActionContext.js';
 import { PaperIntakeTaskService } from '../../agent-runtime/PaperIntakeTaskService.js';
 import {object} from '../../revisions/RecordRevisionService.js';
 
-export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined, getProposer:()=>CompositionProposer|undefined=()=>undefined) {
-  registerChatCorpus(app,ctx,root)
+export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined, getProposer:()=>CompositionProposer|undefined=()=>undefined, getModel:()=>import('../../knowledge/InquiryRead.js').InquiryModel|undefined=()=>undefined) {
+  registerChatCorpus(app,ctx,root,getModel)
   app.get('/agent/paper-drafts',async(request,reply)=>{
     reply.header('Cache-Control','no-store');
     const {userId}=await ctx.localIdentityService.resolveRequestUser(request,{requireExplicitIdentity:true});

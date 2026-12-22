@@ -65,13 +65,13 @@ function CorpusDialog({reply,close}:{reply?:Reply;close:()=>void}){
       <h2>{target||id?'Review example':'Chat corpus'}</h2>
       <button type="button" onClick={close}>Close</button>
     </header>
-    <p>Private to your account. Saving here keeps a copy of this example for review. It does not train the model or apply changes.</p>
+    <p>Project chat can send relevant verified examples and correction notes to the configured model. Regression cases stay out of chat prompts. Saving does not train the model or apply changes.</p>
     {error?<p role="alert">{error} <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p>:
       entry?<ReviewEntry key={entry.id} original={entry} reply={reply}/>:
-      rows?rows.length?rows.map(row=><button className="corpus-row" key={row.id} onClick={()=>setId(row.id)}>
+      rows?rows.length?<><EvaluationPanel cases={rows}/>{rows.map(row=><button className="corpus-row" key={row.id} onClick={()=>setId(row.id)}>
         <strong>{row.title}</strong>
         <small>{categories[row.category]} · v{row.revision} · {new Date(row.savedAt).toLocaleString()}</small>
-      </button>):<p>No examples yet. Choose Add to corpus on a saved reply.</p>:<p role="status">Loading…</p>}
+      </button>)}</>:<p>No examples yet. Choose Add to corpus on a saved reply.</p>:<p role="status">Loading…</p>}
   </dialog>
 }
 
@@ -125,7 +125,66 @@ function ReviewEntry({original,reply}:{original:Entry;reply?:Reply}){
         {saving?'Saving…':latest?'Save new version':'Save to corpus'}
       </button>
     </fieldset>
+    {latest && !changed && <EvaluationPanel key={latest.revision} cases={[{id:entry.id,...latest}]}/>}
     {error && <p role="alert">{error}</p>}
     {saved && !changed && <p role="status">Saved to corpus · v{latest?.revision}</p>}
   </>
+}
+
+type Trial={text:string;assisted:boolean;elapsedMs:number;tokens?:number;verdict:'pass'|'fail'|'uncertain';reason:string}
+type Evaluation={model?:string;examples?:Array<{id:string;title:string;revision:number}>;runs?:Trial[];skipped?:string;error?:string}
+type Case=Pick<Row,'id'|'title'|'revision'|'category'>
+type Report=Case & Evaluation
+
+function EvaluationPanel({cases}:{cases:Case[]}){
+  const [reports,setReports]=useState<Report[]>([])
+  const [running,setRunning]=useState('')
+  const [stopping,setStopping]=useState(false)
+  const stop=useRef(false)
+  useEffect(()=>()=>{stop.current=true},[])
+  async function run(){
+    stop.current=false
+    setReports([])
+    for(const {id,title,category,revision} of cases){
+      const item={id,title,category,revision}
+      if(stop.current)break
+      setRunning(item.title)
+      try{
+        const result=await post<Evaluation>('evaluate',{id:item.id,revision:item.revision})
+        setReports(prev=>[...prev,{...item,...result}])
+      }catch(e){setReports(prev=>[...prev,{...item,error:(e as Error).message}])}
+    }
+    setRunning('')
+    setStopping(false)
+  }
+  const paired=reports.filter(r=>r.runs?.length===2)
+  const passes=(i:number)=>paired.filter(r=>r.runs?.[i]?.verdict==='pass').length
+  function download(){
+    const url=URL.createObjectURL(new Blob([JSON.stringify({format:'chat-corpus-evaluation',version:1,reports},null,2)],{type:'application/json'}))
+    const a=document.createElement('a')
+    a.href=url
+    a.download='corpus-evaluation.json'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  return <section className="corpus-evaluation" aria-label="Corpus evaluation">
+    <p>Replay sends saved cases to the configured chat model with tools disabled. The same model grades its replies. Grades are estimates. Cases without a match run once.</p>
+    {running?<button disabled={stopping} onClick={()=>{stop.current=true;setStopping(true)}}>Stop after current case</button>:
+      <button onClick={()=>void run()}>{cases.length===1?'Evaluate example':'Evaluate all ('+cases.length+')'}</button>}
+    {!!reports.length && <button onClick={download}>Export results</button>}
+    {running && <p role="status">Evaluating {reports.length+1} of {cases.length} · {running}</p>}
+    {!!paired.length && <p>Matched cases passed · Without examples {passes(0)}/{paired.length} · With examples {passes(1)}/{paired.length}</p>}
+    {reports.map(report=><details key={report.id}>
+      <summary>{report.title} · v{report.revision} · {report.error?'Error':report.skipped?'Skipped':report.runs?.map(r=>r.verdict).join(' → ')}</summary>
+      {report.model && <small>{report.model}</small>}
+      {!!report.examples?.length && <p>Retrieved {report.examples.map(e=>e.title+' v'+e.revision).join(', ')}</p>}
+      {(report.error||report.skipped) && <p>{report.error||report.skipped}</p>}
+      {report.runs?.map(r=><article key={String(r.assisted)}>
+        <strong>{r.assisted?'With examples':'Without examples'} · {r.verdict}</strong>
+        <small> · {(r.elapsedMs/1000).toFixed(1)}s {r.tokens!==undefined && ' · '+r.tokens+' tokens'}</small>
+        <p>{r.reason}</p>
+        <details><summary>Model response</summary><pre>{r.text}</pre></details>
+      </article>)}
+    </details>)}
+  </section>
 }
