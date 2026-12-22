@@ -104,16 +104,12 @@ export function ChatSessionExport({chat, controller, controllerError, promptMess
     {manualJson && <textarea aria-label="Prompt JSON" readOnly value={manualJson} rows={6} onFocus={event => event.currentTarget.select()} />}
   </div>
 
-  return <details className="harness-chat-pane__history harness-chat-pane__export">
-    <summary aria-label="Export conversation JSON" title="Export conversation JSON">Export JSON</summary>
-    <div className="harness-chat-pane__history-popup">
-      <p>Prompts, responses, review data and controller diagnostics from this conversation.</p>
-      <div className="harness-chat-pane__export-actions">
-        <button type="button" disabled={chat.isThreadLoading || !chat.messages.length} onClick={() => void copy()}>Copy JSON</button>
-        <button type="button" disabled={chat.isThreadLoading || !chat.messages.length} onClick={download}>Download JSON</button>
-      </div>
-      {status && <p role={manualJson ? 'alert' : 'status'}>{status}</p>}
-      {manualJson && <textarea aria-label="Conversation JSON" readOnly value={manualJson} rows={6} onFocus={event => event.currentTarget.select()} />}
+  return <div className="harness-chat-pane__export" role="group" aria-label="Export conversation JSON">
+    <div className="harness-chat-pane__export-actions">
+      <button type="button" disabled={chat.isThreadLoading || !chat.messages.length} onClick={() => void copy()} title="Copy the entire conversation and diagnostics">Copy JSON</button>
+      <button type="button" disabled={chat.isThreadLoading || !chat.messages.length} onClick={download}>Download JSON</button>
     </div>
-  </details>
+    {status && <p role={manualJson ? 'alert' : 'status'}>{status}</p>}
+    {manualJson && <textarea aria-label="Conversation JSON" readOnly value={manualJson} rows={6} onFocus={event => event.currentTarget.select()} />}
+  </div>
 }

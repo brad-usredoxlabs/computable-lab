@@ -149,6 +149,14 @@ export class ChatTaskService {
      }
      const scope=effectiveContext[projectUse]
      if(project && scope?.preview && !library?.inventoryAnswer){
+       // Use the original request on clarification turns, including tasks begun
+       // before automatic planning shipped. Never start a second manual plan.
+       const goal=current.prompt??prompt
+       const saved=[current.chatTurn,...current.turns??[]].reverse().find(t=>t?.capture?.workPlan)?.capture?.workPlan
+       const compound=/\b(?:and then|then|after that|followed by)\b|\band\s+(?:do|perform|create|add|open|show|navigate|draft|set up|compare|summarize|review|run|prepare|build|check)\b|(?:^|\n)\s*2[.)]\s+/i.test(goal)
+       if(!planningOnly&&!current.agentPlan&&!current.currentActionId&&(saved||compound)){
+         Object.defineProperty(scope,'planning',{value:{goal,steps:saved,record:(steps:string[])=>{capture.workPlan=steps}}})
+       }
        // Lazy lookup keeps examples out of compiler inputs, task snapshots and warm prefixes.
        Object.defineProperty(scope,'examples',{value:async()=>{
          try {

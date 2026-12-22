@@ -137,7 +137,12 @@ describe('HarnessChatPane', () => {
       fireEvent.click(controls[0])
       await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Copied prompt JSON.'))
       expect(JSON.parse(writeText.mock.calls[0]![0]).messages.map((item:ChatMessage)=>item.id)).toEqual(['u1','a1'])
-      expect(screen.getByLabelText('Export conversation JSON')).toBeTruthy()
+      fireEvent.click(screen.getByText('More'))
+      const full=screen.getByRole('button',{name:'Copy JSON'})
+      expect(full).toBeVisible()
+      fireEvent.click(full)
+      await waitFor(()=>expect(writeText).toHaveBeenCalledTimes(2))
+      expect(JSON.parse(writeText.mock.calls[1]![0]).messages).toEqual(chat.messages)
     }finally{
       if(original)Object.defineProperty(navigator,'clipboard',original)
       else Reflect.deleteProperty(navigator,'clipboard')

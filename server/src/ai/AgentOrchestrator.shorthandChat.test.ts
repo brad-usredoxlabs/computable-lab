@@ -1315,3 +1315,43 @@ it('uses the latest authorized project correction on a different task without ad
     expect(JSON.stringify(model.captured.at(-1)?.messages)).not.toContain(review.notes)
   }finally{await f.close()}
 })
+
+it('plans a compound project request on ordinary Send and reuses objectives after clarification',async()=>{
+  const {recordHarness,create}=await import('../contracts/recordHarness.js')
+  const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js')
+  const {AgentTaskRuntime}=await import('../agent-runtime/AgentTaskRuntime.js')
+  const {join}=await import('node:path')
+  const f=await recordHarness()
+  try{
+    const actor='USR-CONTRACT',id='STU-LAYOUT',root=join(f.root,'var','ai-threads')
+    const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'layout',title:'Layout'})
+    await f.ctx.authorizationService.ensureOwnerPolicy(study,actor)
+    const binding={endpoint:'browser' as const,scope:id,threadId:'planned-thread'}
+    const runtime=new AgentTaskRuntime(f.ctx,root,actor)
+    const chat=new ChatTaskService(f.ctx,root)
+    const page=(messageId:string)=>({labwares:[],eventSummary:'',availableVerbs:[],studyId:id,recordId:id,
+      journeyThread:{...binding,messageId,originRoute:'/project/'+id}})
+    const prompt='Review the project and then summarize its findings'
+    const steps=['Read the records','Report findings']
+    const model=stubModel([
+      {content:JSON.stringify({steps})},
+      {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'event_shorthand',clarificationRequests:[{id:'title',kind:'parameter',prompt:'Which document?'}]}}]},
+      {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:'Summary'}}]}
+    ])
+    const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1},orchestratorDeps())
+    const emit=vi.fn()
+    await chat.run(actor,prompt,'analysis',page('one'),async(onEvent,_,context)=>agent.run({prompt,surface:'analysis',context:context!,onEvent:onEvent!}),emit)
+    const saved=await runtime.attach({binding})
+    expect(saved.tasks[0]?.chatTurn?.capture?.workPlan).toEqual(steps)
+    expect(saved.tasks[0]?.agentPlan).toBeUndefined()
+    expect(model.captured[0]?.tools).toBeUndefined()
+    expect(JSON.stringify(model.captured[1]?.messages)).toContain('Read the records')
+    const ref={conversationId:saved.conversationId,taskId:saved.activeTaskId!,purpose:'revise' as const,expectedRevision:saved.revision}
+    await chat.run(actor,'First','analysis',{...page('two'),agentTaskTurn:ref},
+      async(onEvent,_,context)=>agent.run({prompt:'First',surface:'analysis',context:context!,onEvent:onEvent!}),emit,[{requestId:'title',value:'First'}])
+    const updated=await runtime.get(saved.conversationId)
+    expect(updated.tasks[0]?.turns?.at(-1)?.capture?.workPlan).toEqual(steps)
+    expect(model.callCount()).toBe(3)
+    expect(JSON.stringify(model.captured[2]?.messages)).toContain('Read the records')
+  } finally {await f.close()}
+})

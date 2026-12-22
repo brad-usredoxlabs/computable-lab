@@ -354,6 +354,10 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           const examples=turn.capture?.examples
           return <>
             <ChatCorpus key={message.id} reply={{conversationId:state.conversationId,replyId:message.id}}/>
+            {turn.capture?.workPlan && <details>
+              <summary>Task objectives · {turn.capture.workPlan.length}</summary>
+              <ol>{turn.capture.workPlan.map((title,index)=><li key={index}>{title}</li>)}</ol>
+            </details>}
             {!!examples?.length && <details>
               <summary>Corpus examples supplied ({examples.length})</summary>
               <ul>{examples.map(e=><li key={e.id}>{e.title} · {e.category} · v{e.revision}</li>)}</ul>
@@ -473,6 +477,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           <details ref={more} className="harness-chat-pane__history harness-chat-pane__more">
             <summary title="Chat settings and tools">More</summary>
             <div className="harness-chat-pane__history-popup">
+              <ChatSessionExport key={`export-${chat.threadId}`} chat={chat} controller={task?.view} controllerError={task?.error} />
               {chat.chatThinking && Object.keys(chat.chatThinking.levels).length > 0 && <label>
                 Thinking
                 <select aria-label="Thinking level" title="Applies to subsequent messages in this tab"
@@ -498,7 +503,6 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
               </label>}
               <ContextualGraphQuery />
               <ChatCorpus key={`corpus-${chat.threadId}`}/>
-              <ChatSessionExport key={`export-${chat.threadId}`} chat={chat} controller={task?.view} controllerError={task?.error} />
               {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
                 aria-label="Resume instruction" title="Resume the last instruction" onClick={event => {
                   setPrompt(lastUserMessage)
