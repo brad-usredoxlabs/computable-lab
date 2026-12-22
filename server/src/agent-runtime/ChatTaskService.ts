@@ -476,7 +476,14 @@ export class ChatTaskService {
      }
      delete effectiveContext[decisionHistoryKey];
      const priorDecisions = [];
-     const previousTurns=state.tasks.flatMap(t=>[t.chatTurn,...(t.turns??[])]).reverse();
+     // A new task repeating a pending project request is a fresh attempt.
+     // Keep the old transcript for display, outside inference and warmup.
+     const previousTask=state.tasks.at(-2);
+     const lastTurn=previousTask?.turns?.at(-1)??previousTask?.chatTurn;
+     const restart=project && current.prompt && previousTask?.prompt?.trim()===current.prompt.trim()
+       && lastTurn?.delivery?.result.clarificationRequests?.length;
+     const historyState=restart?{...state,tasks:[current]}:state;
+     const previousTurns=historyState.tasks.flatMap(t=>[t.chatTurn,...(t.turns??[])]).reverse();
      for (const prior of previousTurns) {
        if (!prior || prior.messageId===currentTurn.messageId) continue;
        if (!currentTurn.discoveryScope || prior.discoveryScope!==currentTurn.discoveryScope) break;
@@ -510,7 +517,10 @@ export class ChatTaskService {
      if(current.currentActionId||current.context.componentSourceActionId){try{const native=await controller.chatContext(state.conversationId);nativeSnapshot=native;if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){if(nativeContract||current.context.componentSourceActionId)throw error;effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
      if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
-     const scope=await this.committedScope(actor,state,currentTurn.messageId);
+     const scope=await this.committedScope(actor,historyState,currentTurn.messageId);
+     // The earlier task has committed turns. An empty filtered history must
+     // remain authoritative even when the browser submits its transcript.
+     if(restart)scope.hasCommittedTurns=true;
      effectiveContext[committedChat]={...scope,workspace:contentHash([current.context.surface,object(context).route,currentTurn.sources.map(s=>[s.recordId,s.revision]),
        current.currentActionId, effectiveContext.nativeInteraction?.proposalBasis])};
      return {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract};

@@ -2172,6 +2172,14 @@ export function shorthandResultFromCompile(
       };
     }
     const requests = foldSameNounCards(clarificationsFromUnresolvedFacts(compiled.clarifications, options?.canonicalLabels));
+    for (const request of requests) {
+      const loc = request.unresolvedFact?.actionLocation;
+      if (!request.clarifyControl || !loc || !review?.containers) continue;
+      const labels = review.containers.flatMap(container => container.mentions
+        .filter(m => m.actionIndex === loc.actionIndex && m.action === loc.action && m.contents)
+        .map(m => `${m.contents} (${container.label})`));
+      if (labels.length === 1) request.prompt = `${labels[0]} — ${request.prompt}`;
+    }
     const legacy = legacyClarificationFromRequests(requests);
     // L2-FREEFORM-1 H4 (OQ4 ruling): the requestId-identity loop detector.
     // THIS turn's asks advance the ledger unconditionally (count = prior +

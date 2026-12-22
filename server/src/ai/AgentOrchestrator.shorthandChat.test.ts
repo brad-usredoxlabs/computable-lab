@@ -840,6 +840,15 @@ actions:
       }},onEvent:e=>events.push(e)});
     return {result,events};
   }
+  it('distinguishes missing fields on separate materials in a project draft',async()=>{
+    const {result}=await run('design',yaml.replaceAll('    volumeUl: 100','').replace('    targetWells: [A1]',''));
+    const prompts=result.clarificationRequests?.filter(q=>q.clarifyControl).map(q=>q.prompt);
+    expect(prompts).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^Unknown blue .*Which wells/),
+      expect.stringMatching(/^Unknown blue .*How much/),
+      expect.stringMatching(/^Unknown gold .*How much/),
+    ]));
+  });
   it.each([['', undefined], ['Off', 0], ['Medium', 4096], ['High', 16384], ['missing', -1]] as const)(
     'honors the selected chat thinking level %s', async (level, budget) => {
       const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'answer', text: 'Ready' } }] }]);

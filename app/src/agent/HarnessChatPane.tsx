@@ -560,7 +560,13 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
             runPhase(index)
           } else {
             warm.cancel()
-            const taskPurpose=/^\/plan\s+/.test(prompt) && chat.projectConversation ? 'new-task' as const :
+            // A standalone repeat can arrive in an empty transcript while the
+            // controller still holds an earlier round of questions and answers.
+            const restart = task?.view?.state.binding.threadId===chat.threadId &&
+              !plan && !composition && !activeTask?.currentActionId && !selection?.through &&
+              settledTurn?.phase==='responded' && settledTurn.delivery?.result.clarificationRequests?.length &&
+              activeTask?.prompt?.trim()===prompt.trim()
+            const taskPurpose=chat.projectConversation && (restart || /^\/plan\s+/.test(prompt)) ? 'new-task' as const :
               plan && ['active','paused'].includes(plan.status) && !activeTask?.currentActionId ? 'revise' as const : undefined
             if(selectedUse||taskPurpose) chat.sendPrompt(prompt,undefined,{...(selectedUse?{intendedUse:selectedUse}:{}),...(taskPurpose?{taskPurpose}:{})})
             else chat.sendPrompt(prompt)

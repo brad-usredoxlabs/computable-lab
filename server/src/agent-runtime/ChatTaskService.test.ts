@@ -299,7 +299,7 @@ it.each([
  const run=vi.fn(async (_emit:unknown,_instruction:unknown,effective?:import('../ai/types.js').EditorContext)=>{
    expect(effective?.recordFacets).toContainEqual(expect.objectContaining({facet:'projectReasoning',recordId:id}));
    expect(effective?.[projectUse]).toMatchObject({preview:true,current:{intendedUse:'design',source:'scientist'}});
-   return {success:true,notes:['Review only']};
+   return {success:true,clarificationRequests:questions};
  });
  for(let i=0;i<2;i++)await f.make().run(f.actor,'Use the answers','analysis',turn,run,vi.fn(),[{requestId:'Height',value:'80'},{requestId:'Width',value:'32'},{requestId:'OTHER',value:'99'}]);
  expect(run).toHaveBeenCalledTimes(1);
@@ -311,6 +311,15 @@ it.each([
  expect(revised.scientificIntent).toMatchObject({intendedUse:'design',source:'scientist'});
  expect(revised.sources.some(s=>s.recordId===id)).toBe(true);
  expect(revised.answers).toEqual([{requestId:'Width',question:'Width?',value:'32'},{requestId:'Height',question:'Height?',value:'80'}]);
+ const restart={...page(to,'repeat'),agentTaskTurn:{...turn.agentTaskTurn,purpose:'new-task' as const,expectedRevision:restored.revision}};
+ await f.make().run(f.actor,'Review the dimensions','analysis',restart,async(_emit,_instruction,effective)=>{
+   expect(effective?.[committedChat]).toMatchObject({history:[],hasCommittedTurns:true});
+   expect(effective?.[projectUse]).toEqual({preview:true,projectId:id});
+   return {success:true,clarificationRequests:questions};
+ },vi.fn());
+ const next=(await f.make().attach(f.actor,binding)).state;
+ expect(next.activeTaskId).not.toBe(restored.activeTaskId);
+ expect(next.tasks[0]?.turns?.[0]?.answers).toEqual(revised.answers);
 });
 
 it('tracks intended use per project instruction, permits correction and keeps the original revision',async()=>{

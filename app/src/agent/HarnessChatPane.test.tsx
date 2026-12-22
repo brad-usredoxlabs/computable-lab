@@ -565,3 +565,22 @@ it('offers corpus capture only for completed replies owned by the current thread
     expect(screen.getAllByRole('button',{name:'Add to corpus'})).toHaveLength(1)
   }finally{controller.mockRestore()}
 })
+
+it('starts fresh when a pending project request is repeated and keeps ordinary revisions',()=>{
+  const binding={threadId:'repeat',endpoint:'browser',scope:'STU-a'}
+  const chat=stubChat({projectConversation:true,threadId:binding.threadId})
+  const task={taskId:'p',prompt:'Review the dimensions',actions:[],context:{},turns:[
+    {phase:'responded',delivery:{result:{clarificationRequests:[{id:'width'}]}}}]}
+  const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+    view:{state:{binding,tasks:[task],activeTaskId:'p'},projection:{}},
+  } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+  try {
+    render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    for(const text of ['Change the width',task.prompt]){
+      fireEvent.change(screen.getByRole('textbox'),{target:{value:text}})
+      fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    }
+    expect(chat.sendPrompt).toHaveBeenNthCalledWith(1,'Change the width')
+    expect(chat.sendPrompt).toHaveBeenNthCalledWith(2,task.prompt,undefined,{taskPurpose:'new-task'})
+  } finally {controller.mockRestore()}
+})
