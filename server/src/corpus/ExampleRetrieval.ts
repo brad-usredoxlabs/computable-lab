@@ -1,9 +1,9 @@
 import type {ChatEntry} from './ChatCorpus.js'
 
-import {draftPatterns} from './DraftPatterns.js'
+import {draftPatterns,type ObjectiveCheck} from './DraftPatterns.js'
 
 export interface ExampleRef {id:string;revision:number;category:'verified'|'corrected'|'builtin';title:string}
-export interface ExampleQuery {prompt:string;taskId:string;projectId:string;surface?:unknown;schemaHash?:string;planning:boolean}
+export interface ExampleQuery {prompt:string;check?:ObjectiveCheck;taskId:string;projectId:string;surface?:unknown;schemaHash?:string;planning:boolean}
 export interface Match {ref:ExampleRef;score:number;sample:Record<string,unknown>;taskId:string}
 
 const stop=new Set('a an and are as at be by can could do for from have how i in is it me my of on or our please should than that the this to use we what will with would you your plan phase run'.split(' '))
@@ -40,7 +40,10 @@ export function matchExample(entry:ChatEntry,query:ExampleQuery):Match|undefined
     const response=query.planning ? last.capture?.plan?.steps.map(s=>s.title).join('\n') :
       last.shorthand || last.response || eventTypes.join(' → ')
     if(!response?.trim())return
+    sample.initial={surface:example.initial.surface,containerCount:Array.isArray(example.initial.labwares)?example.initial.labwares.length:undefined}
     sample.response=clip(response,1050)
+    sample.validation={review:review.category,unanswered:last.questions.length}
+    sample.expected={emittedEvents:last.events.length,eventTypes}
     const questions=example.history.flatMap(t=>t.answers.map(a=>clip(a.question,90))).slice(0,3)
     if(questions.length)sample.questions=questions
   }
@@ -49,9 +52,9 @@ export function matchExample(entry:ChatEntry,query:ExampleQuery):Match|undefined
 
 export function patternMatches(query:ExampleQuery):Match[]{
   if(!query.projectId || query.surface!=='analysis' || query.planning)return []
-  return draftPatterns(query.prompt).map(({id,title,request,response})=>({
-    ref:{id,title,revision:1,category:'builtin'},taskId:id,score:0.27,
-    sample:{kind:'Built-in draft format example only',request,response}
+  return draftPatterns(query.prompt,query.check).map(({id,title,revision,initial,request,response,validation,expected})=>({
+    ref:{id,title,revision,category:'builtin'},taskId:id,score:0.27,
+    sample:{kind:'Built-in draft format example only',initial,request,response,validation,expected}
   }))
 }
 

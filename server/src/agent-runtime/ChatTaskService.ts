@@ -195,17 +195,22 @@ export class ChatTaskService {
        // Lazy lookup keeps examples out of compiler inputs, task snapshots and warm prefixes.
        Object.defineProperty(scope,'examples',{value:async()=>{
          try {
+           // begin() selects the active objective before the orchestrator requests examples.
+           const objective=loop?.objective
            const {refs,text}=await new ChatCorpus(this.ctx,this.root,actor).retrieve({
-             prompt:followup?current.prompt+' '+prompt:prompt,projectId:project.recordId,
+             prompt:objective?.title??(followup?current.prompt+' '+prompt:prompt),projectId:project.recordId,
+             ...(objective?.check?{check:objective.check}:{}),
              surface,taskId:current.taskId,planning:planningOnly,
              ...(capture.eventSchemaHash?{schemaHash:capture.eventSchemaHash}:{})
            })
+           if(objective)loop?.recordExamples(refs)
            if(refs.length){
-             capture.examples=refs
+             if(!objective)capture.examples=refs
+             const prefix=objective?'Objective '+objective.number+' · ':''
              const builtins=refs.filter(ref=>ref.category==='builtin')
-             if(builtins.length)emit({type:'status',message:'Using built-in corpus examples · '+builtins.map(ref=>ref.title).join(' / ')})
+             if(builtins.length)emit({type:'status',message:prefix+'Using built-in corpus examples · '+builtins.map(ref=>ref.title).join(' / ')})
              const reviewed=refs.length-builtins.length
-             if(reviewed)emit({type:'status',message:'Using '+reviewed+' reviewed corpus '+(reviewed===1?'example':'examples')+'…'})
+             if(reviewed)emit({type:'status',message:prefix+'Using '+reviewed+' reviewed corpus '+(reviewed===1?'example':'examples')+'…'})
            }
            return text
          }catch{return ''}

@@ -9,12 +9,19 @@ it('previews the reply and requires a correction before saving a corrected examp
   Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.open=true}})
   Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.open=false}})
   const reply={conversationId:'c',replyId:'r'}
-  const example={prompt:'Read notes',initial:{},history:[{messageId:'a',prompt:'Read notes',response:'Summary',success:true,events:[],passages:[],answers:[],questions:[]}]}
+  const example={prompt:'Read notes',initial:{},history:[{messageId:'a',prompt:'Read notes',response:'Summary',success:true,events:[],passages:[],answers:[],questions:[],
+    capture:{tools:[],workPlan:['Inspect','Summarize'],objectives:[
+      {status:'answered',examples:[{title:'Workspace inspection',revision:2}]},
+      {status:'answered',examples:[]}
+    ]}}]}
   const entry={example,id:'entry',reviews:[],digest:'h'}
   vi.mocked(request).mockResolvedValueOnce(entry).mockResolvedValueOnce({...entry,reviews:[{title:'Read notes',category:'corrected',notes:'Fixed',revision:1}]})
   render(<ChatCorpus reply={reply}/>)
   fireEvent.click(screen.getByText('Add to corpus'))
   expect(await screen.findByText('Summary')).toBeVisible()
+  fireEvent.click(screen.getByText('Examples by objective'))
+  expect(screen.getByText('Workspace inspection v2')).toBeVisible()
+  expect(screen.getByText('No matches')).toBeVisible()
   expect(request).toHaveBeenCalledTimes(1)
   const button=screen.getByText('Save to corpus')
   expect(button).toBeDisabled()
@@ -58,4 +65,21 @@ it('allows a direct graph comparison and clears its diff when changing modes',as
   expect(JSON.parse(String(vi.mocked(request).mock.calls[1]![1]?.body))).toEqual({id:'c',revision:3,mode:'graph'})
   fireEvent.change(mode,{target:{value:'text'}})
   expect(screen.queryByText('Export results')).toBeNull()
+})
+
+it('filters built-in examples and exposes the starting state, response and checks',async()=>{
+  Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.open=true}})
+  Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.open=false}})
+  vi.mocked(request).mockReset().mockResolvedValueOnce([])
+  render(<ChatCorpus/>)
+  fireEvent.click(screen.getByText('Corpus'))
+  const search=await screen.findByLabelText('Search built-in examples')
+  fireEvent.change(search,{target:{value:'error recovery'}})
+  expect(screen.queryByText(/Keep answers attached/)).toBeNull()
+  fireEvent.click(screen.getByText(/Correct a rejected draft/))
+  expect(screen.getByText('Starting workspace')).toBeVisible()
+  expect(screen.getByText('Model response')).toBeVisible()
+  expect(screen.getByText('Validation')).toBeVisible()
+  expect(screen.getByText('Expected result')).toBeVisible()
+  expect(request).toHaveBeenCalledTimes(1)
 })

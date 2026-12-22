@@ -1355,7 +1355,12 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
     const updated=await runtime.get(saved.conversationId)
     expect(updated.tasks[0]?.turns?.at(-1)?.capture?.workPlan).toEqual(steps)
     expect(model.callCount()).toBe(4)
-    expect(saved.tasks[0]?.chatTurn?.capture?.objectives).toEqual([{status:'waiting'}])
+    const objectives=updated.tasks[0]?.turns?.at(-1)?.capture?.objectives
+    expect(objectives?.map(o=>o.examples?.map(ref=>ref.id))).toEqual([['builtin-inspect'],['builtin-summary']])
+    expect(saved.tasks[0]?.chatTurn?.capture?.objectives?.[0]).toMatchObject({status:'waiting',examples:[{id:'builtin-inspect'}]})
+    expect(JSON.stringify(model.captured[2]?.messages)).toContain('Demo plate')
+    expect(JSON.stringify(model.captured[3]?.messages)).not.toContain('Demo plate')
+    expect(JSON.stringify(model.captured[3]?.messages)).toContain('Two records match')
     expect(updated.tasks[0]?.turns?.at(-1)?.capture?.objectives?.map(o=>o.status)).toEqual(['answered','answered'])
     expect(JSON.stringify(model.captured[3]?.messages)).toContain('Document one contains findings')
     expect(emit.mock.calls.filter(([e])=>e.type==='text_delta').map(([e])=>e.delta)).toEqual(['Summary'])

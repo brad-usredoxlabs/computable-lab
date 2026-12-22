@@ -7,6 +7,7 @@ export type ObjectiveOutcome = {
   status: 'navigation-requested' | 'answered' | 'drafted' | 'waiting' | 'blocked' | 'review' | 'failed'
   output?: string
   draft?: string
+  examples?: Capture['examples']
 }
 export interface ObjectivePrompt {
   goal: string
@@ -25,6 +26,14 @@ export class ObjectiveLoop implements ObjectivePrompt {
   private requestedSurface = ''
   navigation(surface: string) {
     if (this.active) this.requestedSurface = surface
+  }
+  private refs: Capture['examples']
+  get objective() {
+    const title = this.active && this.steps?.[this.index]
+    return title ? { title, check: this.checks?.[this.index], number: this.index + 1 } : undefined
+  }
+  recordExamples(refs: NonNullable<Capture['examples']>) {
+    if (this.active) this.refs = refs
   }
   private active = false
   private results: ObjectiveOutcome[] = []
@@ -56,6 +65,7 @@ export class ObjectiveLoop implements ObjectivePrompt {
     if (this.checks) this.capture.objectiveChecks = this.checks
     this.capture.workPlan = this.steps
     this.capture.objectives = this.results
+    this.refs = undefined
     this.active = true
     const title = this.steps[this.index]
     if (!title) throw new Error('No pending objective.')
@@ -152,6 +162,7 @@ export class ObjectiveLoop implements ObjectivePrompt {
       this.pauseReason = 'Stopped because the objective repeated an earlier result.'
     }
     if (this.pauseReason) this.status(this.pauseReason)
+    if (this.refs) outcome.examples = this.refs
     this.results.push(outcome)
     this.index++
     this.status('Objective ' + this.index + ' of ' + this.steps.length + ' · ' + outcome.status)

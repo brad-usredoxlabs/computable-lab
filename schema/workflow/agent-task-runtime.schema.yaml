@@ -848,6 +848,18 @@ $defs:
         enum: [scientist, model]
       originMessageId:
         $ref: '#/$defs/identifier'
+  corpusExamples:
+    type: array
+    maxItems: 3
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, revision, category, title]
+      properties:
+        id: {type: string}
+        revision: {type: integer, minimum: 1}
+        title: {type: string}
+        category: {enum: [verified, corrected, builtin]}
   chatTurn:
     type: object
     additionalProperties: false
@@ -882,23 +894,13 @@ $defs:
                 status: {enum: [navigation-requested, answered, drafted, waiting, blocked, review, failed]}
                 output: {type: string, maxLength: 3000}
                 draft: {type: string, maxLength: 8000}
+                examples: {$ref: '#/$defs/corpusExamples'}
           workPlan:
             type: array
             minItems: 1
             maxItems: 12
             items: {type: string, minLength: 1, maxLength: 500}
-          examples:
-            type: array
-            maxItems: 3
-            items:
-              type: object
-              additionalProperties: false
-              required: [id, revision, category, title]
-              properties:
-                id: {type: string}
-                revision: {type: integer, minimum: 1}
-                title: {type: string}
-                category: {enum: [verified, corrected, builtin]}
+          examples: {$ref: '#/$defs/corpusExamples'}
           plan: {type: object}
           tools:
             type: array

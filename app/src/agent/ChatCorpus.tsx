@@ -13,7 +13,7 @@ type Reply={conversationId:string;replyId:string}
 type Entry={id:string;digest:string;reviews:Review[];example:{prompt:string;initial:unknown;history:Array<{
   messageId:string;prompt:string;response:string;success:boolean;questions:unknown[];answers:unknown[]
   passages:NonNullable<ChatMessage['sourceCitations']>;events:unknown[];refusal?:unknown
-  capture?:{model?:string;plan?:unknown;tools:unknown[];eventSchemaHash?:string}
+  capture?:{workPlan?:string[];objectives?:Array<{status:string;examples?:Array<{title:string;revision:number}>}>;model?:string;plan?:unknown;tools:unknown[];eventSchemaHash?:string}
 }>}}
 type Row=Omit<Review,'notes'>&{id:string}
 
@@ -107,6 +107,13 @@ function ReviewEntry({original,reply}:{original:Entry;reply?:Reply}){
       <p>{turn.prompt}</p>
       <p>{turn.response}</p>
       <small>{turn.capture?.model??'Model unavailable'} · {turn.questions.length} questions · {turn.answers.length} answers · {turn.capture?.tools.length??0} tool updates</small>
+      {!!turn.capture?.objectives?.length && <details>
+        <summary>Examples by objective</summary>
+        <ol>{turn.capture.objectives.map((step,index)=><li key={index}>
+          {turn.capture?.workPlan?.[index]} · {step.status}
+          <p>{step.examples?.map(ref=>ref.title+' v'+ref.revision).join(', ') || (step.examples?'No matches':'No lookup recorded')}</p>
+        </li>)}</ol>
+      </details>}
       {!!turn.passages.length && <ChatPassages citations={turn.passages} text={turn.response}/>}
       <details><summary>Full saved evidence</summary><pre>{JSON.stringify(turn,null,2)}</pre></details>
     </details>)}
