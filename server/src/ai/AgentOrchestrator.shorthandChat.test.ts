@@ -1177,10 +1177,10 @@ it('keeps the answers from a grouped project clarification through draft compila
       journeyThread:{...binding,messageId:'one',originRoute:'/ingestion'}};
     const questions=[
       {id:'dilution-factor',kind:'parameter' as const,prompt:'What dilution factor should the left-to-right serial dilution use (e.g., 2-fold, 10-fold)?',options:[]},
-      {id:'dilution-points',kind:'parameter' as const,prompt:'How many dilution points (wells/columns) should the series span?',options:[]},
+      {id:'dilution-points',kind:'parameter' as const,prompt:'How many dilution steps (points) should the serial dilution span across the plate columns?',options:[]},
       {id:'library-column',kind:'general' as const,prompt:'Which column?',options:[]},
     ];
-    await chat.run(actor,'Design a draft','analysis',context,async()=>({success:true,clarificationRequests:questions}),vi.fn());
+    await chat.run(actor,'Design a serial dilution draft','analysis',context,async()=>({success:true,clarificationRequests:questions}),vi.fn());
     const {state}=(await chat.attach(actor,binding))!;
     const turn={...context,journeyThread:{...context.journeyThread,messageId:'two',originRoute:'/project/'+id},
       agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
@@ -1202,6 +1202,7 @@ actions:
       checkpoints.run(actor,prompt,'analysis',effective!,restored=>agent.run({
         ...RUN_CHAT_REQUEST,prompt,surface:'analysis',context:restored,clarificationAnswers:answers,
         ...(forward?{onEvent:forward}:{})}),answers),vi.fn(),answers);
+    expect(JSON.stringify(model.captured[0]?.messages)).toContain('Built-in draft format example only');
     expect(result.shorthand).toContain('factor: 10');
     expect(result.shorthand).toContain('points: 8');
     expect(result.shorthand).not.toContain('volumeUl:');

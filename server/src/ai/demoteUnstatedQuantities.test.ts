@@ -562,6 +562,11 @@ describe('project clarification evidence', () => {
     expect(dropped([{...factor,value},points])).toEqual(['volumeUl']);
   });
 
+  it('recognizes steps labeled as points without accepting a generic step count', () => {
+    expect(dropped([factor,{question:'How many dilution steps (points) should the serial dilution span across the plate columns?',value:'8'}])).toEqual(['volumeUl']);
+    expect(dropped([factor,{question:'How many steps?',value:'8'}])).toContain('points');
+  });
+
   it('rejects unrelated counts, mismatches, ambiguous questions and conflicting answers', () => {
     expect(dropped([{...factor,value:'2-fold'},{question:'Which column?',value:'8'}])).toEqual(['factor','points','volumeUl']);
     expect(dropped([{question:factor.question+' '+points.question,value:'8'}])).toContain('points');

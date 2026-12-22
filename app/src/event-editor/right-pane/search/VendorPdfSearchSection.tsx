@@ -23,6 +23,8 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { apiClient, request } from '../../../shared/api/client'
+import {DraftExamples} from '../../../agent/DraftExamples'
+import {draftPatterns} from '../../../../../server/src/corpus/DraftPatterns'
 import { discovery, linkInSearch, matches, SourceChat, SavedMatches, SearchDetails, type SearchInfo, type SearchContext, type SavedSource } from '../../../ingestion/sourceDiscovery'
 import { ContextSearch, type DocumentHit } from '../../../ingestion/ContextSearch'
 import { DocumentUpload } from '../../../ingestion/DocumentUpload'
@@ -115,7 +117,7 @@ export function VendorPdfSearchSection({
     }
     if (!web && context?.unavailable) { setUnavailable(true); return }
     const local = context && !web ? matches(trimmed,context.recent) : []
-    if (local.length) { setSaved(local); return }
+    if (local.length || (context && !web && draftPatterns(trimmed).length)) { setSaved(local); return }
     setSearching(true)
     setSearchError(null)
     setResults([])
@@ -304,7 +306,7 @@ export function VendorPdfSearchSection({
       {context && guided ? <ContextSearch context={context} initialPurpose={purpose} locked={!!ingestingUrl || bringingBack}
         publish={hits=>{setResults(hits);setLastIngested(null);setBlockedUrl(null);setIngestNotice(null);setIngestError(null)}}/> : <>
       <p className="vendor-pdf-search__doc-hint" data-testid="vendor-pdf-search-doc-hint">
-        {context ? 'Search saved titles first. If none match, Exa receives your search words and a document type.' : 'Add a protocol document (PDF, Word, Markdown, text, or spreadsheet).'}
+        {context ? 'Search saved titles and built-in examples first. If none match, Exa receives your search words and a document type.' : 'Add a protocol document (PDF, Word, Markdown, text, or spreadsheet).'}
       </p>
       <form
         className="vendor-pdf-search__form"
@@ -336,6 +338,10 @@ export function VendorPdfSearchSection({
           {searching ? 'Searching…' : 'Search'}
         </button>
       </form>
+      {context && !linkInSearch(query) && draftPatterns(query).length>0 && <div className="source-matches">
+        <DraftExamples query={query}/>
+        {!saved.length && !unavailable && !searched && <button type="button" disabled={searching} onClick={()=>void runSearch(true)}>Search the web instead</button>}
+      </div>}
       {context && <SavedMatches unavailable={unavailable} items={saved} open={context.open} web={()=>void runSearch(true)} disabled={searching}/>}
       <SearchDetails info={info}/>
       </>}

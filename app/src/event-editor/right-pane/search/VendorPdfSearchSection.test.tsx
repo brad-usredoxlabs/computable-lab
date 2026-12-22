@@ -532,3 +532,17 @@ describe('QMS7-9 standalone upload affordance', () => {
     expect(bringBackInput.accept).toBe(uploadInput.accept)
   })
 })
+
+it('finds built-in draft examples locally without submitting a library query to the web',()=>{
+  render(<VendorPdfSearchSection studyId="STU-000001" onIngested={vi.fn()} context={{
+    jobs:[],refresh:vi.fn(),recent:[],loading:false,unavailable:false,open:vi.fn()
+  }}/>)
+  const input=screen.getByTestId('vendor-pdf-search-input')
+  fireEvent.change(input,{target:{value:'serial dilution'}})
+  fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+  expect(screen.getByText(/Keep answers attached/)).toBeVisible()
+  expect(screen.getByText(/Review a layout with missing events/)).toBeVisible()
+  expect(searchMock).not.toHaveBeenCalled()
+  fireEvent.change(input,{target:{value:'unrelated'}})
+  expect(screen.queryByText(/Keep answers attached/)).toBeNull()
+})

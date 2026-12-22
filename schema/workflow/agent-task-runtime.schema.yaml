@@ -882,7 +882,7 @@ $defs:
                 id: {type: string}
                 revision: {type: integer, minimum: 1}
                 title: {type: string}
-                category: {enum: [verified, corrected]}
+                category: {enum: [verified, corrected, builtin]}
           plan: {type: object}
           tools:
             type: array

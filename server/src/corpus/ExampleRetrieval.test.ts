@@ -54,3 +54,14 @@ it('ignores secondary project mentions and excludes event identifiers from demon
   match.sample.response='<'.repeat(1000)
   expect(exampleContext([match]).text).toBe('')
 })
+
+it('retrieves synthetic serial dilution examples for project drafting even inside long requests',async()=>{
+  const {patternMatches}=await import('./ExampleRetrieval.js')
+  const request={...query,prompt:'Review a complex layout including a dilution series and several other objectives'}
+  const context=exampleContext(patternMatches(request))
+  expect(context.refs.map(r=>r.category)).toEqual(['builtin','builtin'])
+  expect(context.text).toContain('Layout only')
+  expect(patternMatches(query)).toEqual([])
+  expect(patternMatches({...request,planning:true})).toEqual([])
+  expect(patternMatches({...request,projectId:''})).toEqual([])
+})

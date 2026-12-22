@@ -1,4 +1,4 @@
-import {exampleContext,matchExample,type ExampleQuery,type Match} from './ExampleRetrieval.js'
+import {exampleContext,matchExample,patternMatches,type ExampleQuery,type Match} from './ExampleRetrieval.js'
 import {evaluateGraph} from './GraphEvaluation.js'
 import {evaluateEntry} from './CorpusEvaluation.js'
 import type {InquiryModel} from '../knowledge/InquiryRead.js'
@@ -85,7 +85,7 @@ export class ChatCorpus {
   }
   async retrieve(query:ExampleQuery){
     const names=await readdir(this.dir).catch(e=>{if(e.code==='ENOENT')return [];throw e})
-    const matches:Match[]=[]
+    const matches:Match[]=patternMatches(query)
     for(const name of names.filter(n=>/^[a-f0-9]{64}\.json$/.test(n))){
       try {
         const entry=await this.load(name.slice(0,-5))

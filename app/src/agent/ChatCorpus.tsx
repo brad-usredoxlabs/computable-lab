@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom'
 import {request} from '../shared/api/client'
 import {ChatPassages} from '../shared/provenance/ChatPassages'
 import type {ChatMessage} from '../types/ai'
+import {DraftExamples} from './DraftExamples'
 import './ChatCorpus.css'
 
 const categories={verified:'Verified example',corrected:'Corrected example',regression:'Regression case'}
@@ -66,12 +67,13 @@ function CorpusDialog({reply,close}:{reply?:Reply;close:()=>void}){
       <button type="button" onClick={close}>Close</button>
     </header>
     <p>Project chat can send relevant verified examples and correction notes to the configured model. Regression cases stay out of chat prompts. Saving does not train the model or apply changes.</p>
+    {!target && !id && <DraftExamples/>}
     {error?<p role="alert">{error} <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p>:
       entry?<ReviewEntry key={entry.id} original={entry} reply={reply}/>:
       rows?rows.length?<><EvaluationPanel cases={rows}/>{rows.map(row=><button className="corpus-row" key={row.id} onClick={()=>setId(row.id)}>
         <strong>{row.title}</strong>
         <small>{categories[row.category]} · v{row.revision} · {new Date(row.savedAt).toLocaleString()}</small>
-      </button>)}</>:<p>No examples yet. Choose Add to corpus on a saved reply.</p>:<p role="status">Loading…</p>}
+      </button>)}</>:<p>No saved chat examples yet. Choose Add to corpus on a saved reply.</p>:<p role="status">Loading…</p>}
   </dialog>
 }
 

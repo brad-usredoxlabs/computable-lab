@@ -193,7 +193,10 @@ export class ChatTaskService {
            })
            if(refs.length){
              capture.examples=refs
-             emit({type:'status',message:'Using '+refs.length+' reviewed corpus '+(refs.length===1?'example':'examples')+'…'})
+             const builtins=refs.filter(ref=>ref.category==='builtin')
+             if(builtins.length)emit({type:'status',message:'Using built-in corpus examples · '+builtins.map(ref=>ref.title).join(' / ')})
+             const reviewed=refs.length-builtins.length
+             if(reviewed)emit({type:'status',message:'Using '+reviewed+' reviewed corpus '+(reviewed===1?'example':'examples')+'…'})
            }
            return text
          }catch{return ''}

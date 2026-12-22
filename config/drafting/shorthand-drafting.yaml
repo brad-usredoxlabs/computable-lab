@@ -171,5 +171,5 @@ quantityAnswerPatterns:
       question: '\bdilution[ -]factor\b|^What value should the draft use for factor\?$'
       answer: '^(?:1\s*:\s*)?(\d+(?:\.\d+)?)(?:[ -]?fold|[x×])?$'
     points:
-      question: '\bdilution[ -]points?\b|^What value should the draft use for points\?$'
+      question: '\bdilution[ -](?:points?\b|steps?\s*\(points?\))|^What value should the draft use for points\?$'
       answer: '^(\d+)(?:\s+(?:dilution\s+)?points?)?$'
