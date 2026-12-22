@@ -131,12 +131,13 @@ function ReviewEntry({original,reply}:{original:Entry;reply?:Reply}){
   </>
 }
 
-type Trial={text:string;assisted:boolean;elapsedMs:number;tokens?:number;verdict:'pass'|'fail'|'uncertain';reason:string}
+type Trial={eventCount?:number;labwareCount?:number;expectedCount?:number;differences?:unknown[];text:string;assisted:boolean;elapsedMs:number;tokens?:number;verdict:'pass'|'fail'|'uncertain';reason:string}
 type Evaluation={model?:string;examples?:Array<{id:string;title:string;revision:number}>;runs?:Trial[];skipped?:string;error?:string}
 type Case=Pick<Row,'id'|'title'|'revision'|'category'>
 type Report=Case & Evaluation
 
 function EvaluationPanel({cases}:{cases:Case[]}){
+  const [graph,setGraph]=useState(false)
   const [reports,setReports]=useState<Report[]>([])
   const [running,setRunning]=useState('')
   const [stopping,setStopping]=useState(false)
@@ -150,7 +151,7 @@ function EvaluationPanel({cases}:{cases:Case[]}){
       if(stop.current)break
       setRunning(item.title)
       try{
-        const result=await post<Evaluation>('evaluate',{id:item.id,revision:item.revision})
+        const result=await post<Evaluation>('evaluate',{id:item.id,revision:item.revision,...(graph?{mode:'graph'}:{})})
         setReports(prev=>[...prev,{...item,...result}])
       }catch(e){setReports(prev=>[...prev,{...item,error:(e as Error).message}])}
     }
@@ -160,7 +161,7 @@ function EvaluationPanel({cases}:{cases:Case[]}){
   const paired=reports.filter(r=>r.runs?.length===2)
   const passes=(i:number)=>paired.filter(r=>r.runs?.[i]?.verdict==='pass').length
   function download(){
-    const url=URL.createObjectURL(new Blob([JSON.stringify({format:'chat-corpus-evaluation',version:1,reports},null,2)],{type:'application/json'}))
+    const url=URL.createObjectURL(new Blob([JSON.stringify({format:'chat-corpus-evaluation',version:1,mode:graph?'graph':'text',reports},null,2)],{type:'application/json'}))
     const a=document.createElement('a')
     a.href=url
     a.download='corpus-evaluation.json'
@@ -168,11 +169,18 @@ function EvaluationPanel({cases}:{cases:Case[]}){
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <section className="corpus-evaluation" aria-label="Corpus evaluation">
-    <p>Replay sends saved cases to the configured chat model with tools disabled. The same model grades its replies. Grades are estimates. Cases without a match run once.</p>
+    <label>Evaluation mode
+      <select disabled={!!running} value={graph?'graph':'text'} onChange={e=>{setGraph(e.target.value==='graph');setReports([])}}>
+        <option value="text">Response with and without examples</option>
+        <option value="graph">Direct event graph</option>
+      </select>
+    </label>
+    {graph?<p>Ask the configured model for JSON without examples or tools. Check graph structure and compare ordered event payloads with verified replies. No project changes. A match does not establish scientific correctness.</p>:<p>Replay sends saved cases to the configured chat model with tools disabled. The same model grades its replies. Grades are estimates. Cases without a match run once.</p>}
     {running?<button disabled={stopping} onClick={()=>{stop.current=true;setStopping(true)}}>Stop after current case</button>:
       <button onClick={()=>void run()}>{cases.length===1?'Evaluate example':'Evaluate all ('+cases.length+')'}</button>}
     {!!reports.length && <button onClick={download}>Export results</button>}
     {running && <p role="status">Evaluating {reports.length+1} of {cases.length} · {running}</p>}
+    {graph && !!reports.length && <p>Direct graphs · {reports.filter(r=>r.runs?.[0]?.verdict==='pass').length} matched · {reports.filter(r=>r.runs?.[0]?.verdict==='fail').length} failed · {reports.filter(r=>r.runs?.[0]?.verdict==='uncertain').length} inconclusive · {reports.filter(r=>r.error||r.skipped).length} skipped or errored</p>}
     {!!paired.length && <p>Matched cases passed · Without examples {passes(0)}/{paired.length} · With examples {passes(1)}/{paired.length}</p>}
     {reports.map(report=><details key={report.id}>
       <summary>{report.title} · v{report.revision} · {report.error?'Error':report.skipped?'Skipped':report.runs?.map(r=>r.verdict).join(' → ')}</summary>
@@ -180,9 +188,11 @@ function EvaluationPanel({cases}:{cases:Case[]}){
       {!!report.examples?.length && <p>Retrieved {report.examples.map(e=>e.title+' v'+e.revision).join(', ')}</p>}
       {(report.error||report.skipped) && <p>{report.error||report.skipped}</p>}
       {report.runs?.map(r=><article key={String(r.assisted)}>
-        <strong>{r.assisted?'With examples':'Without examples'} · {r.verdict}</strong>
+        <strong>{graph?'Direct graph':r.assisted?'With examples':'Without examples'} · {r.verdict}</strong>
         <small> · {(r.elapsedMs/1000).toFixed(1)}s {r.tokens!==undefined && ' · '+r.tokens+' tokens'}</small>
         <p>{r.reason}</p>
+        {r.eventCount!==undefined && <p>{r.eventCount} events · {r.labwareCount} labwares {r.expectedCount!==undefined && '· '+r.expectedCount+' expected events'}</p>}
+        {!!r.differences?.length && <details><summary>Event differences (first 20)</summary><pre>{JSON.stringify(r.differences,null,2)}</pre></details>}
         <details><summary>Model response</summary><pre>{r.text}</pre></details>
       </article>)}
     </details>)}

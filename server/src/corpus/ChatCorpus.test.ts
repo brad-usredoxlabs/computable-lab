@@ -40,6 +40,10 @@ it('captures a task through the selected answer and keeps reviews private, immut
     const evaluation={id:first.id,revision:1}
     expect((await post('evaluate',evaluation)).json().runs[0].verdict).toBe('pass')
     expect(first.reviews[0].revision).toBe(1)
+    expect((await post('evaluate',{...evaluation,mode:'unknown'})).statusCode).toBe(400)
+    const graphReplay=await post('evaluate',{...evaluation,mode:'graph'})
+    expect(graphReplay.json()).toMatchObject({mode:'graph',skipped:expect.stringMatching(/schema/)})
+    expect(complete).toHaveBeenCalledTimes(2)
     expect((await post('save',save)).json().reviews).toHaveLength(1)
     expect((await post('save',{...save,title:'Changed'})).statusCode).toBe(409)
     const revise={...save,expectedRevision:1,category:'corrected'}

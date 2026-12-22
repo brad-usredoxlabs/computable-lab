@@ -21,3 +21,15 @@ The model receives a text simulation of the starting workspace and conversation 
 The same model grades the responses against the saved reference. Inspect the responses and reasons before relying on a grade. The paired totals include only cases with both responses. Evaluation cannot test navigation, tool execution, document retrieval, compilation or the resulting workspace. It makes no changes to project records.
 
 Use **Export results** before leaving the panel. Reports include model responses and example references and may contain private information.
+
+## Testing direct event graphs
+
+Select **Direct event graph** under **Evaluation mode** to try the configured model on one saved case or the whole corpus. This mode makes one JSON request per eligible case. It supplies a schema excerpt and the same starting workspace and conversation as text replay. It withholds the final reply, reference events, review notes and corpus examples.
+
+The server checks the current event graph schema, nonempty events, unique event and labware IDs and explicit labware ID references. It skips a case when the saved schema hash differs. Open the result to inspect the model response, timings and up to 20 differing event positions.
+
+- **Pass** means the graph passed those checks and matched a verified sequence in order by event type, details, time offset and phase. Generated event IDs and provenance are ignored. IDs inside details are compared literally.
+- **Fail** includes invalid or truncated output, structural errors and mismatched payloads.
+- **Uncertain** means the model asked for clarification or the structure passed without verified reference events.
+
+The saved sequence is the comparison baseline. The shorthand compiler is not rerun. Graphs stay in the report. The checks do not establish physical feasibility, validate every detail or compare the entire deck. Export before switching modes.

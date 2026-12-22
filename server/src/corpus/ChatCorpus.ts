@@ -1,4 +1,5 @@
 import {exampleContext,matchExample,type ExampleQuery,type Match} from './ExampleRetrieval.js'
+import {evaluateGraph} from './GraphEvaluation.js'
 import {evaluateEntry} from './CorpusEvaluation.js'
 import type {InquiryModel} from '../knowledge/InquiryRead.js'
 import {mkdir,readFile,readdir,rename,writeFile,rm} from 'node:fs/promises'
@@ -163,6 +164,7 @@ export function registerChatCorpus(app:FastifyInstance,ctx:AppContext,root:strin
           if(action==='evaluate'){
             const input=object(request.body)
             if(typeof input.id!=='string')throw new AgentRuntimeError('Select a saved example.',400)
+            if(input.mode!==undefined && input.mode!=='graph')throw new AgentRuntimeError('Unknown evaluation mode.',400)
             const ai=getModel()
             if(!ai)throw new AgentRuntimeError('The chat model is unavailable.',503)
             if(evaluating.has(userId))throw new AgentRuntimeError('An evaluation is already running.')
@@ -170,6 +172,10 @@ export function registerChatCorpus(app:FastifyInstance,ctx:AppContext,root:strin
             try {
               const entry=await corpus.preview(input)
               if(entry.reviews.at(-1)?.revision!==input.revision)throw new AgentRuntimeError('The example changed. Reload the corpus.')
+              if(input.mode==='graph'){
+                try{return await evaluateGraph(entry,ai,ctx.validator)}
+                catch{throw new AgentRuntimeError('Graph evaluation failed. Check the configured model and schema.',502)}
+              }
               const {example}=entry,last=example.history.at(-1)!
               const projectId=example.history[0]?.sources[0]?.recordId
               const examples=projectId ? await corpus.retrieve({prompt:example.prompt+' '+(last.prompt??''),projectId,
