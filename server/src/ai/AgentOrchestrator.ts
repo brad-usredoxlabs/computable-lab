@@ -2590,6 +2590,11 @@ export function createAgentOrchestrator(
         if (hints && user?.role==='user') user.content=hints+'\n\n'+user.content;
       }
       const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
+      // ESSENTIAL DEBUGGING FEATURE — do not remove or silently disable.
+      // Users need to inspect their own local Qwen output as it arrives to judge
+      // progress, repeated attempts and whether a task exceeds the model's ability.
+      // Preserve the opt-in stream to both chat and the terminal monitor through
+      // refactors. Keep it separate from recorded events and chat exports.
       const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
         && /^qwen/i.test(inferenceConfig.model)
         ? request.onLocalModelOutput : undefined;

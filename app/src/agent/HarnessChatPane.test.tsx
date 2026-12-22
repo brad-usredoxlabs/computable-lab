@@ -14,6 +14,7 @@ import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import type { ChatMessage } from '../types/ai'
 import type { WorkstateProposalFlow } from '../shared/ai/useWorkstateProposalFlow'
 import { ChatFocusProvider } from './ChatFocusContext'
+import { appendLiveOutput, clearLiveOutput } from '../shared/ai/liveOutput'
 import { HarnessChatPane } from './HarnessChatPane'
 
 // ChatLog reuses the exported clarificationAnswerPrompt from AiTabPanel, whose
@@ -476,4 +477,27 @@ it('separates the submitted draft from compiler changes and the clarification ca
   fireEvent.click(screen.getByText('Model submission before compilation'))
   expect(screen.getByText('original model draft')).toBeVisible()
   expect(screen.getByText('Compiler diagnostics (1)')).toBeVisible()
+})
+
+it('shows the entire local Qwen stream in chat across long generations and completion', async () => {
+  const pane = (isStreaming: boolean) => {
+    const chat = stubChat({ isStreaming, messages: [{
+      ...message('local', 'assistant', isStreaming ? 'Receiving response…' : 'Done'), isStreaming,
+    }] })
+    return <AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>
+  }
+  const view = render(pane(true))
+  try {
+    appendLiveOutput('local', 'First attempt')
+    const transcript = await screen.findByText('First attempt')
+    expect(transcript).toBeVisible()
+    const continuation = ' more'.repeat(5000) + ' final attempt'
+    appendLiveOutput('local', continuation)
+    await waitFor(() => expect(transcript.textContent).toBe('First attempt' + continuation))
+    view.rerender(pane(false))
+    expect(screen.getByText(/^First attempt.*final attempt$/)).toBeVisible()
+  } finally {
+    view.unmount()
+    clearLiveOutput()
+  }
 })

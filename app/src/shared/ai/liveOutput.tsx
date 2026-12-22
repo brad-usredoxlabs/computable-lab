@@ -1,5 +1,9 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
+// ESSENTIAL DEBUGGING FEATURE — preserve the full local Qwen transcript.
+// Users compare distant passages to spot loops. Keep the beginning readable
+// during generation and after completion until the next request. A rolling
+// tail, repetition score or progress indicator alone loses that evidence.
 // Keep ephemeral provider output off the message object, including while a
 // chat export is taken. Batch rendering independently of inference speed.
 const buffers = new Map<string, string>()
