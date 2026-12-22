@@ -1,3 +1,6 @@
+import { createConnection, type Socket } from 'node:net';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 /**
  * REST handlers for the AI agent endpoints.
  */
@@ -261,9 +264,22 @@ export async function shorthandCancel(
 
 // Only clients that discard these frames before recording the conversation
 // advertise support. Bypass durable task events for this connection-only feed.
-function liveModelSink(request: FastifyRequest, reply: FastifyReply) {
+function liveModelSink(request: FastifyRequest, reply: FastifyReply, actor: string) {
   if (request.headers['x-cl-live-model'] !== '1') return {};
+  const runtime = process.env.XDG_RUNTIME_DIR || '/run/user/' + process.getuid?.();
+  const path = join(runtime, 'cl-qwen-output-' + actor + '.sock');
+  let monitor: Socket | undefined;
+  let checked = false;
   return { onLocalModelOutput(text: string) {
+    if (!checked && !reply.raw.destroyed && !reply.raw.writableEnded) {
+      checked = true;
+      if (/^[\w-]+$/.test(actor) && existsSync(path)) {
+        monitor = createConnection(path);
+        monitor.on('error', () => monitor?.destroy());
+        reply.raw.once('close', () => monitor?.end());
+      }
+    }
+    if (monitor && !monitor.destroyed && !monitor.writableEnded) monitor.write(text);
     if (!reply.raw.destroyed && !reply.raw.writableEnded) {
       reply.raw.write(`data: ${JSON.stringify({ type: 'thinking', text })}\n\n`);
     }
@@ -416,7 +432,7 @@ export function createAIHandlers(
           // legacy body's run() args are byte-identical to before.
           ...(surface ? { surface } : {}),
           ...(actor ? { ledgerActor: actor } : {}),
-          ...(actor && context.journeyThread ? liveModelSink(request, reply) : {}),
+          ...(actor && context.journeyThread ? liveModelSink(request, reply, actor) : {}),
           ...(typeof request.headers['x-cl-thinking-level'] === 'string'
             ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
           onEvent: event=>forwardEvent(event),
@@ -607,7 +623,7 @@ export function createAIHandlers(
           ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           ...(ledgerActor !== null ? { ledgerActor } : {}),
-          ...(ledgerActor && editorContext.journeyThread ? liveModelSink(request, reply) : {}),
+          ...(ledgerActor && editorContext.journeyThread ? liveModelSink(request, reply, ledgerActor) : {}),
           ...(typeof request.headers['x-cl-thinking-level'] === 'string'
             ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
           onEvent: event=>forwardEvent(event),

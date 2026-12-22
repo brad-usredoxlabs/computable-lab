@@ -659,7 +659,17 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
             && (message.clarificationRequests ?? []).some(
               (r) => r.prompt === message.content && (rendersGroupedCard || requestRendersOwnedPrompt(r)),
             )
-          const bubbleIsOwnedPrompt = typedCardRendersOwnedPrompt
+          const submitted = message.streamEvents?.flatMap(event =>
+            event.type === 'tool_call' && event.toolName === 'agent_intent' && event.args?.intent === 'event_shorthand'
+              && typeof event.args.shorthand === 'string' ? [event.args.shorthand] : []
+          ).at(-1)
+          const notes = message.streamEvents?.find(event => event.type === 'done')?.result.notes
+          const diagnostics = notes?.filter(line => line.startsWith('Demoted unstated quantity:'))
+            ?? message.content.split('\n').filter(line => line.startsWith('Demoted unstated quantity:'))
+          const diagnosticReply = Boolean(message.shorthand && rendersGroupedCard && diagnostics.length
+            && diagnostics.join('\n') === message.content)
+          const bubbleIsOwnedPrompt = typedCardRendersOwnedPrompt || diagnosticReply
+            || (rendersGroupedCard && message.content === 'The request is ready for review.')
           return <div key={message.id} className={bubbleClass}>
           <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>
           {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.kind==='historical-capture'?message.sourceCitations[0]!.locator.sourceId:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
@@ -669,8 +679,16 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
             // VERBATIM in a <pre>, marked off above the content, read-only
             // (OQ-3 ruled: no edit/recompile round-trip in the universal card).
             <div className="chat-log-intent-card" data-testid="chat-log-intent-card">
+              {submitted && <details>
+                <summary>Model submission before compilation</summary>
+                <pre className="chat-log-intent-card__body">{submitted}</pre>
+              </details>}
               <div className="chat-log-intent-card__label">Scientist-intent shorthand (exactly what the compiler ran)</div>
               <pre className="chat-log-intent-card__body" data-testid="chat-log-intent-card-body">{message.shorthand}</pre>
+              {diagnostics.length > 0 && <details>
+                <summary>Compiler diagnostics ({diagnostics.length})</summary>
+                <pre className="chat-log-intent-card__body">{diagnostics.join('\n')}</pre>
+              </details>}
             </div>
           )}
           {/* L2-CLARIFY-PICKER-1 P2 (advc-c1 DEFECT 4): the bubble renders the
@@ -686,7 +704,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
               prints as-is. */}
           {!bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
           {!!message.sourceCitations?.length && <ChatPassages citations={message.sourceCitations} text={message.content}/>}
-          {message.isStreaming && <LiveModelOutput id={message.id}/>}
+          {message.role === 'assistant' && <LiveModelOutput id={message.id} streaming={!!message.isStreaming}/>}
           <ChatActivity events={message.streamEvents}/>
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}

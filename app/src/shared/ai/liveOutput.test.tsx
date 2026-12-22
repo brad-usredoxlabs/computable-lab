@@ -3,13 +3,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { appendLiveOutput, clearLiveOutput, LiveModelOutput } from './liveOutput'
 afterEach(() => {
   cleanup()
-  clearLiveOutput('one')
-  clearLiveOutput('two')
+  clearLiveOutput()
   vi.useRealTimers()
 })
-it('renders only the active stream as plain text and clears it on completion', () => {
+it('renders only the active stream as plain text and retains it after completion until the next request', () => {
   vi.useFakeTimers()
-  render(<LiveModelOutput id="one" />)
+  const view = render(<LiveModelOutput id="one" streaming />)
   act(() => {
     appendLiveOutput('two', 'other')
     appendLiveOutput('one', 'Example ')
@@ -18,6 +17,9 @@ it('renders only the active stream as plain text and clears it on completion', (
   })
   expect(screen.getByText('Example <b>fragment</b>')).toBeVisible()
   expect(screen.queryByText('other')).toBeNull()
-  act(() => clearLiveOutput('one'))
+  view.rerender(<LiveModelOutput id="one" streaming={false} />)
+  expect(screen.getByText(/until next message/)).toBeVisible()
+  expect(screen.getByText(/fragment/)).toBeVisible()
+  act(() => clearLiveOutput())
   expect(screen.queryByText(/fragment/)).toBeNull()
 })

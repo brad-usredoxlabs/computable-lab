@@ -1777,6 +1777,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           : {}),
       }
 
+      clearLiveOutput()
       const assistantId = endpoint && activeThreadRef.current ? userMsg.id+'-reply' : generateMessageId()
       // The server owns this terminal message, even if the stream disappears
       // before its ownership frame arrives. A local error bubble must not win
@@ -2739,7 +2740,6 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           )
         }
       } finally {
-        clearLiveOutput(assistantId)
         if (abortRef.current === controller) {
           setIsStreaming(false)
           abortRef.current = null

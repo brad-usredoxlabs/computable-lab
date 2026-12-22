@@ -461,3 +461,19 @@ it('offers configured thinking levels next to the composer and lets the user cho
   fireEvent.change(choice, { target: { value: 'Low' } })
   expect(select).toHaveBeenCalledWith('Low')
 })
+
+it('separates the submitted draft from compiler changes and the clarification card', () => {
+  const chat = stubChat({ messages: [{
+    ...message('response', 'assistant', 'Demoted unstated quantity: example'),
+    shorthand: 'compiled draft',
+    streamEvents: [{ type: 'tool_call', toolName: 'agent_intent', args: {
+      intent: 'event_shorthand', shorthand: 'original model draft',
+    } }],
+    clarificationRequests: ['first', 'second'].map(id => ({ id, kind: 'parameter' as const, menuProvider: 'choice' as const, prompt: id, options: [] })),
+  }] })
+  render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+  expect(screen.getByText('compiled draft')).toBeVisible()
+  fireEvent.click(screen.getByText('Model submission before compilation'))
+  expect(screen.getByText('original model draft')).toBeVisible()
+  expect(screen.getByText('Compiler diagnostics (1)')).toBeVisible()
+})

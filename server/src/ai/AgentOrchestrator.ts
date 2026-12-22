@@ -2591,7 +2591,7 @@ export function createAgentOrchestrator(
       }
       const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
       const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
-        && /^qwen/i.test(inferenceConfig.model) && context[projectUse]?.preview && !nativeDialogue && !isDocDiscussionTurn
+        && /^qwen/i.test(inferenceConfig.model)
         ? request.onLocalModelOutput : undefined;
       let outputLimit=inferenceConfig.maxTokens;
       if(outputLimit===undefined)try{outputLimit=await inferenceClient.getModelOutputLimit?.(model)}catch{console.warn(`[agent ${tid}] model output allowance is unavailable; leaving the output limit unspecified`)}
@@ -2675,14 +2675,19 @@ export function createAgentOrchestrator(
               : updates ? `${stage} · ${updates} updates` : stage;
             onEvent?.({ type: 'status', message: `${phase}… ${elapsed}s` });
           });
+          let section = '';
+          function display(label: string, text: unknown) {
+            if (!liveOutput || typeof text !== 'string' || !text) return;
+            liveOutput(section === label ? text : '\n── ' + label + ' ──\n' + text);
+            section = label;
+          }
           for await (const chunk of stream) {
             if (chunk.id) lastId = chunk.id;
             lastChunkAt = Date.now();
             updates++;
             const delta = chunk.choices?.[0]?.delta;
-            if (liveOutput && typeof delta?.reasoning_content === 'string' && delta.reasoning_content) {
-              liveOutput(delta.reasoning_content);
-            }
+            display('Thinking', delta?.reasoning_content || delta?.reasoning);
+            display('Response', delta?.content);
             if (delta?.tool_calls?.length) stage = 'Preparing a tool request';
             else if (delta?.content) stage = 'Generating response';
             else if (delta?.reasoning_content || delta?.reasoning) stage = 'Model is thinking';
@@ -2725,6 +2730,8 @@ export function createAgentOrchestrator(
             if (Array.isArray(deltaToolCalls)) {
               for (const tcDelta of deltaToolCalls) {
                 const idx = tcDelta.index ?? 0;
+                display('Tool ' + (idx + 1), tcDelta.function?.name);
+                display('Arguments ' + (idx + 1), tcDelta.function?.arguments);
                 const entry = toolCallAcc.get(idx) ?? {};
                 if (tcDelta.id) entry.id = tcDelta.id;
                 if (tcDelta.type) entry.type = tcDelta.type;

@@ -885,7 +885,12 @@ actions:
       expect(model.captured[0]?.max_tokens).toBeUndefined();
       expect(events).toContainEqual({ type: 'status', message: 'Model is thinking · 3 updates… 3s' });
       expect(events).toContainEqual({ type: 'status', message: 'Waiting for more data (6s since last update)… 9s' });
-      expect(sink).toHaveBeenCalledTimes(enabled ? 4 : 0);
+      const transcript = sink.mock.calls.map(([fragment]) => fragment).join('');
+      if (enabled) {
+        expect(transcript).toContain('private fixture'.repeat(4));
+        expect(transcript).toContain(AGENT_INTENT_TOOL_NAME);
+        expect(transcript).toContain('Ready');
+      } else expect(transcript).toBe('');
       expect(JSON.stringify([events, result])).not.toContain('private fixture');
       const count = events.length;
       await vi.advanceTimersByTimeAsync(6000);

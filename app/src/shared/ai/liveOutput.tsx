@@ -13,17 +13,19 @@ function subscribe(listener: () => void) {
   return () => { subscribers.delete(listener) }
 }
 export function appendLiveOutput(id: string, fragment: string) {
-  buffers.set(id, ((buffers.get(id) ?? '') + fragment).slice(-24000))
+  buffers.set(id, (buffers.get(id) ?? '') + fragment)
   if (!timer) timer = setTimeout(() => {
     timer = undefined
     notify()
   }, 120)
 }
-export function clearLiveOutput(id: string) {
-  if (buffers.delete(id)) notify()
+export function clearLiveOutput() {
+  if (!buffers.size) return
+  buffers.clear()
+  notify()
 }
 
-export function LiveModelOutput({ id }: { id: string }) {
+export function LiveModelOutput({ id, streaming }: { id: string, streaming?: boolean }) {
   const text = useSyncExternalStore(subscribe, () => buffers.get(id))
   const body = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -32,7 +34,7 @@ export function LiveModelOutput({ id }: { id: string }) {
   }, [text])
   if (!text) return null
   return <details open style={{ marginBlock: '0.5rem' }}>
-    <summary style={{ cursor: 'pointer' }}>Qwen reasoning · live only</summary>
+    <summary style={{ cursor: 'pointer' }}>Qwen output · {streaming ? 'live' : 'until next message'}</summary>
     <div ref={body} aria-live="off" style={{
       whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', overflowY: 'auto',
       maxHeight: '14rem', fontSize: '0.9em', padding: '0.5rem', borderLeft: '2px solid currentColor',
