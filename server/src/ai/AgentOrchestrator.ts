@@ -1553,6 +1553,7 @@ export function createAgentOrchestrator(
       systemSections.push(intendedUseGuidance);
       if (goal.preview) {
         systemSections.push(
+          "For a multi-part request, organize the work internally by dependency. Use available tools to complete the requested work in order, retaining earlier decisions. Do not ask the user to manage phases. Respect review and approval boundaries. Report concrete blockers and distinguish previews from applied changes. " +
           "For exploratory and design previews, retain the scientist's own labels in shorthand. " +
           "Keep stated grid dimensions with their container label. Leave unknown addresses unassigned. If a missing decision blocks the design, use event_shorthand with clarificationRequests and no shorthand. Give each decision its own id, kind and prompt. Never put blocking questions in answer text. Let the compiler decide which inventory identities need confirmation. " +
           "Never invent record identifiers or claim that an unbound draft has been applied."

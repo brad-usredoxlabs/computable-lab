@@ -247,22 +247,25 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
     Boolean(savedReview.result.events?.length || savedReview.result.labwareAdditions?.length)
   const reasoning = settledTurn?.delivery?.result.inquiryProposal
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
+  const more=useRef<HTMLDetailsElement>(null)
+  useEffect(()=>{
+    function dismiss(e:Event){
+      if(!(e.target instanceof Element)||e.target.closest('dialog'))return
+      const actions=more.current?.closest('.sequence-chat-composer__actions')
+      actions?.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(panel=>{
+        if(!panel.contains(e.target as Node))panel.open=false
+      })
+    }
+    document.addEventListener('pointerdown',dismiss)
+    document.addEventListener('focusin',dismiss)
+    return ()=>{
+      document.removeEventListener('pointerdown',dismiss)
+      document.removeEventListener('focusin',dismiss)
+    }
+  },[])
   const [localPrompt, setLocalPrompt] = useState('')
-  const [planningFor,setPlanningFor]=useState<string>()
-  const planning=!!chat?.threadId && planningFor===chat.threadId && chat.projectConversation
   const prompt = session?.prompt ?? localPrompt
   const setPrompt = session?.setPrompt ?? setLocalPrompt
-  const planBlock=chat?.hasPreview || chat?.previewLabwareAdditions?.length ? 'Apply or discard the current preview before planning.' :
-    chat?.isStreaming || chat?.isAccepting ? 'Wait for the current request to finish.' :
-    chat?.isThreadLoading || session?.workspaceThreadPending ? 'Waiting for the conversation to load.' : ''
-  const startPlan=()=>{
-    if(!chat || planBlock || !prompt.trim())return
-    warm.cancel()
-    void chat.sendPrompt('/plan '+prompt.trim().replace(/^\/plan\s+/,''),undefined,{taskPurpose:'new-task',...(selectedUse?{intendedUse:selectedUse}:{})})
-    setPrompt('')
-    setPlanningFor(undefined)
-  }
-
   // L2-CLARIFY-TARGET-1 UI-gate fix 1 / D2 (ruling Q2): the host SUPPLIES the
   // slot's selection as DATA. The deck's real selection lives in
   // EventEditorContext.state.selection (the only product WellSelectionProvider
@@ -320,7 +323,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
 
   const selection = history?.selection
   if (selection && history.attached) {
-    return <div className="harness-chat-pane" data-testid="harness-chat-pane">
+    return <div className="harness-chat-pane" data-testid="harness-chat-pane" onKeyDown={event=>{
+      if(event.key!=='Escape'||!(event.target instanceof Element)||event.target.closest('dialog'))return
+      const panel=event.target.closest<HTMLDetailsElement>('.harness-chat-pane__history[open]')
+      if(panel){event.stopPropagation();panel.open=false;panel.querySelector('summary')?.focus()}
+    }}>
       <SurfaceFocusHeader />
       <InquiryConversation
         key={JSON.stringify([selection.studyId, selection.sha, selection.view.question?.id, selection.through, chat.threadId])}
@@ -329,7 +336,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   }
 
   return (
-    <div className="harness-chat-pane" data-testid="harness-chat-pane">
+    <div className="harness-chat-pane" data-testid="harness-chat-pane" onKeyDown={event=>{
+      if(event.key!=='Escape'||!(event.target instanceof Element)||event.target.closest('dialog'))return
+      const panel=event.target.closest<HTMLDetailsElement>('.harness-chat-pane__history[open]')
+      if(panel){event.stopPropagation();panel.open=false;panel.querySelector('summary')?.focus()}
+    }}>
       <SurfaceFocusHeader />
       {selection && <button type="button" disabled={chat.isStreaming} onClick={() => history.attach(true)}>
         Use project history{selection.through ? ' · Earlier view' : ''}
@@ -458,48 +469,44 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           ) : null}
         </>}
         composerActions={<>
-          {chat.projectConversation && !selection?.through && !activeTask?.currentActionId &&
-            (!plan || plan.status==='completed' || plan.status==='cancelled') &&
-            <>
-              <button type="button" aria-pressed={!!planning} disabled={!!planBlock}
-                title={planBlock || 'Draft an editable plan as a new task'}
-                onClick={event=>{
-                  if(planning){setPlanningFor(undefined);return}
-                  if(prompt.trim()){startPlan();return}
-                  setPlanningFor(chat.threadId)
-                  event.currentTarget.form?.querySelector('textarea')?.focus()
-                }}>Plan</button>
-              {(planning || planBlock) && <small role="status">{planBlock || 'Enter your goal and press Send to create a plan. Click Plan again to cancel.'}</small>}
-            </>}
-          {chat.chatThinking && Object.keys(chat.chatThinking.levels).length > 0 && <label
-            style={{display:'flex',alignItems:'center',gap:6,fontSize:'0.85rem',flexBasis:'100%'}}>
-            Thinking
-            <select aria-label="Thinking level" title="Applies to subsequent messages in this tab"
-              value={chat.chatThinking.selected} onChange={e => chat.chatThinking?.select(e.target.value)}
-              style={{color:'inherit',background:'var(--cl-bg-elev)',maxWidth:'100%',border:'1px solid var(--cl-border)',borderRadius:6,padding:4}}>
-              <option value="">Model default</option>
-              {Object.entries(chat.chatThinking.levels).map(([name, tokens]) =>
-                <option key={name} value={name}>{tokens ? `${name} · ${tokens.toLocaleString()} tokens` : name}</option>)}
-            </select>
-            {chat.isStreaming && <small>Next message</small>}
-          </label>}
-          {chat.projectConversation && <label style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:6,fontSize:'0.85rem',flexBasis:'100%'}}>
-            {goal && <span>{goal.source==='model'?'AI suggestion':'Your selection'} · {scientificUses[goal.intendedUse]}</span>}
-            <select aria-label="Intended use for next message" title="Set the goal for your next message. This does not change approvals or permissions."
-              disabled={chat.isStreaming || chat.isThreadLoading || chat.isAccepting}
-              value={selectedUse} onChange={e=>setChoice({scope:choiceScope,use:e.target.value})}
-              style={{color:'inherit',background:'var(--cl-bg-elev)',maxWidth:'100%',border:'1px solid var(--cl-border)',borderRadius:6,padding:4}}>
-              <option value="">Next message · Automatic</option>
-              {Object.entries(scientificUses).map(([id,label])=><option key={id} value={id}>{label}</option>)}
-            </select>
-            {(selectedUse || goal) && <QualityFocus goal={selectedUse || goal?.intendedUse || ''} />}
-          </label>}
-          <ContextualGraphQuery />
           <ThreadPicker chat={chat} />
-          <ChatCorpus key={chat.threadId}/>
-          <ChatSessionExport key={chat.threadId ?? 'session'} chat={chat} controller={task?.view} controllerError={task?.error} />
-          {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
-            aria-label="Resume instruction" title="Resume the last instruction" onClick={() => setPrompt(lastUserMessage)}>Resume</button> : null}
+          <details ref={more} className="harness-chat-pane__history harness-chat-pane__more">
+            <summary title="Chat settings and tools">More</summary>
+            <div className="harness-chat-pane__history-popup">
+              {chat.chatThinking && Object.keys(chat.chatThinking.levels).length > 0 && <label>
+                Thinking
+                <select aria-label="Thinking level" title="Applies to subsequent messages in this tab"
+                  value={chat.chatThinking.selected} onChange={e => chat.chatThinking?.select(e.target.value)}
+                  style={{color:'inherit',background:'var(--cl-bg-elev)',maxWidth:'100%',border:'1px solid var(--cl-border)',borderRadius:6,padding:4}}>
+                  <option value="">Model default</option>
+                  {Object.entries(chat.chatThinking.levels).map(([name, tokens]) =>
+                    <option key={name} value={name}>{tokens ? `${name} · ${tokens.toLocaleString()} tokens` : name}</option>)}
+                </select>
+                {chat.isStreaming && <small>Next message</small>}
+              </label>}
+              {chat.projectConversation && <label>
+                Intended use
+                {goal && <span>{goal.source==='model'?'AI suggestion':'Your selection'} · {scientificUses[goal.intendedUse]}</span>}
+                <select aria-label="Intended use for next message" title="Set the goal for your next message. This does not change approvals or permissions."
+                  disabled={chat.isStreaming || chat.isThreadLoading || chat.isAccepting}
+                  value={selectedUse} onChange={e=>setChoice({scope:choiceScope,use:e.target.value})}
+                  style={{color:'inherit',background:'var(--cl-bg-elev)',maxWidth:'100%',border:'1px solid var(--cl-border)',borderRadius:6,padding:4}}>
+                  <option value="">Next message · Automatic</option>
+                  {Object.entries(scientificUses).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                </select>
+                {(selectedUse || goal) && <QualityFocus goal={selectedUse || goal?.intendedUse || ''} />}
+              </label>}
+              <ContextualGraphQuery />
+              <ChatCorpus key={`corpus-${chat.threadId}`}/>
+              <ChatSessionExport key={`export-${chat.threadId}`} chat={chat} controller={task?.view} controllerError={task?.error} />
+              {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
+                aria-label="Resume instruction" title="Resume the last instruction" onClick={event => {
+                  setPrompt(lastUserMessage)
+                  event.currentTarget.closest('details')?.removeAttribute('open')
+                  event.currentTarget.form?.querySelector('textarea')?.focus()
+                }}>Resume</button> : null}
+            </div>
+          </details>
         </>}
         messages={compositionMessages(chat.messages,task?.view,chat.threadId).map(message=>{
           // A missing capability cannot be answered through a clarification field.
@@ -522,7 +529,6 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         onPromptChange={value=>{setPrompt(value);warm.activity()}}
         onSend={() => {
           if(session?.workspaceThreadPending || chat.isThreadLoading || chat.isAccepting)return
-          if(planning){startPlan();return}
           const requested=prompt.trim().match(/^(?:implement|run|start) phase (\d+)[.!]?$/i)
           if(plan && requested && !['completed','cancelled'].includes(plan.status)){
             const index=Number(requested[1])-1

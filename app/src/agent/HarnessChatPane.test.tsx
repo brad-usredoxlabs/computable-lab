@@ -424,6 +424,7 @@ it('shows the source of a project goal and submits a correction only with the ne
   } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
   try {
     render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    fireEvent.click(screen.getByText('More'))
     expect(screen.getByText('AI suggestion · Design an experiment')).toBeVisible()
     fireEvent.change(screen.getByLabelText('Intended use for next message'),{target:{value:'document'}})
     expect(sendPrompt).not.toHaveBeenCalled()
@@ -457,6 +458,7 @@ it('offers configured thinking levels next to the composer and lets the user cho
   const select = vi.fn()
   const chat = stubChat({ chatThinking: { levels: { Off: 0, Low: 1024 }, selected: '', select } })
   render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+  fireEvent.click(screen.getByText('More'))
   const choice = screen.getByRole('combobox', { name: 'Thinking level' })
   expect(choice).toHaveDisplayValue('Model default')
   fireEvent.change(choice, { target: { value: 'Low' } })
@@ -507,8 +509,8 @@ it('starts a new project plan and runs a restored phase on its own task',()=>{
   const chat=stubChat({projectConversation:true,threadId:binding.threadId})
   const pane=<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>
   const first=render(pane)
-  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Review project notes'}})
-  fireEvent.click(screen.getByRole('button',{name:'Plan'}))
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'/plan Review project notes'}})
+  fireEvent.click(screen.getByRole('button',{name:'Send'}))
   expect(chat.sendPrompt).toHaveBeenCalledWith('/plan Review project notes',undefined,{taskPurpose:'new-task'})
   first.unmount()
   const task={taskId:'p',prompt:'/plan Review project notes',context:{},agentPlan:{status:'active',
@@ -523,16 +525,22 @@ it('starts a new project plan and runs a restored phase on its own task',()=>{
   } finally { controller.mockRestore() }
 })
 
-it('lets the user choose Plan before typing, and sends the goal in planning mode',()=>{
-  const chat=stubChat({projectConversation:true,threadId:'empty-composer'})
-  render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane/></Registrant></AiPanelProvider>)
-  const plan=screen.getByRole('button',{name:'Plan'})
-  fireEvent.click(plan)
-  expect(plan).toHaveAttribute('aria-pressed','true')
-  expect(screen.getByLabelText('Message')).toHaveFocus()
+it('keeps secondary controls in More across thread changes and sends ordinary goals directly',()=>{
+  const chat=stubChat({projectConversation:true,threadId:'first'})
+  const pane=(threadId:string)=><AiPanelProvider><Registrant chat={{...chat,threadId}}><HarnessChatPane/></Registrant></AiPanelProvider>
+  const view=render(pane('first'))
+  for(const id of ['second','third','first'])view.rerender(pane(id))
+  expect(screen.queryByText('Plan')).toBeNull()
+  expect(screen.getAllByText('Corpus')).toHaveLength(1)
+  expect(screen.getByText('Corpus')).not.toBeVisible()
+  expect(screen.getByText('Find lab information')).not.toBeVisible()
+  fireEvent.click(screen.getByText('More'))
+  expect(screen.getByText('Corpus')).toBeVisible()
+  fireEvent.pointerDown(screen.getByLabelText('Message'))
+  expect(screen.getByText('Corpus')).not.toBeVisible()
   fireEvent.change(screen.getByLabelText('Message'),{target:{value:'Review my notes'}})
   fireEvent.click(screen.getByRole('button',{name:'Send'}))
-  expect(chat.sendPrompt).toHaveBeenCalledWith('/plan Review my notes',undefined,{taskPurpose:'new-task'})
+  expect(chat.sendPrompt).toHaveBeenCalledWith('Review my notes')
 })
 
 it('offers corpus capture only for completed replies owned by the current thread',()=>{

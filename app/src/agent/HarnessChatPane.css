@@ -36,7 +36,25 @@
 .sequence-chat .chat-log-message-actions button { padding:4px 7px; min-height:32px; font-size:11px; }
 .chat-log-message-actions p { font-size:11px; }
 .chat-log-message-actions textarea { max-height:12rem; font:11px monospace; }
-.harness-chat-pane .sequence-chat-composer__actions { flex-wrap:wrap; }
+/* One action row. Both popups are anchored to the composer, even in a narrow pane. */
+.harness-chat-pane .sequence-chat-composer__actions { flex-wrap:nowrap; }
+.harness-chat-pane .sequence-chat-composer { container-type:inline-size; }
+.harness-chat-pane .harness-chat-pane__history { position:static; }
+.harness-chat-pane .harness-chat-pane__history-popup {
+  box-sizing:border-box; left:8px; bottom:calc(100% - 2px); width:min(320px, 100% - 16px);
+  max-height:min(55dvh, 28rem); overflow:auto; overscroll-behavior:contain;
+}
+.harness-chat-pane__more > .harness-chat-pane__history-popup { display:grid; gap:8px; padding:12px; }
+.harness-chat-pane__more label { display:grid; gap:4px; margin:0; font-size:.85rem; min-width:0; }
+.harness-chat-pane__more label span { font-size:.78rem; color:var(--cl-text-dim); }
+.harness-chat-pane__more select { min-width:0; width:100%; min-height:34px; }
+.harness-chat-pane__more .harness-chat-pane__export .harness-chat-pane__history-popup {
+  position:static; width:100%; max-height:none; box-shadow:none; margin-top:4px;
+}
+.harness-chat-pane__more .harness-chat-pane__history-popup :is(summary,button) { height:auto; min-height:34px; }
+@container (max-width: 300px) {
+  .sequence-chat-composer__actions :is(button,summary) { padding-inline:5px; min-width:34px; }
+}
 
 /* L2-P1-RETURN-LEG-1 u4 (LEG C): the cold-reload resume control — stages the
    last user message verbatim into the composer (nothing auto-sent). */

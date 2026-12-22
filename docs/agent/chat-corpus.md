@@ -14,7 +14,7 @@ Project preview and planning requests can use up to three matching examples from
 
 ## Comparing results
 
-Open **Corpus** and choose **Evaluate all**, or open a saved case and choose **Evaluate example**. Evaluation uses the latest saved version. It skips cases that exceed replay limits or lack required criteria. **Stop after current case** finishes the active case and leaves partial results available.
+Open **More → Corpus** below the message box and choose **Evaluate all**, or open a saved case and choose **Evaluate example**. Evaluation uses the latest saved version. It skips cases that exceed replay limits or lack required criteria. **Stop after current case** finishes the active case and leaves partial results available.
 
 The model receives a text simulation of the starting workspace and conversation up to the last user turn. The baseline omits examples. When a match exists, a second run includes the retrieved examples. Both runs exclude examples from the task being tested. A duplicate saved under a different task can still influence the comparison.
 
