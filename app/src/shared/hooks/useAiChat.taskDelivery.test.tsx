@@ -166,3 +166,26 @@ it('drops a late restore after a thread switch in the same scope',async()=>{
  expect(result.current.messages.some(m=>m.id===delivery.deliveryId)).toBe(false)
  expect(result.current.previewEvents).toEqual([])
 })
+
+it('keeps live provider frames outside message history during and after streaming', async () => {
+  let release!: () => void
+  const pause = new Promise<void>(resolve => { release = resolve })
+  vi.mocked(streamAssist).mockImplementationOnce(async function* () {
+    yield { type: 'thinking', text: 'transient fixture' } as const
+    yield { type: 'status', message: 'Generating response…' } as const
+    await pause
+    yield { type: 'done', result: { success: true, notes: ['Complete'] } } as never
+  })
+  const { result } = renderHook(() => useAiChat({ endpoint: 'event-editor', scope: 'RUN-live-output',
+    aiContext: { surface: 'event-editor', summary: 'Run', surfaceContext: {} } }))
+  await waitFor(() => expect(result.current.isThreadLoading).toBe(false))
+  let pending!: Promise<void>
+  act(() => { pending = Promise.resolve(result.current.sendPrompt('Check progress')) })
+  try {
+    await waitFor(() => expect(result.current.messages.at(-1)?.content).toBe('Generating response…'))
+    expect(JSON.stringify(result.current.messages)).not.toContain('transient fixture')
+  } finally {
+    await act(async () => { release(); await pending })
+  }
+  expect(JSON.stringify(result.current.messages)).not.toContain('transient fixture')
+})

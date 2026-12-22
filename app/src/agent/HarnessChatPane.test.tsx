@@ -451,3 +451,13 @@ it('keeps deferred inventory visible in draft details without a creation step',(
     expect(screen.getByText('Needed now · missing required argument')).toBeVisible()
   } finally { controller.mockRestore() }
 })
+
+it('offers configured thinking levels next to the composer and lets the user choose', () => {
+  const select = vi.fn()
+  const chat = stubChat({ chatThinking: { levels: { Off: 0, Low: 1024 }, selected: '', select } })
+  render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+  const choice = screen.getByRole('combobox', { name: 'Thinking level' })
+  expect(choice).toHaveDisplayValue('Model default')
+  fireEvent.change(choice, { target: { value: 'Low' } })
+  expect(select).toHaveBeenCalledWith('Low')
+})

@@ -8,6 +8,8 @@ export function ChatActivity({ events }: { events?: AiStreamEvent[] }) {
     if (event.type !== 'status') continue
     const message = event.message
     const next = message.replace(/… \d+s$/, '…')
+      .replace(/ · \d+ updates…$/, '…')
+      .replace(/ \(\d+s since last update\)…$/, '…')
       .replace(/^(AI drafting on .*?…) \d+s elapsed, waiting for (.*)\.$/, '$1 $2')
     if (phase === next && statuses.length) statuses[statuses.length - 1] = message
     else statuses.push(message)

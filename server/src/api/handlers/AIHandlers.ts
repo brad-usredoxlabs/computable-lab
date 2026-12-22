@@ -259,6 +259,17 @@ export async function shorthandCancel(
   return { cleared: clearedHold || clearedBindings };
 }
 
+// Only clients that discard these frames before recording the conversation
+// advertise support. Bypass durable task events for this connection-only feed.
+function liveModelSink(request: FastifyRequest, reply: FastifyReply) {
+  if (request.headers['x-cl-live-model'] !== '1') return {};
+  return { onLocalModelOutput(text: string) {
+    if (!reply.raw.destroyed && !reply.raw.writableEnded) {
+      reply.raw.write(`data: ${JSON.stringify({ type: 'thinking', text })}\n\n`);
+    }
+  } };
+}
+
 /**
  * Create AI handlers backed by the given orchestrator.
  *
@@ -405,6 +416,9 @@ export function createAIHandlers(
           // legacy body's run() args are byte-identical to before.
           ...(surface ? { surface } : {}),
           ...(actor ? { ledgerActor: actor } : {}),
+          ...(actor && context.journeyThread ? liveModelSink(request, reply) : {}),
+          ...(typeof request.headers['x-cl-thinking-level'] === 'string'
+            ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
           onEvent: event=>forwardEvent(event),
         });
         const execute = async (forward=sendEvent,discussion?:string,effectiveContext=context,readTool?:NativeReadTools['execute']) => {forwardEvent=forward;discussionInstruction=discussion;nativeReadTool=readTool;return actor && journeyCheckpoints&&!discussion
@@ -593,6 +607,9 @@ export function createAIHandlers(
           ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           ...(ledgerActor !== null ? { ledgerActor } : {}),
+          ...(ledgerActor && editorContext.journeyThread ? liveModelSink(request, reply) : {}),
+          ...(typeof request.headers['x-cl-thinking-level'] === 'string'
+            ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
           onEvent: event=>forwardEvent(event),
         });
 

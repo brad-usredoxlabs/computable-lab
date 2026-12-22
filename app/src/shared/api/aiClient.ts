@@ -196,7 +196,10 @@ export async function* streamAssist(
   files?: File[],
   enableThinking?: boolean,
   clarificationAnswers?: AiClarificationAnswer[],
+  chatThinkingLevel?: string,
 ): AsyncGenerator<AiStreamEvent> {
+  const chatHeaders = { ...identityHeaders(), 'x-cl-live-model': '1',
+    ...(chatThinkingLevel ? { 'x-cl-thinking-level': chatThinkingLevel } : {}) }
   // ANSWER-CHANNEL: the structured clarification answers ride the request as
   // DATA alongside the sentence the scientist sees. The server's answer fold
   // (AgentOrchestrator's shorthand arm) needs the answer's `ref` to bind the
@@ -286,7 +289,7 @@ export async function* streamAssist(
     }
     response = await fetchAiStream(endpoint, {
       method: 'POST',
-      headers: identityHeaders(),
+      headers: chatHeaders,
       body: formData,
       signal,
     })
@@ -308,7 +311,7 @@ export async function* streamAssist(
 
     response = await fetchAiStream(endpoint, {
       method: 'POST',
-      headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...chatHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal,
     })
@@ -571,6 +574,7 @@ export async function getAiHealth(): Promise<AiHealthStatus> {
     }
 
     return {
+      ...(ai.chatThinkingBudgets ? { chatThinkingBudgets: ai.chatThinkingBudgets as Record<string, number> } : {}),
       available: ai.status === 'ok' || ai.available === true,
       inferenceUrl: ai.inferenceUrl as string | undefined,
       model: ai.model as string | undefined,

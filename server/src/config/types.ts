@@ -317,6 +317,10 @@ export interface InferenceConfig {
   apiKey?: string;
   /** Per-completion timeout in ms (default 120_000) */
   timeoutMs?: number;
+  /** Opt in to a live-only feed from the local Qwen endpoint. */
+  liveQwenOutput?: boolean;
+  /** Named reasoning budgets advertised to chat. Zero disables thinking. */
+  chatThinkingBudgets?: Record<string, number>;
   /** Max tokens per completion (default 4096) */
   maxTokens?: number;
   /** Temperature for generation (default 0.1) */

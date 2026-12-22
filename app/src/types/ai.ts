@@ -1002,6 +1002,7 @@ export interface AiRequestContext {
 // =============================================================================
 
 export interface AiHealthStatus {
+  chatThinkingBudgets?: Record<string, number>
   available: boolean
   inferenceUrl?: string
   model?: string

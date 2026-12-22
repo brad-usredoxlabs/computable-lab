@@ -840,6 +840,61 @@ actions:
       }},onEvent:e=>events.push(e)});
     return {result,events};
   }
+  it.each([['', undefined], ['Off', 0], ['Medium', 4096], ['High', 16384], ['missing', -1]] as const)(
+    'honors the selected chat thinking level %s', async (level, budget) => {
+      const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'answer', text: 'Ready' } }] }]);
+      const agent = createAgentOrchestrator(model.client, { getToolDefinitions: () => [], executeTool: vi.fn() },
+        { provider: 'openai-compatible', model: 'qwen-test', baseUrl: 'http://localhost',
+          chatThinkingBudgets: { Off: 0, Medium: 4096, High: 16384 } }, { maxTurns: 1 }, orchestratorDeps());
+      const result = await agent.run({ ...RUN_CHAT_REQUEST, chatThinkingLevel: level });
+      if (budget === -1) {
+        expect(result.success).toBe(false);
+        expect(model.callCount()).toBe(0);
+        return;
+      }
+      expect(result.success).toBe(true);
+      expect(model.captured[0]?.enableThinking).toBe(budget === undefined ? undefined : !!budget);
+      expect(model.captured[0]?.reasoning_budget_tokens).toBe(budget || undefined);
+      expect(model.captured[0]?.max_tokens).toBeUndefined();
+    },
+  );
+
+  it.each([true, false])('reports progress and isolates live output (enabled=%s)', async (enabled) => {
+    const sink = vi.fn();
+    const { projectUse } = await import('../agent-runtime/ScientificIntent.js');
+    const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'answer', text: 'Ready' } }] }]);
+    const events: AgentEvent[] = [];
+    const generate = model.client.completeStream;
+    const client = { ...model.client, async *completeStream(request: CompletionRequest) {
+      for (let i = 0; i < 4; i++) {
+        yield { id: 'stream', choices: [{ index: 0, delta: { reasoning_content: 'private fixture' }, finish_reason: null }] };
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      await vi.advanceTimersByTimeAsync(6000);
+      yield* generate(request);
+    }};
+    const agent = createAgentOrchestrator(client, { getToolDefinitions: () => [], executeTool: vi.fn() },
+      { provider: 'openai-compatible', model: 'qwen-test', liveQwenOutput: enabled, baseUrl: 'http://localhost' },
+      { maxTurns: 1 }, orchestratorDeps());
+    vi.useFakeTimers();
+    try {
+      const result = await agent.run({ ...RUN_CHAT_REQUEST, surface: 'analysis', onLocalModelOutput: sink,
+        context: { labwares: [], eventSummary: '', availableVerbs: [], [projectUse]: { preview: true } },
+        onEvent: e => events.push(e) });
+      expect(result.success).toBe(true);
+      expect(model.captured[0]?.max_tokens).toBeUndefined();
+      expect(events).toContainEqual({ type: 'status', message: 'Model is thinking · 3 updates… 3s' });
+      expect(events).toContainEqual({ type: 'status', message: 'Waiting for more data (6s since last update)… 9s' });
+      expect(sink).toHaveBeenCalledTimes(enabled ? 4 : 0);
+      expect(JSON.stringify([events, result])).not.toContain('private fixture');
+      const count = events.length;
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(events).toHaveLength(count);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([true, false])('handles blocking answer prose with project preview=%s', async (preview) => {
     const { projectUse } = await import('../agent-runtime/ScientificIntent.js');
     const text = [

@@ -1297,6 +1297,7 @@ export async function createServer(
   });
   let currentWarmup: import('./ai/warm/PromptWarmupManager.js').PromptWarmupManager | undefined;
   let aiInfo: {
+    chatThinkingBudgets?: Record<string, number>;
     available: boolean;
     inferenceUrl: string;
     model: string;
@@ -1542,6 +1543,7 @@ export async function createServer(
 
       aiInfo = {
         available: true,
+        ...(inferenceConfig.chatThinkingBudgets ? {chatThinkingBudgets: inferenceConfig.chatThinkingBudgets} : {}),
         inferenceUrl: inferenceConfig.baseUrl,
         model: inferenceConfig.model,
         ...(inferenceConfig.provider ? { provider: inferenceConfig.provider } : {}),

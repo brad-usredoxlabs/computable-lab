@@ -415,6 +415,18 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           ) : null}
         </>}
         composerActions={<>
+          {chat.chatThinking && Object.keys(chat.chatThinking.levels).length > 0 && <label
+            style={{display:'flex',alignItems:'center',gap:6,fontSize:'0.85rem',flexBasis:'100%'}}>
+            Thinking
+            <select aria-label="Thinking level" title="Applies to subsequent messages in this tab"
+              value={chat.chatThinking.selected} onChange={e => chat.chatThinking?.select(e.target.value)}
+              style={{color:'inherit',background:'var(--cl-bg-elev)',maxWidth:'100%',border:'1px solid var(--cl-border)',borderRadius:6,padding:4}}>
+              <option value="">Model default</option>
+              {Object.entries(chat.chatThinking.levels).map(([name, tokens]) =>
+                <option key={name} value={name}>{tokens ? `${name} · ${tokens.toLocaleString()} tokens` : name}</option>)}
+            </select>
+            {chat.isStreaming && <small>Next message</small>}
+          </label>}
           {chat.projectConversation && <label style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:6,fontSize:'0.85rem',flexBasis:'100%'}}>
             {goal && <span>{goal.source==='model'?'AI suggestion':'Your selection'} · {scientificUses[goal.intendedUse]}</span>}
             <select aria-label="Intended use for next message" title="Set the goal for your next message. This does not change approvals or permissions."

@@ -1087,26 +1087,14 @@ function waitMs(ms: number): Promise<'heartbeat'> {
   return new Promise((resolve) => setTimeout(() => resolve('heartbeat'), ms));
 }
 
-async function nextWithHeartbeat<T>(
-  iterator: AsyncIterator<T>,
-  intervalMs: number,
-  onHeartbeat: () => void,
-): Promise<IteratorResult<T>> {
-  const next = iterator.next().then(
-    (result) => ({ kind: 'result' as const, result }),
-    (error) => ({ kind: 'error' as const, error }),
-  );
-  while (true) {
-    const winner = await Promise.race([
-      next,
-      waitMs(intervalMs).then(() => ({ kind: 'heartbeat' as const })),
-    ]);
-    if (winner.kind === 'heartbeat') {
-      onHeartbeat();
-      continue;
-    }
-    if (winner.kind === 'error') throw winner.error;
-    return winner.result;
+// Reasoning-only deltas can arrive continuously for minutes. Keep one
+// progress timer per stream, independent of how often chunks arrive.
+async function* withStreamProgress<T>(stream: AsyncIterable<T>, report: () => void) {
+  const timer = setInterval(report, 3000);
+  try {
+    yield* stream;
+  } finally {
+    clearInterval(timer);
   }
 }
 
@@ -1638,7 +1626,14 @@ export function createAgentOrchestrator(
   }
 
   async function runTurn(request: AgentRequest, remember:(d:SurfaceDecision)=>void): Promise<AgentResult> {
-      const { prompt, context, surface, toolFilter, onEvent, attachments, enableThinking, deterministicOnly, clarificationAnswers } = request;
+      const { prompt, context, surface, toolFilter, onEvent, attachments, deterministicOnly, clarificationAnswers } = request;
+      const level = request.chatThinkingLevel;
+      const levels = inferenceConfig.chatThinkingBudgets;
+      if (level && (!levels || !Object.hasOwn(levels, level))) {
+        return { success: false, error: 'The selected thinking level is unavailable. Check the current model settings.' };
+      }
+      const budget = level ? levels?.[level] : undefined;
+      const enableThinking = budget === undefined ? request.enableThinking : budget > 0;
       const chatScope=context[committedChat];
       const history=chatScope?.hasCommittedTurns ? chatScope.history : request.history;
       const effectivePrompt = appendClarificationAnswersToPrompt(prompt, clarificationAnswers);
@@ -2595,6 +2590,9 @@ export function createAgentOrchestrator(
         if (hints && user?.role==='user') user.content=hints+'\n\n'+user.content;
       }
       const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
+      const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
+        && /^qwen/i.test(inferenceConfig.model) && context[projectUse]?.preview && !nativeDialogue && !isDocDiscussionTurn
+        ? request.onLocalModelOutput : undefined;
       let outputLimit=inferenceConfig.maxTokens;
       if(outputLimit===undefined)try{outputLimit=await inferenceClient.getModelOutputLimit?.(model)}catch{console.warn(`[agent ${tid}] model output allowance is unavailable; leaving the output limit unspecified`)}
       let effectiveMaxTurns = isDocDiscussionTurn ? 1 : maxTurns;
@@ -2634,6 +2632,7 @@ export function createAgentOrchestrator(
             messages,
             temperature: inferenceConfig.temperature ?? 0.1,
             // Unset budgets stay unset; the profile may declare an explicit limit.
+            ...(budget ? { reasoning_budget_tokens: budget } : {}),
             ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
             // Routes this request to the slot holding the background-warmed
             // prefix for this editor context (llama.cpp fork; no-op elsewhere).
@@ -2658,8 +2657,9 @@ export function createAgentOrchestrator(
           let lastId = '';
 
           const modelStart = Date.now();
-          let modelHeartbeatCount = 0;
-          let sawModelChunk = false;
+          let lastChunkAt: number | undefined;
+          let stage = 'Waiting for response';
+          let updates = 0;
           let lastTimings: import('./types.js').LlamaTimings | undefined;
           let streamUsage: import('./types.js').CompletionResponse['usage'];
           let lastToolProgressAt = 0;
@@ -2667,25 +2667,26 @@ export function createAgentOrchestrator(
             type: 'status',
             message: 'Preparing response…',
           });
-          const streamIterator = inferenceClient.completeStream(completionReq)[Symbol.asyncIterator]();
-          while (true) {
-            const next = await nextWithHeartbeat(streamIterator, 3000, () => {
-              modelHeartbeatCount += 1;
-              const elapsedSec = Math.round((Date.now() - modelStart) / 1000);
-              const phase = sawModelChunk ? 'Receiving response' : 'Waiting for response';
-              onEvent?.({
-                type: 'status',
-                message: `${phase}… ${elapsedSec}s`,
-              });
-            });
-            if (next.done) break;
-            const chunk = next.value;
-            sawModelChunk = true;
-            if (modelHeartbeatCount > 0) {
-              onEvent?.({ type: 'status', message: 'Receiving response…' });
-              modelHeartbeatCount = 0;
-            }
+          const stream = withStreamProgress(inferenceClient.completeStream(completionReq), () => {
+            const now = Date.now();
+            const elapsed = Math.round((now - modelStart) / 1000);
+            const idle = lastChunkAt === undefined ? 0 : Math.floor((now - lastChunkAt) / 1000);
+            const phase = idle >= 6 ? `Waiting for more data (${idle}s since last update)`
+              : updates ? `${stage} · ${updates} updates` : stage;
+            onEvent?.({ type: 'status', message: `${phase}… ${elapsed}s` });
+          });
+          for await (const chunk of stream) {
             if (chunk.id) lastId = chunk.id;
+            lastChunkAt = Date.now();
+            updates++;
+            const delta = chunk.choices?.[0]?.delta;
+            if (liveOutput && typeof delta?.reasoning_content === 'string' && delta.reasoning_content) {
+              liveOutput(delta.reasoning_content);
+            }
+            if (delta?.tool_calls?.length) stage = 'Preparing a tool request';
+            else if (delta?.content) stage = 'Generating response';
+            else if (delta?.reasoning_content || delta?.reasoning) stage = 'Model is thinking';
+            else if (stage === 'Waiting for response') stage = 'Receiving response';
             if (chunk.timings) lastTimings = chunk.timings;
             if (chunk.usage) streamUsage=chunk.usage;
             const choice = chunk.choices?.[0];
@@ -3250,6 +3251,7 @@ export function createAgentOrchestrator(
                 // No silent ceiling: a draft JSON for a whole selected plate is
                 // exactly what an arbitrary 2048-token cap truncated (observed:
                 // a 72-well request produced an unparseable, empty tool call).
+                ...(budget ? { reasoning_budget_tokens: budget } : {}),
                 ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
                 ...(enableThinking !== undefined ? { enableThinking } : {}),
               }),

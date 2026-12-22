@@ -57,6 +57,7 @@ export interface CompletionRequest {
   tool_choice?: 'auto' | 'none' | 'required' | { type: 'function'; function: { name: string } };
   temperature?: number;
   max_tokens?: number;
+  reasoning_budget_tokens?: number;
   response_format?:
     | { type: 'json_object' }
     | { type: 'json_schema'; json_schema: { name: string; schema: Record<string, unknown>; strict?: boolean } };
@@ -190,6 +191,9 @@ export interface ResolveMentionDeps {
 // ============================================================================
 
 export interface AgentRequest {
+  chatThinkingLevel?: string;
+  /** Direct SSE sink, deliberately separate from recorded agent events. */
+  onLocalModelOutput?: (fragment: string) => void;
   /** A server-owned native owner's read capability; never taken from an HTTP body. */
   nativeReadTool?:import('./NativeReadTools.js').NativeReadTools['execute'];
   /** The user's natural-language instruction. */

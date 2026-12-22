@@ -223,3 +223,21 @@ describe('REVISE-GHOST-1 fix4 — the answer-fold stream must terminate on the e
     expect(model.callCount()).toBe(1);
   });
 });
+
+it.each([false, true])('keeps local model fragments separate from the terminal result (client supports live output=%s)', async enabled => {
+  const handlers = createAIHandlers({
+    async run(input: import('../../ai/types.js').AgentRequest) {
+      input.onLocalModelOutput?.('example fragment')
+      return { success: true, notes: ['Finished'] }
+    },
+  } as never, undefined, async () => 'USR-test')
+  const request = assistRequest({ prompt: 'Test', surface: 'analysis', context: {
+    journeyThread: { endpoint: 'browser', threadId: 'test', messageId: 'one', originRoute: '/' },
+  } })
+  if (enabled) request.headers['x-cl-live-model'] = '1'
+  const { reply, frames } = recordingReply()
+  await handlers.assistStream(request, reply)
+  const events = parseFrames(frames)
+  expect(events.filter(e => e.type === 'thinking')).toEqual(enabled ? [{ type: 'thinking', text: 'example fragment' }] : [])
+  expect(events.at(-1)).toEqual({ type: 'done', result: { success: true, notes: ['Finished'] } })
+})

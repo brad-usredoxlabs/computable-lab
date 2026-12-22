@@ -318,6 +318,17 @@ function validateInferenceConfig(inference: unknown, path: string): asserts infe
     );
   }
 
+  if (i.chatThinkingBudgets !== undefined) {
+    const levels = i.chatThinkingBudgets;
+    if (!levels || typeof levels !== 'object' || Array.isArray(levels) ||
+        Object.entries(levels).some(([name, value]) => !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(name)
+          || !Number.isSafeInteger(value) || value < 0)) {
+      throw new ConfigValidationError('Expected named chat budgets in whole tokens', `${path}.chatThinkingBudgets`, levels);
+    }
+  }
+  if (i.liveQwenOutput !== undefined && typeof i.liveQwenOutput !== 'boolean') {
+    throw new ConfigValidationError('liveQwenOutput must be a boolean', `${path}.liveQwenOutput`, i.liveQwenOutput);
+  }
   if (i.enableThinking !== undefined && typeof i.enableThinking !== 'boolean') {
     throw new ConfigValidationError(
       'enableThinking must be a boolean',

@@ -15,3 +15,12 @@ it('shows the last elapsed time per wait without losing distinct stages', () => 
   expect(screen.getAllByRole('listitem', { hidden: true }).map(item => item.textContent))
     .toEqual([messages[0], messages[3], messages[5]])
 })
+
+it('keeps the latest counts and quiet time without repeating every heartbeat', () => {
+  const messages = ['Model is thinking · 23 updates… 3s', 'Model is thinking · 95 updates… 6s',
+    'Waiting for more data (6s since last update)… 12s', 'Waiting for more data (9s since last update)… 15s',
+    'Preparing a tool request · 99 updates… 18s']
+  render(<ChatActivity events={messages.map(message => ({ type: 'status', message }))} />)
+  expect(screen.getAllByRole('listitem', { hidden: true }).map(item => item.textContent))
+    .toEqual([messages[1], messages[3], messages[4]])
+})

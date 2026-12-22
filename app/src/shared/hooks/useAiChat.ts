@@ -1,3 +1,4 @@
+import { appendLiveOutput, clearLiveOutput } from '../ai/liveOutput'
 import {buildAssistantContent} from '../ai/assistantContent'
 /**
  * useAiChat — Core hook for AI chat panel state management.
@@ -392,6 +393,7 @@ export interface UseAiChatReturn {
   executeInstrumentApplianceJob: (job: InstrumentApplianceJob) => Promise<void>
   aiAvailable: boolean | null
   recheckHealth: () => void
+  chatThinking?: { levels: Record<string, number>; selected: string; select: (name: string) => void }
   thinkingMode: boolean
   setThinkingMode: (value: boolean) => void
   /**
@@ -876,6 +878,16 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const [executingApplianceJobIds, setExecutingApplianceJobIds] = useState<Set<string>>(() => new Set())
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null)
   const [inputText, setInputText] = useState('')
+
+  const [levels, setLevels] = useState<Record<string, number>>({})
+  const [level, setLevel] = useState(() => {
+    try { return sessionStorage.getItem('cl-chat-thinking-level') ?? '' } catch { return '' }
+  })
+  const selectedLevel = Object.prototype.hasOwnProperty.call(levels, level) ? level : ''
+  const selectLevel = (value: string) => {
+    setLevel(value)
+    try { sessionStorage.setItem('cl-chat-thinking-level', value) } catch { /* in-memory only */ }
+  }
 
   // Thinking-mode toggle — persisted in localStorage, default off.
   const [thinkingMode, _setThinkingMode] = useState<boolean>(() => {
@@ -1565,6 +1577,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const checkHealth = useCallback(() => {
     getAiHealth().then((h: AiHealthStatus) => {
       setAiAvailable(h.available)
+      setLevels(h.chatThinkingBudgets ?? {})
     })
   }, [])
 
@@ -1951,8 +1964,13 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           // (defect 6: the union above re-sends the thread's answered ids so
           // the server drop survives a cold reload.)
           resendAnswers,
+          ...(selectedLevel ? [selectedLevel] as const : []),
         )) {
           if (!stillSelected()) return
+          if (event.type === 'thinking') {
+            if (event.text) appendLiveOutput(assistantId, event.text)
+            continue
+          }
           if(event.type==='agent_task'){
             const binding = event.view.state.binding
             if (boundThread && (binding.threadId !== boundThread.id || binding.endpoint !== endpoint ||
@@ -2721,6 +2739,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           )
         }
       } finally {
+        clearLiveOutput(assistantId)
         if (abortRef.current === controller) {
           setIsStreaming(false)
           abortRef.current = null
@@ -2728,7 +2747,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         }
       }
     },
-    [isStreaming, isThreadLoading, endpoint, previewEvents, messages]
+    [isStreaming, isThreadLoading, endpoint, previewEvents, messages, selectedLevel, thinkingMode]
   )
 
   // ------------------------------------------------------------------
@@ -3364,7 +3383,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     executeInstrumentApplianceJob,
     aiAvailable,
     recheckHealth: checkHealth,
-    thinkingMode,
+    chatThinking: { levels, selected: selectedLevel, select: selectLevel },
+    thinkingMode: selectedLevel ? Boolean(levels[selectedLevel]) : thinkingMode,
     setThinkingMode,
     // L2-THREAD-SCOPED-1: thread-scoped chat fields — present ONLY on
     // thread-scoped chats (an `endpoint` is set). Conditionally spread: the
