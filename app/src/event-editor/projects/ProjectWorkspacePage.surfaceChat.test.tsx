@@ -18,7 +18,8 @@ import { parse } from 'yaml'
 import registryYaml from '../../../../schema/registry/surfaces/surfaces.yaml?raw'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ThemeProvider } from '../../shared/shell/useTheme'
-import { OpenTabsProvider } from '../../shared/shell/OpenTabsContext'
+import { useEffect } from 'react'
+import { OpenTabsProvider, useOpenTabs } from '../../shared/shell/OpenTabsContext'
 import { AiPanelProvider } from '../../shared/context/AiPanelContext'
 import { defaultWorkspaceState } from '../workspace/types'
 
@@ -98,6 +99,7 @@ vi.mock('../../agent/useSurfaceChat', async (importOriginal) => {
 import { apiClient } from '../../shared/api/client'
 import { twoSites } from '../../knowledge/inquiry/example'
 import { appendThreadMessage } from '../../shared/api/aiThreadClient'
+import { useSurfaceChat } from '../../agent/useSurfaceChat'
 import { HarnessChatPane } from '../../agent/HarnessChatPane'
 import { SurfaceChatSessionProvider } from '../../agent/SurfaceChatSession'
 import { streamAssist } from '../../shared/api/aiClient'
@@ -105,6 +107,11 @@ import { loadSurfaceRegistry } from '../../shared/surfaces/registry'
 import { ProjectWorkspacePage } from './ProjectWorkspacePage'
 
 function LibraryDestination() {
+  const {openTab} = useOpenTabs()
+  useEffect(() => openTab({kind:'sequence-library',id:'library',studyId:'STU-1',title:'Library'},true),[openTab])
+  useSurfaceChat({endpoint:'sequences', scope:'library', aiContext:{
+    surface:'sequences', summary:'Sequence library', surfaceContext:{libraryCollectionId:'collection-1'},
+  }})
   return <h1>Library destination{useLocation().search}</h1>
 }
 
@@ -257,6 +264,22 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
     expect(streamAssist).not.toHaveBeenCalled()
   })
 
+  it('continues once in the destination runtime after changing endpoints', async () => {
+    await loadSurfaceRegistry()
+    vi.mocked(streamAssist).mockClear()
+    window.sessionStorage.setItem('cl.ai-active-conversation', JSON.stringify({endpoint:'browser',scope:'STU-1'}))
+    renderHost(true)
+    const input = await screen.findByLabelText('Message')
+    await waitFor(() => expect(input).toBeEnabled())
+    fireEvent.change(input,{target:{value:'Open the sequence library and summarize my collection.'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    await waitFor(() => expect(streamAssist).toHaveBeenCalledTimes(1), {timeout:3000})
+    const [prompt, surface, payload] = vi.mocked(streamAssist).mock.calls[0]!
+    expect(prompt).toBe('summarize my collection.')
+    expect(surface).toBe('sequences')
+    expect(payload).toMatchObject({libraryCollectionId:'collection-1',journeyThread:{endpoint:'sequences',scope:'library'}})
+  })
+
   it.each(['/ingestion','/project/STU-1'])('opens the editor from %s before sending the project turn', {timeout:30000},async(initial)=>{
     vi.mocked(streamAssist).mockClear().mockImplementationOnce(async function*(){
       yield {type:'done',result:{success:true,events:[
@@ -281,7 +304,7 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
     fireEvent.click(send)
     await waitFor(()=>expect(streamAssist).toHaveBeenCalled(),{timeout:5000})
     const call=vi.mocked(streamAssist).mock.calls.at(-1)!
-    expect(call[0]).toBe(prompt)
+    expect(call[0]).toBe('do a review?')
     expect(call[2].journeyThread).toMatchObject({scope:'STU-1'})
     expect(call[1]).toBe('event-editor')
     expect(call[2]).toMatchObject({activeTabKind:'deck'})

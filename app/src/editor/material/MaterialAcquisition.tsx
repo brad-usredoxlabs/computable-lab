@@ -110,7 +110,7 @@ export function MaterialAcquisition({initialQuery,onResolved}:{initialQuery?:str
   if (vendorReview) return <VendorProductReview key={`${interaction?.actionId??checkpoint?.checkpointId??''}:${vendorReview.url}`} candidate={vendorReview} autoComplete={!category&&Boolean(interaction||checkpoint)} returnToConversation={Boolean(interaction||checkpoint)} onBack={backToSearch}
     onAccepted={result => finish({kind:'record',type:result.productId?'vendor-product':'material',id:result.productId??result.materialId,label:result.label})}/>
   return <section className="material-acquisition" aria-label="Choose a material" data-journey-board="material-acquisition" tabIndex={-1}>
-    <TaskSurfaceContext summary="Choose the material for the original request" fields={{query,selection:selected?.mention}}/>
+    <TaskSurfaceContext standaloneRoute="/ingestion/materials" summary={interaction ? "Choose the material for the original request" : "Choose a material"} fields={{query,selection:selected?.mention}}/>
     <div className="material-acquisition__content">
       <h2>{action?.parent?'Material sidequest':'Add a material'}</h2>
       {action?.parent&&<p>Complete this intake to return to the pending form with this ingredient filled in.</p>}

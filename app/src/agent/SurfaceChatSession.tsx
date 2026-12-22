@@ -3,7 +3,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import {parse} from 'yaml'
 import hostsYaml from '../../../config/chat/chat-hosts.yaml?raw'
 const nativeHosts=(parse(hostsYaml).hosts as Array<{route:string;ghost_mount?:boolean}>).filter(host=>host.ghost_mount).map(host=>host.route.split(/\s+/)[0])
-import { resolveChatNavigation } from './chatNavigation'
+import { resolveChatRequest } from './chatNavigation'
+import { reviewPending, useNavigationContinuation } from './useNavigationContinuation'
 import { useSurfaceRegistry } from '../shared/surfaces/registry'
 import { requestsProjectEditor } from './projectEditorRequest'
 import {matchPath, useLocation, useNavigate } from 'react-router-dom'
@@ -54,6 +55,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   useLayoutEffect(() => {
     if (ownerReady && tabId && !savedChat) setConversation?.(tabId, taskBinding)
   }, [ownerReady, tabId, savedChat, setConversation, taskBinding])
+  const destination = useRef<string>()
   const routeRef=useRef(location.pathname)
   routeRef.current=location.pathname
   const runtime = useRef<SurfaceChat | null>(null)
@@ -64,7 +66,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   }), [location.pathname, location.search])
   const fallbackRef = useRef(fallback)
   fallbackRef.current = fallback
-  const active = useRef<{ owner: symbol; options: UseAiChatOptions; route:string; focus?: FocusProtocolStep } | null>(null)
+  const active = useRef<{ owner: symbol; options: UseAiChatOptions; route:string; readOnly?: boolean; focus?: FocusProtocolStep } | null>(null)
   const publishers = useRef(new Map<symbol, { options: UseAiChatOptions; focus?: FocusProtocolStep; priority: number }>())
   const [options, setOptions] = useState<UseAiChatOptions>(() => {
     const checkpoint = materialJourneyCheckpoint(new URLSearchParams(location.search))
@@ -111,15 +113,20 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     const incumbent = active.current && publishers.current.get(active.current.owner)
     if (active.current?.owner !== owner && incumbent && incumbent.priority >= priority) return
     const routeChanged=active.current?.route!==routeRef.current
-    active.current = { owner, options: next, route:routeRef.current, ...(focus ? { focus } : {}) }
     const previous = optionsRef.current
     // A publisher can seed an unbound tab. Once selected, the conversation
     // belongs to the tab. A foreign editor cannot replace it or receive writes.
     const selected = chatBinding ?? workspaceConversation ??
-      (next.scopeStatus === 'provisional' || (!next.scope && previous.scope) ? previous : undefined)
+      (next.scopeStatus === 'provisional' || (!next.scope && previous.scope && destination.current !== routeRef.current) ? previous : undefined)
     const foreign = !!selected && (selected.endpoint !== next.endpoint || selected.scope !== next.scope)
+    // Some create forms replace the active tab's content without owning a
+    // thread. Read their context on the selected endpoint, never their handlers.
+    const readOnly = foreign && !chatBinding && !next.scope && selected.endpoint === next.endpoint &&
+      (destination.current === routeRef.current || (!routeChanged && active.current?.owner === owner &&
+        active.current.readOnly === true && previous.scope === selected.scope))
+    active.current = { owner, options: next, route:routeRef.current, readOnly, ...(focus ? { focus } : {}) }
     const resolved = foreign ? {
-      aiContext: fallbackRef.current, endpoint: selected.endpoint, scope: selected.scope,
+      aiContext: readOnly ? next.aiContext : fallbackRef.current, endpoint: selected.endpoint, scope: selected.scope,
       ...(next.scopeStatus === 'provisional' ? {scopeStatus: next.scopeStatus} : {}),
     } : next
     if (!routeChanged && boundOwner.current === owner && boundFocus.current === Boolean(focus) && signature(previous) === signature(resolved)) return
@@ -177,8 +184,17 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   }), [publish, release, prompt, canApplyPreview, hasSurface, binding, selectWorkspaceThread, workspaceThreadPending])
   const awaitingPublisher=nativeHosts.some(path=>matchPath(path,location.pathname))&&(!active.current||active.current.route!==location.pathname)
   const runtimeOptions:UseAiChatOptions=(awaitingPublisher || workspaceThreadPending)?{...options,scopeStatus:'provisional'}:options
-  const runtimeNode=<SessionRuntime key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={runtimeOptions} runtime={runtime}
-    synchronize={hasSurface&&active.current?.route===location.pathname} retained={!hasSurface} bookmarked={bookmarked}
+  // A newly opened tab must not inherit the departing fallback conversation
+  // while its own publisher is still binding to the destination endpoint.
+  const published = active.current?.route === location.pathname && options.aiContext !== fallback &&
+    active.current.options.endpoint === options.endpoint && (active.current.options.scope === options.scope ||
+      active.current.readOnly === true)
+  const continueNavigation = useNavigationContinuation({
+    pathname: location.pathname, search: location.search, options: runtimeOptions, runtime,
+    ready: !bookmarked && published && runtimeOptions.scopeStatus !== 'provisional',
+  }, setPrompt, destination)
+  const runtimeNode=<SessionRuntime continueNavigation={continueNavigation} key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={runtimeOptions} runtime={runtime}
+    synchronize={published} retained={!hasSurface} bookmarked={bookmarked}
     expectedThread={bookmarked ? chatBinding?.threadId : undefined} />
   return <ChatProtocolFocusContext.Provider value={active.current?.focus ? focus : undefined}>
     <SurfaceChatSessionContext.Provider value={value}>
@@ -190,7 +206,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
 
 /** Only the runtime changes when a different scoped conversation is selected.
  * The routed page stays mounted. A journey detour retains the same binding. */
-function SessionRuntime({ options, runtime, synchronize, retained, bookmarked, expectedThread }: { options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null>; synchronize:boolean;retained:boolean;bookmarked:boolean;expectedThread:string|undefined }) {
+function SessionRuntime({ continueNavigation, options, runtime, synchronize, retained, bookmarked, expectedThread }: { continueNavigation: ReturnType<typeof useNavigationContinuation>; options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null>; synchronize:boolean;retained:boolean;bookmarked:boolean;expectedThread:string|undefined }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const registry = useSurfaceRegistry()
@@ -216,27 +232,39 @@ function SessionRuntime({ options, runtime, synchronize, retained, bookmarked, e
       throw new Error('The project editor did not finish opening. No draft was requested.')
     })()
   }, [bookmarked, navigate, pathname])
-  const routeChatCommand = useCallback((prompt: string) => {
+  const routeChatCommand = useCallback((prompt: string, intendedUse?: string) => {
+    continueNavigation()
     if (bookmarked || !registry?.length) return
     const { aiContext, scope } = current.current
-    const decision = resolveChatNavigation(prompt, registry, pathname, aiContext.surfaceContext, scope)
-    if (!decision) return
-    if (decision.kind === 'question') return decision.message
+    const request = resolveChatRequest(prompt, registry, pathname, aiContext.surfaceContext, scope)
+    if (!request) return
+    const { decision, instruction } = request
+    if (decision.kind === 'question') {
+      if (instruction) continueNavigation(prompt)
+      return decision.message
+    }
     const owner = runtime.current
     if (!owner) return
-    if (owner.chat.previewEvents?.length || owner.chat.previewLabwareAdditions?.length || (owner.flow.card && owner.flow.card.phase !== 'applied') ||
-        owner.task?.interaction) return 'Finish or discard the pending review before switching workspaces.'
+    if (reviewPending(owner)) {
+      if (instruction) continueNavigation(prompt)
+      return 'Finish or discard the pending review before switching workspaces.'
+    }
     if (decision.kind === 'review') {
+      if (instruction) continueNavigation(instruction)
       return owner.flow.handleAgentAction({action:'open-surface',surface:decision.surface,
         target:{kind:'record', id:decision.id}}) ?? null
     }
+    if (instruction) continueNavigation({
+      path: decision.path, editor: decision.kind === 'editor', instruction,
+      ...(intendedUse ? {intendedUse} : {}),
+    })
     if (decision.kind === 'editor') {
       navigate(decision.path, { state: { openChatDeck: Date.now().toString(36) } })
     } else {
       navigate(decision.path)
     }
     return null
-  }, [bookmarked, navigate, pathname, registry, runtime])
+  }, [bookmarked, continueNavigation, navigate, pathname, registry, runtime])
   const session = useOwnedSurfaceChat({ ...options, prepareProjectEditor, routeChatCommand })
   runtime.current = session
   const latest = useRef(session)

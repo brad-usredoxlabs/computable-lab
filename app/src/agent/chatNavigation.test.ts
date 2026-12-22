@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { parse } from 'yaml'
 import yaml from '../../../schema/registry/surfaces/surfaces.yaml?raw'
 import type { SurfaceSpec } from '../shared/surfaces'
-import { resolveChatNavigation } from './chatNavigation'
+import { resolveChatNavigation, resolveChatRequest } from './chatNavigation'
 
 const registry: SurfaceSpec[] = parse(yaml).surfaces
 const resolve = (prompt: string, context = {}, path = '/', scope?: string) =>
@@ -97,4 +97,16 @@ it('does not mix stale or conflicting bindings', () => {
   expect(resolve('open sequence library',{workspace},'/project/STU-other')?.kind).toBe('question')
   expect(resolve('show results',{workspace},'/runs/RUN-other')?.kind).toBe('question')
   expect(resolve('open sequence library for this project')?.kind).toBe('question')
+})
+
+it.each([' and ', ', then ', ' and then ', '; ', '. ', '\n'])('splits an explicit command at %j', separator => {
+  const instruction = 'Compare Report-A and Report-B.\nKeep the IDs.'
+  expect(resolveChatRequest('Open the sequence library'+separator+instruction, registry, '/', {}))
+    .toEqual({decision:{kind:'route',path:'/sequences/library'}, instruction})
+})
+
+it('keeps review and ambiguity gates and ignores navigation mentions', () => {
+  expect(resolveChatRequest('Open the protocol workbench and summarize it', registry, '/runs/RUN-B', {})?.decision.kind).toBe('review')
+  expect(resolveChatRequest('Show results and summarize them', registry, '/', {})?.decision.kind).toBe('question')
+  expect(resolveChatRequest('How do I open results and export?', registry, '/', {})).toBeUndefined()
 })

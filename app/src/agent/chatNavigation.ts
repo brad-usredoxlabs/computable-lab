@@ -130,3 +130,20 @@ export function resolveChatNavigation(
   if (query.size) path += '?' + query.toString()
   return {kind:editor?'editor':'route',path}
 }
+
+// Match the longest complete registry command before a connector. Splitting
+// the original text keeps casing, punctuation and line breaks in the work.
+export function resolveChatRequest(...args: Parameters<typeof resolveChatNavigation>) {
+  const [prompt, ...context] = args
+  const whole = resolveChatNavigation(...args)
+  if (whole) return {decision: whole, instruction: ''}
+  const separators = prompt.slice(0, 200).matchAll(/(?:(?:[;,:]|\.(?=\s))\s*(?:(?:and\s+)?then\s+|and\s+)?|\s+(?:and(?:\s+then)?|then)\s+|\n+)/gi)
+  for (const match of Array.from(separators).reverse()) {
+    const before = prompt.slice(0, match.index).trim()
+    if (!before || before.length > 160) continue
+    const instruction = prompt.slice(match.index! + match[0].length).trim()
+    if (!instruction || !/\p{L}/u.test(instruction)) continue
+    const decision = resolveChatNavigation(before, ...context)
+    if (decision) return {decision, instruction}
+  }
+}

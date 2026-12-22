@@ -362,7 +362,7 @@ export interface UseAiChatReturn {
   sendPrompt: (
     prompt: string,
     attachments?: FileAttachment[],
-    options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
+    options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose']; fromNavigation?: boolean },
   ) => void
   cancelStream: () => void
   acceptPreview: () => void
@@ -546,7 +546,7 @@ export type AddLabwareFromRecordHandler = (record: Record<string, unknown>, addi
 
 export interface UseAiChatOptions {
   /** Undefined continues to inference. Null means handled, a string is a local question. */
-  routeChatCommand?: (prompt: string) => string | null | undefined
+  routeChatCommand?: (prompt: string, intendedUse?: string) => string | null | undefined
   prepareProjectEditor?: (prompt: string, signal: AbortSignal) => Promise<void> | undefined
   /** Page-level AI context — determines surface and context payload. */
   aiContext: AiContext
@@ -1663,7 +1663,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
     async (
       prompt: string,
       attachments?: FileAttachment[],
-      options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
+      options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose']; fromNavigation?: boolean },
     ) => {
       if (isStreaming || isAcceptingRef.current) return
       if (isThreadLoading) {
@@ -1672,9 +1672,9 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
       }
       // Run before adding messages, rejecting a staged proposal or binding a
       // task. Navigation alone never becomes a model turn.
-      if (routeChatCommand && !attachments?.length && !options?.clarificationAnswers?.length &&
+      if (routeChatCommand && !options?.fromNavigation && !attachments?.length && !options?.clarificationAnswers?.length &&
           !options?.materialReturn && !options?.labwareReturn && !options?.taskPurpose) {
-        const result = routeChatCommand(prompt)
+        const result = routeChatCommand(prompt, options?.intendedUse)
         if (result !== undefined) {
           setHonestWall(result)
           return
@@ -1827,7 +1827,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
       abortRef.current = controller
 
       if (!options?.clarificationAnswers?.length && !options?.materialReturn && !options?.labwareReturn && !boundTurn?.actionId) {
-        const opening = prepareProjectEditor?.(prompt, controller.signal)
+        const opening = !options?.fromNavigation && prepareProjectEditor?.(prompt, controller.signal)
         if (opening) await opening
       }
       await waitForNextPaint()
