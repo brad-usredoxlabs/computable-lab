@@ -63,6 +63,8 @@ export interface EventEditorGraphLemurSource {
 }
 
 export interface EventEditorPreview {
+  /** Viewer-only references from the project compiler. These are never events. */
+  designReferences?: Record<string, {wells: ReadonlySet<string>; contents: string[]}>
   previewLabwares: Record<string, Labware>
   /** First-class bench equipment proposed by a draft — ghosted as instrument
    *  silhouettes on the lawn, never labware geometry. OPTIONAL: most previews
@@ -1780,6 +1782,17 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
   const value = useMemo<ContextValue>(() => ({ state, actions, ready }), [state, actions, ready])
 
   return <EventEditorContext.Provider value={value}>{children}</EventEditorContext.Provider>
+}
+
+// Project design is scoped to the viewer. Adoption, persistence, and the
+// conversation see only the underlying editor, never this provisional graph.
+export function DesignDeckProjection({preview, children}: {preview: EventEditorPreview; children: ReactNode}) {
+  const editor = useEventEditor()
+  const {state} = editor
+  const focused = preview.previewPlacements.some(p => p.placementId === state.focusPlacementId)
+  const projected = {...state, platformId:'manual', variantId:'manual_freeform', preview,
+    focusPlacementId: focused ? state.focusPlacementId : null}
+  return <EventEditorContext.Provider value={{...editor, state:projected}}>{children}</EventEditorContext.Provider>
 }
 
 export function useEventEditor(): ContextValue {

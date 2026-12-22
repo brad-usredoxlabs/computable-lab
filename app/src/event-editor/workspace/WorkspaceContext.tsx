@@ -28,6 +28,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { designTabId, useConversationDeck } from '../projects/DraftLayout'
 import { apiClient, type WorkspaceStateApi } from '../../shared/api/client'
 import {
   defaultWorkspaceState,
@@ -221,8 +222,29 @@ export function WorkspaceProvider({
     [state, ready, error, load],
   )
 
+  // A conversation plan is a transient deck tab. Only the underlying workspace
+  // goes to the reducer and server, even when another tab is being saved.
+  const design = useConversationDeck(studyId)
+  const dismiss = design?.dismiss
+  const visible = useMemo<WorkspaceContextValue>(() => {
+    if (!ready || !dismiss) return value
+    const tab: WorkspaceTab = {kind:'deck', id:designTabId, title:'Design · Draft', eventGraphId:'', derived:true}
+    return {
+      ...value,
+      state: {...state, tabs:[...state.tabs,tab], activeTabId:tab.id, rightPaneMode:'ai', rightPaneCollapsed:false},
+      openTab: (next, activate) => {
+        if (activate !== false) dismiss()
+        value.openTab(next, activate)
+      },
+      activateTab: id => {
+        if(id !== tab.id) { dismiss(); value.activateTab(id) }
+      },
+      closeTab: id => id===tab.id ? dismiss() : value.closeTab(id),
+      setRightPaneMode: mode => { if(mode!=='ai') dismiss(); value.setRightPaneMode(mode) },
+    }
+  }, [dismiss, ready, value, state])
   return (
-    <WorkspaceContext.Provider value={value}>
+    <WorkspaceContext.Provider value={visible}>
       {children}
     </WorkspaceContext.Provider>
   )

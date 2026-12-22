@@ -24,6 +24,8 @@ import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { designTabId, useConversationDeck } from './DraftLayout'
+import { DesignDeckProjection } from '../EventEditorContext'
 import { useParams } from 'react-router-dom'
 import { AppShell } from '../../shared/shell'
 import {
@@ -153,7 +155,7 @@ function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
     <SurfaceChatBridge
       host="project-deck-tab"
       base={{ context: aiContext, scope: studyId }}
-      scopePending={!ws.ready || eventGraphId != null || (activeTab?.kind === 'deck' && activeTab.eventGraphId != null)}
+      scopePending={!ws.ready || eventGraphId != null || (activeTab?.kind === 'deck' && !!activeTab.eventGraphId)}
     />
   )
 }
@@ -170,6 +172,7 @@ function WorkspaceShellHost({
   studyId,
   autoOpenEventGraphId,
 }: WorkspaceShellHostProps) {
+  const design = useConversationDeck(studyId)
   const ws = useWorkspace()
   const openTabs = useOptionalOpenTabs()
   const [studyTitle, setStudyTitle] = useState<string | null>(null)
@@ -238,6 +241,7 @@ function WorkspaceShellHost({
     if (!ws.ready || landedOnHomeRef.current) return
     if (autoOpenEventGraphId) return   // deep link opens its own deck tab
     landedOnHomeRef.current = true
+    if (ws.state.activeTabId === designTabId) return
     const id = projectDetailsTabId(studyId)
     if (ws.state.activeTabId === id) return // already landed on the homepage
     ws.openTab({ id, kind: 'project-details', title: 'Project' }, true)
@@ -272,6 +276,8 @@ function WorkspaceShellHost({
 
   const activeTab = findActiveTab(ws.state.tabs, ws.state.activeTabId)
 
+  const plan = activeTab?.id === designTabId ? design : null
+  const pane = <LeftPane activeTab={activeTab} studyId={studyId} />
   const shellContent = (
     <ProtocolSelectionProvider>
         <AppShell
@@ -279,9 +285,12 @@ function WorkspaceShellHost({
           topbarTabs={<WorkspaceTabStrip />}
           layout="workspace"
           panelAutoSaveId={`project:${studyId}`}
-          viewerToolbar={<ViewerToolbar tab={activeTab} />}
-          draftStudy={studyId}
-          leftPane={<LeftPane activeTab={activeTab} studyId={studyId} />}
+          viewerToolbar={plan ? <div className="design-deck-status">
+            <strong>Design · Draft</strong>
+            <span>Highlighted wells are references. Review contents and missing details in chat.</span>
+            <button type="button" onClick={plan.dismiss}>Close draft</button>
+          </div> : <ViewerToolbar tab={activeTab} />}
+          leftPane={plan ? <DesignDeckProjection preview={plan.preview}>{pane}</DesignDeckProjection> : pane}
           rightPaneHasChat rightPane={<RightPane />}
         />
     </ProtocolSelectionProvider>
@@ -295,7 +304,7 @@ function WorkspaceShellHost({
         // the first Accept persists the graph (bind-deck-tab), and a
         // key change at that moment would remount the provider and wipe
         // the just-accepted deck plus the right-pane conversation.
-        key={activeTab.id}
+        key={plan?.identity ?? activeTab.id}
         {...(activeTab.eventGraphId
           ? { eventGraphId: activeTab.eventGraphId }
           : {})}
@@ -312,9 +321,9 @@ function WorkspaceShellHost({
               a non-deck tab and the collector merges the deck slice in when the
               active tab is a deck (the LEG-F fix: the page-level door no longer
               stands down, it just gets the deck slice when there is one). */}
-          <DeckChatSlice />
+          {!plan && <DeckChatSlice />}
           {shellContent}
-          <ProtocolPreviewBridge />
+          {!plan && <ProtocolPreviewBridge />}
         </FocusModalsProvider>
       </EventEditorProvider>
     )

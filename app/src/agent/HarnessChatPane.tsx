@@ -315,7 +315,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           {chat.projectConversation && activeTask && !composition && !activeTask.currentActionId &&
             requirements?.containers?.length && requirements.intendedUse === goal?.intendedUse &&
             <DraftLayout identity={JSON.stringify([task?.view?.state.conversationId, chat.threadId, activeTask.taskId, settledTurn?.messageId, requirements.containers])} containers={requirements.containers}
-              study={task?.view?.state.binding.scope}
+              study={task?.view?.state.binding.scope} conversationId={task?.view?.state.conversationId} taskId={activeTask.taskId}
               onRevise={text => setPrompt(previous => [previous,text].filter(Boolean).join('\n'))} />}
           {requirements && <details key={settledTurn?.messageId} className="harness-chat-pane__requirements">
             <summary>Draft requirements · {requirements.requirements.filter(r=>r.requiredFor==='current-request').length} needed now · {requirements.requirements.filter(r=>r.requiredFor==='inventory-binding').length} deferred</summary>

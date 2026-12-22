@@ -20,7 +20,7 @@
  */
 import { useCallback, useContext, useRef } from 'react'
 import { ChatProtocolFocusContext } from '../../agent/SurfaceChatSessionContext'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useOptionalOpenTabs } from '../shell/OpenTabsContext'
 import { tabPath } from '../shell/WorkspaceTabStrip'
 import { useSurfaceRegistry } from '../surfaces/registry'
@@ -57,6 +57,7 @@ export interface WorkstateExecutor {
 export function useWorkstateExecutor(): WorkstateExecutor {
   const openTabs = useOptionalOpenTabs()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const registry = useSurfaceRegistry()
   const protocolSelection = useProtocolSelection()
   const sessionFocus = useContext(ChatProtocolFocusContext)
@@ -70,13 +71,21 @@ export function useWorkstateExecutor(): WorkstateExecutor {
   const executeTier1 = useCallback(
     (action: Tier1ActionLike): ExecutorOutcome => {
       const plan = planTier1Action(action, registry)
-      return applyTier1Action(plan, {
+      const outcome = applyTier1Action(plan, {
         openTabs,
         navigate,
         ...((protocolSelection?.setFocusedStep ?? sessionFocus) ? { focusProtocolStep: protocolSelection?.setFocusedStep ?? sessionFocus! } : {}),
       })
+      // A utility page can leave the target tab active. Reactivating that
+      // same slot cannot trigger a route change, so follow its verified URL.
+      if (outcome.kind === 'activated' && plan.route && plan.tab && openTabs) {
+        const current = openTabs.state.activeTabId
+        if ((current === plan.tab.id || current?.startsWith(plan.tab.id + ':')) &&
+            pathname !== plan.route.split('?')[0]) navigate(plan.route)
+      }
+      return outcome
     },
-    [registry, openTabs, navigate, protocolSelection, sessionFocus],
+    [registry, openTabs, navigate, protocolSelection, sessionFocus, pathname],
   )
 
   const applyAcceptedWorkstate = useCallback(

@@ -33,11 +33,23 @@ import { InstrumentFocus } from './InstrumentFocus'
 import { EquipmentFocus } from './EquipmentFocus'
 import type { LabwareOrientation, WellSelection } from '../types'
 
+import { useSurfaceChatSession } from '../../agent/SurfaceChatSessionContext'
+
 const MIN_FOCUS_SIZE_PX = 120
+
+function DesignSelection({name, wells}: {name:string; wells:ReadonlySet<string>}) {
+  const session = useSurfaceChatSession()
+  if (!session || !wells.size) return null
+  return <button type="button" className="focus__btn" onClick={() => {
+    const text = 'Selected wells on ' + JSON.stringify(name) + ': ' + [...wells].join(', ')
+    session.setPrompt(previous => [previous,text].filter(Boolean).join('\n'))
+  }}>Add {wells.size} {wells.size === 1 ? 'well' : 'wells'} to chat</button>
+}
 
 export function LabwareFocus() {
   const { state, actions } = useEventEditor()
   const { openAddMaterial } = useFocusModals()
+  const design = state.preview?.designReferences
   const placementId = state.focusPlacementId
   // Look for the focused placement in committed state first, then in the
   // current preview so a click on a ghost tile drills into the proposed
@@ -168,8 +180,8 @@ export function LabwareFocus() {
   const previewIndex = useMemo(() => buildPreviewWellIndex(state.preview, [...new Set(state.placements.map((p) => p.labwareId))]), [state.preview, state.placements])
   const previewWells = useMemo(
     () =>
-      labware ? new Set<WellId>(previewWellsForLabware(previewIndex, labware.labwareId)) : EMPTY_SET,
-    [previewIndex, labware],
+      labware ? design?.[labware.labwareId]?.wells ?? new Set<WellId>(previewWellsForLabware(previewIndex, labware.labwareId)) : EMPTY_SET,
+    [previewIndex, labware, design],
   )
   const protocolStepStatus=useMemo(()=>state.inspection?inspectionWellStatuses(state.inspection,labware??undefined):(labware?previewStepStatusForLabware(previewIndex,labware.labwareId):undefined),[state.inspection,labware,previewIndex])
   const beforeStates=useMemo(()=>state.inspection&&!state.inspection.diagnostics.length?computeLabwareStates(state.inspection.beforeEvents,new Map(Object.entries(state.labwares))):null,[state.inspection,state.labwares])
@@ -337,6 +349,7 @@ export function LabwareFocus() {
   //   no well at all                                → the current selection
   const openWellMenu = useCallback(
     (clientX: number, clientY: number, wellId: WellId | null) => {
+      if (design) return
       const targetWells = wellId
         ? selectedSet.has(wellId)
           ? Array.from(selectedSet)
@@ -344,7 +357,7 @@ export function LabwareFocus() {
         : Array.from(selectedSet)
       setMenu({ open: true, x: clientX, y: clientY, targetWells })
     },
-    [selectedSet],
+    [selectedSet, design],
   )
 
   // Right-click anywhere on the plate opens the menu. WellGrid already handles
@@ -494,11 +507,13 @@ export function LabwareFocus() {
               <div className="focus__name-error" role="alert">{nameError}</div>
             ) : null}
             <div className="focus__meta">
-              {LABWARE_TYPE_LABELS[labware.labwareType]} · {locationLabel} · {placement.orientation}
+              {design ? ['Design draft', ...design[labware.labwareId]?.contents ?? [],
+                previewWells.size ? previewWells.size + ' positions referenced' : 'Positions unassigned'].join(' · ')
+                : [LABWARE_TYPE_LABELS[labware.labwareType],locationLabel,placement.orientation].join(' · ')}
               {activePipette ? ` · tool: ${activePipette.label}` : ''}
             </div>
           </div>
-          <button
+          {design ? <DesignSelection name={labware.name} wells={selectedSet} /> : <button
             type="button"
             className="focus__btn"
             data-testid="focus-actions"
@@ -509,7 +524,7 @@ export function LabwareFocus() {
               const rect = event.currentTarget.getBoundingClientRect()
               openWellMenu(rect.left, rect.bottom + 4, null)
             }}
-          >Actions ▾</button>
+          >Actions ▾</button>}
           <button
             type="button"
             className="focus__btn focus__btn--ghost"

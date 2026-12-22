@@ -7,6 +7,7 @@ import { PreviewActionBar } from './PreviewActionBar'
 
 export function DeckStage() {
   const { state } = useEventEditor()
+  const design = state.preview?.designReferences
   const platform = getPlatformManifest(state.platforms, state.platformId)
   const variant = getVariantManifest(state.platforms, state.platformId, state.variantId)
 
@@ -14,7 +15,7 @@ export function DeckStage() {
     return (
       <main className="stage" aria-label="Deck stage">
         <div className="stage__placeholder">No deck variant resolved.</div>
-        <PreviewActionBar />
+        {!design && <PreviewActionBar />}
       </main>
     )
   }
@@ -23,7 +24,7 @@ export function DeckStage() {
     return (
       <main className="stage" aria-label="Labware focus">
         <LabwareFocus />
-        <PreviewActionBar />
+        {!design && <PreviewActionBar />}
       </main>
     )
   }
@@ -39,7 +40,7 @@ export function DeckStage() {
           <strong>{platform.label}</strong>
           {variant.title} has no deck slots and no freeform surface yet.
         </div>
-        <PreviewActionBar />
+        {!design && <PreviewActionBar />}
       </main>
     )
   }
@@ -50,13 +51,13 @@ export function DeckStage() {
       {surface ? (
         <LawnSurface
           widthMm={surface.widthMm}
-          heightMm={surface.heightMm}
+          heightMm={design ? Math.max(surface.heightMm, Math.ceil((state.preview?.previewPlacements.length ?? 0) / 4) * 200) : surface.heightMm}
           title={variant.title}
           primary
           surfaceId="primary"
         />
       ) : null}
-      {sideLawn ? (
+      {sideLawn && !design ? (
         <LawnSurface
           widthMm={sideLawn.widthMm}
           heightMm={sideLawn.heightMm}
@@ -64,7 +65,7 @@ export function DeckStage() {
           surfaceId="side"
         />
       ) : null}
-      <PreviewActionBar />
+      {!design && <PreviewActionBar />}
     </main>
   )
 }

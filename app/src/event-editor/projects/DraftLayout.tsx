@@ -1,13 +1,20 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
-import { createPortal } from 'react-dom'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { alphaRowLabels } from '../../types/labware'
 import type { AiAgentResult } from '../../types/ai'
-import { WellGrid } from '../focus/WellGrid'
+import type { EventEditorPreview } from '../EventEditorContext'
 import './DraftLayout.css'
 
 type Container = NonNullable<NonNullable<AiAgentResult['requirementsReview']>['containers']>[number]
-export const DraftStage = createContext<HTMLDivElement | null>(null)
 const grids = [
   [1, 1],
   [2, 3],
@@ -50,7 +57,6 @@ function ContainerCard({
   draft: Draft
   change: (value: Draft) => void
 }) {
-  const [focus, setFocus] = useState<string | null>(null)
   const { name, rows, columns, contents } = draft
   const valid = validGrid(draft)
   const rowLabels = alphaRowLabels(valid ? Number(rows) : 0)
@@ -79,7 +85,6 @@ function ContainerCard({
             onChange={(e) => {
               const [rows = '', columns = ''] = e.target.value.split('x')
               change({ ...draft, rows, columns })
-              setFocus(null)
             }}
           >
             <option value="">Custom grid</option>
@@ -100,35 +105,17 @@ function ContainerCard({
               value={draft[key]}
               onChange={(e) => {
                 change({ ...draft, [key]: e.target.value })
-                setFocus(null)
               }}
             />
           </label>
         ))}
       </div>
       {valid ? (
-        <div className="draft-layout__figure">
-          <WellGrid
-            labware={{ labwareType: 'schematic', addressing: { type: 'grid', rowLabels, columnLabels } }}
-            orientation="landscape"
-            size={Math.min(860, Math.max(200, Number(columns) * 48))}
-            hoveredWellId={focus}
-            selectedWellIds={new Set()}
-            previewWellIds={selected}
-            onWellInspect={setFocus}
-            onWellClick={setFocus}
-            onHover={(id) => {
-              if (id) setFocus(id)
-            }}
-          />
-          <div aria-live="polite">
-            {focus
-              ? focus + ' · ' + (selected.has(focus) ? 'Referenced in the draft' : 'Unassigned')
-              : selected.size + ' of ' + grid.size + ' positions referenced'}
-          </div>
-        </div>
+        <span>
+          {selected.size} of {grid.size} positions referenced
+        </span>
       ) : (
-        <p>Which grid fits this container? Choose a layout or enter up to 32 rows and 48 columns.</p>
+        <p>Which grid fits this container? Choose a layout to show it on the deck.</p>
       )}
       {container.mentions.map((m, i) => {
         const outside = valid ? m.positions.filter((w) => !grid.has(w)) : []
@@ -157,84 +144,148 @@ function ContainerCard({
   )
 }
 
-type Projection = {
-  identity: string
-  containers: Container[]
-  study: string | undefined
-  onRevise: (text: string) => void
+type Owner = { study: string | undefined; conversationId?: string; taskId?: string }
+type Projection = Owner & { identity: string; containers: Container[]; onRevise: (text: string) => void }
+type Review = Omit<Projection, 'onRevise'> & { drafts: Draft[] }
+export const designTabId = 'conversation-design'
+type Deck = { study: string; identity: string; preview: EventEditorPreview; dismiss: () => void }
+const ActiveDeck = createContext<Deck | null>(null)
+export function useConversationDeck(study?: string) {
+  const deck = useContext(ActiveDeck)
+  return deck?.study === study ? deck : null
 }
-type Attachment = Projection & { stage: HTMLDivElement; control: HTMLSpanElement }
-const AttachDraft = createContext<((value: Attachment) => () => void) | null>(null)
 
-// One editor per tab, above the router outlets. Only a live, eligible chat
-// may attach its controls and main pane. Detaching preserves unsent edits.
-export function ConversationDraftHost({ children }: { children: ReactNode }) {
-  const [projection, setProjection] = useState<{
-    identity: string
-    containers: Container[]
-    value?: Attachment
-  }>()
-  const [attach] = useState(() => (value: Attachment) => {
-    setProjection({ identity: value.identity, containers: value.containers, value })
-    return () =>
-      setProjection((old) =>
-        old?.value === value ? { identity: value.identity, containers: value.containers } : old,
-      )
+// This projection is visible only inside the design viewer. It never enters
+// editor history, adoption, the graph serializer or the execution surface.
+function designPreview({ containers, drafts }: Pick<Review, 'containers' | 'drafts'>): EventEditorPreview {
+  const preview: EventEditorPreview = {
+    previewLabwares: {},
+    previewPlacements: [],
+    previewEvents: [],
+    designReferences: {},
+  }
+  drafts.forEach((draft, i) => {
+    if (!validGrid(draft)) return
+    const labwareId = 'design-' + i
+    const rows = Number(draft.rows),
+      columns = Number(draft.columns)
+    const rowLabels = alphaRowLabels(rows),
+      columnLabels = Array.from({ length: columns }, (_, n) => String(n + 1))
+    const positions = new Set(rowLabels.flatMap((r) => columnLabels.map((c) => r + c)))
+    const container = containers[i]!
+    preview.designReferences![labwareId] = {
+      wells: new Set(container.mentions.flatMap((m) => m.positions).filter((p) => positions.has(p))),
+      contents: [...new Set(draft.contents.map((s) => s.trim()).filter(Boolean))],
+    }
+    preview.previewLabwares[labwareId] = {
+      labwareId,
+      name: draft.name.trim() || container.label,
+      labwareType: 'definition',
+      addressing: { type: 'grid', rows, columns, rowLabels, columnLabels },
+      geometry: {},
+    }
+    const n = preview.previewPlacements.length
+    preview.previewPlacements.push({
+      labwareId,
+      placementId: labwareId,
+      orientation: 'landscape',
+      location: {
+        kind: 'lawn',
+        surfaceId: 'primary',
+        xMm: 32 + (n % 4) * 280,
+        yMm: 32 + Math.floor(n / 4) * 200,
+      },
+    })
   })
+  return preview
+}
+
+type Controls = {
+  review?: Review
+  attach: (value: Omit<Projection, 'onRevise'>) => () => void
+  edit: (i: number, value: Draft) => void
+  show: (owner: Owner) => void
+}
+const DraftControls = createContext<Controls | null>(null)
+
+export function ConversationDraftHost({ children }: { children: ReactNode }) {
+  const [review, setReview] = useState<Review>()
+  const [attached, setAttached] = useState(false)
+  const [open, setOpen] = useState(false)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const path = location.pathname
+  const priorPath = useRef(path)
+  const presented = useRef<string>()
+  const attach = useCallback<Controls['attach']>((value) => {
+    setReview((old) =>
+      old?.identity === value.identity ? old : { ...value, drafts: value.containers.map(initial) },
+    )
+    setAttached(true)
+    return () => setAttached(false)
+  }, [])
+  const edit = useCallback<Controls['edit']>(
+    (index, draft) =>
+      setReview(
+        (old) =>
+          old && {
+            ...old,
+            drafts: old.drafts.map((d, i) => (i === index ? draft : d)),
+          },
+      ),
+    [],
+  )
+  const dismiss = useCallback(() => setOpen(false), [])
+  const show = useCallback(
+    ({ study, conversationId, taskId }: Owner) => {
+      if (!study) return
+      const project = '/project/' + encodeURIComponent(study)
+      setOpen(true)
+      if (path !== project) {
+        const keep = new URLSearchParams()
+        if (conversationId && taskId) {
+          keep.set('agentConversation', conversationId)
+          keep.set('agentTask', taskId)
+        }
+        navigate({ pathname: project, search: keep.toString() })
+      }
+    },
+    [path, navigate],
+  )
+  useLayoutEffect(() => {
+    if (path !== priorPath.current && path !== '/project/' + review?.study) dismiss()
+    priorPath.current = path
+    if (!attached || !review?.study || presented.current === review.identity) return
+    presented.current = review.identity
+    // A stale chat on a different project's route cannot take over its pane.
+    if (path.startsWith('/project/') && path.split('/')[2] !== review.study) return
+    show(review)
+  }, [attached, review, path, dismiss, show])
+  const deck = useMemo(
+    () =>
+      attached && open && review?.study && path === '/project/' + review.study
+        ? { identity: review.identity, study: review.study, preview: designPreview(review), dismiss }
+        : null,
+    [review, attached, open, path, dismiss],
+  )
   return (
-    <AttachDraft.Provider value={attach}>
-      {children}
-      {projection && (
-        <DraftEditor
-          key={projection.identity}
-          initialContainers={projection.containers}
-          attachment={projection.value}
-        />
-      )}
-    </AttachDraft.Provider>
+    <DraftControls.Provider value={{ review, attach, edit, show }}>
+      <ActiveDeck.Provider value={deck}>{children}</ActiveDeck.Provider>
+    </DraftControls.Provider>
   )
 }
 
-export function DraftLayout({ identity, containers, study, onRevise }: Projection) {
-  const stage = useContext(DraftStage)
-  const attach = useContext(AttachDraft)
-  const control = useRef<HTMLSpanElement>(null)
-  const revise = useRef(onRevise)
+// Corrections stay in chat. The only plate renderer is the project deck.
+export function DraftLayout({ identity, containers, study, conversationId, taskId, onRevise }: Projection) {
+  const controls = useContext(DraftControls)
+  const attach = controls?.attach
+  const deck = useConversationDeck(study)
   useLayoutEffect(() => {
-    revise.current = onRevise
-  }, [onRevise])
-  useLayoutEffect(() => {
-    if (!attach || !stage || !study || stage.dataset.study !== study || !control.current) return
-    return attach({
-      identity,
-      containers,
-      study,
-      stage,
-      control: control.current,
-      onRevise: (text) => revise.current(text),
-    })
-  }, [attach, identity, containers, study, stage])
-  return <span ref={control} />
-}
-
-function DraftEditor({
-  initialContainers,
-  attachment,
-}: {
-  initialContainers: Container[]
-  attachment: Attachment | undefined
-}) {
-  const location = useLocation()
-  const workspace = JSON.stringify([location.pathname, new URLSearchParams(location.search).get('wsa')])
-  const [open, setOpen] = useState(true)
-  const [drafts, setDrafts] = useState(() => initialContainers.map(initial))
-  const previous = useRef(workspace)
-  useLayoutEffect(() => {
-    if (previous.current !== workspace) setOpen(false)
-    previous.current = workspace
-  }, [workspace])
-  if (!attachment) return null
-  const { containers, stage, control, onRevise } = attachment
+    if (!attach || !study || !/^STU-[A-Za-z0-9_-]+$/.test(study)) return
+    return attach({ identity, containers, study, conversationId, taskId })
+  }, [attach, identity, study, containers, conversationId, taskId])
+  if (!controls || !study || controls.review?.identity !== identity) return null
+  const drafts = controls.review.drafts
   const corrections = containers.flatMap((container, i) => {
     const draft = drafts[i]!
     const original = initial(container)
@@ -256,52 +307,37 @@ function DraftEditor({
       (!validGrid(d) &&
         (d.rows !== initial(containers[i]!).rows || d.columns !== initial(containers[i]!).columns)),
   )
+
   return (
-    <>
-      {createPortal(
-        <button type="button" onClick={() => setOpen(!open)}>
-          {open ? 'Hide draft layout' : 'Show draft layout'}
-        </button>,
-        control,
-      )}
-      {open &&
-        createPortal(
-          <section className="draft-layout" aria-label="Draft plate layout">
-            <header>
-              <strong>Plate layout · Draft</strong>
-              <button type="button" onClick={() => setOpen(false)}>
-                {stage.dataset.workspace ? 'Back to workspace' : 'Back to project'}
-              </button>
-            </header>
-            <p>
-              Highlighted positions are draft references. Blank positions are unassigned. No inventory matches
-              or events have been saved by this view.
-            </p>
-            <div className="draft-layout__cards">
-              {containers.map((container, i) => (
-                <ContainerCard
-                  key={container.id}
-                  container={container}
-                  draft={drafts[i]!}
-                  change={(value) => setDrafts((prev) => prev.map((d, j) => (j === i ? value : d)))}
-                />
-              ))}
-            </div>
-            <footer>
-              <span>Edits are temporary. Send corrections in chat for a new compiler review.</span>
-              <button
-                type="button"
-                disabled={!corrections.length || invalid}
-                onClick={() =>
-                  onRevise(['Revise the planning draft with these corrections.', ...corrections].join('\\n'))
-                }
-              >
-                Add corrections to chat
-              </button>
-            </footer>
-          </section>,
-          stage,
-        )}
-    </>
+    <div className="draft-layout">
+      <button type="button" onClick={() => (deck ? deck.dismiss() : controls.show(controls.review!))}>
+        {deck ? 'Back to project' : 'Show draft layout'}
+      </button>
+      <details key={identity} open={containers.some((c) => !validGrid(initial(c)))}>
+        <summary>Review containers and contents ({containers.length})</summary>
+        <div className="draft-layout__cards">
+          {containers.map((container, i) => (
+            <ContainerCard
+              key={container.id}
+              container={container}
+              draft={drafts[i]!}
+              change={(value) => controls.edit(i, value)}
+            />
+          ))}
+        </div>
+        <footer>
+          <span>Temporary edits. Send corrections for compiler review.</span>
+          <button
+            type="button"
+            disabled={!corrections.length || invalid}
+            onClick={() =>
+              onRevise(['Revise the planning draft with these corrections.', ...corrections].join('\n'))
+            }
+          >
+            Add corrections to chat
+          </button>
+        </footer>
+      </details>
+    </div>
   )
 }

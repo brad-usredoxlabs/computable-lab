@@ -64,9 +64,9 @@ export function DeckViewer() {
   // (no longer the page root class).
   return (
     <div className="event-editor event-editor__stage-host">
-      <ProtocolLibrarySurface><ProtocolReplayControls />
+      {state.preview?.designReferences ? <DeckStage /> : <ProtocolLibrarySurface><ProtocolReplayControls />
       <DeckStage />
-      <LabwareOperationTimeline /></ProtocolLibrarySurface>
+      <LabwareOperationTimeline /></ProtocolLibrarySurface>}
     </div>
   )
 }

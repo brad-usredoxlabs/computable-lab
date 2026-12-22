@@ -44,6 +44,7 @@ const LAWN_TILE_PORTRAIT = LAWN_TILE_PORTRAIT_PX
 
 export function LawnSurface({ widthMm, heightMm, title, primary = false, surfaceId = DEFAULT_LAWN_SURFACE_ID }: LawnSurfaceProps) {
   const { state, actions } = useEventEditor()
+  const design = state.preview?.designReferences
   const scale = primary ? MM_PER_PIXEL_PRIMARY : MM_PER_PIXEL_SIDE
   const widthPx = Math.round(widthMm / scale)
   const heightPx = Math.round(heightMm / scale)
@@ -246,12 +247,14 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
           height: heightPx,
           ['--cl-lawn-grid' as unknown as string]: `${gridPx}px`,
         }}
-        onClick={handleSurfaceClick}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
+        onClick={design ? undefined : handleSurfaceClick}
+        onDragOver={design ? undefined : handleDragOver}
+        onDragLeave={design ? undefined : handleDragLeave}
+        onDrop={design ? undefined : handleDrop}
       >
-        {lawnPlacements.length === 0 ? (
+        {design && !ghostLawnPlacements.length ? (
+          <div className="lawn__hint">Choose a container grid in chat to see it on the deck.</div>
+        ) : !design && lawnPlacements.length === 0 ? (
           <div className="lawn__hint">
             {widthMm}×{heightMm} mm · click anywhere to place labware
           </div>
@@ -374,7 +377,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
           const tileSize = isPortrait ? LAWN_TILE_PORTRAIT : LAWN_TILE_LANDSCAPE
           const leftPx = Math.round(placement.location.xMm / scale)
           const topPx = Math.round(placement.location.yMm / scale)
-          const ghostAffectedWells = eventWellIndex.get(placement.labwareId) ?? EMPTY_WELL_SET
+          const ghostAffectedWells = design?.[placement.labwareId]?.wells ?? eventWellIndex.get(placement.labwareId) ?? EMPTY_WELL_SET
           return (
             <div
               key={`ghost-${placement.placementId}`}
@@ -407,13 +410,13 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
           </div>
         ) : null}
       </div>
-      <AddToDeckDialog
+      {!design && <AddToDeckDialog
         open={dialogState.open}
         contextLabel={`${title} (${dialogState.xMm}, ${dialogState.yMm} mm)`}
         surfaceKind="lawn"
         onClose={() => setDialogState((s) => ({ ...s, open: false }))}
         onPick={handlePick}
-      />
+      />}
     </section>
   )
 }

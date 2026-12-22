@@ -54,11 +54,13 @@ The [discovery tests](../server/src/ai/capabilityDiscovery.test.ts) cover rankin
 
 ### Phase 3 — Conversation-owned draft presentation
 
-The [conversation session](../app/src/agent/SurfaceChatSession.tsx) keeps one [draft editor](../app/src/event-editor/projects/DraftLayout.tsx) above the routes in each browser tab. An eligible compiler review attaches the current chat control and main pane. The first presentation opens automatically. Navigating away reveals the requested workspace. Use **Show draft layout** to return with temporary corrections intact. Detaching releases the page elements and callbacks. Replacing the review resets temporary edits. Sending corrections still requires an explicit chat submission and compiler review.
+The [conversation session](../app/src/agent/SurfaceChatSession.tsx) keeps [temporary draft corrections](../app/src/event-editor/projects/DraftLayout.tsx) above the routes in each browser tab. An eligible compiler review opens a **Design · Draft** deck in the authorized project. The [project workspace](../app/src/event-editor/projects/ProjectWorkspacePage.tsx) uses its existing event editor, bench and labware focus. Closing the draft restores the underlying workspace. **Show draft layout** reopens the same review after navigation.
+
+Only containers with a known or explicitly chosen grid appear on the bench. The chat lists every container and the outstanding requirements. Highlighted wells come from the review. **Add wells to chat** and **Add corrections to chat** update the composer and require explicit submission. Changing the review resets temporary edits. The provisional placements stay local to the viewer, outside the saved workspace, graph history, adoption and execution. The projection creates no events.
 
 The [workspace executor](../app/src/shared/session/workstateExecutor.ts) reads the verified record type from a compiled open-surface action and checks it against the registered route parameters. The workspace represents a study as a project. Review-required surfaces still require approval.
 
-The [Chromium test](../app/e2e/conversation-draft.spec.ts) uses a fixture with the session, shell and navigation handler. It checks manual and AI navigation, temporary corrections, unfinished text and independent browser tabs with simulated responses and zero API writes. Temporary layout edits live in memory for the current review. Reload restores submitted work through the controller.
+The [Chromium test](../app/e2e/conversation-draft.spec.ts) uses a fixture with the session, shell and navigation handler. It checks manual and AI navigation, temporary corrections, unfinished text and independent browser tabs with a simulated conversation and zero API writes. Temporary layout edits live in memory for the current review. Reload restores submitted work through the controller.
 
 ### Phase 4 — Journey returns
 
