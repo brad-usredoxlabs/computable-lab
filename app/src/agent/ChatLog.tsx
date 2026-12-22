@@ -52,6 +52,7 @@ export interface ChatLogProps {
   /** Small history/new-thread/resume actions share the Send row. */
   composerActions?: ReactNode
   /** Read-only tools associated with one original user prompt. */
+  responseActions?: (message: ChatMessage) => ReactNode
   promptActions?: (message: ChatMessage) => ReactNode
   renderContent?: (message: ChatMessage) => React.ReactNode
   messages: ChatMessage[]
@@ -259,7 +260,7 @@ export function clarificationBubbleText(content: string): string {
   return clarificationAnsweredText(content)
 }
 
-export function ChatLog({ renderContent, messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions }: ChatLogProps) {
+export function ChatLog({ renderContent, messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions, responseActions }: ChatLogProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const followingRef = useRef(true)
@@ -674,6 +675,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
           <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>
           {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.kind==='historical-capture'?message.sourceCitations[0]!.locator.sourceId:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
           {message.role === 'user' && promptActions?.(message)}
+          {message.role === 'assistant' && !message.isStreaming && responseActions?.(message)}
           {message.shorthand !== undefined && (
             // L2-CHAT-UI-1 LEG A (A2): the scientist-intent shorthand —
             // VERBATIM in a <pre>, marked off above the content, read-only

@@ -1,3 +1,4 @@
+import {resolveAiProfile} from '../config/types.js';
 import {draftDeckObservation} from './draftDeckObservation.js';
 import {conversationProjectSource} from './ConversationProject.js';
 import {isIntendedUse,projectUse,type ScientificIntent} from './ScientificIntent.js';
@@ -134,6 +135,9 @@ export class ChatTaskService {
    let workspaceProjection:unknown;
    if(!currentTurn.delivery){
     let result:AgentResult;
+    const model=this.ctx.appConfig?.ai && resolveAiProfile(this.ctx.appConfig.ai).inference?.model
+    const schema=this.ctx.validator.getSchema('https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml')?.schema
+    const capture:NonNullable<ChatTurn['capture']>={tools:[],...(model?{model}:{}),...(schema?{eventSchemaHash:contentHash(schema)}:{})}
     let suggestion:ScientificIntent|undefined;
 
     try{
@@ -148,6 +152,10 @@ export class ChatTaskService {
        streamedAnswer=library.inventoryAnswer;
        result={success:true,notes:[streamedAnswer]};
      }else result=await execute(event=>{
+       // Keep a small trace of public operations. Never persist the live output feed.
+       if(event.type==='tool_call')capture.tools.push({type:event.type,toolName:event.toolName,
+         ...(typeof event.args?.intent==='string'?{intent:event.args.intent}:{})})
+       if(event.type==='tool_result')capture.tools.push({type:event.type,toolName:event.toolName,success:event.success,durationMs:event.durationMs})
        if(planningChat && event.type==='tool_call' && event.toolName==='agent_intent' && currentTurn.scientificIntent?.source!=='scientist'){
          const use=event.args?.intendedUse;
          suggestion=isIntendedUse(use)?{intendedUse:use,source:'model',originMessageId:currentTurn.messageId}:undefined;
@@ -281,7 +289,7 @@ export class ChatTaskService {
     const patch={...(checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{}),nativeCreationRequests,...(workspaceProjection?{workspaceProjection}:{})};
     const delivery={deliveryId:thread.messageId+'-reply',prompt,result};
     const goal=result.success ? suggestion : undefined;
-    const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode,goal):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,goal);
+    const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode,goal,capture):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,goal,capture);
     const already=await runtime.get(state.conversationId),delivered=already.tasks.find(t=>t.taskId===task.taskId)?.turns?.find(t=>t.messageId===thread.messageId)?.delivery;
     state=delivered?already:await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);
     current=state.tasks.find(item=>item.taskId===task.taskId)!;

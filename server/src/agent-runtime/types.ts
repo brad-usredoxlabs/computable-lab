@@ -23,6 +23,12 @@ export interface BoundResult {
 export interface ParentBinding {actionId:string;slotId:string;bindingId:string}
 export interface BoundTurn {conversationId:string;taskId:string;actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
 export interface ChatTurn {
+  capture?: {
+    model?: string
+    eventSchemaHash?: string
+    plan?: import('./AgentPlan.js').AgentPlan
+    tools: Array<{type:'tool_call'|'tool_result';toolName:string;intent?:string;success?:boolean;durationMs?:number}>
+  }
   scientificIntent?: import('./ScientificIntent.js').ScientificIntent;
   answers?:Array<{requestId:string;question:string;value:string}>;
   discoveryScope?:string;

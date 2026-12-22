@@ -522,3 +522,26 @@ it('starts a new project plan and runs a restored phase on its own task',()=>{
     expect(chat.sendPrompt).toHaveBeenLastCalledWith(expect.stringMatching(/^Run phase 2.*Report differences$/s),undefined,{taskPurpose:'revise'})
   } finally { controller.mockRestore() }
 })
+
+it('lets the user choose Plan before typing, and sends the goal in planning mode',()=>{
+  const chat=stubChat({projectConversation:true,threadId:'empty-composer'})
+  render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane/></Registrant></AiPanelProvider>)
+  const plan=screen.getByRole('button',{name:'Plan'})
+  fireEvent.click(plan)
+  expect(plan).toHaveAttribute('aria-pressed','true')
+  expect(screen.getByLabelText('Message')).toHaveFocus()
+  fireEvent.change(screen.getByLabelText('Message'),{target:{value:'Review my notes'}})
+  fireEvent.click(screen.getByRole('button',{name:'Send'}))
+  expect(chat.sendPrompt).toHaveBeenCalledWith('/plan Review my notes',undefined,{taskPurpose:'new-task'})
+})
+
+it('offers corpus capture only for completed replies owned by the current thread',()=>{
+  const chat=stubChat({threadId:'examples',messages:[message('first','assistant'),message('not-saved','assistant')]})
+  const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+    view:{state:{binding:{threadId:'examples'},conversationId:'c',tasks:[{taskId:'t',context:{},chatTurn:{phase:'responded',delivery:{deliveryId:'first',result:{success:true}}}}],activeTaskId:'t'},projection:{}}
+  } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+  try{
+    render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane/></Registrant></AiPanelProvider>)
+    expect(screen.getAllByRole('button',{name:'Add to corpus'})).toHaveLength(1)
+  }finally{controller.mockRestore()}
+})

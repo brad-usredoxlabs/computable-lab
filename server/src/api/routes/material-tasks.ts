@@ -1,3 +1,4 @@
+import {registerChatCorpus} from '../../corpus/ChatCorpus.js';
 import {readAgentTask} from '../../agent-runtime/TaskProjection.js';
 import {resolveWorkflow} from "../../agent-runtime/WorkflowAdmission.js";
 import {AgentTaskRuntime} from "../../agent-runtime/AgentTaskRuntime.js";
@@ -20,6 +21,7 @@ import { PaperIntakeTaskService } from '../../agent-runtime/PaperIntakeTaskServi
 import {object} from '../../revisions/RecordRevisionService.js';
 
 export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined, getProposer:()=>CompositionProposer|undefined=()=>undefined) {
+  registerChatCorpus(app,ctx,root)
   app.get('/agent/paper-drafts',async(request,reply)=>{
     reply.header('Cache-Control','no-store');
     const {userId}=await ctx.localIdentityService.resolveRequestUser(request,{requireExplicitIdentity:true});

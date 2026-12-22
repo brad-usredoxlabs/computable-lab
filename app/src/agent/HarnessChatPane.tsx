@@ -1,3 +1,4 @@
+import {ChatCorpus} from './ChatCorpus'
 import { DraftLayout } from '../event-editor/projects/DraftLayout'
 import { useNextChatWarm } from './useNextChatWarm'
 import {AgentPlanCard} from './AgentPlanCard'
@@ -247,8 +248,20 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const reasoning = settledTurn?.delivery?.result.inquiryProposal
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
   const [localPrompt, setLocalPrompt] = useState('')
+  const [planningFor,setPlanningFor]=useState<string>()
+  const planning=!!chat?.threadId && planningFor===chat.threadId && chat.projectConversation
   const prompt = session?.prompt ?? localPrompt
   const setPrompt = session?.setPrompt ?? setLocalPrompt
+  const planBlock=chat?.hasPreview || chat?.previewLabwareAdditions?.length ? 'Apply or discard the current preview before planning.' :
+    chat?.isStreaming || chat?.isAccepting ? 'Wait for the current request to finish.' :
+    chat?.isThreadLoading || session?.workspaceThreadPending ? 'Waiting for the conversation to load.' : ''
+  const startPlan=()=>{
+    if(!chat || planBlock || !prompt.trim())return
+    warm.cancel()
+    void chat.sendPrompt('/plan '+prompt.trim().replace(/^\/plan\s+/,''),undefined,{taskPurpose:'new-task',...(selectedUse?{intendedUse:selectedUse}:{})})
+    setPrompt('')
+    setPlanningFor(undefined)
+  }
 
   // L2-CLARIFY-TARGET-1 UI-gate fix 1 / D2 (ruling Q2): the host SUPPLIES the
   // slot's selection as DATA. The deck's real selection lives in
@@ -322,6 +335,12 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         Use project history{selection.through ? ' · Earlier view' : ''}
       </button>}
       <ChatLog
+        responseActions={message=>{
+          const state=task?.view?.state
+          if(!state || state.binding.threadId!==chat.threadId || !state.tasks.some(t=>
+            t.chatTurn?.delivery?.deliveryId===message.id || t.turns?.some(turn=>turn.delivery?.deliveryId===message.id)))return null
+          return <ChatCorpus key={message.id} reply={{conversationId:state.conversationId,replyId:message.id}}/>
+        }}
         promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>
           {plan && task?.view && activeTask && !selection?.through && <AgentPlanCard
@@ -433,12 +452,17 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         composerActions={<>
           {chat.projectConversation && !selection?.through && !activeTask?.currentActionId &&
             (!plan || plan.status==='completed' || plan.status==='cancelled') &&
-            <button type="button" title="Draft an editable plan as a new task" disabled={!prompt.trim() || chat.isStreaming || chat.isThreadLoading || chat.isAccepting || !!session?.workspaceThreadPending || chat.hasPreview}
-              onClick={()=>{
-                warm.cancel()
-                void chat.sendPrompt('/plan '+prompt.trim(),undefined,{taskPurpose:'new-task',...(selectedUse?{intendedUse:selectedUse}:{})})
-                setPrompt('')
-              }}>Plan</button>}
+            <>
+              <button type="button" aria-pressed={!!planning} disabled={!!planBlock}
+                title={planBlock || 'Draft an editable plan as a new task'}
+                onClick={event=>{
+                  if(planning){setPlanningFor(undefined);return}
+                  if(prompt.trim()){startPlan();return}
+                  setPlanningFor(chat.threadId)
+                  event.currentTarget.form?.querySelector('textarea')?.focus()
+                }}>Plan</button>
+              {(planning || planBlock) && <small role="status">{planBlock || 'Enter your goal and press Send to create a plan. Click Plan again to cancel.'}</small>}
+            </>}
           {chat.chatThinking && Object.keys(chat.chatThinking.levels).length > 0 && <label
             style={{display:'flex',alignItems:'center',gap:6,fontSize:'0.85rem',flexBasis:'100%'}}>
             Thinking
@@ -464,6 +488,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           </label>}
           <ContextualGraphQuery />
           <ThreadPicker chat={chat} />
+          <ChatCorpus key={chat.threadId}/>
           <ChatSessionExport key={chat.threadId ?? 'session'} chat={chat} controller={task?.view} controllerError={task?.error} />
           {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
             aria-label="Resume instruction" title="Resume the last instruction" onClick={() => setPrompt(lastUserMessage)}>Resume</button> : null}
@@ -489,6 +514,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         onPromptChange={value=>{setPrompt(value);warm.activity()}}
         onSend={() => {
           if(session?.workspaceThreadPending || chat.isThreadLoading || chat.isAccepting)return
+          if(planning){startPlan();return}
           const requested=prompt.trim().match(/^(?:implement|run|start) phase (\d+)[.!]?$/i)
           if(plan && requested && !['completed','cancelled'].includes(plan.status)){
             const index=Number(requested[1])-1

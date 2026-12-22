@@ -859,6 +859,26 @@ $defs:
     properties:
       messageId:
         $ref: '#/$defs/identifier'
+      capture:
+        type: object
+        additionalProperties: false
+        required: [tools]
+        properties:
+          model: {type: string}
+          eventSchemaHash: {type: string}
+          plan: {type: object}
+          tools:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [type, toolName]
+              properties:
+                type: {enum: [tool_call, tool_result]}
+                toolName: {type: string}
+                intent: {type: string}
+                success: {type: boolean}
+                durationMs: {type: number}
       scientificIntent:
         $ref: '#/$defs/scientificIntent'
       answers:

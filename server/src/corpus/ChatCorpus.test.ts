@@ -1,0 +1,55 @@
+import {it,expect,vi} from 'vitest'
+import Fastify from 'fastify'
+import {join} from 'node:path'
+import {recordHarness} from '../contracts/recordHarness.js'
+import {AgentTaskRuntime} from '../agent-runtime/AgentTaskRuntime.js'
+import {registerChatCorpus} from './ChatCorpus.js'
+
+it('captures a task through the selected answer and keeps reviews private, immutable and versioned',async()=>{
+  const f=await recordHarness(),api=Fastify()
+  try{
+    const root=join(f.root,'threads')
+    let actor='USR-CONTRACT'
+    const runtime=new AgentTaskRuntime(f.ctx,root,actor)
+    const {conversationId}=await runtime.attach({binding:{endpoint:'browser',threadId:'test'}})
+    const turn={requestId:'one',messageId:'one',phase:'compiling' as const,requestHash:'h1',sources:[],prompt:'Compare documents'}
+    const initial=await runtime.beginChat(conversationId,{requestId:turn.requestId,prompt:turn.prompt,turn,
+      context:{editorContext:{eventSummary:'Initial state',secret:'Exclude this'}}})
+    const taskId=initial.activeTaskId!
+    const state=await runtime.finishChat(conversationId,taskId,{deliveryId:'one-reply',prompt:turn.prompt,
+      result:{success:true,clarificationRequests:[{id:'q',kind:'general',prompt:'Which?',menuProvider:'choice',options:[],origin:'model'}]}})
+    const ref={conversationId,taskId,expectedRevision:state.revision,purpose:'revise' as const}
+    const next={...turn,requestId:'two',messageId:'two',requestHash:'h2',prompt:'First',answers:[{requestId:'q',question:'Which?',value:'First'}]}
+    await runtime.beginBoundTurn(conversationId,ref,next)
+    const second=await runtime.finishBoundTurn(conversationId,taskId,'two',{deliveryId:'two-reply',prompt:'First',result:{success:true,notes:['Summary'],events:[]}}, {},undefined,undefined,undefined,
+      {model:'local',eventSchemaHash:'version',tools:[{type:'tool_result',toolName:'read',success:true,durationMs:5}]})
+    await runtime.beginBoundTurn(conversationId,{...ref,expectedRevision:second.revision},{...turn,messageId:'three',requestId:'three',prompt:'Exclude this'})
+    registerChatCorpus(api,{...f.ctx,localIdentityService:{resolveRequestUser:vi.fn(async()=>({userId:actor}))}} as unknown as typeof f.ctx,root)
+    const post=async(action:string,payload:object)=>api.inject({method:'POST',url:'/agent/corpus/'+action,payload})
+    const target={conversationId,replyId:'two-reply'}
+    const preview=(await post('preview',target)).json()
+    expect(preview.example.history).toHaveLength(2)
+    expect(preview.example.history[1]).toMatchObject({answers:next.answers,capture:{model:'local'},response:'Summary'})
+    expect(JSON.stringify(preview)).not.toContain('Exclude this')
+    const save={...target,title:'Document comparison',category:'verified',notes:'',expectedRevision:0,digest:preview.digest}
+    expect((await post('save',{...save,digest:'wrong'})).statusCode).toBe(409)
+    const first=(await post('save',save)).json()
+    expect(first.reviews[0].revision).toBe(1)
+    expect((await post('save',save)).json().reviews).toHaveLength(1)
+    expect((await post('save',{...save,title:'Changed'})).statusCode).toBe(409)
+    const revise={...save,expectedRevision:1,category:'corrected'}
+    expect((await post('save',revise)).statusCode).toBe(400)
+    const updated=(await post('save',{...revise,notes:'Corrected wording'})).json()
+    expect(updated.reviews).toHaveLength(2)
+    expect(updated.example).toEqual(preview.example)
+    expect((await post('list',{})).json()[0].revision).toBe(2)
+    expect((await post('preview',{id:first.id})).json()).toEqual(updated)
+    const question={conversationId,replyId:'one-reply'}
+    const {digest}=(await post('preview',question)).json()
+    expect((await post('save',{...save,...question,digest})).statusCode).toBe(400)
+    actor='USR-OTHER'
+    expect((await post('list',{})).json()).toEqual([])
+    expect((await post('preview',{id:first.id})).statusCode).toBe(404)
+    expect((await post('preview',target)).statusCode).toBe(404)
+  }finally{await api.close();await f.close()}
+})
