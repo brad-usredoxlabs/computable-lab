@@ -14,6 +14,10 @@ export interface DraftContainer {
   }>;
 }
 
+export function isDraftAddress(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z]{1,2}[1-9]\d{0,2}$/i.test(value);
+}
+
 // A turn-local projection of proposed references only. No deck IDs, products,
 // physical geometry, quantities or executable events cross this boundary.
 export function projectDraftLayout(doc: ScientistIntent, facts: readonly ScientistIntentUnresolvedFact[]) {
@@ -22,14 +26,17 @@ export function projectDraftLayout(doc: ScientistIntent, facts: readonly Scienti
   doc.actions.forEach((action, actionIndex) => {
     const contracts = vocabulary.argContracts(action.action);
     for (const role of ['source', 'target', 'labware'] as const) {
-      const label = action[role]?.trim();
+      // Match the serial pattern normalizer's destination alias. Never
+      // borrow the destination name or its positions for a missing source.
+      const alias = action.action === 'serial_dilution' && role === 'target' && !action.target?.trim();
+      const label = (alias ? action.labware : action[role])?.trim();
       const domain = contracts.find((c) => c.name === role)?.domain;
       const domains = Array.isArray(domain) ? domain : [domain];
       const expected =
         role === 'source'
           ? action.expectedSourceDomain
           : role === 'target'
-            ? action.expectedTargetDomain
+            ? (alias ? action.expectedLabwareDomain : action.expectedTargetDomain)
             : action.expectedLabwareDomain;
       if (!label || !domains.includes('labware') || (expected && expected !== 'labware')) continue;
       if (domains.length > 1 && expected !== 'labware') continue;
@@ -49,7 +56,7 @@ export function projectDraftLayout(doc: ScientistIntent, facts: readonly Scienti
       const positions: string[] = [],
         unresolved: string[] = [];
       for (const value of addresses) {
-        if (!blocked && /^[a-z]{1,2}[1-9]\d{0,2}$/i.test(value)) positions.push(value.toUpperCase());
+        if (!blocked && isDraftAddress(value)) positions.push(value.toUpperCase());
         else unresolved.push(value);
       }
       container.mentions.push({

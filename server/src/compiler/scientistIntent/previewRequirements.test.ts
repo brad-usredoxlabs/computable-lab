@@ -53,3 +53,26 @@ it('leaves a same-title concept and product unbound only for preview', () => {
   pair.candidates[1]!.label = 'Other';
   expect(assessPreviewRequirements(compiled, 'design', ['design']).required).toEqual([pair]);
 });
+
+it('projects explicit source addresses only for named, drawable design sources and keeps unrelated questions', async () => {
+  const {createEmptyScientistIntent} = await import('./types.js');
+  const doc = createEmptyScientistIntent();
+  const action = {action:'serial_dilution' as const, source:'Rack', labware:'Plate', sourceWells:['A1','B1'], targetWells:['C2']};
+  doc.actions.push(action);
+  const fact = {label:'A1,B1', reason:'unrealized-declared-argument',
+    actionLocation:{actionIndex:0,action:'serial_dilution',argument:'sourceWells'}} as const;
+  const other = {...missing,reason:'ambiguous-noun'};
+  const result = compile([fact,other]);
+  const assess = () => assessPreviewRequirements(result,'design',['design'],result.clarifications,doc);
+  expect(assess().required).toEqual([other]);
+  expect(assess().review?.containers?.[0]).toMatchObject({label:'Rack',mentions:[{role:'source',positions:['A1','B1'],unresolved:[]}]});
+  expect(assess().review?.containers?.[1]).toMatchObject({label:'Plate',mentions:[{role:'target',positions:['C2']}]});
+  expect(assessPreviewRequirements(result,'execute',['design'],result.clarifications,doc).required).toEqual([fact,other]);
+  action.source='';
+  expect(assess().required).toEqual([fact,other]);
+  action.source='Rack';
+  action.sourceWells=['A1','bad address'];
+  result.clarifications=[{...fact,label:action.sourceWells.join(',')}];
+  expect(assess().required).toEqual(result.clarifications);
+  expect(assess().review?.containers?.[0]?.mentions[0]?.positions).toEqual([]);
+});

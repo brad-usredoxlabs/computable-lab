@@ -2157,7 +2157,13 @@ export function shorthandResultFromCompile(
   if (compiled.outcome === 'needs-clarification') {
     const review=options?.review;
     if(review && review.requirements.length && !compiled.clarifications.length &&
-       review.requirements.every(r=>r.requiredFor==='inventory-binding')){
+       review.requirements.every(r=>r.requiredFor==='inventory-binding'||r.requiredFor==='event-generation')){
+      if(review.requirements.some(r=>r.requiredFor==='event-generation')){
+        return {
+          success:true, events:[], shorthand:shorthandYaml, requirementsReview:review, proseDeliverable:true,
+          notes:['The draft layout includes the selected source wells. The compiler cannot generate serial dilution events from these selections yet. No events or inventory records were created.'],
+        };
+      }
       const names=[...new Set(review.requirements.map(r=>r.label))];
       return {
         success:true, events:[], shorthand:shorthandYaml, requirementsReview:review, proseDeliverable:true,

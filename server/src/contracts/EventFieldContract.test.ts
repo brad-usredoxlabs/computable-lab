@@ -60,3 +60,23 @@ describe('shared event field contract: compile / validate / persist / reopen', (
         fixture.events.forEach((expected, index) => expect((read.payload.events as unknown[])[index]).toMatchObject(expected));
     });
 });
+
+it('keeps source wells in a design preview without an impossible confirmation or applicable events', async () => {
+  const {assessPreviewRequirements}=await import('../compiler/scientistIntent/previewRequirements.js');
+  const h=await recordHarness();
+  roots.push(h);
+  const deck=['rack','plate'].map(labwareId=>({labwareId,name:labwareId,labwareType:'plate_96'}));
+  const doc=parseShorthandForChat(JSON.stringify({intentId:'layout-review',actions:[
+    {action:'serial_dilution',source:'rack',target:'plate',sourceWells:['A2','B2'],factor:7,points:3}
+  ]}));
+  const compiled=await compileShorthandDeterministically(doc,{store:h.ctx.store,searchLabwareByHint:composeLabwareHintLookupWithDeck(deck,undefined)});
+  expect(compiled?.outcome).toBe('needs-clarification');
+  const {required,review}=assessPreviewRequirements(compiled!,'design',['design'],compiled!.clarifications,doc);
+  expect(required).toEqual([]);
+  expect(review?.containers?.[0]?.mentions[0]?.positions).toEqual(['A2','B2']);
+  const result=shorthandResultFromCompile({...compiled!,clarifications:[...required]},JSON.stringify(doc),'Review',deck,{review:review!});
+  expect(result.notes?.join(' ')).toContain('selected source wells');
+  expect(result.clarificationRequests).toBeUndefined();
+  expect(result.events).toEqual([]);
+  expect(compiled!.clarifications).toHaveLength(1);
+});

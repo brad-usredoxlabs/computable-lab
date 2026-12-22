@@ -1643,6 +1643,29 @@ export function createAgentOrchestrator(
       const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
         && /^qwen/i.test(inferenceConfig.model)
         ? request.onLocalModelOutput : undefined;
+      const generateReviewGraph=async(system:string,input:string)=>{
+        onEvent?.({type:'status',message:'Drafting an event graph for review…'})
+        const stream=inferenceClient.completeStream({
+          model:inferenceConfig.model,temperature:0,response_format:{type:'json_object'},
+          ...(enableThinking!==undefined?{enableThinking}:{}),
+          ...(budget?{reasoning_budget_tokens:budget}:{}),
+          ...(inferenceConfig.maxTokens?{max_tokens:inferenceConfig.maxTokens}:{}),
+          messages:[{role:'system',content:system},{role:'user',content:input}]
+        })
+        let text='',finished=false
+        for await(const chunk of withStreamProgress(stream,()=>onEvent?.({type:'status',message:'Receiving graph proposal…'}))){
+          const choice=chunk.choices?.[0]
+          if(!choice)continue
+          if(choice.delta.tool_calls?.length||choice.finish_reason==='length'||choice.finish_reason==='tool_calls')throw new Error('Incomplete graph')
+          if(typeof choice.delta.content==='string'){
+            text+=choice.delta.content
+            liveOutput?.(choice.delta.content)
+          }
+          if(choice.finish_reason==='stop')finished=true
+        }
+        if(!finished)throw new Error('Interrupted graph')
+        return text
+      }
       const makePlan=async(goal:string):Promise<AgentResult>=>{
         onEvent?.({type:'status',message:'Planning phases…'});
         const {planTitles} = await import('../agent-runtime/AgentPlan.js');
@@ -2126,8 +2149,10 @@ export function createAgentOrchestrator(
               if (foldResult.error) foldSummary.error = foldResult.error;
               logAgentSummary(tid, foldSummary);
               console.log(`[agent ${tid}] done shorthand-fold success=${foldResult.success} events=${foldResult.events?.length ?? 0} elapsedMs=${foldElapsed}`);
-              if(foldResult.proseDeliverable && foldResult.requirementsReview)
+              if(foldResult.proseDeliverable && foldResult.requirementsReview){
+                await scope?.graphFallback?.(foldResult,generateReviewGraph)
                 onEvent?.({type:'text_delta',delta:foldResult.notes!.join('\n')});
+              }
               return foldResult;
             }
           } else {
@@ -4042,6 +4067,7 @@ export function createAgentOrchestrator(
                 shResult.notes = [...(shResult.notes ?? []), ...extraSubmissionNotes];
               }
               if (shResult.proseDeliverable && shResult.requirementsReview) {
+                await scope?.graphFallback?.(shResult,generateReviewGraph)
                 onEvent?.({ type: 'text_delta', delta: (shResult.notes ?? []).join('\n') });
                 shorthandSummary(shResult);
                 return shResult;

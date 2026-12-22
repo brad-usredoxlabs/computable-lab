@@ -236,6 +236,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
     !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
   const requirements=goal && !history?.selection?.through ? settledTurn?.delivery?.result.requirementsReview : undefined
+  const graphDraft=requirements?.graphDraft
   const projection = task?.view?.projection
   const savedReview = activeTask && !activeTask.currentActionId && activeTask.taskId === projection?.taskId &&
     task?.view?.state.binding.threadId === chat?.threadId && activeTask.actions?.length
@@ -376,14 +377,29 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
             <DraftLayout identity={JSON.stringify([task?.view?.state.conversationId, chat.threadId, activeTask.taskId, settledTurn?.messageId, requirements])} messageId={settledTurn?.messageId} requirements={requirements} containers={requirements.containers}
               study={task?.view?.state.binding.scope} conversationId={task?.view?.state.conversationId} taskId={activeTask.taskId}
               onRevise={text => setPrompt(previous => [previous,text].filter(Boolean).join('\n'))} />}
+          {graphDraft?.status==='proposal' && <details className="harness-chat-pane__requirements" key={'graph-'+settledTurn?.messageId}>
+            <summary>AI graph proposal · {graphDraft.graph.events.length} {graphDraft.graph.events.length===1?'event':'events'} · Review only</summary>
+            <p>Checked against the event schema. Scientific correctness and feasibility are unverified. These events cannot be applied.</p>
+            <ol>{graphDraft.graph.events.map(event=><li key={event.eventId}>
+              <details><summary>{event.event_type.replaceAll('_',' ')}</summary>
+                <pre>{JSON.stringify(event.details,null,2)}</pre>
+              </details>
+            </li>)}</ol>
+            <strong>Library passages cited by the model</strong>
+            <ul>{graphDraft.citationIds.map(id=>{
+              const citation=settledTurn?.delivery?.result.sourceCitations?.find(c=>c.citationId===id)
+              return <li key={id}>{citation?.libraryPassage?.title??id}</li>
+            })}</ul>
+            <details><summary>Graph JSON</summary><pre>{JSON.stringify(graphDraft.graph,null,2)}</pre></details>
+          </details>}
           {requirements && <details key={settledTurn?.messageId} className="harness-chat-pane__requirements">
-            <summary>Draft requirements · {requirements.requirements.filter(r=>r.requiredFor==='current-request').length} needed now · {requirements.requirements.filter(r=>r.requiredFor==='inventory-binding').length} deferred</summary>
+            <summary>Draft requirements · {requirements.requirements.filter(r=>r.requiredFor==='current-request').length} needed now · {requirements.requirements.filter(r=>r.requiredFor!=='current-request').length} deferred</summary>
             <p>Matching a name to inventory is required before using it as a verified record. This draft cannot be applied or executed.</p>
             <ul>{requirements.requirements.map((r,index)=><li key={index}>
               <strong>{r.label}</strong>{r.domain!=='other'?' · '+r.domain:''}
               {r.location?.actionIndex!==undefined?' · Step '+(r.location.actionIndex+1):''}
               {r.location?.argument?' · '+r.location.argument:''}
-              <div>{r.requiredFor==='inventory-binding'?'Deferred until inventory matching':'Needed now · '+r.reason.replaceAll('-',' ')}</div>
+              <div>{r.requiredFor==='event-generation'?'Source wells shown in draft only · Event generation unavailable':r.requiredFor==='inventory-binding'?'Deferred until inventory matching':'Needed now · '+r.reason.replaceAll('-',' ')}</div>
             </li>)}</ul>
           </details>}
           <div className="harness-chat-pane__task-notices" ref={task?.setNoticeContainer} />

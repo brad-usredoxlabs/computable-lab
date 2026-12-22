@@ -630,6 +630,7 @@ export interface DraftOntologyBinding {
 
 export interface AiAgentResult {
   requirementsReview?: {
+    graphDraft?:import('../../../server/src/ai/graphDraft').GraphDraft
     operation:'project-preview'
     containers?: import('../../../server/src/compiler/scientistIntent/draftLayout').DraftContainer[]
     intendedUse:keyof typeof import('../../../server/src/agent-runtime/scientificUses.json')
@@ -638,8 +639,8 @@ export interface AiAgentResult {
       domain:'material'|'labware'|'other'
       reason:string
       location?:{actionIndex?:number;action?:string;argument?:string}
-      rule:'unresolved-inventory-identity'|'compiler'
-      requiredFor:'inventory-binding'|'current-request'
+      rule:'unresolved-inventory-identity'|'compiler'|'layout-only'
+      requiredFor:'inventory-binding'|'current-request'|'event-generation'
     }>
   }
   inquiryProposal?: import('../knowledge/inquiry/history').Proposal & { studyId: string }

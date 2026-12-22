@@ -175,17 +175,18 @@ export function DesignDetails({ plan }: { plan: Deck }) {
         </div>
       ))}
       {report &&
-        (['current-request', 'inventory-binding'] as const).map((kind) => {
+        (['current-request', 'inventory-binding', 'event-generation'] as const).map((kind) => {
           const items = report.requirements.filter((r) => r.requiredFor === kind)
+          if (kind === 'event-generation' && !items.length) return null
           return (
             <div key={kind}>
               <strong>
-                {kind === 'current-request' ? 'Needed now' : 'Deferred until inventory matching'} ·{' '}
+                {kind === 'event-generation' ? 'Layout only · Event generation unavailable' : kind === 'current-request' ? 'Needed now' : 'Deferred until inventory matching'} ·{' '}
                 {items.length}
               </strong>
               {items.map((r, i) => (
                 <div key={i}>
-                  {r.label} · {r.reason.replaceAll('-', ' ')}
+                  {r.label} · {kind === 'event-generation' ? 'Source wells' : r.reason.replaceAll('-', ' ')}
                 </div>
               ))}
             </div>

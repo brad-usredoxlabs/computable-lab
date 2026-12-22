@@ -1,4 +1,4 @@
-import { projectDraftLayout, type DraftContainer } from './draftLayout.js';
+import { isDraftAddress, projectDraftLayout, type DraftContainer } from './draftLayout.js';
 import type { IntendedUse } from '../../agent-runtime/ScientificIntent.js';
 import { UNRESOLVED_ARGUMENTS_CODE } from '../resolution/resolveNounsPass.js';
 import type { ScientistIntentCompileResult } from './compileScientistIntent.js';
@@ -10,13 +10,14 @@ export interface DraftRequirement {
   reason: string;
   location?: NonNullable<ScientistIntentUnresolvedFact['actionLocation']>;
   domain: 'material' | 'labware' | 'other';
-  requiredFor: 'current-request' | 'inventory-binding';
-  rule: 'compiler' | 'unresolved-inventory-identity';
+  requiredFor: 'current-request' | 'inventory-binding' | 'event-generation';
+  rule: 'compiler' | 'unresolved-inventory-identity' | 'layout-only';
 }
 
 export interface RequirementsReview {
   intendedUse: IntendedUse;
   operation: 'project-preview';
+  graphDraft?: import('../../ai/graphDraft.js').GraphDraft;
   requirements: DraftRequirement[];
   containers?: DraftContainer[];
 }
@@ -36,8 +37,27 @@ export function assessPreviewRequirements(
     compiled.diagnostics.every((d) => d.severity !== 'error' || d.code === UNRESOLVED_ARGUMENTS_CODE);
   const vocabulary = defaultScientistIntentVocabulary();
   const required: ScientistIntentUnresolvedFact[] = [];
+  // The drawing can represent explicit source addresses even though the
+  // executable pattern cannot. Only defer when projection retains every
+  // address on the named source. Keep all other diagnostics in force.
+  const layoutCandidates = new Set(facts.filter(fact => {
+    const loc = fact.actionLocation;
+    if (!preview || !doc || fact.reason !== 'unrealized-declared-argument' ||
+        loc?.actionIndex === undefined || loc.action !== 'serial_dilution' || loc.argument !== 'sourceWells') return false;
+    const action = doc.actions[loc.actionIndex];
+    const wells = action?.sourceWells;
+    return action?.action === loc.action && !!action.source?.trim() &&
+      Array.isArray(wells) && wells.length > 0 && wells.every(isDraftAddress) && String(wells) === fact.label;
+  }));
+  const containers = preview && doc ? projectDraftLayout(doc, facts.filter(f => !layoutCandidates.has(f))) : [];
   const requirements = facts.map((fact): DraftRequirement => {
     const loc = fact.actionLocation;
+    if (loc && layoutCandidates.has(fact) && containers.some(container =>
+      container.mentions.some(m => m.actionIndex === loc.actionIndex && m.role === 'source' &&
+        m.positions.length > 0 && !m.unresolved.length))) {
+      return {domain:'labware', label:fact.label, reason:fact.reason, location:loc,
+        requiredFor:'event-generation', rule:'layout-only'};
+    }
     const declared =
       loc?.action && loc.argument
         ? vocabulary.argContracts(loc.action).find((c) => c.name === loc.argument)?.domain
@@ -71,7 +91,7 @@ export function assessPreviewRequirements(
       rule: defer ? 'unresolved-inventory-identity' : 'compiler',
     };
   });
-  const containers = preview && doc ? projectDraftLayout(doc, facts) : [];
+
   return {
     required,
     review: {

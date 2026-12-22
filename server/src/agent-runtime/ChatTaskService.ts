@@ -1,3 +1,4 @@
+import {proposeGraph,type GraphFallback} from '../ai/graphFallback.js';
 import {ChatCorpus} from '../corpus/ChatCorpus.js';
 import {resolveAiProfile} from '../config/types.js';
 import {draftDeckObservation} from './draftDeckObservation.js';
@@ -157,6 +158,31 @@ export class ChatTaskService {
        if(!planningOnly&&!current.agentPlan&&!current.currentActionId&&(saved||compound)){
          Object.defineProperty(scope,'planning',{value:{goal,steps:saved,record:(steps:string[])=>{capture.workPlan=steps}}})
        }
+       const graphFallback:GraphFallback=async(result,generate)=>{
+         const review=result.requirementsReview
+         if(!review || !result.success || result.refusal || result.events?.length || result.clarificationRequests?.length ||
+           !['design','explore'].includes(review.intendedUse) || review.requirements.some(r=>r.requiredFor==='current-request'))return
+         const operation=review.requirements.find(r=>r.requiredFor==='event-generation')?.location?.action
+         if(!operation)return
+         emit({type:'status',message:'Checking library passages for a direct graph draft…'})
+         const found=await documentChat(this.ctx,actor,operation.replaceAll('_',' '),null,undefined,'project-workspace-chat')
+           .catch(()=>({pins:[],evidence:{status:'unavailable',documents:[]} as DocumentEvidence}))
+         const pinned={...currentTurn,sources:[...currentTurn.sources,...found.pins]}
+         await this.checkSources(actor,current,pinned)
+         const turns=[current.chatTurn,...current.turns??[]].flatMap(t=>t?[{prompt:t.prompt,answers:t.answers}]:[])
+         const draft=await proposeGraph(result,this.ctx.validator,{goal,turns},found.evidence,generate)
+         await this.checkSources(actor,current,pinned)
+         const allowed=new Set((await readableCitationReferences(this.ctx)).map(c=>c.citationId))
+         if(draft.status==='proposal' && draft.citationIds.some(id=>!allowed.has(id)))
+           throw new AgentRuntimeError('A library passage changed during graph review.',409)
+         library={status:found.evidence.status,documents:[...library?.documents??[],...found.evidence.documents]}
+         review.graphDraft=draft
+         const note=draft.status==='proposal'
+           ? 'Drafted a separate graph for review ('+draft.graph.events.length+' events). It passed structural checks only. Nothing was applied.'
+           : 'No direct graph was produced. '+draft.reason
+         result.notes=[...(result.notes??[]),note]
+       }
+       Object.defineProperty(scope,'graphFallback',{value:graphFallback})
        // Lazy lookup keeps examples out of compiler inputs, task snapshots and warm prefixes.
        Object.defineProperty(scope,'examples',{value:async()=>{
          try {

@@ -441,7 +441,10 @@ it('shows the source of a project goal and submits a correction only with the ne
 
 it('keeps deferred inventory visible in draft details without a creation step',()=>{
   const chat=stubChat({threadId:'test',projectConversation:true})
-  const requirementsReview={requirements:[
+  const requirementsReview={graphDraft:{status:'proposal',citationIds:['sample'],graph:{
+    id:'draft',labwares:[],events:[{eventId:'e1',event_type:'read',details:{label:'Example'}}]
+  }},requirements:[
+    {label:'A1,B1',domain:'labware',requiredFor:'event-generation',reason:'unrealized-declared-argument'},
     {label:'Shelf plate',domain:'labware',requiredFor:'inventory-binding',reason:'unknown-noun'},
     {label:'Layout',domain:'other',requiredFor:'current-request',reason:'missing-required-argument'},
   ]}
@@ -452,7 +455,11 @@ it('keeps deferred inventory visible in draft details without a creation step',(
   } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
   try {
     render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
-    fireEvent.click(screen.getByText('Draft requirements · 1 needed now · 1 deferred'))
+    fireEvent.click(screen.getByText('AI graph proposal · 1 event · Review only'))
+    expect(screen.getByText('Graph JSON')).toBeVisible()
+    expect(screen.queryByTestId('chat-preview-apply')).toBeNull()
+    fireEvent.click(screen.getByText('Draft requirements · 1 needed now · 2 deferred'))
+    expect(screen.getByText('Source wells shown in draft only · Event generation unavailable')).toBeVisible()
     expect(screen.getByText('Shelf plate')).toBeVisible()
     expect(screen.getByText('Deferred until inventory matching')).toBeVisible()
     expect(screen.getByText('Needed now · missing required argument')).toBeVisible()

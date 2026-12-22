@@ -1355,3 +1355,38 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
     expect(JSON.stringify(model.captured[2]?.messages)).toContain('Read the records')
   } finally {await f.close()}
 })
+
+it('requests a tool-free graph review from library evidence when the preview cannot expand the macro',async()=>{
+  const {recordHarness,create}=await import('../contracts/recordHarness.js')
+  const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js')
+  const {join}=await import('node:path')
+  const f=await recordHarness()
+  const search=vi.spyOn(await import('../retrieval/DocumentChat.js'),'documentChat')
+  try{
+    const actor='USR-CONTRACT',id='STU-GRAPH'
+    const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'graph',title:'Graph'})
+    await f.ctx.authorizationService.ensureOwnerPolicy(study,actor)
+    const chat=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'),vi.fn())
+    search.mockResolvedValue({pins:[],evidence:{status:'available',documents:[
+      {recordId:'doc',title:'Reference',passages:[{citationId:'s',excerpt:'Reference excerpt'}]}]}})
+    const call=shorthandCall(JSON.stringify({intentId:'layout-review',actions:[
+      {action:'serial_dilution',source:'rack',target:'plate',sourceWells:['A2','B2'],factor:7,points:3}
+    ]}))
+    const model=stubModel([{toolCalls:[{...call,args:{...call.args,intendedUse:'design'}}]},
+      {content:JSON.stringify({blocked:'Missing context'})}])
+    const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model'},{maxTurns:1},orchestratorDeps())
+    const prompt='Design a layout with factor 7 and 3 points',route='/project/'+id
+    const result=await chat.run(actor,prompt,'analysis',{
+      labwares:['rack','plate'].map(labwareId=>({labwareId,name:labwareId,labwareType:'plate_96'})),
+      eventSummary:'',availableVerbs:[],route,studyId:id,recordId:id,activeTabKind:'project-details',
+      journeyThread:{endpoint:'browser',scope:id,threadId:'graph-thread',messageId:'one',originRoute:route}
+    },async(forward,_,effective)=>agent.run({prompt,surface:'analysis',context:effective!,...(forward?{onEvent:forward}:{})}),vi.fn())
+    expect(result.requirementsReview?.graphDraft).toEqual({status:'blocked',reason:'Missing context'})
+    expect(search.mock.calls.at(-1)?.[2]).toBe('serial dilution')
+    expect(model.captured).toHaveLength(2)
+    expect(model.captured[1]).not.toHaveProperty('tools')
+    expect(JSON.stringify(model.captured[1]?.messages)).toContain('Reference excerpt')
+    expect(result.events).toEqual([])
+  }finally{search.mockRestore();await f.close()}
+})
