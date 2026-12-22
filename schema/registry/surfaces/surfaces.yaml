@@ -37,7 +37,7 @@ surfaces:
     selectableKinds: [measurement, analysis-run]
     aiRole: "Review attached GC acquisitions and explicit integration settings, save scientist-reviewed peak identities and publish a versioned annotated standard. Use the declared compare-multiple-samples component transition to open GC Analysis with that exact standard in the same task. A null pending review does not mean saved science is unfinished. The local single-sample preview is separate. Native saves and explicit integration execution remain required; confirmation is not calibration."
   - id: labware-create
-    chatNavigation: {"names": ["new labware", "labware registration"], "commands": ["create labware", "create new labware"]}
+    chatNavigation: {"names": ["new labware", "labware registration"], "commands": ["create labware", "create new labware"], "workPrefixes": ["create labware named", "register labware named", "create a labware definition for"]}
     label: "Create labware"
     path: "/lab/labware/new"
     taskAdapter: labware-creation
@@ -45,7 +45,7 @@ surfaces:
     selectableKinds: [labware-definition, vendor-product]
     aiRole: "Review labware geometry and product identity, preserving the original conversation. Definition and product saves precede a separate explicit deck-placement Apply."
   - id: formulation-create
-    chatNavigation: {"names": ["new formulation", "formulation editor"]}
+    chatNavigation: {"names": ["new formulation", "formulation editor"], "workPrefixes": ["create a formulation named", "draft a formulation named"]}
     taskAdapter: formulation-preparation
     label: "Prepare a local formulation"
     path: "/lab/formulations/new"
@@ -60,7 +60,7 @@ surfaces:
     selectableKinds: [well, cell, event, material]
     aiRole: "search selection → AI context"
   - id: run-plan
-    chatNavigation: {"names": ["run plan", "protocol planning", "planning mode"], "query": "mode=protocol-planning", "contextQuery": {"protocolId": "protocol"}}
+    chatNavigation: {"names": ["run plan", "protocol planning", "planning mode"], "query": "mode=protocol-planning", "contextQuery": {"protocolId": "protocol"}, "workPrefixes": ["review the current run plan", "summarize this run plan", "summarize the run plan"]}
     label: "Run · Plan"
     path: "/runs/:runId"
     params:
@@ -87,7 +87,7 @@ surfaces:
     selectableKinds: [event, well, material]
     aiRole: "batch execution"
   - id: results
-    chatNavigation: {"names": ["run results", "data acquisition", "run data"], "query": "section=acquisition", "contextQuery": {"protocolId": "protocol"}}
+    chatNavigation: {"names": ["run results", "data acquisition", "run data"], "query": "section=acquisition", "contextQuery": {"protocolId": "protocol"}, "workPrefixes": ["summarize this run’s results", "summarize the results of this run", "summarize the results for this run", "summarize the current run’s results", "review this run’s results", "compare this run’s results"]}
     label: "Results"
     path: "/runs/:runId"
     params:
@@ -103,14 +103,14 @@ surfaces:
     selectableKinds: [well, cell, event, material]
     aiRole: "interrogative goals answered in place"
   - id: knowledge
-    chatNavigation: {"names": ["literature", "literature library"], "entryPath": "/literature"}
+    chatNavigation: {"names": ["literature", "literature library"], "entryPath": "/literature", "workPrefixes": ["search the literature for", "search my literature library for"]}
     label: "Knowledge"
     path: "/knowledge"
     objectTypes: [claim, protocol, material, document]
     selectableKinds: [document, protocol, material]
     aiRole: "literature & knowledge base"
   - id: project
-    chatNavigation: {"names": ["project workspace", "current project"], "editorNames": ["plate layout", "plate layout view", "event editor", "project deck"]}
+    chatNavigation: {"names": ["project workspace", "current project"], "editorNames": ["plate layout", "plate layout view", "event editor", "project deck"], "editorWorkPrefixes": ["draft a plate layout", "design a plate layout", "create a plate layout", "review the plate layout", "summarize the plate layout", "summarize my plate layout"]}
     label: "Project"
     path: "/project/:studyId"
     params:
@@ -119,7 +119,7 @@ surfaces:
     selectableKinds: []
     aiRole: "project home"
   - id: protocol-workbench
-    chatNavigation: {"names": ["protocol workbench"]}
+    chatNavigation: {"names": ["protocol workbench"], "workPrefixes": ["review this run’s protocol", "summarize the protocol for this run", "summarize this run’s protocol"]}
     aliases: [vendor protocol workbench, vendor protocol intake, vendor protocol ingestion, ingestion]
     taskAdapter: protocol-workbench
     label: "Protocol workbench"
@@ -133,7 +133,7 @@ surfaces:
     selectableKinds: [document]
     aiRole: "Acquire a protocol source for this run. Propose workspace_action open-surface; the current run is bound by the compiler and navigation requires Accept. A kit name is a source search phrase, never the target run. Extraction, protocol acceptance and attachment are separate actions."
   - id: material-acquisition
-    chatNavigation: {"names": ["material creation", "new material", "materials", "material search", "material registration"], "commands": ["create a material", "create a new material", "add a material"]}
+    chatNavigation: {"names": ["material creation", "new material", "materials", "material search", "material registration"], "commands": ["create a material", "create a new material", "add a material"], "workPrefixes": ["search the material library for", "search materials for", "find a material named", "create a material named", "create a new material named", "add a material named"]}
     label: "Add materials"
     path: "/ingestion/materials"
     taskAdapter: material-acquisition
@@ -184,7 +184,7 @@ surfaces:
     selectableKinds: [oligo-spec]
     aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
   - id: paper-intake
-    chatNavigation: {"names": ["paper intake", "research paper", "paper search"], "commands": ["find a paper"], "contextQuery": {"studyId": "studyId", "runId": "runId", "paperId": "paper", "pinnedRevision": "paperVersion"}}
+    chatNavigation: {"names": ["paper intake", "research paper", "paper search"], "commands": ["find a paper"], "contextQuery": {"studyId": "studyId", "runId": "runId", "paperId": "paper", "pinnedRevision": "paperVersion"}, "workPrefixes": ["find a paper about", "find a paper on", "find papers about", "find papers on", "find papers by", "search for papers on", "search for papers about", "find a paper by doi"]}
     aliases: [paper ingestion, research paper intake, ingestion]
     taskAdapter: paper-intake
     label: Paper Intake
@@ -193,7 +193,7 @@ surfaces:
     selectableKinds: [paper-source, paper-claim-draft]
     aiRole: Paper ingestion and literature PDF intake. Open this surface without a target to choose a paper, download a scientific paper by DOI or URL, summarize its claims, edit ontology bindings and review PDF evidence. No project is required.
   - id: sequence-library
-    chatNavigation: {"names": ["sequence library"], "contextQuery": {"studyId": "project"}}
+    chatNavigation: {"names": ["sequence library"], "contextQuery": {"studyId": "project"}, "workPrefixes": ["search the sequence library for", "search my sequence library for", "summarize my sequence library", "summarize the sequence library", "find sequences in the sequence library"]}
     taskAdapter: sequence-library
     label: "Sequence Library"
     aliases: [download sequences, sequence download, sequences to download, retrieve sequences]
@@ -225,7 +225,7 @@ surfaces:
     tabs: [ Editor, Assay, Analysis, Setup, Import, Knowledge ]
 
   - id: equipment-create
-    chatNavigation: {"names": ["equipment registration", "new equipment", "equipment form"], "commands": ["register equipment", "register new equipment"]}
+    chatNavigation: {"names": ["equipment registration", "new equipment", "equipment form"], "commands": ["register equipment", "register new equipment"], "workPrefixes": ["register equipment named", "register a new instrument named", "register an instrument named", "register new equipment named", "create an equipment record for"]}
     label: "Create local equipment"
     path: "/record/new/equipment"
     taskAdapter: local-equipment-creation

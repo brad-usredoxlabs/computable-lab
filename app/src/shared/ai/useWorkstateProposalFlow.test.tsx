@@ -509,3 +509,25 @@ it('shows saving immediately and prevents repeated accepts, rejection and recomp
  expect(hook.current.card?.phase).toBe('saving');expect(apiClient.acceptWorkstateDraft).toHaveBeenCalledOnce();expect(apiClient.compileWorkstateDraft).toHaveBeenCalledOnce()
  await act(async()=>{finish(COMPILED_OK.result);await saving});expect(hook.current.card?.phase).toBe('applied')
 })
+
+describe('continuing a reviewed workspace request', () => {
+  const action = {action:'open-surface' as const, surface:'protocol-workbench',
+    target:{kind:'record' as const, id:'RUN-ONE'}}
+  const route = '/runs/RUN-ONE/protocol'
+  it.each(['apply','reject','replace','duplicate'])('only resumes on the original accepted navigation: %s', async mode => {
+    const flow = setup()
+    const resume = vi.fn()
+    executorCalls.applyAcceptedWorkstate.mockReturnValue({
+      ok:true, kind:mode === 'duplicate' ? 'duplicate-ignored' : 'replaced', route, diagnostics:[],
+    })
+    act(() => { flow.current.handleAgentAction(action, resume) })
+    await waitFor(() => expect(flow.current.card?.phase).toBe('review'))
+    expect(resume).not.toHaveBeenCalled()
+    if (mode === 'reject') act(() => flow.current.rejectWorkstate())
+    if (mode === 'replace') await act(async () => flow.current.proposeWorkstate('workstate', INTENT))
+    await act(async () => flow.current.acceptWorkstate())
+    await act(async () => flow.current.acceptWorkstate())
+    expect(resume).toHaveBeenCalledTimes(mode === 'apply' ? 1 : 0)
+    if (mode === 'apply') expect(resume).toHaveBeenCalledWith(route)
+  })
+})

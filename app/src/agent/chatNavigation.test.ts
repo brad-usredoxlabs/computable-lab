@@ -35,7 +35,7 @@ it('honors review and typed context across the shipped registry', () => {
       .toBe(spec.navigationReview ? 'review' : 'route')
   }
   expect(resolve('Show protocol workbench for the current run', {}, '/runs/RUN-1'))
-    .toEqual({kind:'review',surface:'protocol-workbench',id:'RUN-1'})
+    .toEqual({kind:'review',surface:'protocol-workbench',id:'RUN-1',path:'/runs/RUN-1/protocol'})
 })
 
 it('asks locally for missing, conflicting, unsafe or ambiguous targets', () => {
@@ -55,7 +55,7 @@ it('leaves mentions, compound prompts and unsupported targets for normal chat', 
 it('uses the registered reviewed destination for scoped intake', () => {
   expect(resolve('Open source intake')).toEqual({kind:'route', path:'/ingestion'})
   expect(resolve('Open source intake', {}, '/runs/RUN-1'))
-    .toEqual({kind:'review',surface:'protocol-workbench',id:'RUN-1'})
+    .toEqual({kind:'review',surface:'protocol-workbench',id:'RUN-1',path:'/runs/RUN-1/protocol'})
 })
 
 const workspace = {state:'resolved', studyId:'STU-A', runId:'RUN-B'}
@@ -66,7 +66,7 @@ it('follows the active project and run only where declared', () => {
   expect(resolve('open plate layout', {workspace}))
     .toEqual({kind:'editor', path:'/project/STU-A'})
   expect(resolve('open protocol workbench', {workspace}))
-    .toEqual({kind:'review', surface:'protocol-workbench', id:'RUN-B'})
+    .toEqual({kind:'review', surface:'protocol-workbench', id:'RUN-B', path:'/runs/RUN-B/protocol'})
   expect(resolve('open equipment registration', {workspace}))
     .toEqual({kind:'route', path:'/record/new/equipment'})
   expect(resolve('open sequence library', {}, '/ingestion', 'STU-previous'))
@@ -109,4 +109,29 @@ it('keeps review and ambiguity gates and ignores navigation mentions', () => {
   expect(resolveChatRequest('Open the protocol workbench and summarize it', registry, '/runs/RUN-B', {})?.decision.kind).toBe('review')
   expect(resolveChatRequest('Show results and summarize them', registry, '/', {})?.decision.kind).toBe('question')
   expect(resolveChatRequest('How do I open results and export?', registry, '/', {})).toBeUndefined()
+})
+
+it.each([
+  ['Please summarize this run’s results.', '/runs/RUN-B?section=acquisition'],
+  ["Can you summarize this run's protocol?", '/runs/RUN-B/protocol'],
+  ['Find papers about microscopy', '/literature/paper-intake?studyId=STU-A&runId=RUN-B'],
+  ['Register an instrument named Scope-1', '/record/new/equipment'],
+  ['Create a material named Example', '/ingestion/materials'],
+  ['Summarize my sequence library', '/sequences/library?project=STU-A'],
+  ['Review the plate layout', '/project/STU-A'],
+])('routes work without a navigation command and keeps the complete request: %s', (prompt,path) => {
+  expect(resolveChatRequest(prompt, registry, '/', {workspace})).toMatchObject({
+    implicit:true, instruction:prompt, decision:{path},
+  })
+})
+
+it('preserves the workspace and review checks for inferred work', () => {
+  expect(resolveChatRequest('Review the plate layout', registry, '/', {workspace})?.decision.kind).toBe('editor')
+  expect(resolveChatRequest('Review this run’s protocol', registry, '/', {workspace})?.decision.kind).toBe('review')
+  expect(resolveChatRequest("Summarize this run's results", registry, '/', {})?.decision.kind).toBe('question')
+  for (const prompt of ['How do I review the plate layout?', 'Do not review the plate layout',
+    'Find papers about microscopy but stay here', 'I might register an instrument named X',
+    'Review the plate layout for STU-other', 'Review the plate layout without leaving this pane']) {
+    expect(resolveChatRequest(prompt, registry, '/', {workspace})).toBeUndefined()
+  }
 })

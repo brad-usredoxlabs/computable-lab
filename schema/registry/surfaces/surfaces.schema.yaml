@@ -72,6 +72,9 @@ properties:
               items: {type: string, minLength: 1}
             commands: *chatNames
             editorNames: *chatNames
+            # Literal leading requests that retain the full instruction.
+            workPrefixes: *chatNames
+            editorWorkPrefixes: *chatNames
             recordPrefix: {type: string, pattern: '^[A-Za-z0-9]+-$'}
             contextQuery:
               description: Map known workspace identifiers to query parameters supported by this destination.

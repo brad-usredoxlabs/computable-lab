@@ -264,18 +264,21 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
     expect(streamAssist).not.toHaveBeenCalled()
   })
 
-  it('continues once in the destination runtime after changing endpoints', async () => {
+  it.each([
+    ['Open the sequence library and summarize my collection.', 'summarize my collection.'],
+    ['Summarize my sequence library.', 'Summarize my sequence library.'],
+  ])('continues once in the destination runtime after changing endpoints for %s', async (request, expected) => {
     await loadSurfaceRegistry()
     vi.mocked(streamAssist).mockClear()
     window.sessionStorage.setItem('cl.ai-active-conversation', JSON.stringify({endpoint:'browser',scope:'STU-1'}))
     renderHost(true)
     const input = await screen.findByLabelText('Message')
     await waitFor(() => expect(input).toBeEnabled())
-    fireEvent.change(input,{target:{value:'Open the sequence library and summarize my collection.'}})
+    fireEvent.change(input,{target:{value:request}})
     fireEvent.click(screen.getByRole('button',{name:'Send'}))
     await waitFor(() => expect(streamAssist).toHaveBeenCalledTimes(1), {timeout:3000})
     const [prompt, surface, payload] = vi.mocked(streamAssist).mock.calls[0]!
-    expect(prompt).toBe('summarize my collection.')
+    expect(prompt).toBe(expected)
     expect(surface).toBe('sequences')
     expect(payload).toMatchObject({libraryCollectionId:'collection-1',journeyThread:{endpoint:'sequences',scope:'library'}})
   })

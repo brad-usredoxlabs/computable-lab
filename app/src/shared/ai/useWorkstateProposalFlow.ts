@@ -105,7 +105,7 @@ export interface WorkstateProposalFlow {
   rejectWorkstate: () => void
   /** Tier-1: narrow a compiled agent_action envelope and hand it to the
    *  executor; an unroutable frame is a NAMED diagnostic, never a guess. */
-  handleAgentAction: (action: AiAgentActionEnvelope) => string | undefined
+  handleAgentAction: (action: AiAgentActionEnvelope, onOpened?: (route: string) => void) => string | undefined
 }
 
 export interface NativeDraftTransport {
@@ -133,6 +133,9 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   const [card, setCardState] = useState<WorkstateProposalCardState | null>(null)
   const cardRef = useRef<WorkstateProposalCardState | null>(null)
   const pendingAdapterRef = useRef<WorkstateAdapter|null>(null)
+  // Only a live, explicitly approved navigation can resume chat. The key is
+  // the exact compiled identity object, never a restored or superseding draft.
+  const continuations = useRef(new WeakMap<object, (route: string) => void>())
   const pendingDraftRef = useRef<{ draftId: string; revision: number; reviewHash: string } | null>(null)
   const compileSeqRef = useRef(0)
   const acceptingRef = useRef(false)
@@ -298,7 +301,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   },[receiveCompiled,setCard])
 
   const proposeWorkstate = useCallback(
-    async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string; expectedSha?: string }) => {
+    async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string; expectedSha?: string }, onOpened?: (route: string) => void) => {
       if (acceptingRef.current||cardRef.current?.phase === 'incomplete') return
       const seq = compileSeqRef.current + 1
       compileSeqRef.current = seq
@@ -320,6 +323,9 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
         })
         if (seq !== compileSeqRef.current) return // superseded — discard
         receiveCompiled(adapter,res)
+        if (onOpened && res.canAccept && pendingDraftRef.current) {
+          continuations.current.set(pendingDraftRef.current, onOpened)
+        }
       } catch (error) {
         if (seq !== compileSeqRef.current) return // superseded — discard
         setCard({
@@ -367,6 +373,11 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
         pendingDraftRef.current = null
         clearPendingProposal() // the spend is durable — no resurrect on reload
         setCard({ ...current, phase: 'applied' })
+        if ('kind' in outcome && outcome.kind === 'replaced' && outcome.route) {
+          const resume = continuations.current.get(identity)
+          continuations.current.delete(identity)
+          resume?.(outcome.route)
+        }
         return
       }
       // Nothing moved: the card stays rejectable with the diagnostics visible.
@@ -405,7 +416,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   }, [setCard, clearPendingProposal])
 
   const handleAgentAction = useCallback(
-    (action: AiAgentActionEnvelope): string | undefined => {
+    (action: AiAgentActionEnvelope, onOpened?: (route: string) => void): string | undefined => {
       // Narrow to the executor's typed tier-1 shape (no `as any`): a frame the
       // compiler could not have produced (open-surface without a registered
       // surface, focus without a target) is a visible diagnostic, not a guess.
@@ -419,7 +430,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
           ...(review.returnSurface ? [{ surface: review.returnSurface, target }] : []),
           { surface: action.surface, target, title: `${destination?.label ?? action.surface} · ${targetRef.label ?? targetRef.id}` },
         ]
-        void proposeWorkstate('workstate', { operation: 'compose-workstate', tabs, activeTab: { index: tabs.length - 1 } })
+        void proposeWorkstate('workstate', { operation: 'compose-workstate', tabs, activeTab: { index: tabs.length - 1 } }, undefined, onOpened)
         return undefined
       }
       const tier1 =

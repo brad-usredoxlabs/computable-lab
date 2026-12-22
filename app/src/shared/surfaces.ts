@@ -11,6 +11,8 @@ export interface SurfaceSpec {
     names?: string[]
     commands?: string[]
     editorNames?: string[]
+    workPrefixes?: string[]
+    editorWorkPrefixes?: string[]
     recordPrefix?: string
     contextQuery?: Record<string, string>
     entryPath?: string

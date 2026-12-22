@@ -208,7 +208,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
  * The routed page stays mounted. A journey detour retains the same binding. */
 function SessionRuntime({ continueNavigation, options, runtime, synchronize, retained, bookmarked, expectedThread }: { continueNavigation: ReturnType<typeof useNavigationContinuation>; options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null>; synchronize:boolean;retained:boolean;bookmarked:boolean;expectedThread:string|undefined }) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const registry = useSurfaceRegistry()
   const current = useRef(options)
   current.current = options
@@ -249,10 +249,20 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
       if (instruction) continueNavigation(prompt)
       return 'Finish or discard the pending review before switching workspaces.'
     }
+    const target = new URL(decision.path, window.location.origin)
+    const query = new URLSearchParams(search)
+    const alreadyOpen = pathname === target.pathname &&
+      Array.from(target.searchParams).every(([key, value]) => query.get(key) === value) &&
+      (decision.kind !== 'editor' || aiContext.surface === 'event-editor')
+    if ('implicit' in request && request.implicit && alreadyOpen && synchronize) return
     if (decision.kind === 'review') {
-      if (instruction) continueNavigation(instruction)
+      const resume = (route: string) => {
+        if (route.split('?')[0] !== target.pathname) return
+        continueNavigation({path:decision.path, editor:false, instruction,
+          ...(intendedUse ? {intendedUse} : {})})
+      }
       return owner.flow.handleAgentAction({action:'open-surface',surface:decision.surface,
-        target:{kind:'record', id:decision.id}}) ?? null
+        target:{kind:'record', id:decision.id}}, instruction ? resume : undefined) ?? null
     }
     if (instruction) continueNavigation({
       path: decision.path, editor: decision.kind === 'editor', instruction,
@@ -264,7 +274,7 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
       navigate(decision.path)
     }
     return null
-  }, [bookmarked, continueNavigation, navigate, pathname, registry, runtime])
+  }, [bookmarked, continueNavigation, navigate, pathname, registry, runtime, search, synchronize])
   const session = useOwnedSurfaceChat({ ...options, prepareProjectEditor, routeChatCommand })
   runtime.current = session
   const latest = useRef(session)

@@ -4,12 +4,17 @@ import { surfaceRoute } from '../shared/surfaces/surfaceRoute'
 
 export type NavigationDecision =
   | { kind: 'route' | 'editor'; path: string }
-  | { kind: 'review'; surface: string; id: string }
+  | { kind: 'review'; surface: string; id: string; path: string }
   | { kind: 'question'; message: string }
 
 const normalize = (text: string) => text.trim().toLowerCase().replace(/[\s·-]+/g, ' ')
 const prefix = /^(?:take me to|navigate to|go to|open|show(?: me)?|return to|switch to) (?:the |a |an )?/
 const safeId = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+
+function commandText(prompt: string) {
+  return normalize(prompt).replace(/[.!?]+$/, '').trim().replace(/’/g, "'")
+    .replace(/^(?:(?:can|could|would) you |let's )?(?:please )?/, '')
+}
 
 function fields(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -21,8 +26,7 @@ export function resolveChatNavigation(
   prompt: string, registry: SurfaceSpec[], pathname: string,
   context: Record<string, unknown>, scope?: string,
 ): NavigationDecision | undefined {
-  const command = normalize(prompt).replace(/[.!?]+$/, '').trim()
-    .replace(/^(?:(?:can|could|would) you |let['’]s )?(?:please )?/, '')
+  const command = commandText(prompt)
   const term = prefix.test(command) ? command.replace(prefix, '') : ''
   const suffix = term.match(/ for (?:this|(?:the )?current) (run|project)$/)
   const name = suffix ? term.slice(0, suffix.index) : term
@@ -94,9 +98,9 @@ export function resolveChatNavigation(
     if (ids.size !== 1 || !id || !safeId.test(id)) {
       return {kind:'question',message:`Which ${type} should I use for ${spec.label}?`}
     }
-    if (spec.navigationReview) return {kind:'review',surface:spec.id,id}
     const route = surfaceRoute({surface:spec.id,active:{objectType:type,objectId:id}},registry)
     if (!route) return
+    if (spec.navigationReview) return {kind:'review',surface:spec.id,id,path:route}
     path = route
   }
   if (spec.navigationReview || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path)) return
@@ -135,8 +139,32 @@ export function resolveChatNavigation(
 // the original text keeps casing, punctuation and line breaks in the work.
 export function resolveChatRequest(...args: Parameters<typeof resolveChatNavigation>) {
   const [prompt, ...context] = args
+  const [registry] = context
   const whole = resolveChatNavigation(...args)
   if (whole) return {decision: whole, instruction: ''}
+  // An implicit request is work in its own right. Preserve every word,
+  // including any subsequent clauses, and only match declared leading verbs.
+  const text = commandText(prompt)
+  const stay = /\b(?:do not|don't|without|never) (?:open|navigat|switch|go|leav|chang|mov)|\b(?:stay here|stay on|stay in|instead of)\b/.test(text)
+  const otherScope = /\b(?:STU|RUN)-[a-z0-9_-]+|\b(?:another|different|other) (?:run|project)\b/i.test(prompt)
+  if (!stay && !otherScope) {
+    const targets = registry.flatMap(spec => {
+      const nav = spec.chatNavigation
+      const starts = (phrases?: string[]) => phrases?.some(phrase => {
+        const key = commandText(phrase)
+        return text === key || text.startsWith(key + ' ') || text.startsWith(key + ',')
+      })
+      if (starts(nav?.editorWorkPrefixes) && nav?.editorNames?.[0]) return [nav.editorNames[0]]
+      return starts(nav?.workPrefixes) ? [spec.id] : []
+    })
+    if (targets.length > 1) {
+      return {decision:{kind:'question' as const, message:'Which workspace did you mean? ' + targets.join(' / ')}, instruction:prompt}
+    }
+    if (targets[0]) {
+      const decision = resolveChatNavigation('open ' + targets[0], ...context)
+      if (decision) return {decision, instruction:prompt, implicit:true}
+    }
+  }
   const separators = prompt.slice(0, 200).matchAll(/(?:(?:[;,:]|\.(?=\s))\s*(?:(?:and\s+)?then\s+|and\s+)?|\s+(?:and(?:\s+then)?|then)\s+|\n+)/gi)
   for (const match of Array.from(separators).reverse()) {
     const before = prompt.slice(0, match.index).trim()
