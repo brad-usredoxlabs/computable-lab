@@ -134,6 +134,7 @@ function ProjectWorkspaceDoor({ studyId, observation }: { studyId: string; obser
       recordDraftTarget: {recordId:activeTab?.kind==='record-edit'?activeTab.recordId:studyId},
       ...(draftDeck ? { draftDeck } : {}),
       activeTabKind: activeTab?.kind ?? null,
+      ...(activeTab && 'runId' in activeTab && activeTab.runId ? { runId: activeTab.runId } : {}),
       ...(activeTab?.kind === 'pdf' || activeTab?.kind === 'document'
         ? { activeArtifactId: activeTab.artifactId }
         : {}),

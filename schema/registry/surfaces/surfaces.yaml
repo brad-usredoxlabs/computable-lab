@@ -60,7 +60,7 @@ surfaces:
     selectableKinds: [well, cell, event, material]
     aiRole: "search selection → AI context"
   - id: run-plan
-    chatNavigation: {"names": ["run plan", "protocol planning", "planning mode"], "query": "mode=protocol-planning"}
+    chatNavigation: {"names": ["run plan", "protocol planning", "planning mode"], "query": "mode=protocol-planning", "contextQuery": {"protocolId": "protocol"}}
     label: "Run · Plan"
     path: "/runs/:runId"
     params:
@@ -69,7 +69,7 @@ surfaces:
     selectableKinds: [event, well, material, protocol-step]
     aiRole: "protocol localization & planning"
   - id: run-design
-    chatNavigation: {"names": ["design mode", "run design"], "query": "mode=plan"}
+    chatNavigation: {"names": ["design mode", "run design"], "query": "mode=plan", "contextQuery": {"protocolId": "protocol"}}
     label: "Run · Design"
     path: "/runs/:runId"
     params:
@@ -78,7 +78,7 @@ surfaces:
     selectableKinds: [event, well, material]
     aiRole: "event-graph editing"
   - id: run-execute
-    chatNavigation: {"names": ["execute mode", "execution view"], "query": "mode=execute"}
+    chatNavigation: {"names": ["execute mode", "execution view"], "query": "mode=execute", "contextQuery": {"protocolId": "protocol"}}
     label: "Run · Execute"
     path: "/runs/:runId"
     params:
@@ -87,7 +87,7 @@ surfaces:
     selectableKinds: [event, well, material]
     aiRole: "batch execution"
   - id: results
-    chatNavigation: {"names": ["run results", "data acquisition", "run data"], "query": "section=acquisition"}
+    chatNavigation: {"names": ["run results", "data acquisition", "run data"], "query": "section=acquisition", "contextQuery": {"protocolId": "protocol"}}
     label: "Results"
     path: "/runs/:runId"
     params:
@@ -141,7 +141,7 @@ surfaces:
     selectableKinds: [material, vendor-product]
     aiRole: "Find materials using the shared material search; explicit acceptance saves a concept or product and returns to the interrupted instruction."
   - id: ingestion
-    chatNavigation: {"names": ["add source", "source intake"]}
+    chatNavigation: {"names": ["add source", "source intake"], "contextQuery": {"studyId": "studyId"}}
     label: "Ingestion"
     path: "/ingestion"
     scopedSurface:
@@ -151,7 +151,7 @@ surfaces:
     selectableKinds: [material, labware]
     aiRole: "source documents and extraction jobs"
   - id: protocol-review
-    chatNavigation: {"names": ["document review"]}
+    chatNavigation: {"names": ["document review"], "recordPrefix": "VPDF-", "contextQuery": {"runId": "runId"}}
     aliases: [ingestion review]
     label: "Protocol review"
     path: "/ingestion/vendor-pdf/:recordId"
@@ -184,7 +184,7 @@ surfaces:
     selectableKinds: [oligo-spec]
     aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
   - id: paper-intake
-    chatNavigation: {"names": ["paper intake", "research paper", "paper search"], "commands": ["find a paper"]}
+    chatNavigation: {"names": ["paper intake", "research paper", "paper search"], "commands": ["find a paper"], "contextQuery": {"studyId": "studyId", "runId": "runId", "paperId": "paper", "pinnedRevision": "paperVersion"}}
     aliases: [paper ingestion, research paper intake, ingestion]
     taskAdapter: paper-intake
     label: Paper Intake
@@ -193,7 +193,7 @@ surfaces:
     selectableKinds: [paper-source, paper-claim-draft]
     aiRole: Paper ingestion and literature PDF intake. Open this surface without a target to choose a paper, download a scientific paper by DOI or URL, summarize its claims, edit ontology bindings and review PDF evidence. No project is required.
   - id: sequence-library
-    chatNavigation: {"names": ["sequence library"]}
+    chatNavigation: {"names": ["sequence library"], "contextQuery": {"studyId": "project"}}
     taskAdapter: sequence-library
     label: "Sequence Library"
     aliases: [download sequences, sequence download, sequences to download, retrieve sequences]

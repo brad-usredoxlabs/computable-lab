@@ -11,6 +11,10 @@ const normalize = (text: string) => text.trim().toLowerCase().replace(/[\s·-]+/
 const prefix = /^(?:take me to|navigate to|go to|open|show(?: me)?|return to|switch to) (?:the |a |an )?/
 const safeId = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
+function fields(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
 // Resolve whole commands only. A mention, an instruction after the name, or a
 // record supplied in prose belongs to the normal chat and compiler path.
 export function resolveChatNavigation(
@@ -22,18 +26,29 @@ export function resolveChatNavigation(
   const term = prefix.test(command) ? command.replace(prefix, '') : ''
   const suffix = term.match(/ for (?:this|(?:the )?current) (run|project)$/)
   const name = suffix ? term.slice(0, suffix.index) : term
-  function bindings(field: string, type: string) {
+  const workspace = fields(context.workspace)
+  const settled = workspace.state === 'resolved'
+  const unavailable = workspace.state === 'inaccessible' || workspace.state === 'unknown-relationship'
+
+  // Compare independent sources. A thread can anchor a required destination
+  // but cannot file a new object under a project or attach it to a run.
+  function bindings(field: string, type: string, recordPrefix?: string, includeScope = true) {
     const ids = new Set<string>()
-    // Only accept typed bindings. Never construct URLs from free-form IDs.
     for (const source of registry) {
       if (source.params?.[field] !== type) continue
-      const value = matchPath(source.path, pathname)?.params[field]
+      const value = matchPath({path: source.path, end: false}, pathname)?.params[field]
       if (value) ids.add(value)
     }
-    const local = context[field]
-    if (typeof local === 'string' && field !== 'recordId' && field !== 'nodeType') ids.add(local)
-    if (type === 'project' && scope?.startsWith('STU-')) ids.add(scope)
-    if (type === 'run' && scope?.startsWith('RUN-')) ids.add(scope)
+    for (const owner of settled ? [context, workspace] : [context]) {
+      const value = owner[field]
+      if (typeof value !== 'string' || !value || field === 'nodeType') continue
+      if (field === 'recordId' && (!recordPrefix || !value.startsWith(recordPrefix))) continue
+      ids.add(value)
+    }
+    if (includeScope && !unavailable && workspace.state !== 'loading') {
+      if (type === 'project' && scope?.startsWith('STU-')) ids.add(scope)
+      if (type === 'run' && scope?.startsWith('RUN-')) ids.add(scope)
+    }
     return ids
   }
 
@@ -52,7 +67,9 @@ export function resolveChatNavigation(
       if (!destination?.chatNavigation || !type) return []
       if (bindings(scoped.scopeField, type).size) spec = destination
     }
-    if (suffix && !Object.values(spec.params ?? {}).includes(suffix[1]!)) return []
+    const query = spec.chatNavigation?.contextQuery
+    if (suffix && !Object.values(spec.params ?? {}).includes(suffix[1]!) &&
+        !query?.[suffix[1] === 'run' ? 'runId' : 'studyId']) return []
     return [{spec,editor}]
   })
   if (!matches.length) return
@@ -61,12 +78,18 @@ export function resolveChatNavigation(
   }
   const {spec,editor} = matches[0]!
   const nav = spec.chatNavigation!
+  if (workspace.state === 'loading' && (spec.params || nav.contextQuery)) {
+    return {kind:'question', message:'The workspace is still loading. Try again when it opens.'}
+  }
+  if (unavailable && (spec.params || suffix)) {
+    return {kind:'question', message:'I couldn’t verify the active workspace. Select an accessible target first.'}
+  }
   const params = Object.entries(spec.params ?? {})
   let path = nav.entryPath ?? spec.path
   if (params.length) {
     if (params.length !== 1 || nav.entryPath) return
     const [field,type] = params[0]!
-    const ids = bindings(field, type)
+    const ids = bindings(field, type, nav.recordPrefix)
     const id = [...ids][0]
     if (ids.size !== 1 || !id || !safeId.test(id)) {
       return {kind:'question',message:`Which ${type} should I use for ${spec.label}?`}
@@ -77,6 +100,33 @@ export function resolveChatNavigation(
     path = route
   }
   if (spec.navigationReview || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path)) return
-  if (nav.query) path += '?' + nav.query
+  const query = new URLSearchParams(nav.query)
+  const protocol = fields(context.attachedProtocol)
+  for (const [field, key] of Object.entries(nav.contextQuery ?? {})) {
+    if (unavailable) continue
+    if (field === 'studyId' || field === 'runId') {
+      const type = field === 'studyId' ? 'project' : 'run'
+      const ids = bindings(field, type, undefined, false)
+      const id = [...ids][0]
+      if (ids.size > 1 || (id && !safeId.test(id)) || (!id && suffix?.[1] === type)) {
+        return {kind:'question', message:`Which ${type} should I use for ${spec.label}?`}
+      }
+      if (id) query.set(key, id)
+    } else if (field === 'protocolId') {
+      // A pinned revision must never silently become the editable latest version.
+      if (protocol.readOnly || protocol.revisionRef) {
+        return {kind:'question', message:'This run view cannot keep the pinned protocol revision. Open the run without it?'}
+      }
+      if (typeof protocol.recordId === 'string' &&
+          safeId.test(protocol.recordId) && bindings('runId', 'run', undefined, false).size === 1) {
+        query.set(key, protocol.recordId)
+      }
+    } else if (settled && (field === 'paperId' || field === 'pinnedRevision') &&
+        typeof workspace.paperId === 'string' && safeId.test(workspace.paperId)) {
+      const value = workspace[field]
+      if (typeof value === 'string' && value) query.set(key, value)
+    }
+  }
+  if (query.size) path += '?' + query.toString()
   return {kind:editor?'editor':'route',path}
 }

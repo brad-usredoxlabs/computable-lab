@@ -12,7 +12,7 @@ it.each([
   ['Take me to the sequence library', '/sequences/library'],
   ["Let's create a material", '/ingestion/materials'],
   ['Open equipment registration', '/record/new/equipment'],
-  ['Let’s find a paper', '/literature/paper-intake'],
+  ['Let’s find a paper', '/literature/paper-intake?runId=RUN-1'],
   ['Show results', '/runs/RUN-1?section=acquisition'],
   ['Open run plan', '/runs/RUN-1?mode=protocol-planning'],
   ['Switch to design mode', '/runs/RUN-1?mode=plan'],
@@ -56,4 +56,45 @@ it('uses the registered reviewed destination for scoped intake', () => {
   expect(resolve('Open source intake')).toEqual({kind:'route', path:'/ingestion'})
   expect(resolve('Open source intake', {}, '/runs/RUN-1'))
     .toEqual({kind:'review',surface:'protocol-workbench',id:'RUN-1'})
+})
+
+const workspace = {state:'resolved', studyId:'STU-A', runId:'RUN-B'}
+
+it('follows the active project and run only where declared', () => {
+  expect(resolve('open sequence library for this project', {workspace}))
+    .toEqual({kind:'route', path:'/sequences/library?project=STU-A'})
+  expect(resolve('open plate layout', {workspace}))
+    .toEqual({kind:'editor', path:'/project/STU-A'})
+  expect(resolve('open protocol workbench', {workspace}))
+    .toEqual({kind:'review', surface:'protocol-workbench', id:'RUN-B'})
+  expect(resolve('open equipment registration', {workspace}))
+    .toEqual({kind:'route', path:'/record/new/equipment'})
+  expect(resolve('open sequence library', {}, '/ingestion', 'STU-previous'))
+    .toEqual({kind:'route', path:'/sequences/library'})
+})
+
+it('uses nested routes and keeps the attached protocol on a run mode change', () => {
+  expect(resolve('show results', {attachedProtocol:{recordId:'PRO-1'}}, '/runs/RUN-B/editor/deck'))
+    .toEqual({kind:'route', path:'/runs/RUN-B?section=acquisition&protocol=PRO-1'})
+  expect(resolve('show results', {workspace, attachedProtocol:{recordId:'PRO-1',readOnly:true}})?.kind)
+    .toBe('question')
+  expect(resolve('open sequence library', {}, '/project/STU-A/event-graph/EG-1'))
+    .toEqual({kind:'route', path:'/sequences/library?project=STU-A'})
+})
+
+it('keeps paper revisions paired with their paper and limits document navigation to vendor PDFs', () => {
+  expect(resolve('open paper intake', {workspace:{...workspace,paperId:'PAP-2',pinnedRevision:'v:3'}}))
+    .toEqual({kind:'route', path:'/literature/paper-intake?studyId=STU-A&runId=RUN-B&paper=PAP-2&paperVersion=v%3A3'})
+  expect(resolve('open document review', {workspace:{...workspace,recordId:'VPDF-ab'}}))
+    .toEqual({kind:'route', path:'/ingestion/vendor-pdf/VPDF-ab?runId=RUN-B'})
+  expect(resolve('open document review', {recordId:'STU-A'})?.kind).toBe('question')
+})
+
+it('does not mix stale or conflicting bindings', () => {
+  for (const state of ['loading','unknown-relationship','inaccessible']) {
+    expect(resolve('show results',{workspace:{...workspace,state}},'/', 'RUN-B')?.kind).toBe('question')
+  }
+  expect(resolve('open sequence library',{workspace},'/project/STU-other')?.kind).toBe('question')
+  expect(resolve('show results',{workspace},'/runs/RUN-other')?.kind).toBe('question')
+  expect(resolve('open sequence library for this project')?.kind).toBe('question')
 })

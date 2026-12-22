@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { parse } from 'yaml'
 import registryYaml from '../../../../schema/registry/surfaces/surfaces.yaml?raw'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ThemeProvider } from '../../shared/shell/useTheme'
 import { OpenTabsProvider } from '../../shared/shell/OpenTabsContext'
 import { AiPanelProvider } from '../../shared/context/AiPanelContext'
@@ -104,6 +104,10 @@ import { streamAssist } from '../../shared/api/aiClient'
 import { loadSurfaceRegistry } from '../../shared/surfaces/registry'
 import { ProjectWorkspacePage } from './ProjectWorkspacePage'
 
+function LibraryDestination() {
+  return <h1>Library destination{useLocation().search}</h1>
+}
+
 function renderHost(shared=false, initial='/project/STU-1') {
   return render(
     <MemoryRouter initialEntries={[initial]}>
@@ -112,7 +116,7 @@ function renderHost(shared=false, initial='/project/STU-1') {
           <AiPanelProvider>
             {shared ? <SurfaceChatSessionProvider>
               <Routes>
-                <Route path="/sequences/library" element={<h1>Library destination</h1>} />
+                <Route path="/sequences/library" element={<LibraryDestination />} />
                 <Route path="/ingestion" element={<HarnessChatPane />} />
                 <Route path="/project/:studyId" element={<ProjectWorkspacePage />} />
               </Routes>
@@ -237,16 +241,19 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
     expect(screen.queryByText('Propose experiment')).toBeNull()
   })
 
-  it('switches panes from the shared composer without inference', async () => {
+  it.each([
+    ['/ingestion', ''],
+    ['/project/STU-1', '?project=STU-1'],
+  ])('switches panes from %s with only the active project and no inference', async (initial, search) => {
     await loadSurfaceRegistry()
     vi.mocked(streamAssist).mockClear()
     window.sessionStorage.setItem('cl.ai-active-conversation', JSON.stringify({endpoint:'browser',scope:'STU-1'}))
-    renderHost(true, '/ingestion')
+    renderHost(true, initial)
     const input = await screen.findByLabelText('Message')
     await waitFor(() => expect(input).toBeEnabled())
     fireEvent.change(input,{target:{value:'Take me to the sequence library'}})
     fireEvent.click(screen.getByRole('button',{name:'Send'}))
-    expect(await screen.findByText('Library destination')).toBeTruthy()
+    expect(await screen.findByText('Library destination' + search)).toBeTruthy()
     expect(streamAssist).not.toHaveBeenCalled()
   })
 

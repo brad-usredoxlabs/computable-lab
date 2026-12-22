@@ -72,6 +72,13 @@ properties:
               items: {type: string, minLength: 1}
             commands: *chatNames
             editorNames: *chatNames
+            recordPrefix: {type: string, pattern: '^[A-Za-z0-9]+-$'}
+            contextQuery:
+              description: Map known workspace identifiers to query parameters supported by this destination.
+              type: object
+              propertyNames:
+                enum: [studyId, runId, protocolId, paperId, pinnedRevision]
+              additionalProperties: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9]*$'}
             entryPath: {type: string, pattern: '^/[A-Za-z0-9/_-]+$'}
             query: {type: string, pattern: '^[a-zA-Z]+=[a-zA-Z0-9_-]+$'}
         aliases:

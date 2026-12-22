@@ -246,3 +246,12 @@ describe('WorkspaceContextChat — the payload mirrors the strip (integration)',
     expect(workspaceChatScope(loading)).toBeUndefined()
   })
 })
+it('only carries a resolved authorized parent when the page supplies no project', () => {
+  const tab: WorkspaceTab = {id:'run', kind:'run', runId:'RUN-1', title:'Run'}
+  const context = stripView(tab)
+  const parent = {studyId:'STU-parent', relationship:'authorized' as const}
+  expect(workspaceChatIdentifiers({...context, parent}).studyId).toBe('STU-parent')
+  expect(workspaceChatIdentifiers({...context, parent, state:'loading'}).studyId).toBeUndefined()
+  expect(workspaceChatIdentifiers({...context, parent:{...parent, relationship:'denied'}}).studyId).toBeUndefined()
+  expect(workspaceChatIdentifiers({...stripView(tab, {studyId:'STU-page'}), parent}).studyId).toBe('STU-page')
+})

@@ -37,6 +37,8 @@ export function workspaceChatIdentifiers(context: ResolvedWorkspaceContext): Wor
   }
   const p = context.pageOwned
   if (p.studyId) ids.studyId = p.studyId
+  else if (context.state === 'resolved' && context.parent?.relationship === 'authorized' && context.parent.studyId)
+    ids.studyId = context.parent.studyId
   if (p.runId) ids.runId = p.runId
   if (p.analysisOwner) ids.analysisOwner = p.analysisOwner
   if (p.paperId) ids.paperId = p.paperId
