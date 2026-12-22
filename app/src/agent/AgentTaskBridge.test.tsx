@@ -53,3 +53,23 @@ it('restores project questions on an empty pane without an editor or a route cha
    await waitFor(()=>expect(receive).toHaveBeenCalledTimes(1))
  }finally{task.view=original}
 })
+
+it('recovers an ingestion canvas only in its own project editor',async()=>{
+ const original=task.view
+ const receive=vi.fn().mockResolvedValue(undefined)
+ const session={chat:{threadId:'original',previewEvents:[],receiveTaskContinuation:receive}} as unknown as SurfaceChat
+ const payload={deliveryId:'pending',prompt:'Navigate to the plate layout view',result:{success:true,events:[{event_type:'create_container'}]}}
+ const state={...original.state,binding:{endpoint:'browser',scope:'STU-one',threadId:'original'},
+   activeTaskId:'TASK-one',tasks:[{taskId:'TASK-one',status:'active',actions:[],context:{conversationProjectId:'STU-one'}}]}
+ const projection={originRoute:'/ingestion',taskId:'TASK-one',delivery:{mode:'preview',payload}}
+ const show=(route:string)=>render(<MemoryRouter initialEntries={[route]}><AgentTaskBridge session={session}
+   options={{endpoint:'browser',scope:'STU-one',aiContext:{surface:'event-editor',summary:'Editor',surfaceContext:{}},onProposalDrafted:vi.fn()}} ready /></MemoryRouter>)
+ try{
+   Object.assign(task,{view:{state,projection}})
+   show('/project/STU-other').unmount()
+   expect(receive).not.toHaveBeenCalled()
+   show('/ingestion')
+   await waitFor(()=>expect(receive).toHaveBeenCalledTimes(1))
+   expect(receive).toHaveBeenCalledWith(payload,{conversationId:'CNV-one',taskId:'TASK-one'},'preview')
+ }finally{task.view=original}
+})

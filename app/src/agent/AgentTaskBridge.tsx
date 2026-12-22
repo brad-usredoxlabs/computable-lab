@@ -1,5 +1,6 @@
 import {useEffect,useRef} from 'react'
-import {useLocation} from 'react-router-dom'
+import {pendingProjectCanvas} from './projectEditorRequest'
+import {useLocation,useNavigate} from 'react-router-dom'
 import {useAgentTask} from './AgentTaskProvider'
 import type {SurfaceChat} from './useOwnedSurfaceChat'
 import type {UseAiChatOptions} from '../shared/hooks/useAiChat'
@@ -8,6 +9,7 @@ import {setThreadTabId} from '../shared/api/aiThreadClient'
 /** Project a server-owned continuation only after its conversation and native
  * editor have attached. The reviewed graph remains a proposal until Accept. */
 export function AgentTaskBridge({session,options,ready,retained=false}:{session:SurfaceChat;options:UseAiChatOptions;ready:boolean;retained?:boolean}){
+  const navigate=useNavigate()
   const task=useAgentTask(),location=useLocation(),delivering=useRef(new Set<string>()),delivered=useRef(new Set<string>())
   const state=task?.view?.state,binding=state?.binding
   const connected=useRef('')
@@ -53,7 +55,16 @@ export function AgentTaskBridge({session,options,ready,retained=false}:{session:
     const action=active?.actions.at(-1),delivery=projected?.payload??action?.continuation??(!active?.actions.length?active?.chatTurn?.delivery:undefined),mode=projected?.mode??'preview'
     if(!active||active.taskId!==task.view.projection.taskId||!delivery||active.currentActionId&&mode!=='dialogue')return
     const origin=new URL(task.view.projection.originRoute,window.location.origin)
-    const atOrigin=location.pathname===origin.pathname
+    const canvas=pendingProjectCanvas(task.view,session.chat.threadId)
+    if(canvas && location.pathname==='/ingestion' && location.pathname===origin.pathname &&
+       !session.chat.previewEvents.length && !new URLSearchParams(location.search).has('agentInspect')){
+      const params=new URLSearchParams({agentConversation:state.conversationId,agentTask:active.taskId})
+      navigate(canvas.project+'?'+params)
+      return
+    }
+    const atOrigin=location.pathname===origin.pathname || Boolean(canvas && location.pathname===canvas.project &&
+      options.aiContext.surface==='event-editor' && !options.aiContext.surfaceContext.eventGraphId &&
+      !options.aiContext.surfaceContext.runId)
     const result=delivery.result
     const shared=session.chat.projectConversation && !active.currentActionId &&
       !result.events?.length && !result.labwareAdditions?.length && !result.recordCreations?.length &&
@@ -82,6 +93,6 @@ export function AgentTaskBridge({session,options,ready,retained=false}:{session:
     restore().then(()=>{if(generation===selected.current)delivered.current.add(key)})
       .catch(cause=>{if(generation===selected.current)task.reportError((cause as Error).message)})
       .finally(()=>{delivering.current.delete(key)})
-  },[task,state,binding,matchesThread,ready,retained,options.onProposalDrafted,session.chat,options.endpoint,options.scope,location.pathname])
+  },[task,state,binding,matchesThread,ready,retained,options.onProposalDrafted,session.chat,options.endpoint,options.scope,location.pathname,location.search,navigate,options.aiContext])
   return null
 }

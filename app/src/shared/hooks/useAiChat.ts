@@ -545,6 +545,7 @@ export interface AiProposalDraft {
 export type AddLabwareFromRecordHandler = (record: Record<string, unknown>, addition?: AiLabwareAddition) => void
 
 export interface UseAiChatOptions {
+  prepareProjectEditor?: (prompt: string, signal: AbortSignal) => Promise<void> | undefined
   /** Page-level AI context — determines surface and context payload. */
   aiContext: AiContext
   /**
@@ -819,7 +820,7 @@ export function unionClarificationAnswers(
   return out
 }
 
-export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
+export function useAiChat({ prepareProjectEditor, aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [isAccepting, setIsAccepting] = useState(false)
@@ -1813,7 +1814,13 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       try {
       abortRef.current = controller
 
+      if (!options?.clarificationAnswers?.length && !options?.materialReturn && !options?.labwareReturn && !boundTurn?.actionId) {
+        const opening = prepareProjectEditor?.(prompt, controller.signal)
+        if (opening) await opening
+      }
       await waitForNextPaint()
+      if (!stillSelected()) return
+      controller.signal.throwIfAborted()
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
@@ -2747,7 +2754,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         }
       }
     },
-    [isStreaming, isThreadLoading, endpoint, previewEvents, messages, selectedLevel, thinkingMode]
+    [isStreaming, isThreadLoading, endpoint, previewEvents, messages, selectedLevel, thinkingMode, prepareProjectEditor]
   )
 
   // ------------------------------------------------------------------

@@ -23,7 +23,7 @@ import {
   type WorkspaceTab,
 } from './types'
 import { useWorkspace, WorkspaceProvider } from './WorkspaceContext'
-import { useRef, useEffect } from 'react'
+import { StrictMode, useRef, useEffect } from 'react'
 
 afterEach(() => {
   cleanup()
@@ -65,6 +65,23 @@ function Consumer() {
 }
 
 describe('WorkspaceProvider', () => {
+  it('keeps the newly opened deck when an earlier workspace load finishes late', async () => {
+    const state = defaultWorkspaceState('STU-1')
+    let finish!: () => void
+    const stale = new Promise<{state: WorkspaceState}>(resolve => { finish = () => resolve({state}) })
+    const load = vi.fn().mockReturnValueOnce(stale).mockResolvedValue({state})
+    render(<StrictMode>
+      <WorkspaceProvider studyId="STU-1" loadFn={load} saveFn={vi.fn()}>
+        <Consumer />
+      </WorkspaceProvider>
+    </StrictMode>)
+    await waitFor(() => expect(screen.getByTestId('ready')).toHaveTextContent('ready'))
+    expect(load).toHaveBeenCalledTimes(2)
+    act(() => screen.getByTestId('open-deck').click())
+    await act(async () => { finish(); await stale })
+    expect(screen.getByTestId('active-tab')).toHaveTextContent('deck-1')
+  })
+
   it('loads initial state from the server on mount', async () => {
     const state: WorkspaceState = {
       ...defaultWorkspaceState('STU-000001'),

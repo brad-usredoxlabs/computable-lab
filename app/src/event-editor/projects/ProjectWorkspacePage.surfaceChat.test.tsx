@@ -96,19 +96,25 @@ vi.mock('../../agent/useSurfaceChat', async (importOriginal) => {
 import { apiClient } from '../../shared/api/client'
 import { twoSites } from '../../knowledge/inquiry/example'
 import { appendThreadMessage } from '../../shared/api/aiThreadClient'
+import { HarnessChatPane } from '../../agent/HarnessChatPane'
 import { SurfaceChatSessionProvider } from '../../agent/SurfaceChatSession'
 import { streamAssist } from '../../shared/api/aiClient'
 import { ProjectWorkspacePage } from './ProjectWorkspacePage'
 
-function renderHost(shared=false) {
+function renderHost(shared=false, initial='/project/STU-1') {
   return render(
-    <MemoryRouter initialEntries={['/project/STU-1']}>
+    <MemoryRouter initialEntries={[initial]}>
       <ThemeProvider>
         <OpenTabsProvider>
           <AiPanelProvider>
-            <Routes>
-              <Route path="/project/:studyId" element={shared ? <SurfaceChatSessionProvider><ProjectWorkspacePage /></SurfaceChatSessionProvider> : <ProjectWorkspacePage />} />
-            </Routes>
+            {shared ? <SurfaceChatSessionProvider>
+              <Routes>
+                <Route path="/ingestion" element={<HarnessChatPane />} />
+                <Route path="/project/:studyId" element={<ProjectWorkspacePage />} />
+              </Routes>
+            </SurfaceChatSessionProvider> : <Routes>
+              <Route path="/project/:studyId" element={<ProjectWorkspacePage />} />
+            </Routes>}
           </AiPanelProvider>
         </OpenTabsProvider>
       </ThemeProvider>
@@ -123,6 +129,7 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
   })
   afterEach(() => {
     cleanup()
+    window.sessionStorage.removeItem('cl.ai-active-conversation')
     window.localStorage.clear()
   })
 
@@ -226,13 +233,21 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
     expect(screen.queryByText('Propose experiment')).toBeNull()
   })
 
-  it('opens the editor for an explicit request before sending the project turn', {timeout:30000},async()=>{
+  it.each(['/ingestion','/project/STU-1'])('opens the editor from %s before sending the project turn', {timeout:30000},async(initial)=>{
     vi.mocked(streamAssist).mockClear().mockImplementationOnce(async function*(){
       yield {type:'done',result:{success:true,events:[
         {eventId:'pending',event_type:'create_container',details:{slot:'target',labwareType:'96-well-plate'}}
       ]}} as never
     })
-    renderHost(true)
+    window.sessionStorage.setItem('cl.ai-active-conversation', JSON.stringify({endpoint:'browser',scope:'STU-1'}))
+    if(initial==='/ingestion') {
+      // A saved canvas is open before the project's default landing effect.
+      const state=defaultWorkspaceState('STU-1')
+      state.activeTabId='tab-deck-chat-previous'
+      state.tabs.push({id:state.activeTabId,kind:'deck',title:'Plate layout',eventGraphId:''})
+      vi.mocked(apiClient.loadWorkspace).mockResolvedValueOnce({state:{...state,version:2,rightPaneMode:'ai'}})
+    }
+    renderHost(true, initial)
     const input=await screen.findByLabelText('Message')
     await waitFor(()=>expect(input).toBeEnabled())
     const prompt='Can you navigate to the plate layout view and do a review?'

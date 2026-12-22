@@ -3,7 +3,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import {parse} from 'yaml'
 import hostsYaml from '../../../config/chat/chat-hosts.yaml?raw'
 const nativeHosts=(parse(hostsYaml).hosts as Array<{route:string;ghost_mount?:boolean}>).filter(host=>host.ghost_mount).map(host=>host.route.split(/\s+/)[0])
-import {matchPath, useLocation } from 'react-router-dom'
+import { requestsProjectEditor } from './projectEditorRequest'
+import {matchPath, useLocation, useNavigate } from 'react-router-dom'
 import type { UseAiChatOptions } from '../shared/hooks/useAiChat'
 import type { ApplianceEndpoint } from '../shared/api/aiThreadClient'
 import { setThreadTabId } from '../shared/api/aiThreadClient'
@@ -188,7 +189,31 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
 /** Only the runtime changes when a different scoped conversation is selected.
  * The routed page stays mounted. A journey detour retains the same binding. */
 function SessionRuntime({ options, runtime, synchronize, retained, bookmarked, expectedThread }: { options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null>; synchronize:boolean;retained:boolean;bookmarked:boolean;expectedThread:string|undefined }) {
-  const session = useOwnedSurfaceChat(options)
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const current = useRef(options)
+  current.current = options
+  const prepareProjectEditor = useCallback((prompt: string, signal: AbortSignal) => {
+    const { endpoint, scope } = current.current
+    if (bookmarked || endpoint !== 'browser' || !scope || !/^STU-[A-Za-z0-9_-]+$/.test(scope) ||
+        !requestsProjectEditor(prompt)) return
+    const target = '/project/' + scope
+    if (pathname !== target && !pathname.startsWith(target + '/')) navigate(target)
+    // The project route and its workspace are lazy. A paint can happen before
+    // the deck publishes either its context or its review callbacks.
+    return (async () => {
+      const deadline = Date.now() + 15000
+      while (Date.now() < deadline) {
+        signal.throwIfAborted()
+        const editor = current.current
+        if (editor.scope === scope && editor.endpoint === endpoint && editor.scopeStatus !== 'provisional' &&
+            editor.aiContext.surface === 'event-editor' && editor.onProposalDrafted && editor.onPreviewAccept) return
+        await new Promise(resolve => setTimeout(resolve, 40))
+      }
+      throw new Error('The project editor did not finish opening. No draft was requested.')
+    })()
+  }, [bookmarked, navigate, pathname])
+  const session = useOwnedSurfaceChat({ ...options, prepareProjectEditor })
   runtime.current = session
   const latest = useRef(session)
   latest.current = session

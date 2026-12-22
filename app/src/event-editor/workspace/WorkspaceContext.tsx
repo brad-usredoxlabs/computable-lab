@@ -126,11 +126,16 @@ export function WorkspaceProvider({
   // state changes (drag-resize).
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // StrictMode can start two loads for the same study. Only the newest
+  // request may publish state once the workspace is open for interaction.
+  const loadGeneration = useRef(0)
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current
     setError(null)
     try {
       const fn = loadFnRef.current ?? apiClient.loadWorkspace
       const result = await fn(studyId)
+      if (generation !== loadGeneration.current) return
       // The server may return WorkspaceStateApi (looser tab shape) — narrow
       // here. parseWorkspaceState on the server already validated, so we
       // trust the runtime shape.
@@ -147,6 +152,7 @@ export function WorkspaceProvider({
       dispatch({ type: 'replace', state: activated })
       setReady(true)
     } catch (err) {
+      if (generation !== loadGeneration.current) return
       const message = err instanceof Error ? err.message : String(err)
       setError(`Failed to load workspace: ${message}`)
       // Even on error, mark ready so the UI renders with the default state
@@ -160,6 +166,7 @@ export function WorkspaceProvider({
     setReady(false)
     dispatch({ type: 'replace', state: defaultWorkspaceState(studyId) })
     void load()
+    return () => { loadGeneration.current++ }
   }, [studyId, load])
 
   // Persist on every state change (after initial load), debounced.
