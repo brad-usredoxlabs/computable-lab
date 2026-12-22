@@ -145,10 +145,24 @@ function ContainerCard({
 }
 
 type Owner = { study: string | undefined; conversationId?: string; taskId?: string }
-type Projection = Owner & { identity: string; containers: Container[]; onRevise: (text: string) => void }
-type Review = Omit<Projection, 'onRevise'> & { drafts: Draft[] }
+type Projection = Owner & {
+  messageId?: string
+  requirements?: AiAgentResult['requirementsReview']
+  identity: string
+  containers: Container[]
+  onRevise: (text: string) => void
+}
+type Review = { past: Draft[][]; future: Draft[][] } & Omit<Projection, 'onRevise'> & { drafts: Draft[] }
 export const designTabId = 'conversation-design'
-type Deck = { study: string; identity: string; preview: EventEditorPreview; dismiss: () => void }
+export type Deck = {
+  review: Review
+  undo: () => void
+  redo: () => void
+  study: string
+  identity: string
+  preview: EventEditorPreview
+  dismiss: () => void
+}
 const ActiveDeck = createContext<Deck | null>(null)
 export function useConversationDeck(study?: string) {
   const deck = useContext(ActiveDeck)
@@ -219,7 +233,9 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
   const presented = useRef<string>()
   const attach = useCallback<Controls['attach']>((value) => {
     setReview((old) =>
-      old?.identity === value.identity ? old : { ...value, drafts: value.containers.map(initial) },
+      old?.identity === value.identity
+        ? old
+        : { ...value, past: [], future: [], drafts: value.containers.map(initial) },
     )
     setAttached(true)
     return () => setAttached(false)
@@ -230,8 +246,38 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
         (old) =>
           old && {
             ...old,
+            past: [...old.past.slice(-49), old.drafts],
+            future: [],
             drafts: old.drafts.map((d, i) => (i === index ? draft : d)),
           },
+      ),
+    [],
+  )
+  const undo = useCallback(
+    () =>
+      setReview((old) =>
+        old?.past.length
+          ? {
+              ...old,
+              drafts: old.past.at(-1)!,
+              past: old.past.slice(0, -1),
+              future: [old.drafts, ...old.future],
+            }
+          : old,
+      ),
+    [],
+  )
+  const redo = useCallback(
+    () =>
+      setReview((old) =>
+        old?.future.length
+          ? {
+              ...old,
+              drafts: old.future[0]!,
+              past: [...old.past, old.drafts],
+              future: old.future.slice(1),
+            }
+          : old,
       ),
     [],
   )
@@ -264,9 +310,17 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
   const deck = useMemo(
     () =>
       attached && open && review?.study && path === '/project/' + review.study
-        ? { identity: review.identity, study: review.study, preview: designPreview(review), dismiss }
+        ? {
+            review,
+            undo,
+            redo,
+            identity: review.identity,
+            study: review.study,
+            preview: designPreview(review),
+            dismiss,
+          }
         : null,
-    [review, attached, open, path, dismiss],
+    [review, attached, open, path, dismiss, undo, redo],
   )
   return (
     <DraftControls.Provider value={{ review, attach, edit, show }}>
@@ -276,14 +330,23 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
 }
 
 // Corrections stay in chat. The only plate renderer is the project deck.
-export function DraftLayout({ identity, containers, study, conversationId, taskId, onRevise }: Projection) {
+export function DraftLayout({
+  identity,
+  containers,
+  requirements,
+  messageId,
+  study,
+  conversationId,
+  taskId,
+  onRevise,
+}: Projection) {
   const controls = useContext(DraftControls)
   const attach = controls?.attach
   const deck = useConversationDeck(study)
   useLayoutEffect(() => {
     if (!attach || !study || !/^STU-[A-Za-z0-9_-]+$/.test(study)) return
-    return attach({ identity, containers, study, conversationId, taskId })
-  }, [attach, identity, study, containers, conversationId, taskId])
+    return attach({ identity, containers, requirements, messageId, study, conversationId, taskId })
+  }, [attach, identity, study, containers, requirements, messageId, conversationId, taskId])
   if (!controls || !study || controls.review?.identity !== identity) return null
   const drafts = controls.review.drafts
   const corrections = containers.flatMap((container, i) => {

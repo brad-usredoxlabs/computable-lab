@@ -88,3 +88,18 @@
 }
 .draft-layout summary { cursor: pointer; padding: .5rem 0; }
 .design-deck-status { display:flex; gap:.75rem; align-items:center; padding:.35rem .75rem; flex-wrap:wrap; font-size:.875rem; }
+.design-tools { padding: .75rem; overflow-y: auto; }
+.design-tools > div { margin-top: .7rem; }
+.design-tools button[aria-pressed=true] { outline: 2px solid currentColor; }
+.design-deck-status select { max-width: 14rem; }
+.right-pane__tools:has(.design-tools) { flex-shrink: 0; }
+.design-deck-status :is(button,select), .design-tools button {
+  border: 1px solid var(--cl-border);
+  border-radius: 6px;
+  padding: .3rem .55rem;
+  background: var(--cl-bg-elev);
+  color: inherit;
+  cursor: pointer;
+}
+.design-deck-status button:disabled { opacity: .5; cursor: default; }
+.design-deck-status button:enabled:hover, .design-tools button:hover { border-color: var(--cl-accent); }

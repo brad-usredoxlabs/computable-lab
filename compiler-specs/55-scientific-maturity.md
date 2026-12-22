@@ -22,11 +22,19 @@ When only inventory matches remain, chat retains the shorthand as a read-only dr
 
 ## Phase 3 visual preview
 
-On the Project tab, a new Explore or Design shorthand review with eligible container references opens **Plate layout · Draft** beside chat. **Back to project** hides the drawing. **Show draft layout** reopens it. An active journey retains its own view. This phase does not migrate existing chat turns or change the inventory workflow.
+On the Project tab, a new Explore or Design shorthand review with eligible container references opens **Design · Draft** in the project deck beside chat. **Close draft** hides the drawing. **Show draft layout** reopens it. An active journey retains its own view. This phase does not migrate existing chat turns or change the inventory workflow.
 
 The compiler projects container labels and their action roles into the saved turn. A slot that accepts both material and labware needs an explicit labware interpretation to appear as a container. Identical container labels share a drawing within the turn. Content labels remain separate per step. A highlighted position means the draft references that address. It carries no claim of occupancy, volume or verified identity. Unsupported, symbolic and out-of-grid selections stay visible in text.
 
 The editor uses the label's proposed grid or recognized well count when unambiguous. Otherwise choose a grid or enter rows and columns. The schematic has no physical dimensions. Changes to labels, contents and grids are temporary. **Add corrections to chat** puts the differences in the composer for review. Send the message to request a new compilation. The server supplies the preceding draft on a same-task revision after checking its sources, up to 16,000 characters. Reload restores the last submitted review. The drawing creates no inventory record, deck, event or command.
+
+### Review in the project deck
+
+The goal selects advisory quality guidance. Details shows the compiler’s current and deferred requirements for the last submitted turn. A change of goal in the composer affects the next message. It cannot supply evidence, grant authorization, waive policy or mark a revision as validated.
+
+The draft toolbar keeps a separate undo history for local edits. Protocol filters the highlighted references by step and shows only steps that mention a container. This view cannot replay or apply events. Switching right pane tools keeps chat and the draft open.
+
+For a revision, chat can use the live container labels, grids, contents, focused container, well selection and step as untrusted context. The server checks the prior message and draft before including a bounded observation. The compiler still decides whether a proposed change is valid.
 
 The remaining sections describe the target architecture.
 

@@ -25,7 +25,7 @@ import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { designTabId, useConversationDeck } from './DraftLayout'
-import { DesignDeckProjection } from '../EventEditorContext'
+import { DesignToolbar, DesignView, ObserveDesign, type Observation } from './DesignTools'
 import { useParams } from 'react-router-dom'
 import { AppShell } from '../../shared/shell'
 import {
@@ -63,6 +63,7 @@ import '../styles/eventEditor.css'
 import './ProjectWorkspacePage.css'
 
 export function ProjectWorkspacePage() {
+  const [observation, observe] = useState<Observation>()
   const { studyId, eventGraphId } = useParams<{
     studyId: string
     eventGraphId?: string
@@ -88,10 +89,12 @@ export function ProjectWorkspacePage() {
     >
       {/* L2-CHAT-UI-1 LEG C4 (CHATHOST-CONSOLIDATE-1): the ONE registrar
           (host="project-deck-tab"), page-level — renders nothing. */}
-      <ProjectWorkspaceDoor studyId={studyId} />
+      <ProjectWorkspaceDoor studyId={studyId} observation={observation} />
+      <ObserveDesign.Provider value={observe}>
       <InquiryConversationProvider key={studyId}>
         <WorkspaceShellHost studyId={studyId} autoOpenEventGraphId={eventGraphId ?? null} />
       </InquiryConversationProvider>
+      </ObserveDesign.Provider>
     </WorkspaceProvider>
   )
 }
@@ -109,7 +112,9 @@ export function ProjectWorkspacePage() {
  * slice in when it is published (a deck tab). Renders nothing; RightPane's
  * panelSlot?.chat arm shows HarnessChatPane.
  */
-function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
+function ProjectWorkspaceDoor({ studyId, observation }: { studyId: string; observation?: Observation }) {
+  const plan = useConversationDeck(studyId)
+  const draftDeck = plan && observation?.identity === plan.identity ? observation.draftDeck : undefined
   const ws = useWorkspace()
   // L2-THREADSCOPE-FLIP-1 §3a scopePending hint: the route param is read in
   // the parent (:61); re-read it here (same route) so this door can narrow
@@ -125,6 +130,7 @@ function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
       studyId,
       recordId:activeTab?.kind==='record-edit'?activeTab.recordId:studyId,
       recordDraftTarget: {recordId:activeTab?.kind==='record-edit'?activeTab.recordId:studyId},
+      ...(draftDeck ? { draftDeck } : {}),
       activeTabKind: activeTab?.kind ?? null,
       ...(activeTab?.kind === 'pdf' || activeTab?.kind === 'document'
         ? { activeArtifactId: activeTab.artifactId }
@@ -133,7 +139,7 @@ function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
         ? { activeEventGraphId: activeTab.eventGraphId }
         : {}),
     },
-  }), [studyId, activeTab])
+  }), [studyId, activeTab, draftDeck])
   // CHATHOST-CONSOLIDATE-1: the door names itself (host="project-deck-tab")
   // and the page-local context + thread scope (the studyId) go on `base`.
   // The deck slice is OPTIONAL for this host — the page-level door registers
@@ -285,12 +291,8 @@ function WorkspaceShellHost({
           topbarTabs={<WorkspaceTabStrip />}
           layout="workspace"
           panelAutoSaveId={`project:${studyId}`}
-          viewerToolbar={plan ? <div className="design-deck-status">
-            <strong>Design · Draft</strong>
-            <span>Highlighted wells are references. Review contents and missing details in chat.</span>
-            <button type="button" onClick={plan.dismiss}>Close draft</button>
-          </div> : <ViewerToolbar tab={activeTab} />}
-          leftPane={plan ? <DesignDeckProjection preview={plan.preview}>{pane}</DesignDeckProjection> : pane}
+          viewerToolbar={plan ? <DesignToolbar plan={plan} /> : <ViewerToolbar tab={activeTab} />}
+          leftPane={plan ? <DesignView plan={plan}>{pane}</DesignView> : pane}
           rightPaneHasChat rightPane={<RightPane />}
         />
     </ProtocolSelectionProvider>

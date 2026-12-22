@@ -15,6 +15,7 @@ const containers = [
         positions: ['A1'],
         unresolved: [],
       },
+      { actionIndex: 1, action: 'read', role: 'target' as const, positions: ['C3'], unresolved: [] },
     ],
   },
 ]
@@ -24,6 +25,9 @@ export function HarnessChatPane() {
   const registry = useSurfaceRegistry()
   return (
     <aside>
+      <button onClick={() => session.session.chat.sendPrompt('Inspect my draft')}>
+        Inspect draft context
+      </button>
       <textarea
         aria-label="Message"
         value={session.prompt}
@@ -31,6 +35,20 @@ export function HarnessChatPane() {
       />
       <DraftLayout
         identity="review"
+        messageId="review-one"
+        requirements={{
+          operation: 'project-preview',
+          intendedUse: 'design',
+          requirements: [
+            {
+              label: 'Shelf plate',
+              domain: 'labware',
+              reason: 'unknown-noun',
+              rule: 'unresolved-inventory-identity',
+              requiredFor: 'inventory-binding',
+            },
+          ],
+        }}
         containers={containers}
         study="STU-demo"
         onRevise={(text) => session.setPrompt((prev) => prev + '\n' + text)}

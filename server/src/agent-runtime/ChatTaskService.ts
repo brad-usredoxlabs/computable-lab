@@ -1,3 +1,4 @@
+import {draftDeckObservation} from './draftDeckObservation.js';
 import {conversationProjectSource} from './ConversationProject.js';
 import {isIntendedUse,projectUse,type ScientificIntent} from './ScientificIntent.js';
 import {documentEvidence,type DocumentEvidence} from '../ai/DocumentEvidence.js';
@@ -303,6 +304,7 @@ export class ChatTaskService {
    context:EditorContext,policy:Awaited<ReturnType<ChatTaskService['chatPolicy']>>,project:{recordId:string;revision:string}|undefined) {
      const effectiveContext={...context};
      delete effectiveContext.intendedUse;
+     delete effectiveContext.draftDeck;
      delete object(effectiveContext).scientificIntent;
      delete effectiveContext[projectUse];
      if (project) {
@@ -314,7 +316,10 @@ export class ChatTaskService {
        const result = prior?.delivery?.result;
        const priorDraft = result?.requirementsReview?.containers?.length ? result.shorthand : undefined;
        if (priorDraft) await this.checkSources(actor, current, prior);
+       const draftObservation = priorDraft && prior && priorDraft.length <= 16000
+         ? draftDeckObservation(context.draftDeck, prior.messageId) : undefined;
        effectiveContext[projectUse]={
+         ...(draftObservation ? {draftObservation} : {}),
          projectId:project.recordId,
          ...(priorDraft && priorDraft.length <= 16000 ? {priorDraft} : {}),
          ...(preview?{preview:true}:{}),

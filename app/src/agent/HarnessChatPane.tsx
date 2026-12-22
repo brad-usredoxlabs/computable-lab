@@ -27,6 +27,7 @@ import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
  * picker. No rename affordance.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { QualityFocus } from './QualityFocus'
 import scientificUses from '../../../server/src/agent-runtime/scientificUses.json'
 import { useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { getThreadTabId } from '../shared/api/threadTabIds'
@@ -314,7 +315,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         trailingContent={<>
           {chat.projectConversation && activeTask && !composition && !activeTask.currentActionId &&
             requirements?.containers?.length && requirements.intendedUse === goal?.intendedUse &&
-            <DraftLayout identity={JSON.stringify([task?.view?.state.conversationId, chat.threadId, activeTask.taskId, settledTurn?.messageId, requirements.containers])} containers={requirements.containers}
+            <DraftLayout identity={JSON.stringify([task?.view?.state.conversationId, chat.threadId, activeTask.taskId, settledTurn?.messageId, requirements])} messageId={settledTurn?.messageId} requirements={requirements} containers={requirements.containers}
               study={task?.view?.state.binding.scope} conversationId={task?.view?.state.conversationId} taskId={activeTask.taskId}
               onRevise={text => setPrompt(previous => [previous,text].filter(Boolean).join('\n'))} />}
           {requirements && <details key={settledTurn?.messageId} className="harness-chat-pane__requirements">
@@ -423,6 +424,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
               <option value="">Next message · Automatic</option>
               {Object.entries(scientificUses).map(([id,label])=><option key={id} value={id}>{label}</option>)}
             </select>
+            {(selectedUse || goal) && <QualityFocus goal={selectedUse || goal?.intendedUse || ''} />}
           </label>}
           <ContextualGraphQuery />
           <ThreadPicker chat={chat} />

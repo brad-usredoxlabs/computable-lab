@@ -225,13 +225,15 @@ export function WorkspaceProvider({
   // A conversation plan is a transient deck tab. Only the underlying workspace
   // goes to the reducer and server, even when another tab is being saved.
   const design = useConversationDeck(studyId)
+  const [tool, setTool] = useState<{identity:string; mode:WorkspaceRightPaneMode}>()
+  const identity = design?.identity
   const dismiss = design?.dismiss
   const visible = useMemo<WorkspaceContextValue>(() => {
-    if (!ready || !dismiss) return value
+    if (!ready || !dismiss || !identity) return value
     const tab: WorkspaceTab = {kind:'deck', id:designTabId, title:'Design · Draft', eventGraphId:'', derived:true}
     return {
       ...value,
-      state: {...state, tabs:[...state.tabs,tab], activeTabId:tab.id, rightPaneMode:'ai', rightPaneCollapsed:false},
+      state: {...state, tabs:[...state.tabs,tab], activeTabId:tab.id, rightPaneMode:tool?.identity === identity ? tool.mode : 'ai', rightPaneCollapsed:false},
       openTab: (next, activate) => {
         if (activate !== false) dismiss()
         value.openTab(next, activate)
@@ -240,9 +242,9 @@ export function WorkspaceProvider({
         if(id !== tab.id) { dismiss(); value.activateTab(id) }
       },
       closeTab: id => id===tab.id ? dismiss() : value.closeTab(id),
-      setRightPaneMode: mode => { if(mode!=='ai') dismiss(); value.setRightPaneMode(mode) },
+      setRightPaneMode: mode => setTool({identity, mode}),
     }
-  }, [dismiss, ready, value, state])
+  }, [dismiss, ready, value, state, identity, tool])
   return (
     <WorkspaceContext.Provider value={visible}>
       {children}

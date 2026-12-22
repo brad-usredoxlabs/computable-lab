@@ -26,6 +26,8 @@ import type { WorkspaceRightPaneMode } from '../workspace/types'
 import { SearchTabPanel } from './search/SearchTabPanel'
 import { DetailsTabPanel } from './details/DetailsTabPanel'
 import { ProtocolTabPanel } from './protocol/ProtocolTabPanel'
+import {useConversationDeck} from '../projects/DraftLayout'
+import {DesignDetails, DesignProtocol} from '../projects/DesignTools'
 import './rightPane.css'
 
 const TABS: { mode: WorkspaceRightPaneMode; label: string }[] = [
@@ -37,6 +39,7 @@ const TABS: { mode: WorkspaceRightPaneMode; label: string }[] = [
 
 export function RightPane() {
   const ws = useWorkspace()
+  const plan = useConversationDeck(ws.state.studyId)
   // LEG D: the AI mode unconditionally renders the universal pane. Which chat
   // (if any) the pane shows is the pane's own concern — it consumes the
   // registration seam directly (HarnessChatPane useAiPanel; a null chat is the
@@ -94,8 +97,8 @@ export function RightPane() {
             never a crash; the pane is a pure consumer of the registration seam. */}
         <div className="right-pane__tools" hidden={active === 'ai'}>
           {active === 'search' ? <SearchTabPanel /> : null}
-          {active === 'details' ? <DetailsTabPanel /> : null}
-          {active === 'protocol' ? <ProtocolTabPanel runId={runId} studyId={ws.state.studyId} /> : null}
+          {active === 'details' ? plan ? <DesignDetails plan={plan} /> : <DetailsTabPanel /> : null}
+          {active === 'protocol' ? plan ? <DesignProtocol plan={plan} /> : <ProtocolTabPanel runId={runId} studyId={ws.state.studyId} /> : null}
         </div>
         <HarnessChatPane />
       </div>

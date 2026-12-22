@@ -1015,10 +1015,21 @@ actions:
       expect(restored?.state.tasks[0]?.actions).toEqual([]);
       const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
       const state=restored!.state;
-      const revision={...context,journeyThread:{...context.journeyThread,messageId:'layout-two'},
+      const revision={...context,draftDeck:{messageId:workspace?'stale':'layout-one',step:1,containers:[
+        {name:'Draft shelf',rows:8,columns:12,contents:['Blue'],focused:true,selection:['B2'],approved:true}
+      ]},journeyThread:{...context.journeyThread,messageId:'layout-two'},
         agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
       const revise=vi.fn(async (_forward:unknown,_task:unknown,effective?:import('./types.js').EditorContext)=>{
         expect(effective?.[projectUse]?.priorDraft).toBe(result.shorthand);
+        expect(effective?.draftDeck).toBeUndefined();
+        const {buildVolatileContextMessage}=await import('./systemPrompt.js');
+        const message=buildVolatileContextMessage(effective!);
+        if(workspace) expect(message??'').not.toContain('Draft shelf');
+        else {
+          expect(message).toContain('Draft shelf');
+          expect(message).toContain('"selection":["B2"]');
+          expect(message).not.toContain('"approved":true');
+        }
         return {success:true,notes:['Revision received.']};
       });
       await chat.run(actor,'Change the shelf plate label','analysis',revision,revise,vi.fn());
