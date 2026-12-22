@@ -154,12 +154,16 @@ export class ChatTaskService {
      if(project && scope?.preview && !library?.inventoryAnswer){
        // Use the original request on clarification turns, including tasks begun
        // before automatic planning shipped. Never start a second manual plan.
-       const goal=current.prompt??prompt
+       const original=current.prompt??prompt
+       // A browser already on the deck has completed the navigation clause.
+       // Keep the full prompt on the task and plan only the remaining work.
+       const onDeck=surface==='event-editor'||object(context).activeTabKind==='deck'
+       const goal=onDeck ? original.replace(/^(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:navigate\s+to|go\s+to|open|show(?:\s+me)?|return\s+to|switch\s+to)\s+(?:the\s+)?(?:plate[ -]layout(?:\s+view)?|event[ -]editor)\s*,?\s+(?:and(?:\s+then)?|then)\s+(?=\S)/i,'') : original
        const last=[current.chatTurn,...current.turns??[]].reverse().find(t=>t&&t.messageId!==currentTurn.messageId)
        const prior=last?.capture
        const lastStatus=prior?.objectives?.at(-1)?.status
        const saved=prior?.workPlan && (!lastStatus || lastStatus==='waiting'||lastStatus==='failed'||lastStatus==='blocked') ? prior : undefined
-       const compound=/\b(?:and then|then|after that|followed by)\b|\band\s+(?:do|perform|create|add|open|show|navigate|draft|set up|compare|summarize|review|run|prepare|build|check)\b|(?:^|\n)\s*2[.)]\s+/i.test(goal)
+       const compound=/\b(?:and then|then|after that|followed by)\b|\band\s+(?:do|perform|create|add|open|show|navigate|draft|set up|compare|summarize|review|run|prepare|build|check)\b|(?:^|\n)\s*2[.)]\s+/i.test(original)
        if(!planningOnly&&!current.agentPlan&&!current.currentActionId&&(saved||(!followup&&compound))){
          if(saved)for(const sourceTurn of [current.chatTurn,...current.turns??[]]){
            if(sourceTurn?.capture?.workPlan)await this.checkSources(actor,current,sourceTurn)

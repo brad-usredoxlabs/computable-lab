@@ -398,9 +398,10 @@ it('keeps the compiled preview when a later objective summarizes it and avoids r
    journeyThread:{...binding,messageId:'one',originRoute:'/project/'+id}}
  const steps=['Draft a layout','Summarize the layout']
  let calls=0
- const send=()=>service.run(actor,'Draft a layout and then summarize it','analysis',page,async(forward,_,context)=>{
+ const send=()=>service.run(actor,'Can you navigate to the plate layout view and then draft a layout and then summarize it','event-editor',page,async(forward,_,context)=>{
    const scope=context![projectUse]!
    const planning=scope.planning!
+   expect(planning.goal).toBe('draft a layout and then summarize it')
    planning.checks=['preview','answer']
    const prompt=planning.begin(steps)
    if(++calls===1){

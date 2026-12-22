@@ -24,6 +24,7 @@ import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { chatDeckPrefix, ProjectEditorNavigation } from './ProjectEditorNavigation'
 import { designTabId, useConversationDeck } from './DraftLayout'
 import { DesignToolbar, DesignView, ObserveDesign, type Observation } from './DesignTools'
 import { useParams } from 'react-router-dom'
@@ -93,6 +94,7 @@ export function ProjectWorkspacePage() {
       <ObserveDesign.Provider value={observe}>
       <InquiryConversationProvider key={studyId}>
         <WorkspaceShellHost studyId={studyId} autoOpenEventGraphId={eventGraphId ?? null} />
+        <ProjectEditorNavigation studyId={studyId} />
       </InquiryConversationProvider>
       </ObserveDesign.Provider>
     </WorkspaceProvider>
@@ -160,7 +162,7 @@ function ProjectWorkspaceDoor({ studyId, observation }: { studyId: string; obser
   return (
     <SurfaceChatBridge
       host="project-deck-tab"
-      base={{ context: aiContext, scope: studyId }}
+      base={{ context: aiContext, scope: studyId, keepBrowserThread: activeTab?.kind === 'deck' && activeTab.id.startsWith(chatDeckPrefix) }}
       scopePending={!ws.ready || eventGraphId != null || (activeTab?.kind === 'deck' && !!activeTab.eventGraphId)}
     />
   )

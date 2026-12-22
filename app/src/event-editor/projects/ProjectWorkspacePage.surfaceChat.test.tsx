@@ -22,6 +22,7 @@ import { defaultWorkspaceState } from '../workspace/types'
 
 vi.mock('../../shared/api/client', () => ({
   apiClient: {
+    getPlatforms: vi.fn().mockResolvedValue([]),
     inquiryExperiments: vi.fn().mockResolvedValue([]),
     discussInquiry: vi.fn(), proposeInquiry: vi.fn(), updateRecord: vi.fn(),
     getRecord: vi.fn().mockResolvedValue({
@@ -57,7 +58,7 @@ vi.mock('../right-pane/ai/useChatThread', () => ({
 }))
 
 vi.mock('../../shared/api/aiThreadClient', () => ({
-  listThreads: vi.fn(async () => []),
+  listThreads: vi.fn(async () => ({threads:[]})),
   createThread: vi.fn(async () => ({ id: 't1' })),
   getThread: vi.fn().mockRejectedValue(new Error('no thread')),
   appendThreadMessage: vi.fn(async () => {}),
@@ -95,16 +96,18 @@ vi.mock('../../agent/useSurfaceChat', async (importOriginal) => {
 import { apiClient } from '../../shared/api/client'
 import { twoSites } from '../../knowledge/inquiry/example'
 import { appendThreadMessage } from '../../shared/api/aiThreadClient'
+import { SurfaceChatSessionProvider } from '../../agent/SurfaceChatSession'
+import { streamAssist } from '../../shared/api/aiClient'
 import { ProjectWorkspacePage } from './ProjectWorkspacePage'
 
-function renderHost() {
+function renderHost(shared=false) {
   return render(
     <MemoryRouter initialEntries={['/project/STU-1']}>
       <ThemeProvider>
         <OpenTabsProvider>
           <AiPanelProvider>
             <Routes>
-              <Route path="/project/:studyId" element={<ProjectWorkspacePage />} />
+              <Route path="/project/:studyId" element={shared ? <SurfaceChatSessionProvider><ProjectWorkspacePage /></SurfaceChatSessionProvider> : <ProjectWorkspacePage />} />
             </Routes>
           </AiPanelProvider>
         </OpenTabsProvider>
@@ -221,6 +224,31 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
     fireEvent.change(screen.getByLabelText('As understood'), { target: { value: 'new-purpose' } })
     fireEvent.click(screen.getByText(draft.text))
     expect(screen.queryByText('Propose experiment')).toBeNull()
+  })
+
+  it('opens the editor for an explicit request before sending the project turn', {timeout:30000},async()=>{
+    vi.mocked(streamAssist).mockClear().mockImplementationOnce(async function*(){
+      yield {type:'done',result:{success:true,events:[
+        {eventId:'pending',event_type:'create_container',details:{slot:'target',labwareType:'96-well-plate'}}
+      ]}} as never
+    })
+    renderHost(true)
+    const input=await screen.findByLabelText('Message')
+    await waitFor(()=>expect(input).toBeEnabled())
+    const prompt='Can you navigate to the plate layout view and do a review?'
+    fireEvent.change(input,{target:{value:prompt}})
+    const send=screen.getByRole('button',{name:'Send'})
+    await waitFor(()=>expect(send).toBeEnabled())
+    fireEvent.click(send)
+    await waitFor(()=>expect(streamAssist).toHaveBeenCalled(),{timeout:5000})
+    const call=vi.mocked(streamAssist).mock.calls.at(-1)!
+    expect(call[0]).toBe(prompt)
+    expect(call[2].journeyThread).toMatchObject({scope:'STU-1'})
+    expect(call[1]).toBe('event-editor')
+    expect(call[2]).toMatchObject({activeTabKind:'deck'})
+    expect(await screen.findByTestId('chat-preview-apply')).toBeEnabled()
+    expect(screen.queryByText(/Return to the event editor/)).toBeNull()
+    expect(streamAssist).toHaveBeenCalledTimes(1)
   })
 
   it('AI tab renders HarnessChatPane with a WORKING chat (composer enabled, no empty state)', { timeout: 30_000 }, async () => {
