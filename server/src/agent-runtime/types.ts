@@ -61,6 +61,7 @@ export interface RuntimeAction {
   updatedAt: string;
 }
 export interface RuntimeTask {
+  agentPlan?: import('./AgentPlan.js').AgentPlan;
   composition?:CompositionState;
   compositionHistory?:CompositionState[];
   /** Durable journey compiled from an ordinary chat objective (server-owned). */

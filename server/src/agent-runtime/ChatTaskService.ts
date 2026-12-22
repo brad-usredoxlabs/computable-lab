@@ -83,7 +83,8 @@ export class ChatTaskService {
   // Direct recall has a definitive project source. A generic heading like
   // "research question" can otherwise attach unrelated textbook citations.
   const projectRecall=planningChat && /^(?:what(?: is| are|['’]s)|show(?: me)?|list|remind me of) (?:our|my|the|this project['’]s) (?:project(?:['’]s)? )?(?:(?:saved|current|working|active|recorded|main) )?(?:research questions?|hypothes[ie]s|observations?|predictions?|interpretations?|decisions?|open questions?)(?: (?:in|for) this (?:project|study))?[?.!]*$/i.test(prompt.trim().replace(/\s+/g,' '));
-  if(!followup&&!projectRecall&&(planningChat||documentChatSurface)){
+  const planningOnly=planningChat && !followup && /^\/plan\s+\S/.test(prompt);
+  if(!planningOnly&&!followup&&!projectRecall&&(planningChat||documentChatSurface)){
     emit({type:'status',message:'Searching saved documents…'});
     const prior=state.tasks.find(t=>t.taskId===state.activeTaskId)?.chatTurn?.sources.filter(s=>s.recordId.startsWith('VPDF-'));
     try{
@@ -285,7 +286,7 @@ export class ChatTaskService {
     state=delivered?already:await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);
     current=state.tasks.find(item=>item.taskId===task.taskId)!;
    }
-   if(this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
+   if(!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);

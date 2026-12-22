@@ -27,6 +27,8 @@ export const agentTaskApi={
   nativeReview:(id:string)=>request<NativeCompiled|null>(path(id)+'/review'),
   rejectReview:(id:string,body:{taskId:string;actionId:string;expectedRevision:number;workingValues:Record<string,unknown>})=>request<AgentTaskView>(path(id)+'/reject',{method:'POST',body:JSON.stringify(body)}),
   dependency:(id:string,body:{taskId:string;actionId:string;expectedRevision:number;slotId:string;bindingId:string;query:string})=>request<AgentTaskView>(path(id)+'/dependency',{method:'POST',body:JSON.stringify(body)}),
+  updatePlan:(id:string,body:{taskId:string;expectedRevision:number;command:import('../../types/agentTask').PlanCommand;titles?:string[]})=>
+    request<AgentTaskView>('/agent/plans/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify(body)}),
   composition:(id:string,operation:'start'|'compile'|'reject'|'defer',body:{taskId:string;expectedRevision:number;commandId:string;actionId?:string;reviewHash?:string;instruction?:string})=>request<AgentTaskView>('/agent/compositions/'+encodeURIComponent(id)+'/'+operation,{method:'POST',body:JSON.stringify(body)}),
   attach:(binding:AgentTaskView['state']['binding'])=>request<{view:AgentTaskView|null}>('/agent/chat-tasks/attach',{method:'POST',body:JSON.stringify({binding})}),
   start:(body:{checkpoint:JourneyCheckpointRef;requestId:string;doorId:string}|{conversationId:string;taskId:string;expectedRevision:number;creationIndex:number},adapterId='material-acquisition')=>request<AgentTaskView>('/agent/interactions/start',{method:'POST',body:JSON.stringify({adapterId,input:body})}),

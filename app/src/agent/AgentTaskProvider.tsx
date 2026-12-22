@@ -43,6 +43,7 @@ interface TaskController {
   registerWorkingFlush:(flush:()=>Promise<void>)=>()=>void
   flushWorkingEdits:()=>Promise<void>
   prepareTurn:(binding:AgentTaskView['state']['binding'],purpose?:TaskTurn['purpose'])=>Promise<TaskTurn|undefined>
+  updatePlan:(taskId:string,revision:number,command:import('../types/agentTask').PlanCommand,titles?:string[])=>Promise<void>
   compose:(operation:'start'|'compile'|'reject'|'defer',instruction?:string)=>Promise<void>
   draftTransport:NativeDraftTransport
   dependency:(bindingId:string,query:string,slotId?:string)=>Promise<void>
@@ -346,6 +347,15 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
       return next
     }catch(cause){if(ownership===observed.current){await refresh().catch(()=>{});setError((cause as Error).message)}throw cause}
   },[adopt,refresh])
+  const updatePlan=useCallback<TaskController['updatePlan']>(async(taskId,revision,command,titles)=>{
+    await writes.current
+    const view=current.current, owner=observed.current
+    if(!view || taskOf(view)?.taskId!==taskId || view.state.revision!==revision)throw new Error('The active plan changed.')
+    const next=await agentTaskApi.updatePlan(view.state.conversationId,{taskId,expectedRevision:revision,command,...(titles?{titles}:{})})
+    if(owner!==observed.current || current.current?.state.activeTaskId!==taskId || next.state.activeTaskId!==taskId)
+      throw new Error('The active conversation changed.')
+    adopt(next,false)
+  },[adopt])
   const compose=useCallback(async(operation:'start'|'compile'|'reject'|'defer',instruction?:string)=>{
     await writes.current
     const state=current.current,task=state&&taskOf(state),plan=task?.composition
@@ -368,7 +378,7 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
   const launchCreation=useCallback(async(adapterId:string,creationIndex:number)=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task)throw new Error('The original record-creation objective is unavailable.');const generation=++observed.current;setLoading(true);try{const next=await agentTaskApi.start({conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,creationIndex},adapterId);if(generation===observed.current)adopt(next,true)}catch(error){setError((error as Error).message);throw error}finally{if(generation===observed.current)setLoading(false)}},[adopt])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{}),...(action.boundInputs?{boundInputs:action.boundInputs}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({openGcReview,openGcAnalysis,performOperation,freezeAnalysis,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,chatPending:hasPendingChat(view?taskOf(view):undefined),interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,setNoticeContainer,registerWorkingFlush,flushWorkingEdits,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:async id=>{await perform('select',id)},saveReview:async review=>{await perform('save',review)},saveInput:async input=>{await perform('input',input)},defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[openGcReview,openGcAnalysis,performOperation,freezeAnalysis,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation,registerWorkingFlush,flushWorkingEdits])
+  const value=useMemo<TaskController>(()=>({openGcReview,openGcAnalysis,performOperation,freezeAnalysis,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,chatPending:hasPendingChat(view?taskOf(view):undefined),interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,updatePlan,compose,draftTransport,dependency,launchCreation,reportError:setError,setNoticeContainer,registerWorkingFlush,flushWorkingEdits,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:async id=>{await perform('select',id)},saveReview:async review=>{await perform('save',review)},saveInput:async input=>{await perform('input',input)},defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[openGcReview,openGcAnalysis,performOperation,freezeAnalysis,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,updatePlan,compose,perform,navigate,draftTransport,dependency,launchCreation,registerWorkingFlush,flushWorkingEdits])
   const notice=error&&!errorDismissed?<ChatNotice key={error} data-testid="agent-task-notice" onDismiss={()=>setFailure(previous=>({...previous,dismissed:true}))} actions={<button type="button" onClick={()=>window.location.reload()}>Reload task</button>}>{error}</ChatNotice>:null
   return <Context.Provider value={value}>{children}{noticeContainer?createPortal(<>{notice}<ComponentNavigation /></>,noticeContainer):notice&&<div className="agent-task-notice-fallback">{notice}</div>}</Context.Provider>
 }

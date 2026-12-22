@@ -501,3 +501,24 @@ it('shows the entire local Qwen stream in chat across long generations and compl
     clearLiveOutput()
   }
 })
+
+it('starts a new project plan and runs a restored phase on its own task',()=>{
+  const binding={threadId:'plan-thread',endpoint:'browser',scope:'STU-a'}
+  const chat=stubChat({projectConversation:true,threadId:binding.threadId})
+  const pane=<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>
+  const first=render(pane)
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Review project notes'}})
+  fireEvent.click(screen.getByRole('button',{name:'Plan'}))
+  expect(chat.sendPrompt).toHaveBeenCalledWith('/plan Review project notes',undefined,{taskPurpose:'new-task'})
+  first.unmount()
+  const task={taskId:'p',prompt:'/plan Review project notes',context:{},agentPlan:{status:'active',
+    steps:[{title:'Read notes',status:'completed'},{title:'Report differences',status:'pending'}]}}
+  const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+    view:{state:{binding,tasks:[task],activeTaskId:'p'},projection:{}},
+  } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+  try {
+    render(pane)
+    fireEvent.click(screen.getByRole('button',{name:'Run phase 2'}))
+    expect(chat.sendPrompt).toHaveBeenLastCalledWith(expect.stringMatching(/^Run phase 2.*Report differences$/s),undefined,{taskPurpose:'revise'})
+  } finally { controller.mockRestore() }
+})

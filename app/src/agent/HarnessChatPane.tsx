@@ -1,5 +1,6 @@
 import { DraftLayout } from '../event-editor/projects/DraftLayout'
 import { useNextChatWarm } from './useNextChatWarm'
+import {AgentPlanCard} from './AgentPlanCard'
 import {CompositionCard} from './CompositionCard'
 import {compositionMessages} from './compositionMessages'
 import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
@@ -214,6 +215,16 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const task = chat && session ? session.session.task ?? nativeTask : nativeTask
   const activeTask = task?.view?.state.tasks.find(item => item.taskId === task.view?.state.activeTaskId)
   const pendingTurn = activeTask?.chatTurn
+  const plan=task?.view?.state.binding.threadId===chat?.threadId ? activeTask?.agentPlan : undefined
+  const runPhase=(index:number)=>{
+    if(!chat || !plan || !activeTask || plan.status!=='active' || activeTask.currentActionId || chat.isStreaming || chat.isAccepting || chat.isThreadLoading || task?.loading || session?.workspaceThreadPending) return
+    warm.cancel()
+    void chat.sendPrompt(['Run phase '+(index+1)+' of my plan.',
+      'Work only on this objective. Check current state and earlier decisions. Report any blocker. Leave changes for review.',
+      'Original goal: '+(activeTask.prompt??'').replace(/^\/plan\s+/, ''),
+      ...plan.steps.slice(0,index).map(s=>'Reviewed objective: '+s.title),
+      'Current objective:',plan.steps[index]!.title].join('\n'),undefined,{taskPurpose:'revise',...(selectedUse?{intendedUse:selectedUse}:{})})
+  }
   const composition=activeTask?.composition
   const displayedTask=activeTask??task?.view?.state.tasks.at(-1)
   const settledTurn=displayedTask?.turns?.at(-1)??displayedTask?.chatTurn
@@ -313,6 +324,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <ChatLog
         promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>
+          {plan && task?.view && activeTask && !selection?.through && <AgentPlanCard
+            key={activeTask.taskId} plan={plan}
+            busy={chat.isStreaming || chat.isAccepting || chat.isThreadLoading || task.loading || !!activeTask.currentActionId || !!session?.workspaceThreadPending}
+            update={(command,titles)=>task.updatePlan(activeTask.taskId,task.view!.state.revision,command,titles)}
+            run={runPhase}/>}
           {chat.projectConversation && activeTask && !composition && !activeTask.currentActionId &&
             requirements?.containers?.length && requirements.intendedUse === goal?.intendedUse &&
             <DraftLayout identity={JSON.stringify([task?.view?.state.conversationId, chat.threadId, activeTask.taskId, settledTurn?.messageId, requirements])} messageId={settledTurn?.messageId} requirements={requirements} containers={requirements.containers}
@@ -415,6 +431,14 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           ) : null}
         </>}
         composerActions={<>
+          {chat.projectConversation && !selection?.through && !activeTask?.currentActionId &&
+            (!plan || plan.status==='completed' || plan.status==='cancelled') &&
+            <button type="button" title="Draft an editable plan as a new task" disabled={!prompt.trim() || chat.isStreaming || chat.isThreadLoading || chat.isAccepting || !!session?.workspaceThreadPending || chat.hasPreview}
+              onClick={()=>{
+                warm.cancel()
+                void chat.sendPrompt('/plan '+prompt.trim(),undefined,{taskPurpose:'new-task',...(selectedUse?{intendedUse:selectedUse}:{})})
+                setPrompt('')
+              }}>Plan</button>}
           {chat.chatThinking && Object.keys(chat.chatThinking.levels).length > 0 && <label
             style={{display:'flex',alignItems:'center',gap:6,fontSize:'0.85rem',flexBasis:'100%'}}>
             Thinking
@@ -444,7 +468,15 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
             aria-label="Resume instruction" title="Resume the last instruction" onClick={() => setPrompt(lastUserMessage)}>Resume</button> : null}
         </>}
-        messages={compositionMessages(chat.messages,task?.view,chat.threadId)}
+        messages={compositionMessages(chat.messages,task?.view,chat.threadId).map(message=>{
+          // A missing capability cannot be answered through a clarification field.
+          if(!message.clarificationRequests?.some(q=>q.unresolvedFact?.reason==='unrealized-declared-argument') ||
+             !plan?.steps.some(s=>s.messageId+'-reply'===message.id))return message
+          const {clarification,clarificationRequests,...rest}=message
+          const questions=clarificationRequests.filter(q=>q.unresolvedFact?.reason!=='unrealized-declared-argument')
+          const blockers=clarificationRequests.filter(q=>q.unresolvedFact?.reason==='unrealized-declared-argument')
+          return {...rest,clarificationRequests:questions,content:blockers.map(q=>q.prompt).join('\n')}
+        })}
         isStreaming={chat.isStreaming}
         composerDisabled={Boolean(session?.workspaceThreadPending || chat.isThreadLoading || chat.isAccepting)}
         // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the drafting
@@ -455,7 +487,26 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         {...(chat.statusRecoveredFrom ? { recoveredFrom: chat.statusRecoveredFrom } : {})}
         prompt={prompt}
         onPromptChange={value=>{setPrompt(value);warm.activity()}}
-        onSend={() => { if (!session?.workspaceThreadPending && !chat.isThreadLoading && !chat.isAccepting) { warm.cancel(); if(selectedUse) chat.sendPrompt(prompt,undefined,{intendedUse:selectedUse}); else chat.sendPrompt(prompt); setPrompt('') } }}
+        onSend={() => {
+          if(session?.workspaceThreadPending || chat.isThreadLoading || chat.isAccepting)return
+          const requested=prompt.trim().match(/^(?:implement|run|start) phase (\d+)[.!]?$/i)
+          if(plan && requested && !['completed','cancelled'].includes(plan.status)){
+            const index=Number(requested[1])-1
+            if(plan.status!=='active'||task?.loading||activeTask?.currentActionId||selection?.through||
+               index!==plan.steps.findIndex(s=>s.status!=='completed')||!['pending','failed','blocked'].includes(plan.steps[index]?.status??'')){
+              task?.reportError('Review the current phase or resume the plan before starting that phase.')
+              return
+            }
+            runPhase(index)
+          } else {
+            warm.cancel()
+            const taskPurpose=/^\/plan\s+/.test(prompt) && chat.projectConversation ? 'new-task' as const :
+              plan && ['active','paused'].includes(plan.status) && !activeTask?.currentActionId ? 'revise' as const : undefined
+            if(selectedUse||taskPurpose) chat.sendPrompt(prompt,undefined,{...(selectedUse?{intendedUse:selectedUse}:{}),...(taskPurpose?{taskPurpose}:{})})
+            else chat.sendPrompt(prompt)
+          }
+          setPrompt('')
+        }}
         onCancel={chat.cancelStream}
         selectedWells={selectedWells}
         {...(onReviewProposal ? { onReview: onReviewProposal } : {})}

@@ -2,6 +2,11 @@ import type { AiAgentResult, AiClarificationAnswer } from './ai'
 import type { ProductCompiled } from './vendorProductIntake'
 import type { ApplianceEndpoint } from '../shared/api/aiThreadClient'
 export type TaskReview = Pick<ProductCompiled,'draftId'|'revision'|'reviewHash'>
+export type PlanCommand = 'recover'|'pause'|'resume'|'edit'|'confirm'|'cancel'
+export interface AgentPlan {
+  status:'active'|'paused'|'completed'|'cancelled'
+  steps:Array<{title:string;status:'pending'|'running'|'waiting'|'blocked'|'failed'|'review'|'completed';messageId?:string;reason?:string}>
+}
 export interface TaskOwner {conversationId:string;taskId:string}
 export interface TaskInteraction extends TaskOwner {actionId:string}
 export interface TaskTurn extends TaskOwner {actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
@@ -40,7 +45,7 @@ export interface ComponentContext {
  outputLabels:Record<string,string>;currentRoute:string;inspectionRoute:string;resumeAvailable:boolean
 }
 export interface AgentTaskView {
-  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;prompt?:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;promptJourney?:TaskPromptJourney;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
+  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;prompt?:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];agentPlan?:AgentPlan;composition?:TaskComposition;promptJourney?:TaskPromptJourney;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
   projection:{nextAfterIntake?:string;workspaceProjection?:{key:string;sessionDocument:import('../shared/session/sessionYaml').SessionDocument};componentSourceActionId?:string;journeyDefinition?:string;journey?:import('../../../server/src/journeys/types').JourneyView;creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }
 

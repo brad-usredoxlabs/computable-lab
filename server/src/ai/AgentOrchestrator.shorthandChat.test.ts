@@ -1220,3 +1220,54 @@ actions:
     },vi.fn());
   } finally {await f.close()}
 },60000);
+
+it('generates reviewable phases without executing tools in plan mode', async()=>{
+  const {projectUse}=await import('../agent-runtime/ScientificIntent.js')
+  const model=stubModel([])
+  const executeTool=vi.fn()
+  const client={...model.client, async *completeStream(input:CompletionRequest) {
+    expect(input.tools).toBeUndefined()
+    yield {id:'plan', choices:[{index:0,delta:{content:'{"steps":["Inspect project","Review findings"]}'},finish_reason:'stop' as const}]}
+  }}
+  const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool},{model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:1},orchestratorDeps())
+  const result=await agent.run({...RUN_CHAT_REQUEST,surface:'analysis',prompt:'/plan Review the project',context:{labwares:[],eventSummary:'',availableVerbs:[],[projectUse]:{preview:true}}})
+  expect(result.planTitles).toEqual(['Inspect project','Review findings'])
+  expect(executeTool).not.toHaveBeenCalled()
+})
+
+it('saves a project plan through the browser conversation service and checkpoints clarification answers',async()=>{
+  const {recordHarness,create}=await import('../contracts/recordHarness.js')
+  const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js')
+  const {AgentTaskRuntime}=await import('../agent-runtime/AgentTaskRuntime.js')
+  const {join}=await import('node:path')
+  const f=await recordHarness()
+  try{
+    const actor='USR-CONTRACT',id='STU-LAYOUT',root=join(f.root,'var','ai-threads')
+    const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'layout',title:'Layout'})
+    await f.ctx.authorizationService.ensureOwnerPolicy(study,actor)
+    const binding={endpoint:'browser' as const,scope:id,threadId:'planned-thread'}
+    const runtime=new AgentTaskRuntime(f.ctx,root,actor)
+    const chat=new ChatTaskService(f.ctx,root)
+    const page=(messageId:string)=>({labwares:[],eventSummary:'',availableVerbs:[],studyId:id,recordId:id,
+      journeyThread:{...binding,messageId,originRoute:'/project/'+id}})
+    const prompt='/plan Review documents'
+    const model=stubModel([])
+    const client={...model.client,async *completeStream(){
+      yield {id:'p',choices:[{index:0,delta:{content:'{"steps":["Read","Summarize"]}'},finish_reason:'stop' as const}]}
+    }}
+    const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1},orchestratorDeps())
+    await chat.run(actor,prompt,'analysis',page('one'),async(_forward,_,context)=>agent.run({prompt,surface:'analysis',context:context!}),vi.fn())
+    const saved=await runtime.attach({binding})
+    expect(saved.tasks[0]?.agentPlan?.steps).toHaveLength(2)
+    const ref={conversationId:saved.conversationId,taskId:saved.activeTaskId!,purpose:'revise' as const,expectedRevision:saved.revision}
+    await chat.run(actor,'Run phase 1 of my plan.\nRead','analysis',{...page('two'),agentTaskTurn:ref},async()=>({
+      success:true,clarificationRequests:[{id:'title',prompt:'Which document?',kind:'general',menuProvider:'choice',options:[],origin:'model'}]
+    }),vi.fn())
+    const waiting=await runtime.get(saved.conversationId)
+    expect(waiting.tasks[0]?.agentPlan?.steps[0]?.status).toBe('waiting')
+    await chat.run(actor,'First','analysis',{...page('three'),agentTaskTurn:{...ref,expectedRevision:waiting.revision}},
+      async()=>({success:true,notes:['Read']}),vi.fn(),[{requestId:'title',value:'First'}])
+    const reviewed=await runtime.get(saved.conversationId)
+    expect(reviewed.tasks[0]?.agentPlan?.steps[0]).toMatchObject({status:'review',messageId:'three'})
+  } finally {await f.close()}
+})

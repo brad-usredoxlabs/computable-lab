@@ -1,3 +1,4 @@
+import {readAgentTask} from '../../agent-runtime/TaskProjection.js';
 import {resolveWorkflow} from "../../agent-runtime/WorkflowAdmission.js";
 import {AgentTaskRuntime} from "../../agent-runtime/AgentTaskRuntime.js";
 import {readJourneyView} from '../../journeys/JourneyViewService.js';
@@ -29,6 +30,16 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
     try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);const perform=()=>work(new InteractionController(ctx,root,actor.userId!,getCompile())),review=object(object(request.body).review);return request.method==='POST'&&request.routeOptions.url?.endsWith('/:id/save')?await withUserDecision(actor.userId,review,perform):await perform()}
     catch(error){const typed=error instanceof AgentRuntimeError||error instanceof OperationConsentError||error instanceof RecordDecisionError;return reply.code(typed?error.status:409).send({error:'AGENT_INTERACTION',message:(error as Error).message,...(error instanceof AgentRuntimeError&&'decision' in error?{decision:error.decision}:{})})}
   };
+  app.post<{Params:{id:string}}>('/agent/plans/:id',async(request,reply)=>{
+    try {
+      const {userId}=await ctx.localIdentityService.resolveRequestUser(request);
+      if(!userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);
+      await new AgentTaskRuntime(ctx,root,userId).updatePlan(request.params.id,object(request.body));
+      return await readAgentTask(ctx,root,userId,request.params.id);
+    } catch(error) {
+      return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_PLAN',message:(error as Error).message});
+    }
+  });
   for(const operation of ['compile','start','reject','defer'] as const)app.post<{Params:{id:string}}>(`/agent/compositions/:id/${operation}`,async(request,reply)=>{
     try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await new CompositionService(ctx,root,actor.userId,getCompile(),getProposer())[operation](request.params.id,request.body);}
     catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_COMPOSITION',message:(error as Error).message});}

@@ -1,3 +1,4 @@
+import {changePlan, planTitles, settlePhase, startPhase} from './AgentPlan.js';
 import {resolveWorkflow} from "./WorkflowAdmission.js";
 import {independentAfterIntake,readyForReview,actionInComposition,type CompositionState,type CompositionReturn} from './compositionTypes.js';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ import { DEFAULT_THREAD_SCOPE, isValidThreadSegment } from '../ai-threads/AiThre
 import { AGENT_ALLOWED_TOOLS } from '../ai/ToolBridge.js';
 import { loadCapabilityCatalogueDir } from '../compiler/journey/capabilityCatalogue.js';
 import { contentHash, object, token } from '../revisions/RecordRevisionService.js';
-import { withFileLock } from '../repo/withFileLock.js';
+import { FileLockTimeoutError, withFileLock } from '../repo/withFileLock.js';
 import { loadDefaultSurfacesRegistry } from '../surfaces/surfaces.js';
 import type { AgentTaskState, ConversationBinding, ReviewReference, RuntimeAction, RuntimeCommand, RuntimeCommandRequest, RuntimeCommandResponse, RuntimeTask } from './types.js';
 import {adapterForAction,bindInteractionResult,interactionAdapter} from './InteractionAdapters.js';
@@ -262,6 +263,9 @@ export class AgentTaskRuntime {
       if (!task?.chatTurn || stored.state.activeTaskId !== taskId) throw new AgentRuntimeError('This chat request was superseded. Its late response cannot replace the current proposal.');
       if (task.chatTurn.delivery) return stored.state;
       if(goal)task.chatTurn.scientificIntent=structuredClone(goal);
+      if (delivery.result.success && delivery.result.planTitles && task.context.conversationProjectId) {
+        task.agentPlan = {status:'active', steps:planTitles(delivery.result.planTitles).map(title => ({title,status:'pending'}))};
+      }
       task.chatTurn.delivery = structuredClone(delivery);
       task.chatTurn.phase = delivery.result.success ? 'responded' : 'failed';
       task.chatTurn.finishedAt=new Date().toISOString();
@@ -274,6 +278,38 @@ export class AgentTaskRuntime {
     });
   }
 
+  async updatePlan(id:string, input:Record<string,unknown>) {
+    if (input.command==='recover') {
+      const state=await this.get(id)
+      const task=state.tasks.find(t=>t.taskId===state.activeTaskId)
+      const turn=task?.turns?.at(-1)
+      if(!task || task.taskId!==input.taskId || state.revision!==input.expectedRevision ||
+         turn?.phase!=='compiling' || !task.agentPlan?.steps.some(s=>s.status==='running' && s.messageId===turn.messageId))
+        throw new AgentRuntimeError('No interrupted phase to recover.')
+      // Share the exact lock held by ChatTaskService through inference and publication.
+      const path=join(this.rootDir,'_tasks',this.actor,id+'.'+task.taskId+'.'+contentHash(turn.messageId).slice(0,16)+'.run.lock')
+      try {
+        return await withFileLock(path,async()=>this.finishBoundTurn(id,task.taskId,turn.messageId,{
+          deliveryId:turn.messageId+'-reply',prompt:turn.prompt!,result:{success:false,error:'Interrupted before a response was saved. Check the workspace before retrying.'}
+        }),{timeoutMs:1000})
+      } catch(error) {
+        if(error instanceof FileLockTimeoutError) throw new AgentRuntimeError('This phase is still running. Wait for the response.')
+        throw error
+      }
+    }
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);
+      const task=stored?.state.tasks.find(t=>t.taskId===input.taskId);
+      if(!stored || !task?.agentPlan || stored.state.activeTaskId!==task.taskId ||
+         stored.state.revision!==input.expectedRevision) throw new AgentRuntimeError('The plan changed. Refresh before continuing.');
+      try { changePlan(task.agentPlan,input.command,input.titles); }
+      catch(error) { throw new AgentRuntimeError((error as Error).message,400); }
+      task.updatedAt=stored.state.updatedAt=new Date().toISOString();
+      stored.state.revision++;
+      await this.write(id,stored);
+      return stored.state;
+    });
+  }
   async beginBoundTurn(id:string,reference:BoundTurn,turn:ChatTurn):Promise<AgentTaskState>{
     this.validate(reference,'boundTurn');
     return this.locked(id,async()=>{
@@ -292,6 +328,7 @@ export class AgentTaskRuntime {
       // A saved producer can discuss its declared next step without becoming
       // an editable scientific owner again. Only a transition opens an owner.
       if(retainedSource){stored.state.activeTaskId=task.taskId;task.status='active';task.context.componentSourceActionId=source!.actionId}
+      if(task.agentPlan) startPhase(task.agentPlan,turn);
       task.turns=[...(task.turns??[]),structuredClone(turn)];task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;
     });
   }
@@ -303,6 +340,7 @@ export class AgentTaskRuntime {
       if(turn.delivery)return stored.state;
       if(goal)turn.scientificIntent=structuredClone(goal);
       turn.delivery=structuredClone(delivery);turn.phase=delivery.result.success?'responded':'failed';turn.finishedAt=new Date().toISOString();if(mode)turn.mode=mode;
+      if(task.agentPlan) settlePhase(task.agentPlan,turn);
       if(turn.mode!=='dialogue'){task.context={...task.context,...structuredClone(patch)};if(intent)task.intent=structuredClone(intent);if(task.composition){task.compositionHistory=[...(task.compositionHistory??[]),structuredClone(task.composition)];delete task.composition;}}
       task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;
     });

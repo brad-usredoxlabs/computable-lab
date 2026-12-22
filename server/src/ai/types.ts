@@ -814,6 +814,7 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  planTitles?: string[];
   requirementsReview?:import('../compiler/scientistIntent/previewRequirements.js').RequirementsReview;
   reasoningIntent?: { fields: unknown; model: string };
   inquiryProposal?: import('../knowledge/InquiryProposal.js').ChatProposal;

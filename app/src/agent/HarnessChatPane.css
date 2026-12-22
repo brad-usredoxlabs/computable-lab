@@ -84,3 +84,15 @@
 .harness-chat-pane__requirements summary { cursor: pointer; font-weight: 600; }
 .harness-chat-pane__requirements ul { padding-left: 1.1rem; margin: 0; }
 .harness-chat-pane__requirements li + li { margin-top: .5rem; }
+
+.agent-plan { overflow-wrap: anywhere; }
+.agent-plan summary { cursor: pointer; font-weight: 600; }
+.agent-plan progress { width: 100%; height: .5rem; }
+.agent-plan ol { padding-left: 1.5rem; margin-block: .5rem; }
+.agent-plan li { padding-block: .25rem; }
+.agent-plan li[aria-current] { font-weight: 600; }
+.agent-plan small { display: block; opacity: .8; }
+.agent-plan fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.agent-plan label, .agent-plan textarea { width: 100%; box-sizing: border-box; }
+.agent-plan button { cursor: pointer; padding: .3rem .5rem; border-radius: .4rem; background: var(--cl-bg-elev); color: inherit; border: 1px solid var(--cl-border); }
+.agent-plan button:disabled { opacity: .55; cursor: default; }

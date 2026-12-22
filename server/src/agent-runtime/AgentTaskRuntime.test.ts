@@ -165,3 +165,49 @@ describe('durable conversation task runtime', () => {
     expect(await readFile(path, 'utf8')).toBe(invalid);
   });
 });
+
+it('persists a reviewed plan across reloads and rejects stale edits or out-of-order execution',async()=>{
+  const {runtime,conversationId:id,make}=await setup()
+  const prompt='/plan Review documents'
+  const turn={requestId:'request-one',messageId:'one',phase:'compiling' as const,requestHash:'hash',sources:[],prompt}
+  const start=await runtime.beginChat(id,{requestId:turn.requestId,prompt,context:{conversationProjectId:'STU-TEST'},turn})
+  const taskId=start.activeTaskId!
+  const saved=await runtime.finishChat(id,taskId,{deliveryId:'one-reply',prompt,result:{success:true,planTitles:['Read','Summarize']}})
+  const cmd={taskId,expectedRevision:saved.revision}
+  const paused=await runtime.updatePlan(id,{...cmd,command:'pause'})
+  await expect(runtime.updatePlan(id,{...cmd,command:'cancel'})).rejects.toThrow('changed')
+  expect((await make().get(id)).tasks[0]?.agentPlan?.status).toBe('paused')
+  const resumed=await make().updatePlan(id,{taskId,expectedRevision:paused.revision,command:'resume'})
+  const ref={taskId,conversationId:id,expectedRevision:resumed.revision,purpose:'revise' as const}
+  const phase={...turn,purpose:'revise' as const,mode:'preview' as const,requestId:'request-two',messageId:'two',prompt:'Run phase 1 of my plan.\nRead'}
+  await expect(runtime.beginBoundTurn(id,ref,{...phase,prompt:'Run phase 2 of my plan.\nSummarize'})).rejects.toThrow('no longer ready')
+  const started=await runtime.beginBoundTurn(id,ref,phase)
+  expect(started.tasks[0]?.agentPlan?.steps[0]?.status).toBe('running')
+  const result=await runtime.finishBoundTurn(id,taskId,'two',{deliveryId:'two-reply',prompt:phase.prompt,result:{success:true,notes:['Read the document.']}})
+  expect(result.tasks[0]?.agentPlan?.steps[0]?.status).toBe('review')
+  const checked=await runtime.updatePlan(id,{taskId,expectedRevision:result.revision,command:'confirm'})
+  await runtime.updatePlan(id,{taskId,expectedRevision:checked.revision,command:'edit',titles:['Review summary']})
+  expect((await make().get(id)).tasks[0]?.agentPlan?.steps).toEqual([
+    {title:'Read',status:'completed',messageId:'two'},{title:'Review summary',status:'pending'}
+  ])
+})
+
+it('recovers an abandoned phase only after the inference lock is released',async()=>{
+  const {runtime,conversationId:id,root}=await setup()
+  const {withFileLock}=await import('../repo/withFileLock.js')
+  const {contentHash}=await import('../revisions/RecordRevisionService.js')
+  const prompt='/plan Review'
+  const turn={requestId:'request-one',messageId:'one',phase:'compiling' as const,requestHash:'hash',sources:[],prompt}
+  const start=await runtime.beginChat(id,{requestId:turn.requestId,prompt,context:{conversationProjectId:'STU-TEST'},turn})
+  const taskId=start.activeTaskId!
+  const saved=await runtime.finishChat(id,taskId,{deliveryId:'one-reply',prompt,result:{success:true,planTitles:['Review']}})
+  const phase={...turn,purpose:'revise' as const,mode:'preview' as const,requestId:'request-two',messageId:'two',prompt:'Run phase 1 of my plan.\nReview'}
+  const running=await runtime.beginBoundTurn(id,{taskId,conversationId:id,expectedRevision:saved.revision,purpose:'revise'},phase)
+  const recover=()=>runtime.updatePlan(id,{taskId,expectedRevision:running.revision,command:'recover'})
+  await withFileLock(join(root,'_tasks',actor,id+'.'+taskId+'.'+contentHash('two').slice(0,16)+'.run.lock'),async()=>{
+    await expect(recover()).rejects.toThrow('still running')
+  })
+  const recovered=await recover()
+  expect(recovered.tasks[0]?.agentPlan?.steps[0]?.status).toBe('failed')
+  expect(recovered.tasks[0]?.turns?.at(-1)?.phase).toBe('failed')
+})

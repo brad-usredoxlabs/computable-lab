@@ -1634,6 +1634,41 @@ export function createAgentOrchestrator(
       }
       const budget = level ? levels?.[level] : undefined;
       const enableThinking = budget === undefined ? request.enableThinking : budget > 0;
+      // ESSENTIAL DEBUGGING FEATURE — do not remove or silently disable.
+      // Users need to inspect their own local Qwen output as it arrives to judge
+      // progress, repeated attempts and whether a task exceeds the model's ability.
+      // Preserve the opt-in stream to both chat and the terminal monitor through
+      // refactors. Keep it separate from recorded events and chat exports.
+      const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
+        && /^qwen/i.test(inferenceConfig.model)
+        ? request.onLocalModelOutput : undefined;
+      if (context[projectUse]?.preview && /^\/plan\s+\S/.test(prompt) && !deterministicOnly) {
+        onEvent?.({type:'status',message:'Planning phases…'});
+        const {planTitles} = await import('../agent-runtime/AgentPlan.js');
+        const planning:CompletionRequest = {
+          model:inferenceConfig.model, temperature:0,
+          ...(enableThinking !== undefined ? {enableThinking} : {}),
+          ...(budget ? {reasoning_budget_tokens:budget} : {}),
+          ...(inferenceConfig.maxTokens ? {max_tokens:inferenceConfig.maxTokens} : {}),
+          messages:[
+            {role:'system',content:'Plan only. Return a JSON object {"steps":["objective", ...]} with the fewest independently reviewable project objectives needed, usually 2 to 4. Order them by dependency. Each is a single line with a verifiable outcome. Respect dependencies and user constraints. Do not claim completion, invent decisions, invoke tools or include implementation details.'},
+            {role:'user',content:prompt.replace(/^\/plan\s+/, '')}
+          ], response_format:{type:'json_object'}
+        };
+        let output='';
+        for await (const chunk of withStreamProgress(inferenceClient.completeStream(planning), () =>
+          onEvent?.({type:'status',message:'Planning phases…'}))) {
+          const choice=chunk.choices?.[0], delta=choice?.delta;
+          const thinking=delta?.reasoning_content || delta?.reasoning;
+          if(typeof thinking==='string') liveOutput?.(thinking);
+          if(typeof delta?.content==='string'){output+=delta.content;liveOutput?.(delta.content);}
+          if(choice?.finish_reason==='length') return {success:false,error:'Planning was cut short. Retry with a smaller goal.'};
+        }
+        try {
+          const titles=planTitles(JSON.parse(output.trim().replace(/^```(?:json)?\s*|\s*```$/g,''))?.steps);
+          return {success:true,planTitles:titles,notes:['Plan ready for review. Choose the first phase to begin.'],proseDeliverable:true};
+        } catch {return {success:false,error:'The planner returned an invalid list of phases. Retry planning.'};}
+      }
       const chatScope=context[committedChat];
       const history=chatScope?.hasCommittedTurns ? chatScope.history : request.history;
       const effectivePrompt = appendClarificationAnswersToPrompt(prompt, clarificationAnswers);
@@ -2590,14 +2625,6 @@ export function createAgentOrchestrator(
         if (hints && user?.role==='user') user.content=hints+'\n\n'+user.content;
       }
       const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
-      // ESSENTIAL DEBUGGING FEATURE — do not remove or silently disable.
-      // Users need to inspect their own local Qwen output as it arrives to judge
-      // progress, repeated attempts and whether a task exceeds the model's ability.
-      // Preserve the opt-in stream to both chat and the terminal monitor through
-      // refactors. Keep it separate from recorded events and chat exports.
-      const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
-        && /^qwen/i.test(inferenceConfig.model)
-        ? request.onLocalModelOutput : undefined;
       let outputLimit=inferenceConfig.maxTokens;
       if(outputLimit===undefined)try{outputLimit=await inferenceClient.getModelOutputLimit?.(model)}catch{console.warn(`[agent ${tid}] model output allowance is unavailable; leaving the output limit unspecified`)}
       let effectiveMaxTurns = isDocDiscussionTurn ? 1 : maxTurns;
