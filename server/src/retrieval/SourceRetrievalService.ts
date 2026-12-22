@@ -14,7 +14,7 @@ import type { IndexEntry } from '../index/types.js';
 import type { RecordWriteBatch } from '../store/transactionTypes.js';
 import type { SourcePin } from '../provenance/ActionContext.js';
 import { forEachPassage, projectPassages, type ProjectionOutcome } from './PassageAdapters.js';
-import { PassageIndex, SupersededAttempt, TransientIndexFailure, type Manifest, type IndexedPassage } from './PassageIndex.js';
+import { comparePassages, PassageIndex, SupersededAttempt, TransientIndexFailure, type Manifest, type IndexedPassage } from './PassageIndex.js';
 import { loadPassagePolicy, pathValue, type PassagePolicy } from './policy.js';
 import { SourceVersions } from './SourceVersions.js';
 import { SourceUnavailable, type Locator, type SourceVersion, type Citation, type Diagnostic, type Connection, type Gap, type SearchRequest, type SearchResult } from './types.js';
@@ -526,8 +526,8 @@ export class SourceRetrievalService {
                 candidates.set(row.citation.id, { ...row, score: exact.includes(this.index.manifest(row.manifestKey)!.recordId) ? this.policy.ranking.identity : this.policy.ranking.graph });
             for (const row of lexical)
                 candidates.set(row.citation.id, row);
-            const ranked = [...candidates.values()].sort((a, b) => b.score - a.score || a.citation.id.localeCompare(b.citation.id));
-            const context = contentHash({ query: request.query, scope: request.scope, version, actor: view.actor, ids: [...view.ids].sort(), commit: view.commit, keys: keys.sort(), generation: this.index.state('generation') });
+            const ranked = [...candidates.values()].sort(comparePassages);
+            const context = contentHash({ ordering: 2, query: request.query, scope: request.scope, version, actor: view.actor, ids: [...view.ids].sort(), commit: view.commit, keys: keys.sort(), generation: this.index.state('generation') });
             let offset = 0;
             if (request.cursor) {
                 try {
