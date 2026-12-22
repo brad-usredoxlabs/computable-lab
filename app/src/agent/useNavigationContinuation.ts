@@ -1,4 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
+import { matchPath } from 'react-router-dom'
+import type { SurfaceSpec } from '../shared/surfaces'
 import type { SurfaceChat } from './useOwnedSurfaceChat'
 import type { UseAiChatOptions } from '../shared/hooks/useAiChat'
 
@@ -7,7 +9,26 @@ export function reviewPending(owner: SurfaceChat) {
     (owner.flow.card && owner.flow.card.phase !== 'applied') || owner.task?.interaction)
 }
 
+// The URL can settle before the page publishes its new context. Compare
+// only identifiers declared for this destination, never unrelated fields.
+function destinationBindings(target: URL, registry: SurfaceSpec[]) {
+  const bindings = new Map<string, string>()
+  for (const surface of registry) {
+    const match = matchPath(surface.chatNavigation?.entryPath ?? surface.path, target.pathname)
+    if (!match) continue
+    for (const [field, value] of Object.entries(match.params)) {
+      if (value && surface.params?.[field]) bindings.set(field, value)
+    }
+    for (const [field, key] of Object.entries(surface.chatNavigation?.contextQuery ?? {})) {
+      const value = target.searchParams.get(key)
+      if (value) bindings.set(field, value)
+    }
+  }
+  return bindings
+}
+
 type Handoff = {
+  registry: SurfaceSpec[]
   path: string
   editor: boolean
   instruction: string
@@ -42,6 +63,7 @@ export function useNavigationContinuation(snapshot: Snapshot, setPrompt: Dispatc
       return
     }
     const target = new URL(next.path, 'https://workspace.invalid')
+    const bindings = destinationBindings(target, next.registry)
     destination.current = target.pathname
     const deadline = Date.now() + 15000
     const check = () => {
@@ -54,14 +76,27 @@ export function useNavigationContinuation(snapshot: Snapshot, setPrompt: Dispatc
         destination.current = undefined
         return restore(next.instruction)
       }
+      const context = options.aiContext.surfaceContext
+      const workspace = context.workspace && typeof context.workspace === 'object'
+        ? context.workspace as Record<string,unknown> : {}
       const editorReady = !next.editor || (options.aiContext.surface === 'event-editor' &&
         options.onProposalDrafted && options.onPreviewAccept)
-      if (!ready || !editorReady || !owner || owner.task?.loading || owner.chat.isThreadLoading ||
+      if (!ready || (bindings.size && workspace.state === 'loading') || !editorReady || !owner || owner.task?.loading || owner.chat.isThreadLoading ||
           (options.endpoint && !owner.chat.threadId)) {
         timer.current = setTimeout(check, 40)
         return
       }
       destination.current = undefined
+      const conflict = Array.from(bindings).some(([key, expected]) => {
+        const ids = [context[key], workspace[key]]
+        const protocol = context.attachedProtocol
+        if (key === 'protocolId' && protocol && typeof protocol === 'object' && 'recordId' in protocol) {
+          ids.push(protocol.recordId)
+        }
+        return ids.some(id => typeof id === 'string' && id && id !== expected)
+      })
+      if (conflict || (bindings.size && (workspace.state === 'inaccessible' || workspace.state === 'unknown-relationship')))
+        return restore(next.instruction)
       if (reviewPending(owner) || owner.chat.isStreaming || owner.chat.isAccepting)
         return restore(next.instruction)
       owner.chat.sendPrompt(next.instruction, undefined, {

@@ -258,14 +258,14 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
     if (decision.kind === 'review') {
       const resume = (route: string) => {
         if (route.split('?')[0] !== target.pathname) return
-        continueNavigation({path:decision.path, editor:false, instruction,
+        continueNavigation({registry, path:decision.path, editor:false, instruction,
           ...(intendedUse ? {intendedUse} : {})})
       }
       return owner.flow.handleAgentAction({action:'open-surface',surface:decision.surface,
         target:{kind:'record', id:decision.id}}, instruction ? resume : undefined) ?? null
     }
     if (instruction) continueNavigation({
-      path: decision.path, editor: decision.kind === 'editor', instruction,
+      registry, path: decision.path, editor: decision.kind === 'editor', instruction,
       ...(intendedUse ? {intendedUse} : {}),
     })
     if (decision.kind === 'editor') {
