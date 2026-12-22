@@ -4,6 +4,7 @@ import {
   clarificationRequestsFromGaps,
   parseClarificationAnswers,
   parseClarificationRequests,
+  previewAnswerQuestions,
 } from './clarifications.js';
 
 
@@ -82,5 +83,32 @@ describe('clarification request helpers', () => {
     expect(request!.absence!.reason).toBe(`Not in this lab's records: ${blocker.mention}`);
     // The request still carries the prompt (the blocker's message).
     expect(request!.prompt).toBe(blocker.message);
+  });
+});
+
+describe('preview answer questions', () => {
+  const list = `1. Dilution factor and number of points — e.g. how many wells?
+2. Volume per well — see the library [source:${'a'.repeat(64)}], but confirm what you want.
+3. Which source column?
+4. Which order?`;
+  const blocked = (items: string) =>
+    "I can draft this. Before I compile the layout, I need a few design decisions:\n\n" +
+    items + "\n\nOnce you confirm these, I'll draft the layout.";
+
+  it('separates paired decisions and keeps citations out of the fields', () => {
+    expect(previewAnswerQuestions(blocked(list), undefined).map(q => q.prompt)).toEqual([
+      'What dilution factor should the draft use?',
+      'How many dilution points should the draft use?',
+      'Volume per well — see the library, but confirm what you want.',
+      'Which source column?',
+      'Which order?',
+    ]);
+  });
+
+  it('leaves explanations and malformed lists alone and prefers explicit requests', () => {
+    expect(previewAnswerQuestions('Consider these questions.\n\n' + list, undefined)).toEqual([]);
+    expect(previewAnswerQuestions(blocked(list.replace('2.', '3.')), undefined)).toEqual([]);
+    const raw = [{ id: 'source', kind: 'parameter', prompt: 'Which position?' }];
+    expect(previewAnswerQuestions(blocked(list), raw)).toEqual(parseClarificationRequests(raw));
   });
 });

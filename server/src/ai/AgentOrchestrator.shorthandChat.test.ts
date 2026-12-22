@@ -840,7 +840,40 @@ actions:
       }},onEvent:e=>events.push(e)});
     return {result,events};
   }
-    it.each(['/project/STU-LAYOUT', '/lab/labware/new?prefillName=Old+item&journeyMap=old', '/settings', '/'])(
+  it.each([true, false])('handles blocking answer prose with project preview=%s', async (preview) => {
+    const { projectUse } = await import('../agent-runtime/ScientificIntent.js');
+    const text = [
+      'I can draft this. Before I compile the layout, I need a few design decisions.',
+      '',
+      `1. Which position? (The library shows A1 [source:${'a'.repeat(64)}].)`,
+      '2. Volume per well — please confirm what you want.',
+      '',
+      "Once you confirm these, I'll draft the layout.",
+    ].join('\n');
+    const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'answer', text } }] }]);
+    const agent = createAgentOrchestrator(model.client, { getToolDefinitions: () => [], executeTool: vi.fn() },
+      { model: 'test-model' }, { maxTurns: 1 }, orchestratorDeps());
+    const events: AgentEvent[] = [];
+    const result = await agent.run({ ...RUN_CHAT_REQUEST, surface: 'analysis',
+      context: { labwares: [], eventSummary: '', availableVerbs: [], [projectUse]: preview ? { preview: true } : {} },
+      onEvent: e => events.push(e) });
+    expect(model.callCount()).toBe(1);
+    expect(result.success).toBe(true);
+    if (preview) {
+      expect(result.events).toEqual([]);
+      expect(result.clarificationRequests).toMatchObject([
+        { id: 'draft-question-1', origin: 'model', options: [], prompt: 'Which position? (The library shows A1.)' },
+        { id: 'draft-question-2', origin: 'model', options: [], prompt: 'Volume per well — please confirm what you want.' },
+      ]);
+      expect(result.clarification?.id).toBe('draft-question-1');
+      expect(events.some(e => e.type === 'text_delta')).toBe(false);
+    } else {
+      expect(result.clarificationRequests).toBeUndefined();
+      expect(events).toContainEqual({ type: 'text_delta', delta: text });
+    }
+  });
+
+  it.each(['/ingestion', '/project/STU-LAYOUT', '/lab/labware/new?prefillName=Old+item&journeyMap=old', '/settings', '/'])(
     'cold conversation discovers the library and restores design answers from %s',
     async (originRoute) => {
       const { recordHarness, create } = await import('../contracts/recordHarness.js');
@@ -875,12 +908,17 @@ actions:
             : {}),
           journeyThread: { ...binding, messageId, originRoute: route },
         });
+        const prose = originRoute === '/ingestion';
+        const positionId = prose ? 'draft-question-1' : 'position';
         const model = stubModel([
           {
             toolCalls: [
               {
                 name: AGENT_INTENT_TOOL_NAME,
-                args: {
+                args: prose ? {
+                  intent: 'answer',
+                  text: "Before I compile the layout, I need a few decisions.\n\n1. Which position?\n2. Which volume?\n\nOnce you confirm these, I'll draft it.",
+                } : {
                   intent: 'event_shorthand',
                   intendedUse: 'design',
                   clarificationRequests: [
@@ -890,7 +928,10 @@ actions:
               },
             ],
           },
-          { toolCalls: [shorthandCall(yaml)] },
+          // A prose reply did not declare intended use. The follow-up draft must supply it.
+          { toolCalls: [prose
+            ? { name: AGENT_INTENT_TOOL_NAME, args: { intent: 'event_shorthand', intendedUse: 'design', shorthand: yaml } }
+            : shorthandCall(yaml)] },
         ]);
         const send = (
           prompt: string,
@@ -927,7 +968,7 @@ actions:
           'Open the plate layout view and design an experiment using our library. Show Unknown blue on Shelf plate and Unknown gold on Stock rack.',
           page(originRoute, 'one'),
         );
-        expect(first.clarificationRequests?.map((q) => q.id)).toEqual(['position']);
+        expect(first.clarificationRequests?.map((q) => q.id)).toEqual(prose ? [positionId, 'draft-question-2'] : [positionId]);
         const input = model.captured[0]!.messages;
         expect(input.filter((m) => m.role === 'user')).toHaveLength(1);
         expect(input.find((m) => m.role === 'user')?.content).toContain('plate-layout | event_shorthand');
@@ -944,7 +985,7 @@ actions:
         };
         const answer = () =>
           send('Use A1 with 100 uL of Unknown blue and 100 uL of Unknown gold.', turn, [
-            { requestId: 'position', value: 'A1' },
+            { requestId: positionId, value: 'A1' },
           ]);
         const result = await answer();
         expect(result.requirementsReview?.requirements.map((r) => r.requiredFor)).toEqual(
@@ -967,8 +1008,8 @@ actions:
         expect(task.actions).toEqual([]);
         expect(task.turns).toHaveLength(1);
         expect(task.turns![0]).toMatchObject({
-          answers: [{ requestId: 'position', question: 'Which position?', value: 'A1' }],
-          scientificIntent: { intendedUse: 'design', source: 'model', originMessageId: 'one' },
+          answers: [{ requestId: positionId, question: 'Which position?', value: 'A1' }],
+          scientificIntent: { intendedUse: 'design', source: 'model', originMessageId: prose ? 'two' : 'one' },
           delivery: { result: { requirementsReview: result.requirementsReview } },
         });
       } finally {

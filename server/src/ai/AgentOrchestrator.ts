@@ -139,6 +139,7 @@ import {
   emptyTurnAbsenceRequests,
   legacyClarificationFromRequests,
   parseClarificationRequests,
+  previewAnswerQuestions,
 } from './clarifications.js';
 import type { PassProgressEvent } from '../compiler/pipeline/PipelineRunner.js';
 import { getDefaultLabStateCache } from '../compiler/state/LabStateCache.js';
@@ -1565,7 +1566,7 @@ export function createAgentOrchestrator(
       if (goal.preview) {
         systemSections.push(
           "For exploratory and design previews, retain the scientist's own labels in shorthand. " +
-          "Keep stated grid dimensions with their container label. Leave unknown addresses unassigned. Ask about details that change the design. Let the compiler decide which inventory identities need confirmation. " +
+          "Keep stated grid dimensions with their container label. Leave unknown addresses unassigned. If a missing decision blocks the design, use event_shorthand with clarificationRequests and no shorthand. Give each decision its own id, kind and prompt. Never put blocking questions in answer text. Let the compiler decide which inventory identities need confirmation. " +
           "Never invent record identifiers or claim that an unbound draft has been applied."
         );
       }
@@ -3641,7 +3642,11 @@ export function createAgentOrchestrator(
             // needs-clarification -> the bar's ScientistIntentUnresolvedFacts
             // VERBATIM on the chat clarification channel; well binding and
             // material grounding already live inside the frozen compile.
-            if (agentIntent.intent === 'event_shorthand') {
+            const answerQuestions = agentIntent.intent === 'answer' && context[projectUse]?.preview
+              && !nativeDialogue && !isDocDiscussionTurn
+              ? previewAnswerQuestions(agentIntent.text!, submitArgs.clarificationRequests)
+              : [];
+            if (agentIntent.intent === 'event_shorthand' || answerQuestions.length) {
               let shorthandYaml = agentIntent.shorthand ?? '';
               const elapsedSh = () => Date.now() - t0;
               const shorthandSummary = (res: AgentResult): void => {
@@ -3685,7 +3690,7 @@ export function createAgentOrchestrator(
                 //       empty-document analogue of the schema-repair re-ask —
                 //       origin-based, same discipline);
                 //   (c) otherwise the honest last-resort failure.
-                const modelClarifications = parseClarificationRequests(submitArgs.clarificationRequests);
+                const modelClarifications = answerQuestions.length ? answerQuestions : parseClarificationRequests(submitArgs.clarificationRequests);
                 if (modelClarifications.length > 0) {
                   onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: true, durationMs: 0 });
                   const cardRequests = modelClarifications.map((r) => ({ ...r, origin: 'model' as const }));

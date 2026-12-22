@@ -106,6 +106,42 @@ function expandCompoundChoiceRequest(request: AgentClarificationRequest): AgentC
   });
 }
 
+// Some models put a blocking questionnaire in the final answer. Recover only
+// explicit requests for input, never values, options or actions from prose.
+export function previewAnswerQuestions(text: string, raw: unknown): AgentClarificationRequest[] {
+  const structured = parseClarificationRequests(raw);
+  if (structured.length) return structured;
+
+  const [intro, list, closing, ...extra] = text.trim().split(/\r?\n[ \t]*\r?\n/);
+  if (!intro || !list || !closing || extra.length
+    || !/\bbefore I (?:compile|draft|prepare|build)\b/i.test(intro)
+    || !/\bI need\b/i.test(intro)
+    || !/^(?:once|after) you (?:confirm|answer|provide|specify)\b/i.test(closing)
+    || !list.includes('?')) return [];
+
+  const lines = list.split(/\r?\n/);
+  if (lines.length < 2) return [];
+  const questions: string[] = [];
+  for (const [index, line] of lines.entries()) {
+    const item = /^\s*(\d+)[.)]\s+(.+)$/.exec(line);
+    if (!item || Number(item[1]) !== index + 1) return [];
+    const prompt = item[2]!.replace(/\s*\[source:[a-f0-9]{64}\]/gi, '').trim();
+    if (!prompt) return [];
+    // A single numeric reply to this paired heading would be ambiguous.
+    // Only separate the explicit heading, never infer a value from its example.
+    if (/^dilution factor and (?:number of (?:dilution )?points|point count)(?:[?.:]?$|\s+[—–-]\s+e\.g\.)/i.test(prompt)) {
+      questions.push('What dilution factor should the draft use?', 'How many dilution points should the draft use?');
+    } else {
+      questions.push(prompt);
+    }
+  }
+  return parseClarificationRequests(questions.map((prompt, index) => ({
+    id: `draft-question-${index + 1}`,
+    kind: /\bsource\s+(?:column|row|well|position)s?\b/i.test(prompt) ? 'well-selection' : 'parameter',
+    prompt,
+  })));
+}
+
 export function parseClarificationRequests(raw: unknown): AgentClarificationRequest[] {
   if (!Array.isArray(raw)) return [];
   const out: AgentClarificationRequest[] = [];

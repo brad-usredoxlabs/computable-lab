@@ -44,7 +44,7 @@ entries:
     output: Compiler review and outstanding questions
     permission: Preview only
     presentation: Draft requirements
-    guidance: Submit event_shorthand for compilation. Keep stated inputs and ask for missing design decisions. Let the compiler decide what needs binding.
+    guidance: Submit event_shorthand for compilation. Keep stated inputs. For missing design decisions use event_shorthand with clarificationRequests only, one parameter per question (separate factor and point count). Never ask via answer prose. Let the compiler decide what needs binding.
   - id: plate-layout
     title: Visualize a draft plate layout
     terms: [plate layout, plate map, platemap, well layout, plate view, show plate, wells, draw, grid, visualize]
