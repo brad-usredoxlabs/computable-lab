@@ -491,3 +491,49 @@ it('skips default retrieval for registry navigation and pins an on-demand librar
  const view=await f.make().attach(f.actor,binding);
  expect(view!.state.tasks.at(-1)!.chatTurn!.sources).toContainEqual(pin);
 });
+
+it('keeps partial decisions across reload, rejects a stale tab and resolves a conflict once',async()=>{
+ const f=await setup(),id='STU-FACTS';
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'facts',title:'Facts'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const binding={endpoint:'browser' as const,scope:id,threadId:'facts-thread'};
+ const page=(messageId:string)=>({labwares:[],availableVerbs:[],eventSummary:'',recordId:id,studyId:id,
+   journeyThread:{...binding,messageId,originRoute:'/project/'+id}});
+ const questions=['Width','Height'].map(id=>({id,kind:'parameter' as const,prompt:id+'?',menuProvider:'choice' as const,options:[]}));
+ await f.make().run(f.actor,'Original','analysis',page('first'),async()=>({success:true,clarificationRequests:questions}),vi.fn());
+ const ref=async()=>{
+   const {state}= (await f.make().attach(f.actor,binding))!;
+   return {conversationId:state.conversationId,taskId:state.activeTaskId!,purpose:'revise' as const,expectedRevision:state.revision};
+ };
+ const tab=await ref();
+ const execute=vi.fn(async()=>({success:true,notes:['ok']}));
+ const submit=(messageId:string,agentTaskTurn:typeof tab,requestId:string,value:string)=>
+   f.make().run(f.actor,'Use '+value,'analysis',{...page(messageId),agentTaskTurn},execute,vi.fn(),[{requestId,value}]);
+ expect((await submit('partial',tab,'Width','32')).clarificationRequests?.map(q=>q.id)).toEqual(['Height']);
+ const warm=await f.make().nextChatPrefix(f.actor,{conversationId:tab.conversationId,revision:(await ref()).expectedRevision});
+ expect(warm.scope.job).toMatchObject({original:'Original',confirmed:[{requestId:'Width',value:'32'}]});
+ await expect(submit('late',tab,'Width','44')).rejects.toThrow();
+ expect((await submit('conflict',await ref(),'Width','44')).clarificationRequests?.map(q=>q.id)).toEqual(['Width','Height']);
+ expect((await submit('correction',await ref(),'Width','44')).clarificationRequests?.map(q=>q.id)).toEqual(['Height']);
+ expect(execute).not.toHaveBeenCalled();
+ let captured:unknown;
+ await f.make().run(f.actor,'Use 80','analysis',{...page('last'),agentTaskTurn:await ref()},async(_,__,effective)=>{
+   captured=effective?.[committedChat]?.job;
+   return {success:true,notes:['ok']};
+ },vi.fn(),[{requestId:'Height',value:'80'}]);
+ expect(captured).toMatchObject({original:'Original',confirmed:[
+   {requestId:'Width',value:'44',basis:{supersedes:'partial'}},{requestId:'Height',value:'80'}]});
+ const saved=(await f.make().attach(f.actor,binding))!.state.tasks[0]!;
+ expect(saved.turns![0]).toMatchObject({answers:[{value:'32'}],answerBases:[{questionTurn:'first',revision:tab.expectedRevision}]});
+});
+
+it('withholds a pending question and its warm prefix after a source revision changes',async()=>{
+ const f=await setup();
+ await f.make().run(f.actor,'Review width','event-editor',f.context,async()=>({success:true,clarificationRequests:[
+   {id:'Width',kind:'parameter',prompt:'Width?',options:[],menuProvider:'choice'}]}),vi.fn());
+ const {state}=(await f.make().attach(f.actor,f.binding))!;
+ const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;
+ await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,name:'Changed after question'}}});
+ await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/i);
+ await expect(f.make().nextChatPrefix(f.actor,state)).rejects.toThrow(/changed/i);
+});

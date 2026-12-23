@@ -199,3 +199,13 @@ The discovery interface uses `lookup_surfaces` and `lookup_capabilities` for ran
 [Discovery policy](../config/agent/surface-discovery.yaml) limits each response to three matches and 8,000 UTF-8 bytes. The content token limit uses a conservative byte bound for byte-fallback models. After two discovery reads the model gets the terminal contract without discovery. A missing reader returns unavailable. An authorized search with no results returns no-match.
 
 [Discovery tests](../server/src/ai/discoveryReads.test.ts) cover direct navigation without inference, separate corpus and library calls, scope rejection and budget exhaustion. [Capability tests](../server/src/ai/capabilityDiscovery.test.ts) add an installed component to a test catalogue and retrieve its contract without editing the universal prompt. The focused run passed 245 server and 983 frontend tests plus the server type check. These include scripted model calls and navigation resolver tests. Live model selection and browser mount timing remain unmeasured.
+
+## Phase 8 integration evidence
+
+[TaskFacts](../server/src/agent-runtime/TaskFacts.ts) reconstructs the active task from persisted turns. The recent conversation window can expire without losing the original request or structured decisions. Each new confirmation records the question turn, conversation revision, draft turn when present, and any declared unit. An explicit correction can name the earlier answer turn in `supersedes`. An unmarked conflicting value produces a confirmation question. The earlier answer remains in the turn log. A correction invalidates the cached draft until the controller receives a fresh proposal.
+
+Partial replies to model questions retain the remaining questions without calling the model. Compiler and native checkpoint questions continue through their existing handlers. Free-text revisions remain attributed statements. Only uniquely mapped answers can restore omitted scalar fields under the configured quantity rules. The controller checks source access and revisions when reconstructing a pending review and when preparing foreground and warm requests.
+
+[Replay tests](../server/src/agent-runtime/TaskFacts.test.ts) exercise long histories and stale correction references. [Controller tests](../server/src/agent-runtime/ChatTaskService.test.ts) cover partial answers, reload, warmup, concurrent submissions, changed records and late output. These checks use local fixtures and scripted model responses.
+
+The focused run passed 288 tests across 23 server test files and the server type check. Live model and browser qualification remain separate.

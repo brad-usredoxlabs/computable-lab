@@ -1,3 +1,4 @@
+import { taskFacts } from './TaskFacts.js';
 import {journeyDestination,projectJourneyScope} from './JourneyDestination.js';
 import {independentAfterIntake} from './compositionTypes.js';
 import {createHash} from 'node:crypto';
@@ -106,6 +107,12 @@ export async function readAgentTask(ctx:AppContext,root:string,actor:string,id:s
   if(task?.status==='active'&&delivery){
    if(task.composition?.status==='completed'){const {verifyComposition}=await import('./CompositionCompiler.js');await verifyComposition(ctx,state,task,{completed:true,checkSources:false});}
    const result=delivery.result as AgentResult,events=result.events??[],ref=task.context.checkpoint as unknown as JourneyCheckpointRef|undefined;
+   if (!task.actions.length && !events.length && (result.clarificationRequests?.length || result.requirementsReview || result.shorthand)) {
+     for (const pin of taskFacts(task).sources) {
+       if (token(await read(pin.recordId))!==pin.revision)
+         throw new AgentRuntimeError('The original working records changed. Restart this review with the current records.');
+     }
+   }
    const sourceAction=task.actions.find(action=>action.continuation?.deliveryId===delivery.deliveryId);
    if(sourceAction?.boundResult)await verifyInteractionReferences(ctx,actor,sourceAction.boundResult);
    const parked=ref?await new PendingIntentStore({rootDir:root,userId:actor,endpoint:ref.endpoint,threadId:ref.threadId,...(ref.scope?{scope:ref.scope}:{}),originCheck:checkpoint=>restoreCheckpoint(checkpoint,ctx.store)}).load(ref.checkpointId):null;

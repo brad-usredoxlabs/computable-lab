@@ -181,6 +181,7 @@ export function demoteUnstatedQuantities(
 ): DemoteUnstatedQuantitiesResult {
   const vocabulary = defaultScientistIntentVocabulary();
   const demoted: DemotedSlot[] = [];
+  const restored: string[] = [];
   const policy = loadQuantityPolicy();
   const counts = new Map<string, number>();
   for (const {action} of doc.actions) counts.set(action, (counts.get(action) ?? 0) + 1);
@@ -211,6 +212,16 @@ export function demoteUnstatedQuantities(
       // `name` plus its DECLARED `satisfiedBy` alias list (the SAME shape the
       // sweep's present-check reads — data, never TS).
       const fieldNames: string[] = [contract.name, ...(contract.satisfiedBy ?? [])];
+      // Only restore absent scalar slots from a uniquely mapped answer.
+      // A later explicit statement or an existing alias takes precedence.
+      const answer=answers?.get(contract.name);
+      if (answer!==undefined && fieldNames.every(name=>fields[name]===undefined) &&
+          declaredQuantityIsStated(words,contract.name,answer,answer,policy)===true) {
+        fields[contract.name]=answer;
+        actionMutated=mutated=true;
+        restored.push(`Restored ${verb}.${contract.name} from the confirmed answer.`);
+        continue;
+      }
       for (const fieldName of fieldNames) {
         const value = fields[fieldName];
         // Only a slot the sweep's `argumentPresent` would see as present is
@@ -262,8 +273,7 @@ export function demoteUnstatedQuantities(
       }
     }
     if (!actionMutated) return action; // unchanged — no copy
-    // Rebuild the action as a fresh ScientistIntentActionValue (strip only;
-    // every other field carries over by spread).
+    // Rebuild only changed actions.
     return fields as unknown as typeof action;
   });
 
@@ -280,5 +290,5 @@ export function demoteUnstatedQuantities(
       : String(d.value);
     return `Demoted unstated quantity: action "${d.action}" argument "${d.argument}" (field "${d.field}") carried ${rendered} — the scientist's turn stated no amount for that material; the slot is absent so the declared assumed-value policy raises it.`;
   });
-  return { doc: newDoc, demoted, notes };
+  return { doc: newDoc, demoted, notes:[...notes,...restored] };
 }

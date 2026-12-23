@@ -1,3 +1,4 @@
+import { bindDecisions, clarificationForm, taskFacts } from './TaskFacts.js';
 import { withTaskInference } from '../ai/taskInference.js';
 import {ObjectiveLoop} from './ObjectiveLoop.js';
 import {proposeGraph,type GraphFallback} from '../ai/graphFallback.js';
@@ -117,22 +118,15 @@ export class ChatTaskService {
   const scientificIntent:ScientificIntent|undefined = isIntendedUse(requested)
     ? {intendedUse:requested,source:'scientist',originMessageId:thread.messageId}
     : followup ? previous?.scientificIntent : undefined;
-  // A failed draft did not issue new questions. Only reuse the server's
-  // paired answers for an exact replay on this same bound task.
-  const replayAnswers = previous?.phase==='failed' && previous.delivery?.result.shorthandRejections?.length &&
-    previous.delivery.prompt===prompt && !previous.actionId ? previous.answers : undefined;
-  const answers=planningChat&&reference?.purpose==='revise'&&!reference.actionId&&Array.isArray(submitted)
-    ? replayAnswers?.filter(a=>submitted.some(s=>s?.requestId===a.requestId && s.value===a.value))
-      ?? (previous?.delivery?.result.clarificationRequests??[]).flatMap(q=>{
-        const picked=submitted.filter(a=>a?.requestId===q.id);
-        const value=picked[0]?.value??picked[0]?.label??picked[0]?.optionId;
-        return picked.length===1&&typeof value==='string'?[{requestId:q.id,question:q.prompt,value}]:[];
-      }):[];
+  const decisions=parent && !parent.turns?.some(t=>t.messageId===thread.messageId) && reference?.purpose==='revise' && !reference.actionId && submitted?.length
+    ? bindDecisions(parent,reference.expectedRevision,submitted)
+    : {answers:[],answerBases:[],waiting:[]};
+  const {answers,answerBases,waiting}=decisions;
   const requestId=`chat-${contentHash(thread.messageId)}`;
   const discoveryScope=contentHash({...(project ? {project:project.recordId} :
     {surface,path:origin.pathname,project:object(context).projectId}),
     action:followup?reference?.actionId:null,sources:sources.map(s=>[s.recordId,s.revision])});
-  const turn:ChatTurn={...(scientificIntent?{scientificIntent}:{}),...(answers.length?{answers}:{}),discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context,...(planningChat&&submitted?.length?{submitted}:{})}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
+  const turn:ChatTurn={...(scientificIntent?{scientificIntent}:{}),...(answers.length?{answers,answerBases}:{}),discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context,...(submitted?.length?{submitted}:{})}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
   const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{...(project?{conversationProjectId:project.recordId}:{}),originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -175,7 +169,7 @@ export class ChatTaskService {
        return found;
      };
      effectiveContext[committedChat]!.reads=reads;
-     if(!navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
+     if(!waiting.length && !navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
        reads.search_corpus=async query=>{
          signal.throwIfAborted();
          const found=await new ChatCorpus(this.ctx,this.root,actor).retrieve({
@@ -258,7 +252,13 @@ export class ChatTaskService {
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     if(library?.inventoryAnswer){
+     if(waiting.length){
+       result=clarificationForm(waiting);
+       if(previous?.capture?.workPlan) {
+         capture.workPlan=previous.capture.workPlan;
+         if(previous.capture.objectives) capture.objectives=previous.capture.objectives;
+       }
+     }else if(library?.inventoryAnswer){
        streamedAnswer=library.inventoryAnswer;
        result={success:true,notes:[streamedAnswer]};
      }else {
@@ -448,6 +448,9 @@ export class ChatTaskService {
       if(workspaceProjection){const {workstateProposal:_projection,...rest}=result;result={...rest,notes:['Opened the requested workspace. Your current work is retained.']};state=await runtime.get(state.conversationId);}
      }
 
+     signal.throwIfAborted();
+     if (currentTurn.purpose==='revise' && !interaction)
+       await this.checkSources(actor,current,{...currentTurn,sources:[...currentTurn.sources,...taskFacts(current,currentTurn.messageId).sources]});
      if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((loop||library||nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
@@ -477,7 +480,7 @@ export class ChatTaskService {
       }
     }
    }
-   if(!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
+   if(!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);
@@ -497,31 +500,22 @@ export class ChatTaskService {
      const effectiveContext={...context};
      delete effectiveContext.intendedUse;
      delete effectiveContext.draftDeck;
+     delete effectiveContext.draftRevision;
+     const memory=taskFacts(current);
+     const before=taskFacts(current,currentTurn.messageId);
+     const revise=currentTurn.purpose==='revise' && currentTurn.mode==='preview';
+     if(revise) await this.checkSources(actor,current,{...currentTurn,sources:before.sources});
+     const correcting=memory.invalidated;
      delete object(effectiveContext).scientificIntent;
      delete effectiveContext[projectUse];
      if (project) {
        const preview=!current.currentActionId && !currentTurn.actionId && currentTurn.mode!=='dialogue'
          && !context.runId && !context.eventGraphId;
-       const prior = preview && currentTurn.purpose === 'revise'
-         ? [current.chatTurn, ...(current.turns ?? [])].reverse().find(t => t && t.messageId !== currentTurn.messageId)
-         : undefined;
-       const result = prior?.delivery?.result;
-       const priorDraft = result?.requirementsReview?.containers?.length ? result.shorthand : undefined;
-       if (priorDraft) await this.checkSources(actor, current, prior);
-       const draftObservation = priorDraft && prior && priorDraft.length <= 16000
-         ? draftDeckObservation(context.draftDeck, prior.messageId) : undefined;
-       // Only server-paired question/value records from this preview chain.
-       // A new task or a dialogue/action boundary ends the chain.
-       const answerTurns: NonNullable<ChatTurn['answers']>[] = [];
-       if (preview && currentTurn.purpose === 'revise') {
-         for (const turn of [...(current.turns ?? [])].reverse()) {
-           if (turn.purpose !== 'revise' || turn.mode !== 'preview' || turn.actionId) break;
-           if (turn.messageId !== currentTurn.messageId &&
-               (turn.phase !== 'responded' || !turn.delivery?.result.requirementsReview)) break;
-           if (turn.answers?.length) answerTurns.push(turn.answers);
-
-         }
-       }
+       const prior=preview && revise && !correcting ? before.draft : undefined;
+       const priorDraft=prior?.delivery?.result.shorthand;
+       const draftObservation=priorDraft && prior && priorDraft.length<=16000
+         ? draftDeckObservation(context.draftDeck,prior.messageId) : undefined;
+       const answerTurns=preview && revise ? memory.answerTurns : [];
        effectiveContext[projectUse]={
          ...(answerTurns.length ? {answerTurns} : {}),
          ...(draftObservation ? {draftObservation} : {}),
@@ -533,8 +527,7 @@ export class ChatTaskService {
      }
      delete effectiveContext[decisionHistoryKey];
      const priorDecisions = [];
-     // Keep ordinary dialogue continuity, but never import a different
-     // task's draft or interrupted exchange into inference or prefix warmup.
+     // Bound registry choices may survive an ordinary task transition.
      const boundary=state.tasks.reduce((index,task,i)=>{
        if(task.taskId===current.taskId) return index;
        const last=task.turns?.at(-1)??task.chatTurn;
@@ -586,15 +579,20 @@ export class ChatTaskService {
      if(current.currentActionId||current.context.componentSourceActionId){try{const native=await controller.chatContext(state.conversationId);nativeSnapshot=native;if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){if(nativeContract||current.context.componentSourceActionId)throw error;effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
      if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
-     const scope=await this.committedScope(actor,historyState,currentTurn.messageId);
-     // The earlier task has committed turns. An empty filtered history must
-     // remain authoritative even when the browser submits its transcript.
-     if(restart)scope.hasCommittedTurns=true;
-     const revise=currentTurn.purpose==='revise' && currentTurn.mode==='preview';
-     if(revise) await this.checkSources(actor,current,current.chatTurn);
-     effectiveContext[committedChat]={...scope,taskId:current.taskId,questionIds,
+     // Only registry decisions may cross a task boundary. Working dialogue
+     // and prefix warmup always use the current task's authorized turns.
+     const scope=await this.committedScope(actor,{...state,tasks:[current]},currentTurn.messageId);
+     // Even an empty authorized history takes precedence over the browser transcript.
+     scope.hasCommittedTurns=true;
+     effectiveContext[committedChat]={...scope,taskId:current.taskId,questionIds:currentTurn.answers?.map(a=>a.requestId)??questionIds,
        job:{turn:currentTurn.messageId,revision:state.revision,requestId:currentTurn.requestId??current.requestId,
-         kind:revise?'revise':'interpret',...(revise?{original:current.prompt}:{}),
+         kind:revise?'revise':'interpret',...(revise?{original:current.prompt,
+           statements:before.statements,
+           confirmed:[...memory.confirmed.values()],
+           ...(correcting?{invalidateDraft:true}:before.draft?{draftTurn:before.draft.messageId}:{}),
+           ...(!correcting && before.draft===before.issuer && before.issuer?.delivery?.result.shorthand && before.pending.some(q=>q.unresolvedFact)
+             ?{held:{yaml:before.issuer.delivery.result.shorthand,questions:before.pending}}:{})
+         }:{}),
          ...(currentTurn.answers?.length?{answers:currentTurn.answers}:{})},
        workspace:contentHash([current.context.surface,object(context).route,currentTurn.sources.map(s=>[s.recordId,s.revision]),
        current.currentActionId, effectiveContext.nativeInteraction?.proposalBasis])};
@@ -684,6 +682,11 @@ export class ChatTaskService {
         mode: projection.turnPurpose === 'continue' ? 'dialogue' : 'preview',
       };
       if (!actionId) delete turn.actionId;
+      delete turn.answers;
+      delete turn.answerBases;
+      if(projection.turnPurpose==='revise')turn.purpose='revise';
+      else if(projection.turnPurpose==='continue')turn.purpose='continue';
+      else delete turn.purpose;
       const context: EditorContext = {
         labwares: [],
         eventSummary: '',

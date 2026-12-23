@@ -1,0 +1,163 @@
+import { AgentRuntimeError } from './AgentTaskRuntime.js';
+import type { AgentClarificationAnswer, AgentClarificationRequest, AgentResult } from '../ai/types.js';
+import type { ChatTurn, RuntimeTask } from './types.js';
+import { legacyClarificationFromRequests } from '../ai/clarifications.js';
+
+type Answer = NonNullable<ChatTurn['answers']>[number];
+export type AnswerBasis = {
+  revision: number;
+  questionTurn: string;
+  draftTurn?: string;
+  supersedes?: string;
+  unit?: string;
+};
+type Confirmation = Answer & { status: 'confirmed'; sourceTurn: string; basis?: AnswerBasis };
+
+// The turn log is the durable ledger. A replay rebuilds the current projection
+// without copying the transcript, relying on a process cache or parsing prose.
+export function taskFacts(task: RuntimeTask, exclude?: string) {
+  const confirmed = new Map<string, Confirmation>();
+  const statements: { sourceTurn: string; text: string }[] = [];
+  let draft: ChatTurn | undefined;
+  let invalidated = false;
+  let pending: AgentClarificationRequest[] = [];
+  let issuer: ChatTurn | undefined;
+  const turns = [task.chatTurn, ...(task.turns ?? [])];
+  for (const turn of turns) {
+    if (!turn || turn.messageId === exclude || turn.actionId) continue;
+    if (
+      turn.purpose === 'revise' &&
+      turn.prompt &&
+      !turn.answers?.length &&
+      turn.mode === 'preview' &&
+      !turn.delivery?.result.clarificationRequests?.some((q) => q.conflictWithTurn)
+    )
+      statements.push({ sourceTurn: turn.messageId, text: turn.prompt });
+    for (const [i, a] of (turn.answers ?? []).entries()) {
+      const basis = turn.answerBases?.[i];
+      if (basis?.supersedes) {
+        draft = undefined;
+        invalidated = true;
+      }
+      pending = pending.filter((q) => q.id !== a.requestId);
+      confirmed.set(a.requestId, {
+        status: 'confirmed',
+        ...a,
+        sourceTurn: turn.messageId,
+        ...(basis ? { basis } : {}),
+      });
+    }
+    if (turn.phase !== 'responded' || !turn.delivery || turn.mode === 'dialogue') continue;
+    const result = turn.delivery.result;
+    if (result.shorthand) {
+      draft = turn;
+      invalidated = false;
+    }
+    pending = result.clarificationRequests ?? [];
+    issuer = turn;
+  }
+  const byTurn = new Map<string, Answer[]>();
+  for (const { sourceTurn, requestId, value, question } of confirmed.values()) {
+    const entries = byTurn.get(sourceTurn) ?? [];
+    entries.push({ requestId, value, question });
+    byTurn.set(sourceTurn, entries);
+  }
+  // Preserve chronological precedence even when updating an existing Map key.
+  const answerTurns = turns
+    .flatMap((t) => (t && byTurn.has(t.messageId) ? [byTurn.get(t.messageId)!] : []))
+    .reverse();
+  const relevant = new Set([
+    task.chatTurn?.messageId,
+    issuer?.messageId,
+    draft?.messageId,
+    ...statements.map((s) => s.sourceTurn),
+    ...[...confirmed.values()].flatMap((a) => [a.sourceTurn, a.basis?.questionTurn, a.basis?.draftTurn]),
+  ]);
+  const sources = new Map<string, ChatTurn['sources'][number]>();
+  for (const t of turns)
+    if (t && relevant.has(t.messageId))
+      for (const pin of t.sources) sources.set(JSON.stringify([pin.recordId, pin.revision]), pin);
+  return {
+    confirmed,
+    statements,
+    draft,
+    invalidated,
+    pending,
+    issuer,
+    answerTurns,
+    sources: [...sources.values()],
+  };
+}
+
+export function bindDecisions(task: RuntimeTask, revision: number, submitted: AgentClarificationAnswer[]) {
+  const state = taskFacts(task);
+  const answers: Answer[] = [],
+    answerBases: AnswerBasis[] = [];
+  const conflicts: AgentClarificationRequest[] = [];
+  const consumed = new Set<string>();
+  const questions = new Map(state.pending.map((q) => [q.id, q]));
+  for (const input of submitted) {
+    if (!input || typeof input.requestId !== 'string')
+      throw new AgentRuntimeError('Invalid clarification answer.', 400);
+    const prior = state.confirmed.get(input.requestId);
+
+    // A correction carries an explicit pointer to the value being replaced.
+    if (input.supersedes !== undefined && input.supersedes !== prior?.sourceTurn)
+      throw new AgentRuntimeError('The answer being corrected has changed. Reload the current task.');
+    if (!prior || questions.has(input.requestId)) continue;
+    questions.set(input.requestId, {
+      id: input.requestId,
+      prompt: prior.question,
+      kind: 'parameter',
+      options: [],
+      menuProvider: 'choice',
+    });
+  }
+  for (const [id, q] of questions) {
+    const picks = submitted.filter((a) => a.requestId === id);
+    if (!picks.length) continue;
+    const prior = state.confirmed.get(id);
+    const input = picks[0]!;
+    const value = input.value ?? input.label ?? input.optionId;
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const conflict =
+      prior &&
+      prior.value !== value &&
+      input.supersedes !== prior.sourceTurn &&
+      q.conflictWithTurn !== prior.sourceTurn;
+    if (picks.length > 1 || conflict) {
+      conflicts.push({
+        ...q,
+        ...(prior ? { conflictWithTurn: prior.sourceTurn } : {}),
+        prompt: 'Please confirm one value. ' + (prior?.question ?? q.prompt),
+      });
+      continue;
+    }
+    const unit = q.clarifyControl?.kind === 'quantity' ? q.clarifyControl.unit : prior?.basis?.unit;
+    answers.push({ requestId: id, question: prior?.question ?? q.prompt, value });
+    answerBases.push({
+      revision,
+      questionTurn: state.issuer?.messageId ?? task.chatTurn!.messageId,
+      ...(state.draft ? { draftTurn: state.draft.messageId } : {}),
+      ...(unit ? { unit } : {}),
+      ...(prior && prior.value !== value ? { supersedes: prior.sourceTurn } : {}),
+    });
+    consumed.add(id);
+  }
+  // Compiler cards with references and checkpoints stay with their native fold.
+  const remaining = state.pending.filter((q) => !consumed.has(q.id) && !conflicts.some((c) => c.id === q.id));
+  const partial =
+    answers.length > 0 &&
+    state.pending.every((q) => q.origin !== 'harness' && !q.pendingCheckpoint && !q.unresolvedFact);
+  return { answers, answerBases, waiting: conflicts.length || partial ? [...conflicts, ...remaining] : [] };
+}
+
+export function clarificationForm(questions: AgentClarificationRequest[]): AgentResult {
+  const clarification = legacyClarificationFromRequests(questions);
+  return {
+    success: true,
+    events: [],
+    clarificationRequests: questions,
+    ...(clarification ? { clarification } : {}),
+  };
+}

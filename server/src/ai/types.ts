@@ -651,6 +651,8 @@ export interface JourneyCheckpointRef {
 }
 
 export interface AgentClarificationRequest {
+  /** Issued by the controller to resolve a conflicting answer. */
+  conflictWithTurn?: string;
   pendingCheckpoint?: JourneyCheckpointRef;
   id: string;
   kind: AgentClarificationKind;
@@ -725,6 +727,8 @@ export interface AgentClarificationRequest {
 }
 
 export interface AgentClarificationAnswer {
+  /** Source message ID of a confirmed value explicitly being replaced. */
+  supersedes?: string
   requestId: string;
   optionId?: string;
   label?: string;

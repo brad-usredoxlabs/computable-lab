@@ -562,6 +562,14 @@ describe('project clarification evidence', () => {
     expect(dropped([{...factor,value},points])).toEqual(['volumeUl']);
   });
 
+  it('restores only missing, uniquely mapped fields and respects a later change',()=>{
+    const omitted={...doc,actions:doc.actions.map(({action})=>({action}))};
+    expect(demoteUnstatedQuantities(omitted,words,[[points]]).doc.actions).toEqual([{action:doc.actions[0]!.action,points:8}]);
+    expect(demoteUnstatedQuantities(omitted,'Change to 6 points.',[[points]]).doc).toBe(omitted);
+    const repeated={...omitted,actions:[...omitted.actions,...omitted.actions]};
+    expect(demoteUnstatedQuantities(repeated,words,[[points]]).doc).toBe(repeated);
+  });
+
   it('recognizes steps labeled as points without accepting a generic step count', () => {
     expect(dropped([factor,{question:'How many dilution steps (points) should the serial dilution span across the plate columns?',value:'8'}])).toEqual(['volumeUl']);
     expect(dropped([factor,{question:'How many steps?',value:'8'}])).toContain('points');

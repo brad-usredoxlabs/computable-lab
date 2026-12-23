@@ -1,3 +1,4 @@
+import { taskInferenceSignal } from './taskInference.js';
 import { retrieve, retrievalTools } from './discoveryReads.js';
 import { attempt, clarify, isolatedMessages, repairParts, restrictIntent, type JobKind } from './inferenceJob.js';
 import { systemMessage, jobMessages, permanentPrompt } from './universalPrompt.js';
@@ -1813,6 +1814,21 @@ export function createAgentOrchestrator(
       const draftingPolicy = shorthandSurface || context[projectUse]?.preview ? loadShorthandDraftingPolicy() : null;
       const compositionDrafting = shorthandSurface ? draftingPolicy?.compositionDrafting : undefined;
       const conversationKey = deriveContextCacheKey(surface, context);
+      // Restore a cold compiler fold only from server-issued question locations.
+      // A live checkpoint may also contain accepted bindings. Keep it intact.
+      if (chatScope?.job?.invalidateDraft) takeHeldShorthandIntent(conversationKey);
+      const heldSnapshot=chatScope?.job?.held;
+      if (heldSnapshot && clarificationAnswers?.length && shorthandSurface) {
+        const live=takeHeldShorthandIntent(conversationKey);
+        if (live?.yaml===heldSnapshot.yaml) holdShorthandIntent(conversationKey,live);
+        else {
+          const clarifications=heldSnapshot.questions.flatMap(q=>q.unresolvedFact && factRequestId(q.unresolvedFact)===q.id?[q.unresolvedFact]:[]);
+          if (clarifications.length===heldSnapshot.questions.length) {
+            holdShorthandIntent(conversationKey,{yaml:heldSnapshot.yaml,doc:parseShorthandForChat(heldSnapshot.yaml),clarifications,
+              ...(context.loopAskCounts?{loopAskCounts:context.loopAskCounts}:{})});
+          }
+        }
+      }
       // L2-INTENTID-REDRAFT-1 (spec §2): the ANSWER turn's identity-stability
       // capture. The fold arm consumes the held intent (takeHeldShorthandIntent)
       // and the fold-null arm re-holds it (one-shot) — so by the time the
@@ -2603,9 +2619,8 @@ export function createAgentOrchestrator(
       const facts: PromptPart[] = [];
       if (kind==='revise') {
         if (chatScope?.job?.original) facts.push({source:'Original request',text:'Original scientist request\n'+chatScope.job.original});
-        const answers=chatScope?.job?.answers ?? clarificationAnswers;
-        const prior=context[projectUse]?.answerTurns?.slice(chatScope?.job?.answers?.length ? 1 : 0);
-        if (prior?.length) facts.push({source:'Earlier answers',text:'Previous decisions, newest first\n'+JSON.stringify(prior)});
+        if (chatScope?.job?.statements?.length) facts.push({source:'Scientist revisions',text:JSON.stringify(chatScope.job.statements)});
+        const answers=chatScope?.job?.confirmed ?? chatScope?.job?.answers ?? clarificationAnswers;
         if (answers?.length) facts.push({source:'Paired answers',text:'Scientist answers by field\n'+JSON.stringify(answers)});
       }
       let messages: ChatMessage[];
@@ -2763,6 +2778,7 @@ export function createAgentOrchestrator(
       };
       // 2. Agent loop
       for (let turn = 0; turn < effectiveMaxTurns; turn++) {
+        taskInferenceSignal()?.throwIfAborted();
         const turnStart = Date.now();
         const turnToolStats: Array<{ name: string; durationMs: number; success: boolean }> = [];
         const extraSubmissionNotes: string[] = [];
@@ -2991,6 +3007,7 @@ export function createAgentOrchestrator(
           };
         }
 
+        taskInferenceSignal()?.throwIfAborted();
         // Accumulate usage
         if (response.usage) {
           totalUsage.promptTokens += response.usage.prompt_tokens;
@@ -4003,7 +4020,7 @@ export function createAgentOrchestrator(
               const demotion = fallbackCarryIntentId
                 ? { doc: shorthandDoc, demoted: [], notes: [] }
                 : demoteUnstatedQuantities(shorthandDoc, effectivePrompt, context[projectUse]?.answerTurns);
-              if (demotion.demoted.length > 0) {
+              if (demotion.doc !== shorthandDoc) {
                 shorthandDoc = demotion.doc;
                 shorthandYaml = stringifyShorthandYaml({
                   intentId: shorthandDoc.intentId,
@@ -4013,6 +4030,7 @@ export function createAgentOrchestrator(
                   actions: shorthandDoc.actions,
                   unresolved: shorthandDoc.unresolved,
                 });
+                shorthandDoc = parseShorthandForChat(shorthandYaml);
                 for (const note of demotion.notes) {
                   extraSubmissionNotes.push(note);
                   console.log(`[agent ${tid}] ${note}`);

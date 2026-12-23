@@ -34,6 +34,7 @@ export interface ChatTurn {
     tools: Array<{type:'tool_call'|'tool_result';toolName:string;intent?:string;success?:boolean;durationMs?:number}>
   }
   scientificIntent?: import('./ScientificIntent.js').ScientificIntent;
+  answerBases?:import('./TaskFacts.js').AnswerBasis[];
   answers?:Array<{requestId:string;question:string;value:string}>;
   discoveryScope?:string;
   messageId:string;requestHash:string;phase:'compiling'|'responded'|'failed';

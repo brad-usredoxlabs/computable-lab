@@ -8,6 +8,11 @@ export type JobBinding = {
   requestId: string;
   kind: 'interpret' | 'revise';
   original?: string;
+  statements?: Array<{sourceTurn:string; text:string}>;
+  confirmed?: Array<{requestId:string; question:string; value:string; sourceTurn:string}>;
+  draftTurn?: string;
+  invalidateDraft?: boolean;
+  held?: {yaml:string; questions:import('./types.js').AgentClarificationRequest[]};
   answers?: Array<{requestId:string; question:string; value:string}>;
 };
 export type JobKind = JobBinding['kind'] | 'clarify' | 'repair' | 'explain';

@@ -916,6 +916,19 @@ $defs:
                 durationMs: {type: number}
       scientificIntent:
         $ref: '#/$defs/scientificIntent'
+      answerBases:
+        description: Server-owned provenance in the same order as answers.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [revision, questionTurn]
+          properties:
+            revision: {type: integer, minimum: 0}
+            questionTurn: {$ref: '#/$defs/identifier'}
+            draftTurn: {$ref: '#/$defs/identifier'}
+            supersedes: {$ref: '#/$defs/identifier'}
+            unit: {type: string}
       answers:
         type: array
         items:

@@ -1085,6 +1085,7 @@ actions:
         const answer = () =>
           send('Use A1 with 100 uL of Unknown blue and 100 uL of Unknown gold.', turn, [
             { requestId: positionId, value: 'A1' },
+            ...(prose ? [{requestId:'draft-question-2',value:'100 uL'}] : []),
           ]);
         const result = await answer();
         expect(result.requirementsReview?.requirements.map((r) => r.requiredFor)).toEqual(
@@ -1107,7 +1108,8 @@ actions:
         expect(task.actions).toEqual([]);
         expect(task.turns).toHaveLength(1);
         expect(task.turns![0]).toMatchObject({
-          answers: [{ requestId: positionId, question: 'Which position?', value: 'A1' }],
+          answers: [{ requestId: positionId, question: 'Which position?', value: 'A1' },
+            ...(prose ? [{requestId:'draft-question-2',question:'Which volume?',value:'100 uL'}] : [])],
           scientificIntent: { intendedUse: 'design', source: 'model', originMessageId: prose ? 'two' : 'one' },
           delivery: { result: { requirementsReview: result.requirementsReview } },
         });

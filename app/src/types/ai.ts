@@ -401,6 +401,8 @@ export interface AiClarificationRequest {
 }
 
 export interface AiClarificationAnswer {
+  /** Source message ID of a confirmed value explicitly being replaced. */
+  supersedes?: string
   requestId: string
   optionId?: string
   label?: string
