@@ -1,3 +1,4 @@
+import {copyPlainText} from '../shared/copyPlainText'
 import {useState} from 'react'
 import type {UseAiChatReturn} from '../shared/hooks/useAiChat'
 import type {AgentTaskView} from '../types/agentTask'
@@ -52,32 +53,7 @@ export function ChatSessionExport({chat, controller, controllerError, promptMess
   const copy = async () => {
     const json = snapshot()
     setManualJson('')
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
-      await navigator.clipboard.writeText(json)
-      setStatus(promptMessageId ? 'Copied prompt JSON.' : 'Copied chat JSON.')
-      return
-    } catch { /* HTTP lab hosts need the browser's selection-based copy path. */ }
-    const focused = document.activeElement
-    const selection = (focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement) && focused.selectionStart !== null
-      ? {start: focused.selectionStart, end: focused.selectionEnd} : null
-    const field = document.createElement('textarea')
-    field.value = json
-    field.setAttribute('readonly', '')
-    field.style.cssText = 'position:fixed;left:-10000px;top:0'
-    document.body.append(field)
-    let copied = false
-    try {
-      field.select()
-      copied = document.execCommand('copy')
-    } catch { /* Leave selectable JSON and the download option available. */ }
-    finally {
-      field.remove()
-      if (focused instanceof HTMLElement) focused.focus({preventScroll: true})
-      if (selection && (focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement)) {
-        focused.setSelectionRange(selection.start, selection.end)
-      }
-    }
+    const copied = await copyPlainText(json)
     if (copied) setStatus(promptMessageId ? 'Copied prompt JSON.' : 'Copied chat JSON.')
     else {
       setStatus('Clipboard access failed. Select the JSON below to copy it, or download the file.')
