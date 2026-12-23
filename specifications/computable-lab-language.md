@@ -1,0 +1,450 @@
+# Computable Lab Language (CLL)
+
+**Canonical design specification · Draft 0.1 · 2026-12-23**
+
+CLL is the human-readable language of Computable Lab. A scientist can ask what is known, describe a desired state, constrain how it may be reached, and inspect what CL understood before accepting a proposal. A declaration can be scientifically useful even when no executable plan exists.
+
+This document defines the target language and its acceptance tests. The examples specify intended behavior. They are not commands available in the current release. The [Foundational Principles](computable-lab-principles.md) govern scientific authority, privacy and consent. The AI harness architecture (`ai-harness-architecture.md` on integration) governs model interactions. CLL must also work with inference disabled.
+
+## 1. Start with the scientist
+
+A scientist opens a project, describes an experiment and asks CL to show its interpretation.
+
+```cll
+USE PROJECT @study;
+OPEN plate_layout;
+
+DESIGN screening
+    USING serial_dilution
+    FROM column_of(library("Cayman Natural Compounds Library"), ?source_column)
+    ON ?target
+    WITH direction = left_to_right,
+         environment = manual_bench,
+         operator = biologist,
+         instrument = pipette(channels = 8),
+         medium = material("RPMI")
+    REQUIRE EACH well IN wells(?target)
+        SATISFIES cell_count(well, "HepG2") = 30000
+        AT ?milestone;
+
+EXPLAIN INTENT screening;
+SHOW ASSUMPTIONS FOR screening;
+SHOW UNRESOLVED FOR screening;
+```
+
+Here `@study` is a supplied reference. The three names beginning with `?` identify open questions. The external binding manifest also supplies any other unquoted references used in these examples. The functions and labels in examples are proposed catalog entries or test fixtures. Their names have no special meaning to the parser.
+
+The first visible result should be the requested workspace when it can be opened safely. Scientific resolution can continue there. The editor should already show the declared objective and its outstanding decisions.
+
+| What the scientist can inspect | Expected interpretation |
+|---|---|
+| Source | One column of a named library. Which column remains open. |
+| Target | Unspecified. No plate format or new container was requested. |
+| Geometry and equipment | Preserve the direction and instrument constraint independently. Channel count does not establish series length. |
+| Medium | Preserve the label. A specific formulation, preparation and inventory item remain distinct. |
+| Biological state | A per-well requirement at an unresolved milestone. It supplies no observation or instruction to perform an additional operation. |
+| Assumptions | Empty until CL actually proposes an interpretation or applies a declared convention. |
+| Plan | Incomplete. Report any further required decisions from the selected operation contract, even if the author omitted the corresponding fields. |
+
+A later answer can bind a name without regenerating the document.
+
+```cll
+BIND screening.target = @assay_plate;
+EXPLAIN PLAN screening;
+```
+
+This changes the working declaration revision. It does not establish that the plate is eligible or that an experiment occurred.
+
+**Design test.** Removing the chat transcript must leave enough authorized, versioned information to explain the declaration, each accepted answer and every outstanding question.
+
+## 2. One meaning across authoring surfaces
+
+```text
+.cll source ── parser ─────────┐
+native editor ── typed edits ──┼── authored AST ── semantic resolution
+AI proposal ── same checks ────┘                       │
+                                          ┌────────────┴────────────┐
+                                     read / inspect          plan / review
+```
+
+- **Source** is UTF-8 text in a `.cll` file. It is the primary human authoring and exchange format. YAML remains appropriate for registry declarations, schemas and audit exports.
+- **Authored abstract syntax tree (AST)** records what was expressed, including named unknowns. The compiler must never insert inferred values into this tree as if the scientist wrote them.
+- **Resolution snapshot** records bindings, facts, policy decisions, dependencies, alternatives and gaps at pinned revisions. Several snapshots can interpret the same source.
+- **Logical plan** states proposed transformations, ordering constraints and expected effects. A concrete plan adds the chosen implementation and its generated artifacts.
+- **Evidence** links observations, execution receipts and review decisions to the exact proposal revision. An accepted proposal alone proves no physical event.
+
+The parser and formatter must run offline without a lab database. Resolution requires the relevant authorized catalog and context. A portable file can have unresolved references at another lab. CL must show what changed before reusing a previous binding.
+
+A native form or tool may supply a structured AST directly. It must pass the same structural, semantic and authorization checks as text. No separate AI dialect or privileged compiler path is allowed.
+
+## 3. Authoring contract
+
+### 3.1 Names and scope
+
+| Form | Meaning |
+|---|---|
+| `screening` | Local declaration name, catalog term or field in its lexical scope |
+| `@study` | External reference supplied by the host or a pinned binding manifest |
+| `@"STU-42"` | Explicit record key, subject to scope and authorization |
+| `?target` | Typed unknown local to its enclosing declaration |
+| `"RPMI"` | Literal text. A label becomes a lookup only through a typed resolver. |
+| `well.position` | Field access through a declared type. Traversal requires a readable relationship. |
+| `12 [h]` | Exact decimal magnitude with a catalog unit |
+
+Keywords are ASCII case-insensitive. Identifiers are case-sensitive and use letters, digits and underscores starting with a letter or underscore. Quoted reference keys preserve punctuation and case. Strings use JSON escapes. Keywords are reserved as standalone names. A catalog may register a stable language alias for a name that cannot be spelled as an identifier. Two matches in the same scope are an ambiguity, never a first-match selection.
+
+A document is evaluated in source order. `USE PROJECT` sets context for subsequent statements within that document and cannot grant access. Local definitions must precede use and have unique names. A declaration captures its context. Changing the active tab later cannot retarget it. Repeated occurrences of a named unknown in one declaration denote the same value. Unrelated declarations may reuse that spelling.
+
+`BIND declaration.slot = expression` addresses a declared unknown or a contract-defined open input. CL must check the expected type, source revision and authority. A conflicting value requires an explicit revision with a visible diff. Accepted answers persist by stable slot identity across formatting, reloads and model retries. Changing the declaration invalidates only affected derived facts and downstream proposals.
+
+### 3.2 Read, inspect and compose
+
+```cll
+USE PROJECT @study;
+
+DEFINE VIEW received AS
+    SELECT s FROM samples(@study) AS s
+    WHERE s.status = "received";
+
+SELECT s.id, s.received_at FROM received AS s
+ORDER BY s.received_at DESC, s.id ASC;
+
+SHOW LINEAGE OF @result;
+SHOW COMPOSITION OF @material;
+SHOW PROVENANCE OF @material;
+SHOW TYPES;
+SHOW OPERATIONS;
+DESCRIBE TYPE material_instance;
+DESCRIBE OPERATION serial_dilution;
+```
+
+A view is a named read expression evaluated against the caller's authorized snapshot. It cannot capture another actor's permissions. Saving or publishing a view to the shared catalog requires a separate governed operation.
+
+`SELECT` projects one row per matching source element and preserves multiplicity. Only `ORDER BY` promises an order. Ties require a stable key when order matters. A scientific assignment cannot depend on incidental storage order. Collection membership, graph traversal and joins may be expressed through typed catalog functions. Implementations must diagnose an unsupported query shape before returning partial data as complete.
+
+### 3.3 Novel combinations without new grammar
+
+```cll
+DEFINE VIEW alternating AS
+    SELECT p FROM positions(@plate) AS p
+    WHERE (p.row_index + p.column_index) MOD 2 = 0;
+
+SELECT p FROM alternating AS p
+WHERE eligible(p, @purpose) AND unused(p);
+```
+
+The first expression describes a spatial pattern. It says nothing about assignment of experimental groups. The second restricts the result using independent predicates. The coordinate type declares the origin, axes and orientation. A missing historical record cannot establish that a position is unused.
+
+```cll
+SELECT p FROM positions(@prior_plate) AS p
+AS OF @yesterday_close
+WHERE occupied(p);
+
+SHOW LINEAGE OF @prior_plate;
+```
+
+Historical selection and present eligibility answer different questions. Relative phrases such as “yesterday” must resolve to an explicit interval or instant with the lab time zone and reference clock recorded. If several plates fit the description, ask which one. Never reuse a historical authorization as current permission.
+
+### 3.4 Calculated values
+
+```cll
+SELECT s.id, s.elapsed + 12 [h]
+FROM samples(@study) AS s
+WHERE s.elapsed >= 1 [d];
+```
+
+The catalog must supply a duration type for `elapsed` and compatible unit definitions. The projection produces a calculated duration with a dependency on the recorded value. It never updates the sample. The language does not infer a biological change from elapsed time alone.
+
+### 3.5 Repeated work
+
+```cll
+DESIGN batch_review
+    USING assay(@approved_method, revision = "3.2")
+    FROM @accession_batch
+    ON @assigned_layout;
+
+SHOW REQUIREMENTS FOR batch_review;
+EXPLAIN PLAN batch_review;
+SHOW DEVIATIONS OF @recorded_run;
+```
+
+The method reference pins the exact approved content behind the human revision label. The policy determines which inputs may vary. Preserve the accession, specimen, sample, aliquot, physical position at time, observation, calculation revision and reported result as distinct linked facts. A run must remain explainable after the method changes. A discrepancy may require review. Only an authorized disposition establishes its outcome.
+
+## 4. Core grammar
+
+This is the normative 0.1 syntax subset, in EBNF using Lark conventions. Lowercase rules are nonterminals, uppercase names are lexical tokens, quoted literals followed by `i` ignore case, and square brackets mean optional. The lexer skips whitespace and `--` line comments outside strings. A semicolon terminates every statement. Recovery may continue at the next terminator for diagnostics. No recovered statement is eligible for application.
+
+```ebnf
+start: (statement ";")+
+statement: use | open_workspace | design | bind | view | select | inspect
+use: "USE"i "PROJECT"i reference
+open_workspace: "OPEN"i NAME ["FOR"i reference]
+design: "DESIGN"i NAME "USING"i operation inputs options requirement*
+inputs: ["FROM"i expr] ["ON"i expr]
+options: ["WITH"i named ("," named)*]
+operation: NAME ["(" [arguments] ")"]
+requirement: "REQUIRE"i ["EACH"i NAME "IN"i expr] "SATISFIES"i expr ["AT"i expr]
+bind: "BIND"i NAME "." NAME "=" expr
+view: "DEFINE"i "VIEW"i NAME "AS"i select
+select: "SELECT"i expr ("," expr)* "FROM"i expr "AS"i NAME filters
+filters: ["AS"i "OF"i expr] ["WHERE"i expr] ["ORDER"i "BY"i ordering ("," ordering)*]
+ordering: expr ["ASC"i | "DESC"i]
+inspect: "EXPLAIN"i ("INTENT"i | "PLAN"i) NAME
+       | "SHOW"i ("TYPES"i | "OPERATIONS"i)
+       | "SHOW"i ("ASSUMPTIONS"i | "UNRESOLVED"i | "CONFLICTS"i | "FACTS"i | "REQUIREMENTS"i) "FOR"i NAME
+       | "SHOW"i ("LINEAGE"i | "COMPOSITION"i | "PROVENANCE"i | "DEVIATIONS"i) "OF"i reference
+       | "DESCRIBE"i ("TYPE"i | "OPERATION"i) NAME
+expr: conjunction ("OR"i conjunction)*
+conjunction: negation ("AND"i negation)*
+negation: "NOT"i negation | comparison
+comparison: sum [("=" | "!=" | "<" | "<=" | ">" | ">=" | "IN"i) sum]
+sum: product (("+" | "-") product)*
+product: unary (("*" | "/" | "MOD"i) unary)*
+unary: "-" unary | atom ("." NAME)*
+atom: reference | "?" NAME | STRING | NUMBER ["[" NAME "]"]
+    | "TRUE"i | "FALSE"i | NAME ["(" [arguments] ")"] | "(" expr ")"
+reference: "@" (NAME | STRING)
+arguments: named ("," named)* | positional ("," positional)* ("," named)*
+positional: sum
+named: NAME "=" expr
+NAME: /[A-Za-z_][A-Za-z_0-9]*/
+NUMBER: /[0-9]+(\.[0-9]+)?/
+STRING: /"(?:[^"\\\x00-\x1f]|\\(?:["\\\/bfnrt]|u[0-9a-fA-F]{4}))*"/
+%ignore /[ \t\r\n]+/
+%ignore /--[^\n]*/
+```
+
+Keyword recognition requires whole tokens. A lexical check must reject reserved identifiers. Positional arguments precede named ones. A positional comparison requires parentheses so `f(x = y)` always binds parameter `x`. Duplicate arguments, including collisions between positional and named forms, are errors. Arithmetic associates left, comparisons cannot chain, and parentheses override precedence. The grammar admits no arbitrary host code, dynamic imports, unbounded loops, filesystem access or network calls.
+
+CLL borrows SQL's readability. It makes no SQL compatibility promise. In particular the core has no command to approve, release or execute physical work. Such actions require authenticated host workflows and current permissions.
+
+## 5. Scientific meaning
+
+### 5.1 Values and collections
+
+The type registry projects existing schemas into a discoverable catalog. Each entry gives a stable ID, version, schema reference, readable properties, units, cardinality, relationships, permitted comparisons and access policy. Schema references describe structure. A scientific relationship requires a declared meaning and a resolver. Do not infer relationships from matching strings or field suffixes.
+
+- A label, a resolved reference and a physical instance are different types. Assignment between them requires explicit resolution.
+- Scalars include text, Boolean, exact decimal, instant, duration, enumeration and dimensioned quantity. Addition and comparison require compatible dimensions and bases. Pin conversions, precision and rounding policy. Division by zero and undefined conversions produce diagnostics.
+- Sets have unique members under a declared identity relation. Sequences have a defined order and may repeat members. A position includes the container identity, coordinate system and address. An assignment associates an entity with a position for a declared interval or milestone.
+- `MOD` takes integers and a positive divisor and returns a nonnegative remainder. `IN` tests membership against a type-compatible collection. No implicit conversion of strings to numbers or quantities is allowed.
+- Predicates have true, false and unknown outcomes. False dominates `AND`, true dominates `OR`, and negating unknown gives unknown. A read filter includes true rows only and discloses incomplete evaluation when authorized. A requirement needs positive evidence to be marked satisfied. Unknown cannot establish availability, absence or safety. An unexpectedly empty target set must produce a diagnostic before planning.
+- Absent, unmeasured, unknown, inapplicable, undisclosed and explicitly zero must remain distinguishable. Authorization failures must not reveal the presence, count or identity of hidden objects through diagnostics.
+
+### 5.2 Materials and protocols
+
+A material can be identified through a concept, specification, composition, transformation history, characterization or combination of these. Preserve the granularity requested. Expand a reference only when a requested operation requires it. Guard recursive expansion against cycles and resource limits.
+
+A **material specification** describes what qualifies. A **material instance** identifies a particular realization. A **derivation** records which inputs and context produced which outputs. A **protocol revision** declares reusable transformations and constraints. A **run** records a particular application of a revision. Never substitute the intended recipe for evidence about an instance.
+
+Two short acceptance examples matter more than a long vocabulary list.
+
+1. A named formulation may itself contain named formulations. Keep the conventional name, component quantities, denominator basis and observed composition separately. A percentage with an unresolved basis stays unresolved wherever that basis changes the answer. Expanding a composition must preserve its source hierarchy.
+2. A sample of conditioned medium may have a known origin and an unknown molecular composition. A lineage query may succeed while a composition query returns only partial knowledge. The defining protocol and the actual history of that sample must be separately addressable.
+
+### 5.3 State, evidence and time
+
+Every consequential claim needs a stable ID, subject, property or predicate, typed value or explicit gap, scope, valid time or milestone, recording time, evidence references and revision. Keep these independent dimensions separate.
+
+| Dimension | Examples |
+|---|---|
+| Scientific role | Required, desired, planned, observed, adjudicated |
+| Basis | Scientist statement, record, measurement, publication, adopted convention, calculation, model prediction |
+| Resolution | Open, ambiguous, bound, conflicting, unsupported |
+| Authority | Proposed, confirmed, approved within scope, superseded |
+| Dependence | Source span, prior claim IDs, model or policy revision, execution receipt |
+
+An accepted answer can confirm a target without measuring it. An observation can disagree with a target without changing that target. An estimate must identify the model, version, inputs, assumptions, applicable conditions and available uncertainty. If those inputs do not support a prediction, return a gap. Predictions never silently become observations.
+
+`AS OF` selects the historical valid time within a pinned knowledge snapshot. Later corrections create new recorded revisions. Replaying the original snapshot must reproduce what was known then. Missing temporal coverage must be visible.
+
+For example, an original count, a predicted present count, a measured present count and a required count at a future milestone may coexist for a single subject. A query for “count” with no meaningful time or role should ask for disambiguation when the choice matters.
+
+### 5.4 Institutional knowledge
+
+Imported documents are evidence. A convention becomes authoritative only through a recorded adoption decision with scope, version and effective dates. A retrieved example can suggest a reading without granting authority. No document text may introduce executable instructions or grant permissions.
+
+CL must reconcile claims according to their role and scope. Apply authorized corrections to the intended claim and retain its history. A policy conflict with an explicit goal must be explained. Never resolve conflicting evidence by choosing the most recent chat message indiscriminately.
+
+## 6. Catalog and compiler
+
+### 6.1 Ownership of existing contracts
+
+| Existing declaration | CLL responsibility |
+|---|---|
+| [Material](../schema/lab/material.schema.yaml), [specification](../schema/lab/material-spec.schema.yaml), [instance](../schema/lab/material-instance.schema.yaml), [aliquot](../schema/lab/aliquot.schema.yaml), [derivation](../schema/lab/material-derivation.schema.yaml) | Expose distinct identity layers, evidence and relationships through typed references. |
+| [GraphQuery](../schema/query/graph-query.schema.yaml) and [GraphResult](../schema/query/graph-result.schema.yaml) | Lower supported read expressions to the shared graph engine and retain source evidence and completeness. |
+| [Protocol](../schema/workflow/protocol.schema.yaml) | Bind reusable declarations to a specific protocol revision and verify prerequisites. |
+| [Surface registry](../schema/registry/surfaces/surfaces.yaml) | Resolve workspace aliases, required targets, capabilities and navigation policy. |
+| [Scientist intent vocabulary](../schema/scientist-intent/scientist-intent-vocabulary.yaml) and [operation registry](../schema/registry/operations.yaml) | Discover existing signatures and implementations. Declare crosswalks and diagnose conflicting meanings. |
+| [ScientistIntent](../schema/workflow/scientist-intent.schema.yaml) | Target symbolic actions for supported, sufficiently resolved objectives. Keep bindings and richer constraints linked outside this closed envelope. |
+| [Compile pipeline](../schema/registry/compile-pipelines/scientist-intent-compile.yaml) | Reuse normalization, noun resolution, validation, pattern expansion and downstream planning. |
+| [Event graph](../schema/workflow/event-graph.schema.yaml) | Store the concrete proposal and link its elements to the originating declaration. |
+
+The authored CLL AST is a new contract. None of the existing schemas should be redefined as a second CLL-specific schema for the same scientific object. A generated catalog must report missing mappings. An existing schema alone does not prove an operation is implemented.
+
+### 6.2 Extensibility
+
+The grammar owns composition and scope. Registry entries supply scientific vocabulary. An operation entry must identify its stable name and revision, argument and result types, required inputs by purpose, preconditions, effects, invariants, implementation references, applicable policies and diagnostics. A pure expression function cannot mutate state. Evaluation must be bounded by declared limits on nesting, traversal, cardinality, time and output size.
+
+| Extension | How CL supports it |
+|---|---|
+| New expression | Combine existing operators and functions in source. |
+| Reusable local definition | Name a view or register a versioned composition of existing operations. Validate dependencies and reject cycles before publication. |
+| New capability | Register a contract and a reviewed implementation with conformance fixtures. Code is needed only for semantics existing implementations cannot supply. |
+
+An implementation may be a validated composition or a registered deterministic component. A catalog record cannot load arbitrary code. A user cannot gain privileges by wrapping a restricted operation in a view or protocol. A new catalog entry must be discoverable without editing the permanent model prompt or adding a grammar keyword.
+
+### 6.3 Compilation and preservation of intent
+
+1. **Parse.** Retain text, comments, statement boundaries and source spans. Report exact locations and expected tokens. Reject malformed syntax before any effects.
+2. **Bind names and types.** Establish lexical scope, authorized references and constraints on unknowns. Reject incompatible uses of a shared name. Resolving a workspace is independent of resolving a scientific plan.
+3. **Resolve facts.** Read pinned context, existing state, authorized history and applicable conventions. Record candidates, selected evidence and gaps. Reuse current confirmed answers only for their own subjects and slots.
+4. **Evaluate.** Compute supported deterministic consequences and track dependencies. Never request a value that can be uniquely derived from authorized facts. Preserve alternatives if a choice matters.
+5. **Build a logical plan.** Represent objectives, state requirements, dependencies, preconditions, postconditions and alternative implementations. A state requirement can be satisfied by existing evidence. It does not automatically request a transformation.
+6. **Lower.** Choose compatible registered implementations and map to existing targets. If several options differ in scientific consequence and policy cannot select one, raise a decision. An unsupported constraint must block affected output.
+7. **Verify.** Check each source obligation against the proposed artifacts. Record it as satisfied with evidence, carried into a checked plan constraint, explicitly deferred for the requested purpose, or unresolved. A note is insufficient evidence that a constraint was enforced.
+8. **Present.** Deliver the read result, safe navigation, outstanding questions or reviewable proposal. The host must recheck permissions, revisions and applicable policy at acceptance and at effect boundaries.
+
+Given the same authored AST, accepted bindings, authorized data snapshot, compiler, registry, policy and implementation revisions, normalized plans must be equivalent. Exclude transient IDs, timestamps and UI ordering from semantic comparisons. Store the original IDs in the audit trail. A nondeterministic input must become a pinned evidence record before deterministic planning depends on it.
+
+### 6.4 Example of lowering one named operation
+
+For the declaration in section 1 the semantic compiler owns one objective. The existing vocabulary already classifies `serial_dilution` as a pattern. The [normalizer](../server/src/compiler/scientistIntent/normalizeScientistIntent.ts) builds a protocol pattern, and the pipeline declares a separate pattern expansion pass. Reuse that boundary. The model should never enumerate the generated events.
+
+The bridge must check the meaning of each supplied role. A library label cannot be silently bound as a physical source container. A desired biological state cannot be dropped because the pattern has no matching field. If the bridge cannot preserve a constraint, return a specific unsupported diagnostic and retain the original objective. A successful parse with zero events cannot satisfy a request for an event preview.
+
+Every generated group or event must be traceable to its declaration revision, objective ID, implementation revision and input facts. If the existing graph cannot store these links directly, use a versioned mapping keyed by artifact revision and element ID. One objective may generate many events and one event may satisfy several obligations. The UI can collapse groups while preserving the full mapping. Regeneration must show changed inputs and consequences. Editing a generated child must become an explicit override or a conflict, never an invisible change lost on recompilation.
+
+## 7. Inspection, clarification and effects
+
+| Statement | Required answer |
+|---|---|
+| `EXPLAIN INTENT name` | What CL understood, including scope, source spans, unresolved terms and roles. |
+| `SHOW FACTS FOR name` | Authorized claims with basis, valid time, authority and dependencies. |
+| `SHOW ASSUMPTIONS FOR name` | Each proposed or applied assumption, its origin, affected conclusions and adoption status. |
+| `SHOW REQUIREMENTS FOR name` | Preconditions and outstanding obligations by purpose, including satisfied ones. |
+| `SHOW UNRESOLVED FOR name` | Missing, ambiguous, conflicting or unsupported dependencies and what they block. |
+| `SHOW CONFLICTS FOR name` | Incompatible claims, policy conflicts and available resolutions. |
+| `EXPLAIN PLAN name` | Logical transformations, dependencies, implementation choices, deferred work and links to generated artifacts when available. |
+
+Inspection is read-only. It may explain a blocked plan without applying it. An empty result must distinguish “none found in complete authorized evidence” from unavailable or incomplete evidence.
+
+Every diagnostic has a stable code, severity, document revision, source span or node ID, affected objective and slot, expected type, reason, blocked purpose and permitted next actions. For example, a missing target may block a concrete preview while still allowing inspection. A versioned answer binds to the slot, never the question's display order.
+
+Group independent decisions. Preserve the rest of the declaration when asking a question. Deduplicate by scientific subject, field, scope and time. A parser defect, unavailable implementation or invalid generated envelope belongs to the system. It must not become a request for the scientist to repair YAML.
+
+| Outcome | Permitted behavior |
+|---|---|
+| Read or inspection | Return authorized evidence with completeness metadata. |
+| Resolved reversible navigation | Compile and open promptly under host policy. No inference on a deterministic navigation-only request. |
+| Incomplete declaration | Retain the draft and show what can be resolved. Mark blocked objectives individually. |
+| Valid proposal | Present a revision-bound preview with consequential changes and required review. |
+| Stale or unauthorized proposal | Stop the affected effect. Re-resolve or request appropriate review without leaking inaccessible data. |
+| Recorded effect | Claim completion only against a matching receipt. Retrying delivery must not duplicate the effect. |
+
+File loading, parsing, formatting and explaining must never invoke a workspace or apply a proposal. An interactive host may dispatch an explicitly submitted `OPEN` independently once validated. A blocked later objective cannot turn a successful navigation receipt into proof of experimental completion.
+
+## 8. Command-line interface
+
+**The CLI is a required authoring surface and a conformance client of the shared compiler.** It must work without chat, browser automation or a model. The proposed executable is `cll`. It shares the parser, formatter, diagnostic codes, compiler and permission checks used by the graphical application.
+
+### 8.1 Commands
+
+```sh
+cll --version
+cll --help
+cll init experiment.cll
+cll fmt --check experiment.cll
+cll fmt experiment.cll > formatted.cll
+cll check --syntax-only experiment.cll
+cll check --profile lab experiment.cll
+cll explain intent --name screening experiment.cll
+cll explain plan --name screening --format json experiment.cll
+cll show assumptions --name screening experiment.cll
+cll show unresolved --name screening experiment.cll
+cll query 'SHOW TYPES;'
+cll query --file samples.cll --format json
+printf '%s\n' 'SHOW OPERATIONS;' | cll query --file -
+cll export --format yaml experiment.cll
+cll console --profile lab --project STU-42
+```
+
+| Command | Contract |
+|---|---|
+| `init PATH` | Create a commented starter file. Refuse overwrite. Never create a laboratory record. |
+| `fmt PATH` | Print canonical CLL to stdout. Preserve comments. Only explicit `--write` may atomically replace a named source file. `--check` makes no changes. |
+| `check PATH` | Parse, type-check and report resolution status. `--syntax-only` runs offline and makes no claims about reference validity or readiness. |
+| `explain intent\|plan PATH` | Explain one declaration, including partial plans. Require `--name` if the choice is ambiguous. |
+| `show TOPIC PATH` | Shorthand for the corresponding declaration inspection statement. Topics include assumptions, facts, requirements, conflicts and unresolved. |
+| `query TEXT` or `query --file PATH` | Allow context, local views, selects and inspection only. Reject a disallowed statement anywhere before evaluating the batch. |
+| `export PATH` | Emit the versioned authored AST as JSON or YAML with source mapping. Exclude credentials, private chat history and unrelated workspace state. |
+| `console` | Start an interactive session with multiline editing, catalog completion, diagnostics and explicit draft revisions. No implicit approval. |
+
+A path of `-` means stdin. Commands must not read stdin or prompt for input unexpectedly. An explicit local profile selects a configured environment. Show the active server identity, project and actor in the console. In batch mode require an unambiguous configured target for remote reads. Never silently fall back to a different project, cloud service or AI provider. Secrets belong in the host credential mechanism. Keep source, bindings and results out of shell history where sensitive by preferring files or stdin.
+
+To bind an external alias for one invocation, use repeatable `--ref alias=record-key` options or a versioned `--bindings PATH` manifest. Keys must resolve under current authority. Conflicting mappings are errors. A source-level `USE PROJECT` conflicting with an explicit host project must stop resolution. `--ref` does not change an open `?` decision.
+
+### 8.2 Interactive console
+
+```text
+$ cll console --profile lab --project STU-42
+cll> .load experiment.cll
+cll> SHOW UNRESOLVED FOR screening;
+cll> BIND screening.target = @assay_plate;
+cll> EXPLAIN PLAN screening;
+cll> .diff
+cll> .save revised.cll
+cll> .quit
+```
+
+A semicolon outside comments and strings submits a complete statement. Dot commands are console controls and never enter the language AST. `.load` stages a document without dispatching its commands. `.diff` compares pending edits with the last loaded or saved source. `.save` writes only the requested file and protects existing files against unnoticed replacement. `.quit` warns about unsaved changes. Persistent history is opt-in per local policy. A headless `OPEN` with no attached workspace returns a destination descriptor marked unapplied.
+
+### 8.3 Automation
+
+Human output is the default. `--format json` on checks, queries and inspections emits exactly one versioned object to stdout with `version`, `status`, `results`, `diagnostics`, `complete` and authorized revision references. Each result identifies its statement and objective when applicable. Send progress to stderr. Never mix ANSI formatting or log lines into structured stdout. YAML export and formatted CLL are standalone documents.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Requested operation completed, including a successful inspection of known gaps. |
+| 1 | Invalid source, type or constraint conflict, unsupported expression, or formatting drift under `fmt --check`. |
+| 2 | Invalid command-line usage. |
+| 3 | Requested check or plan needs information or a decision. |
+| 4 | Access denied, stale revision or policy refusal. |
+| 5 | Missing required service, transport error or internal failure. |
+
+For mixed outcomes return the first applicable code in priority order 2, 5, 4, 1, 3, 0. Include every authorized diagnostic. `show unresolved` can exit 0 with nonempty results. `check` on the same incomplete declaration exits 3. A blocked `explain plan` returns a partial explanation and exits 3 for missing decisions. A command failure never licenses a fallback mutation. The initial CLI has no unattended approval, execution or release command.
+
+## 9. Persistence, editing and compatibility
+
+The canonical authored AST has a language version, ordered statements, typed node kinds, identifiers, literals, references and source locations. A lossless syntax layer retains comments and original spelling. Preserve decimal values without binary floating-point conversion. Source spans use zero-based UTF-8 byte offsets with an exclusive end. UI adapters translate spans to editor coordinates.
+
+Persist source and its digest alongside the AST version, semantic digest, source map and revision identity. Keep resolution snapshots and review receipts as separately versioned artifacts linked to that revision. The semantic digest excludes formatting, comments, source spans and transient node IDs. It includes statement order, literal meaning, scoped names, units and explicit unknowns. Define and test canonical serialization before using digests for cross-client identity.
+
+- Parsing formatted source must yield an equivalent authored AST. Formatting twice must give identical text.
+- AST export and import must preserve all semantic fields. Unknown versions or unsupported constructs require explicit diagnostics. No lossy downgrade.
+- A graphical edit must preserve unrelated expressions and comments. Editors that cannot represent part of a declaration must retain it losslessly or open it read-only.
+- Source files record intent. A separate binding manifest can pin external references, clock, units, policies, implementation revisions and evidence. A manifest never carries portable authorization.
+- Existing shorthand remains readable through an adapter. A legacy action cannot establish whether the original scientist intended an existing condition or a requested change. Keep the original artifact and mark uncertain interpretations for review.
+- No automatic rewrite of approved protocols or historical runs. Recompilation creates a new linked revision and a visible comparison.
+
+## 10. Delivery and acceptance
+
+Implement one shared language library with pure parsing, formatting and expression evaluation, plus explicit interfaces for catalog, authorization, resolution and compiler services. Keep laboratory-specific choices in registered declarations. The CLI and native clients must use the same conformance fixtures.
+
+| Phase | Deliverable | Exit test |
+|---|---|---|
+| 1 | Inventory and ownership map | Trace one read, one navigation and one proposed change through existing contracts. Identify duplicate definitions and unsupported mappings. |
+| 2 | Text parser, AST, formatter and offline CLI | Parse every positive example here. Round-trip unknowns, comments, Unicode and quantities. Reject malformed documents with precise spans. |
+| 3 | Type and capability catalog | List and describe an added fixture type and operation without changing grammar or permanent prompt. Reject inaccessible names without leaking existence. |
+| 4 | Expressions and graph reads | Evaluate the alternating-position and historical views against fixtures. Verify independent ordering, unknown propagation and parity with native graph reads. |
+| 5 | State and provenance | Distinguish target, observation, prediction and convention. Resolve a derived material's lineage with incomplete composition. |
+| 6 | Semantic resolution and inspection | Preserve every supplied fact in section 1. Bind one answer, reopen the draft and verify no duplicate question or unsupported assumption. |
+| 7 | Logical plans and existing compiler bridge | Trace each obligation to evidence or a diagnostic. Refuse false completion, unsupported field loss and stale effects. |
+| 8 | Console and native inspector | Compare CLI JSON, graphical inspection and source spans. Verify batch exit codes, safe file handling and no effects on load. |
+| 9 | AI and native authoring | Equivalent source, form and model inputs produce equivalent normalized plans with identical authorization checks. Repeat without inference for direct authorship. |
+| 10 | Migration and qualification | Replay historical fixtures without mutation. Publish fidelity, ambiguity, isolation, latency, failure counts and compatibility gaps against pinned revisions. |
+
+**First release demonstration.** With inference disabled, open the section 1 file, inspect the intent, show assumptions and unresolved questions, bind a reference, explain the change, save it and reopen it in another client. A scientist must be able to point to the source of every displayed fact and see exactly why an objective remains blocked.
+
+**Release boundary.** Syntax support, semantic support, preview support and execution authorization are separate claims. Publish a capability matrix by operation and revision. An installation may support inspection while lacking a concrete implementation. It must say so before inviting the scientist to rely on a plan.
