@@ -2,7 +2,7 @@
 
 > The foundational principles that distinguish computable-lab from laboratory information management hacks. These principles govern how the system is designed, how data is captured, and how the AI reasons over experimental knowledge.
 
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-12-22
 **Author:** Brad (computable-lab founder)
 **Status:** Canonical — these are the principles that define the project.
 
@@ -178,6 +178,16 @@ A free-form surface has one stable overarching purpose rather than a forced line
 
 Signoffs belong to clearly described scientific commitments and specific policy requirements. They never ask the biologist to approve how the software draws a surface or coordinates its work. A successful design lets the biologist get to useful evidence and complete the intended scientific task with the fewest necessary decisions. These requirements govern specifications, shared components, AI instructions, authoring templates and design review. The companion [Biologist intent and surface design](biologist-intent-and-surface-design.md) spells out the contract and examples.
 
+## 15. Labs Must Be Able to Troubleshoot AI On Premises
+
+**When a model emits a thinking or reasoning stream, Computable-Lab must let authorized lab users inspect and copy that output locally.** A lab running its own AI must be able to diagnose a failure without sending its research to a vendor or relying on a developer with server access.
+
+Make the full stream available in an expandable view during generation and after the response. Preserve the beginning, let users scroll back without losing their place, and support copying a selection or the whole output as plain text. Show which turn and attempt produced it so users can compare it with the instructions, supplied context, tool arguments and compiler diagnostics. A progress counter or summary alone is insufficient. If the provider supplies no reasoning stream, say so. Never fabricate one.
+
+**Why this matters.** In a serial dilution design, the scientist specified 30,000 cells per well. Qwen returned schema-valid shorthand that omitted the count. The chat JSON showed the omission. Qwen’s visible output showed that it had noticed the count and repeatedly weighed restoring it against CL’s instruction to “Keep every other action unchanged.” That gave the lab a specific hypothesis to test by checking the draft CL supplied and the instruction attached to it. The final tool call alone could not distinguish a missed detail from an instruction conflict.
+
+Treat emitted reasoning as diagnostic evidence. It can be wrong and cannot establish a scientific fact or authorize an action. Keep it separate from the scientific record and routine chat exports. The lab controls access, retention and any sharing beyond its premises.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?
@@ -226,6 +236,7 @@ The conditioned medium **is** the context. You can't describe the material witho
 8. **Invoke pages and workflows declaratively** from the user's request, including the context, controls, and operations needed across pages
 9. **Compile every proposed invocation before applying or projecting it**; distinguish requested exploration from scientific commitment, and obtain only the consent required for the actual consequence
 10. **Design around biologist intent** — one coherent workflow per journey surface, a stable purpose in free-form editors, evidence before analytical choices, and an obvious next meaningful action
+11. **Keep AI troubleshooting local** — let authorized users inspect and copy model-emitted reasoning alongside the corresponding tool calls and compiler diagnostics.
 
 ---
 
