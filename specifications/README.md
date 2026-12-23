@@ -8,6 +8,8 @@ the governing product rules: one coherent workflow per journey surface, evidence
 before analytical choices, and consent tied to scientific consequence. The latter
 records the 2026-11-29 policy revision; existing runtime behavior may await migration.
 
+For new AI work, follow the [canonical AI harness architecture](ai-harness-architecture.md). It defines the universal prompt, isolated inference jobs, task state, discovery, compiler feedback and qualification for phases 5–10.
+
 Then read [How the AI works with components, journeys and surfaces](ai-component-journey-surface-runtime.md) for the current end-to-end architecture: discovery, task ownership, navigation, journey progression, evidence, native review and execution.
 
 | Document | Use it for |

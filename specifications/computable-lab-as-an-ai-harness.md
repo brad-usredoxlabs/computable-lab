@@ -10,6 +10,8 @@ That is the purpose of an AI harness in Computable Lab. The application gives a 
 
 This document sets the architectural direction for the scientific history described in [Scientific Method and Knowledge](scientific-method-and-knowledge.md). Read it alongside the [Foundational Principles](computable-lab-principles.md) and the [journey and surface runtime](ai-component-journey-surface-runtime.md). It describes the behavior to design for. Existing workflows may implement only part of it.
 
+The [canonical AI harness architecture](ai-harness-architecture.md) defines the implementation contracts, migration phases and acceptance tests for interactive AI.
+
 ## Who owns each decision?
 
 | Participant | Responsibility | Limit of authority |
