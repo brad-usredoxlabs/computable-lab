@@ -204,6 +204,9 @@ repositories:
 #         # maxTokens: 65536
 #         # Live-only display for local Qwen project chat. Off by default.
 #         # liveQwenOutput: true
+#         # For local prompt inspection also set the server environment
+#         # CL_PROMPT_INSPECTORS to comma-separated authorized actor IDs.
+#         # See docs/agent/prompt-inspection.md before enabling.
 #         # For endpoints accepting reasoning_budget_tokens and enable_thinking.
 #         # Model default omits both overrides. Off disables thinking.
 #         # chatThinkingBudgets: { Off: 0, Low: 1024, Medium: 4096, High: 16384 }

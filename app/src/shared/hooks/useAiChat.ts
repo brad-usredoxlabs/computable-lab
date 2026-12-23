@@ -1,3 +1,4 @@
+import { receivePromptFrame } from '../ai/PromptInspector'
 import { appendLiveOutput, clearLiveOutput } from '../ai/liveOutput'
 import {buildAssistantContent} from '../ai/assistantContent'
 /**
@@ -1987,6 +1988,10 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
           ...(selectedLevel ? [selectedLevel] as const : []),
         )) {
           if (!stillSelected()) return
+          if (event.type === 'prompt_inspection') {
+            receivePromptFrame(assistantId, event.frame)
+            continue
+          }
           if (event.type === 'thinking') {
             if (event.text) appendLiveOutput(assistantId, event.text)
             continue

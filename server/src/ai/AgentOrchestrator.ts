@@ -1,3 +1,4 @@
+import { inspectRequest, type PromptPart } from './promptInspection.js';
 import { ShorthandRepair } from './shorthandRepair.js';
 import { projectJourneyResume } from './ProjectJourney.js';
 import { assessPreviewRequirements } from '../compiler/scientistIntent/previewRequirements.js';
@@ -1474,6 +1475,7 @@ export function createAgentOrchestrator(
    * (WarmTarget.buildPrefix), so warm/real parity holds by construction.
    */
   async function buildPrefixRequest(args: {
+    sources?: PromptPart[];
     context: EditorContext;
     surface?: AiSurface;
     history?: ConversationHistoryMessage[];
@@ -1485,12 +1487,13 @@ export function createAgentOrchestrator(
     if(dialogue){
       const component=args.context.nativeInteraction?.component,sections=[...staticPrefix,nativeDialoguePrompt(args.context)];
       if(deps.componentDiscovery&&typeof component==='string')sections.push(await componentCatalogueGrounding(deps.componentDiscovery,component,args.context.nativeInteraction?.lifecycle as import('../agent-runtime/ComponentContinuation.js').ComponentLifecycle|undefined));
+      sections.forEach((text,i)=>args.sources?.push({text,source:i<staticPrefix.length?'Discovery':i===staticPrefix.length?'Native dialogue':'Component catalogue'}))
       const historyMessages=(args.history??[]).map(normalizeHistoryMessage).filter((m):m is ChatMessage=>m!==null);
       return {messages:[{role:'system',content:sections.join('\n\n')},...(historyTurns>0?historyMessages.slice(-historyTurns):[])],tools:buildToolDefs(false,args.toolFilter,args.context),tool_choice:'auto'};
     }
     const systemPrompt = args.surface
-      ? buildSurfaceAwarePrompt(args.surface, args.context)
-      : buildSystemPrompt(args.context, systemPromptPath);
+      ? buildSurfaceAwarePrompt(args.surface, args.context,args.sources)
+      : buildSystemPrompt(args.context, systemPromptPath,args.sources);
     // Surface membership + cap + title are DATA (config/drafting/
     // analysis-composition.yaml `grounding:`); the kind set is that policy's
     // own referenceKinds. Zero surface names, zero kind nouns here (repo rule
@@ -1504,8 +1507,18 @@ export function createAgentOrchestrator(
     // (config/drafting/workstate-composition.yaml `rules.surfaces`); zero
     // surface names here (repo rule #1). No store scan — pure policy text.
     const workstateRulesBlock = buildWorkstateRulesBlockForSurface(args.surface);
-    const systemSections: string[] = [...staticPrefix,systemPrompt,sourceRetrievalGuidance];
-    if(!discoveryPolicy.enabled && deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
+    const systemSections: string[] = [];
+    const add = (source:string,...texts:string[])=>{
+      systemSections.push(...texts)
+      for(const text of texts) args.sources?.push({source,text})
+    }
+    systemSections.push(...staticPrefix,systemPrompt)
+    if(args.sources){
+      if(!args.sources.length)args.sources.push({source:'Surface · '+(args.surface??'default'),text:systemPrompt})
+      args.sources.unshift(...staticPrefix.map(text=>({source:'Discovery',text})))
+    }
+    add('Retrieval guidance',sourceRetrievalGuidance)
+    if(!discoveryPolicy.enabled && deps.componentDiscovery)add('Component catalogue',await componentCatalogueGrounding(deps.componentDiscovery));
     if(args.surface==='sequences' && deps.sequenceActionSchema){
       // HARNESS-SEQ-2: the navigation bullet names the DECLARED tab vocabulary
       // straight from the surfaces registry entry (data, not literals — repo
@@ -1514,7 +1527,7 @@ export function createAgentOrchestrator(
       // remains a structured emission; the relaxation is that a navigation
       // turn may satisfy itself with workspace_action instead of drafting.
       const declaredTabs = deps.surfaces?.get(args.surface)?.tabs ?? []
-      systemSections.push(
+      add('Sequence authoring',
       sequenceAuthoringGuidance,
       'Use agent_intent with intent=sequence_action and sequenceAction set to ONE request matching its tool schema. New primer/probe bases plus modifications use create_oligo; save_oligo requires an existing immutable sequenceRef. Do not invent references to existing records, executable paths, checksums or datasets. Proposals do not execute until accepted. Ask for missing scientific information rather than guessing.',
       // DEFECT-2 gate fix (2026-10-15_1255 leg2): the tab-ask target shape was
@@ -1528,20 +1541,20 @@ export function createAgentOrchestrator(
     );
     }
     const resident=chatRecords && deps.residentForChat ? await deps.residentForChat(chatRecords) : deps.residentContext;
-    if (resident) systemSections.push(resident);
-    systemSections.push(SUBMIT_SUGGESTION_INSTRUCTION);
+    if (resident) add('Resident context',resident);
+    add('Submission policy',SUBMIT_SUGGESTION_INSTRUCTION);
     if (forceDraftTool) {
       const draftingPolicy = loadShorthandDraftingPolicy();
       const shorthand = draftingPolicy?.surfaces.includes(args.surface ?? '');
-      systemSections.push(shorthand ? FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND : FORCED_DRAFT_TOOL_INSTRUCTION);
-      if (shorthand && draftingPolicy?.compositionDrafting) systemSections.push(draftingPolicy.compositionDrafting.guidance);
+      add('Forced tool',shorthand ? FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND : FORCED_DRAFT_TOOL_INSTRUCTION);
+      if (shorthand && draftingPolicy?.compositionDrafting) add('Composition policy',draftingPolicy.compositionDrafting.guidance);
     }
     // Pushed LAST so they sit adjacent to the forced-tool instruction (OQ1
     // ruling: the grounding block carries the compose_analysis routing rule;
     // the rules block carries the compose_workstate tab/target rule — pinned
     // order: instruction, forced, grounding, rules).
-    if (groundingBlock) systemSections.push(groundingBlock);
-    if (workstateRulesBlock) systemSections.push(workstateRulesBlock);
+    if (groundingBlock) add('Analysis grounding',groundingBlock);
+    if (workstateRulesBlock) add('Workstate rules',workstateRulesBlock);
 
     const historyMessages = Array.isArray(args.history)
       ? args.history.map(normalizeHistoryMessage).filter((m): m is ChatMessage => m !== null)
@@ -1551,9 +1564,9 @@ export function createAgentOrchestrator(
     const goal = args.context[projectUse];
     if (forceDraftTool && goal && tools[0]) {
       tools[0] = withIntendedUse(tools[0]);
-      systemSections.push(intendedUseGuidance);
+      add('Scientific intent',intendedUseGuidance);
       if (goal.preview) {
-        systemSections.push(
+        add('Preview policy',
           "For a multi-part request, organize the work internally by dependency. Use available tools to complete the requested work in order, retaining earlier decisions. Do not ask the user to manage phases. Respect review and approval boundaries. Report concrete blockers and distinguish previews from applied changes. " +
           "For exploratory and design previews, retain the scientist's own labels in shorthand. " +
           "Keep stated grid dimensions with their container label. Leave unknown addresses unassigned. If a missing decision blocks the design, use event_shorthand with clarificationRequests and no shorthand. Give each decision its own id, kind and prompt. Never put blocking questions in answer text. Let the compiler decide which inventory identities need confirmation. " +
@@ -1563,7 +1576,7 @@ export function createAgentOrchestrator(
     }
     if (forceDraftTool && reasoningScope(args.context) && tools[0]) {
       tools[0] = reasoningTool(tools[0]);
-      systemSections.push(reasoningGuidance);
+      add('Reasoning guidance',reasoningGuidance);
     }
     return {
       messages: [
@@ -1644,15 +1657,20 @@ export function createAgentOrchestrator(
       const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
         && /^qwen/i.test(inferenceConfig.model)
         ? request.onLocalModelOutput : undefined;
+      const inspector = liveOutput ? request.onPromptInspection : undefined;
+      const parts = new Map<number,PromptPart[]>();
+      const systemParts:PromptPart[] = [], userParts:PromptPart[] = [];
+      const auxiliary = (stage:string,req:CompletionRequest) => inspectRequest(req,inspector,stage,
+        new Map(req.messages.map((m,i)=>[i,[{source:stage+' · '+m.role,text:m.content??''}]])));
       const generateReviewGraph=async(system:string,input:string)=>{
         onEvent?.({type:'status',message:'Drafting an event graph for review…'})
-        const stream=inferenceClient.completeStream({
+        const stream=inferenceClient.completeStream(auxiliary('Graph review',{
           model:inferenceConfig.model,temperature:0,response_format:{type:'json_object'},
           ...(enableThinking!==undefined?{enableThinking}:{}),
           ...(budget?{reasoning_budget_tokens:budget}:{}),
           ...(inferenceConfig.maxTokens?{max_tokens:inferenceConfig.maxTokens}:{}),
           messages:[{role:'system',content:system},{role:'user',content:input}]
-        })
+        }))
         let text='',finished=false
         for await(const chunk of withStreamProgress(stream,()=>onEvent?.({type:'status',message:'Receiving graph proposal…'}))){
           const choice=chunk.choices?.[0]
@@ -1681,7 +1699,7 @@ export function createAgentOrchestrator(
           ], response_format:{type:'json_object'}
         };
         let output='';
-        for await (const chunk of withStreamProgress(inferenceClient.completeStream(planning), () =>
+        for await (const chunk of withStreamProgress(inferenceClient.completeStream(auxiliary('Planning',planning)), () =>
           onEvent?.({type:'status',message:'Planning phases…'}))) {
           const choice=chunk.choices?.[0], delta=choice?.delta;
           const thinking=delta?.reasoning_content || delta?.reasoning;
@@ -2620,17 +2638,28 @@ export function createAgentOrchestrator(
           if (typeof m.content === 'string' && m.content.length > 0) systemSections.push(m.content);
         }
         if (resolvedContextMessage) systemSections.push(resolvedContextMessage);
+        systemSections.forEach((text,i)=>systemParts.push({text,source:i<staticPrefix.length?'Discovery':
+          text===effectiveSystemPrompt?'Document discussion':text===resolvedContextMessage?'Resolved context':
+          attachmentMessages.some(m=>m.content===text)?'Attachment':'Component catalogue'}))
+        userParts.push({source:'User request',text:prompt})
         const tools=discovery?discoveryTools.filter(t=>!toolFilter||toolFilter.includes(t.function.name)):[];
         prefix={messages:[{role:'system',content:systemSections.join('\n\n---\n\n')},...(historyTurns>0?historyMessages.slice(-historyTurns):[])],tools,tool_choice:'auto'};
         messages=[...prefix.messages,{role:'user',content:prompt}];
       } else {
         const volatileParts: string[] = [];
-        if (navigation) volatileParts.push('Registry-resolved navigation. Use workspace_action open-surface with '+navigation.decision.ids[0]+'. The compiler binds the target.');
-        const volatileContext = nativeDialogue?nativeDialogueContext(context):buildVolatileContextMessage(context);
-        if (volatileContext) volatileParts.push(volatileContext);
-        if (priorDecisions.length) volatileParts.push('Previous registry decisions: '+JSON.stringify(priorDecisions));
-        if(nativeDialogue)for(const attachment of attachmentMessages)if(attachment.content)volatileParts.push(attachment.content);
-        if (resolvedContextMessage) volatileParts.push(resolvedContextMessage);
+        const contextPart=(source:string,text:string)=>{
+          volatileParts.push(text)
+          userParts.push({source,text})
+        }
+        if (navigation) contextPart('Navigation','Registry-resolved navigation. Use workspace_action open-surface with '+navigation.decision.ids[0]+'. The compiler binds the target.');
+        const volatileContext = nativeDialogue?nativeDialogueContext(context):buildVolatileContextMessage(context,inspector?userParts:undefined);
+        if (volatileContext) {
+          if (nativeDialogue) contextPart('Native context',volatileContext)
+          else volatileParts.push(volatileContext)
+        }
+        if (priorDecisions.length) contextPart('Prior decisions','Previous registry decisions: '+JSON.stringify(priorDecisions));
+        if(nativeDialogue)for(const attachment of attachmentMessages)if(attachment.content)contextPart('Attachment',attachment.content);
+        if (resolvedContextMessage) contextPart('Resolved context',resolvedContextMessage);
         // SHORTHAND-CHAT OQ1 fallback: when answers could not fold 1:1, the
         // HELD shorthand + answers ride as grounded context so the model
         // RE-EXTRACTS the corrected document (extraction-only — it still only
@@ -2644,7 +2673,13 @@ export function createAgentOrchestrator(
         const userContent = (volatileParts.length > 0
           ? `${volatileParts.join('\n\n')}\n\n[User request]\n${prompt}`
           : prompt) + reextractionBlock;
+        userParts.push({source:'User request',text:(volatileParts.length?'[User request]\n':'')+prompt})
+        if(heldForReextract){
+          userParts.push({source:'Clarification answers and preservation rule',text:reextractionBlock.slice(0,-heldForReextract.yaml.length)},
+            {source:'Held draft',text:heldForReextract.yaml})
+        }
         prefix=await buildPrefixRequest({
+            ...(inspector?{sources:systemParts}:{}),
             context,
             ...(surface ? { surface } : {}),
             ...(history ? { history } : {}),
@@ -2670,7 +2705,10 @@ export function createAgentOrchestrator(
       if (capabilities && context[projectUse] && !nativeDialogue && !isDocDiscussionTurn) {
         const hints=await capabilities.hints(prompt);
         const user=messages.at(-1);
-        if (hints && user?.role==='user') user.content=hints+'\n\n'+user.content;
+        if (hints && user?.role==='user') {
+          userParts.unshift({source:'Capability hints',text:hints})
+          user.content=hints+'\n\n'+user.content
+        }
       }
       const currentMessage=messages.at(-1)
       if(currentMessage?.role==='user' && !nativeDialogue && !isDocDiscussionTurn && !deterministicOnly){
@@ -2682,11 +2720,21 @@ export function createAgentOrchestrator(
             steps=plan.planTitles
           }
           if(steps){
-            currentMessage.content+='\n\n'+planning.begin(steps)
+            const objective=planning.begin(steps)
+            userParts.push({source:'Objective',text:objective})
+            currentMessage.content+='\n\n'+objective
           }else onEvent?.({type:'status',message:'No usable plan returned. Continuing with the original request…'})
         }
         const examples=await context[projectUse]?.examples?.()
-        if(examples)currentMessage.content=examples+currentMessage.content
+        if(examples){
+          userParts.unshift({source:'Corpus examples',text:examples})
+          currentMessage.content=examples+currentMessage.content
+        }
+      }
+      if(inspector){
+        parts.set(0,systemParts)
+        parts.set(messages.length-1,userParts)
+        messages.slice(1,-1).forEach((m,i)=>parts.set(i+1,[{source:'History · '+m.role,text:m.content??''}]))
       }
       const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
       let outputLimit=inferenceConfig.maxTokens;
@@ -2765,6 +2813,7 @@ export function createAgentOrchestrator(
             type: 'status',
             message: 'Preparing response…',
           });
+          inspectRequest(completionReq,inspector,(repair.attempts.length?'Repair':'Chat')+' · turn '+(turn+1),parts)
           const stream = withStreamProgress(inferenceClient.completeStream(completionReq), () => {
             const now = Date.now();
             const elapsed = Math.round((now - modelStart) / 1000);
@@ -3346,7 +3395,7 @@ export function createAgentOrchestrator(
           try {
             const coerceStart = Date.now();
             const coerceResponse = await awaitWithHeartbeat(
-              inferenceClient.complete({
+              inferenceClient.complete(auxiliary('Forced JSON fallback',{
                 model: inferenceConfig.model,
                 messages: [
                   ...messages.slice(0, -1),
@@ -3359,7 +3408,7 @@ export function createAgentOrchestrator(
                 ...(budget ? { reasoning_budget_tokens: budget } : {}),
                 ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
                 ...(enableThinking !== undefined ? { enableThinking } : {}),
-              }),
+              })),
               3000,
               () => {
                 const elapsedSec = Math.round((Date.now() - coerceStart) / 1000);
@@ -3845,7 +3894,9 @@ export function createAgentOrchestrator(
                   nextRepairModel = failure.alternate;
                   const label = nextRepairModel ? 'Trying the configured repair model' : 'Correcting rejected fields';
                   onEvent?.({ type: 'status', message: label+' · attempt '+(repair.attempts.length+1) });
-                  messages.push({ role: 'user', content: malformedShorthandRepairPrompt(err, shorthandYaml, failure.guidance) });
+                  const correction=malformedShorthandRepairPrompt(err, shorthandYaml, failure.guidance)
+                  parts.set(messages.length,[{source:'Schema rejection and repair instructions',text:correction}])
+                  messages.push({ role: 'user', content: correction });
                   continue;
                 }
                 const malformedResult: AgentResult = {

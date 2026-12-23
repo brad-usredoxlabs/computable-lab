@@ -172,6 +172,7 @@ it('keeps live provider frames outside message history during and after streamin
   const pause = new Promise<void>(resolve => { release = resolve })
   vi.mocked(streamAssist).mockImplementationOnce(async function* () {
     yield { type: 'thinking', text: 'transient fixture' } as const
+    yield { type: 'prompt_inspection', frame:{id:'call',stage:'Chat',body:'transient fixture',sections:[]} } as const
     yield { type: 'status', message: 'Generating response…' } as const
     await pause
     yield { type: 'done', result: { success: true, notes: ['Complete'] } } as never

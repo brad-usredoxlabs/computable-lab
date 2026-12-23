@@ -270,7 +270,14 @@ function liveModelSink(request: FastifyRequest, reply: FastifyReply, actor: stri
   const path = join(runtime, 'cl-qwen-output-' + actor + '.sock');
   let monitor: Socket | undefined;
   let checked = false;
-  return { onLocalModelOutput(text: string) {
+  const inspect = request.headers['x-cl-prompt-inspection'] === '1' &&
+    process.env.CL_PROMPT_INSPECTORS?.split(',').some(id => id.trim() === actor)
+  return {
+    ...(inspect ? {onPromptInspection(frame: import('../../ai/promptInspection.js').PromptFrame) {
+      if (!reply.raw.destroyed && !reply.raw.writableEnded)
+        reply.raw.write('data: '+JSON.stringify({type:'prompt_inspection',frame})+'\n\n')
+    }} : {}),
+    onLocalModelOutput(text: string) {
     if (!checked && !reply.raw.destroyed && !reply.raw.writableEnded) {
       checked = true;
       if (/^[\w-]+$/.test(actor) && existsSync(path)) {

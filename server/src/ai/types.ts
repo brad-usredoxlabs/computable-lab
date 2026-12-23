@@ -193,6 +193,7 @@ export interface ResolveMentionDeps {
 export interface AgentRequest {
   chatThinkingLevel?: string;
   /** Direct SSE sink, deliberately separate from recorded agent events. */
+  onPromptInspection?: import('./promptInspection.js').PromptSink;
   onLocalModelOutput?: (fragment: string) => void;
   /** A server-owned native owner's read capability; never taken from an HTTP body. */
   nativeReadTool?:import('./NativeReadTools.js').NativeReadTools['execute'];

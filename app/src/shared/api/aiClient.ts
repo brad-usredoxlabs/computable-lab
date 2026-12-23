@@ -198,7 +198,7 @@ export async function* streamAssist(
   clarificationAnswers?: AiClarificationAnswer[],
   chatThinkingLevel?: string,
 ): AsyncGenerator<AiStreamEvent> {
-  const chatHeaders = { ...identityHeaders(), 'x-cl-live-model': '1',
+  const chatHeaders = { ...identityHeaders(), 'x-cl-live-model': '1', 'x-cl-prompt-inspection': '1',
     ...(chatThinkingLevel ? { 'x-cl-thinking-level': chatThinkingLevel } : {}) }
   // ANSWER-CHANNEL: the structured clarification answers ride the request as
   // DATA alongside the sentence the scientist sees. The server's answer fold

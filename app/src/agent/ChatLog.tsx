@@ -1,3 +1,4 @@
+import {PromptInspector} from '../shared/ai/PromptInspector'
 import {HistoryAndSources,CitedText} from '../shared/provenance/HistoryAndSources';
 import {ChatPassages} from '../shared/provenance/ChatPassages';
 import {LiveModelOutput} from '../shared/ai/liveOutput'
@@ -707,6 +708,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
           {!bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
           {!!message.sourceCitations?.length && <ChatPassages citations={message.sourceCitations} text={message.content}/>}
           {message.role === 'assistant' && <LiveModelOutput id={message.id} streaming={!!message.isStreaming}/>}
+          {message.role === 'assistant' && <PromptInspector id={message.id} />}
           <ChatActivity events={message.streamEvents}/>
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}

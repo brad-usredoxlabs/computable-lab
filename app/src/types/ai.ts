@@ -56,6 +56,15 @@ export interface AiToolResultEvent {
   result?: unknown
 }
 
+export type PromptCapture = {
+  id: string
+  stage: string
+  body: string
+  sections: {source:string; path:string; start:number; end:number}[]
+  promptTokens?: number
+}
+export type PromptFrame = PromptCapture | {id:string; promptTokens:number}
+
 export interface AiThinkingEvent {
   type: 'thinking'
   text: string
@@ -201,6 +210,7 @@ export type AiStreamEvent =
   | AiStatusEvent
   | AiToolCallEvent
   | AiToolResultEvent
+  | {type:'prompt_inspection'; frame:PromptFrame}
   | AiThinkingEvent
   | AiTextDeltaEvent
   | AiDraftEvent

@@ -1,3 +1,4 @@
+import { captureRequest, captureUsage } from './promptInspection.js';
 /**
  * Thin OpenAI-compatible HTTP client for LLM inference.
  *
@@ -152,6 +153,7 @@ export function createInferenceClient(
     for (let attempt=0; attempt<2; attempt++) {
       const serialized = JSON.stringify(body);
       options?.observeRequest?.(serialized);
+      if (!isOpenRouter) captureRequest(request,serialized);
       const response = await fetch(`${baseUrl}/chat/completions`, {method:'POST', headers, body:serialized, signal});
       if (response.ok) return response;
       const detail = await response.text();
@@ -183,6 +185,7 @@ export function createInferenceClient(
 
       const response = await res.json() as CompletionResponse & {error?: unknown};
       if(response.error)throw new Error(`Inference response error: ${JSON.stringify(response.error)}`);
+      captureUsage(request,response.usage?.prompt_tokens);
       const normalized = normalizeReasoningContent(response);
       if ('reason' in downgradeInfo) {
         return {
@@ -313,6 +316,7 @@ export function createInferenceClient(
             // OpenRouter may report provider failures inside an HTTP 200 SSE stream.
             // Do not swallow them as malformed chunks or pass them off as an empty answer.
             if (parsed.error) throw new Error(`Inference stream error: ${JSON.stringify(parsed.error)}`);
+            if (parsed.usage) captureUsage(request,parsed.usage.prompt_tokens);
             yield normalizeReasoningDelta(parsed);
           }
         }

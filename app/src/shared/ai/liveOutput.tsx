@@ -1,3 +1,4 @@
+import { clearPromptFrames } from './PromptInspector'
 import { copyPlainText } from '../copyPlainText'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
@@ -25,6 +26,7 @@ export function appendLiveOutput(id: string, fragment: string) {
   }, 120)
 }
 export function clearLiveOutput() {
+  clearPromptFrames()
   if (!buffers.size) return
   buffers.clear()
   notify()

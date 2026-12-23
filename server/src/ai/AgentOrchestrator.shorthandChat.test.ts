@@ -889,11 +889,14 @@ actions:
 
   it.each([true, false])('reports progress and isolates live output (enabled=%s)', async (enabled) => {
     const sink = vi.fn();
+    const inspect = vi.fn();
+    const {captureRequest}=await import('./promptInspection.js');
     const { projectUse } = await import('../agent-runtime/ScientificIntent.js');
     const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'answer', text: 'Ready' } }] }]);
     const events: AgentEvent[] = [];
     const generate = model.client.completeStream;
     const client = { ...model.client, async *completeStream(request: CompletionRequest) {
+      captureRequest(request,JSON.stringify(request));
       for (let i = 0; i < 4; i++) {
         yield { id: 'stream', choices: [{ index: 0, delta: { reasoning_content: 'private fixture' }, finish_reason: null }] };
         await vi.advanceTimersByTimeAsync(1000);
@@ -906,9 +909,12 @@ actions:
       { maxTurns: 1 }, orchestratorDeps());
     vi.useFakeTimers();
     try {
-      const result = await agent.run({ ...RUN_CHAT_REQUEST, surface: 'analysis', onLocalModelOutput: sink,
-        context: { labwares: [], eventSummary: '', availableVerbs: [], [projectUse]: { preview: true } },
+      const result = await agent.run({ ...RUN_CHAT_REQUEST, surface: 'event-editor', onLocalModelOutput: sink, onPromptInspection:inspect,
+        context: { labwares: [], eventSummary: '', availableVerbs: [], [projectUse]: { preview: true,examples:async()=>'Example text\n',priorDraft:'old draft' } },
         onEvent: e => events.push(e) });
+      expect(inspect).toHaveBeenCalledTimes(enabled?1:0)
+      if(enabled)expect(inspect.mock.calls[0]?.[0].sections.map((s:{source:string})=>s.source)).toEqual(
+        expect.arrayContaining(['material-system-rules.md','event-graph-agent.md','Corpus examples','Previous draft','User request']))
       expect(result.success).toBe(true);
       expect(model.captured[0]?.max_tokens).toBeUndefined();
       expect(events).toContainEqual({ type: 'status', message: 'Model is thinking · 3 updates… 3s' });
