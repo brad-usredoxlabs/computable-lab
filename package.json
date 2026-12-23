@@ -28,6 +28,7 @@
     "qualify:journey": "npm run qualify:journey --workspace=server --"
   },
   "devDependencies": {
+    "jiti": "^2.6.1",
     "vitest": "^1.6.1"
   },
   "dependencies": {

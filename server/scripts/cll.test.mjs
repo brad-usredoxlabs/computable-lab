@@ -788,3 +788,67 @@ test('a selected inspection isolates unrelated slots and ambiguous selection fai
   assert.deepEqual(scoped.diagnostics, []);
   assert.deepEqual(scoped.results[0].entries, []);
 });
+
+test('plan inspection preserves unsupported fields and reports each pending decision once', () => {
+  const args = ['explain', 'plan', '--fixture', '--format', 'json', '-'];
+  const r = JSON.parse(run(args, cases[0], 1).stdout);
+  assert.equal(r.complete, false);
+  const entry = r.results[0].entries;
+  assert.equal(entry.applied, false);
+  assert.equal(entry.plan.action, null);
+  assert.deepEqual(entry.plan.steps[0].inputs, resolve(cases[0]).objectives[0].facts);
+  const fields = entry.plan.blockers.map((b) => b.field);
+  assert.equal(new Set(fields).size, fields.length);
+  assert.ok(fields.includes('direction'));
+  assert.ok(fields.includes('requirement.0'));
+  const missing = JSON.parse(run(args, 'DESIGN a USING serial_dilution ON ?plate;', 3).stdout);
+  assert.equal(missing.results[0].entries.code, 'CLL_INCOMPLETE');
+  assert.equal(missing.diagnostics.filter((d) => d.slot === 'plate').length, 1);
+  assert.equal(missing.diagnostics.filter((d) => d.slot === 'factor').length, 1);
+});
+test('supported fixture plan invokes the existing compiler from any cwd and emits review-only provenance', () => {
+  const result = JSON.parse(
+    run(
+      ['explain', 'plan', '--fixture', '--format', 'json', '-'],
+      'DESIGN a USING read(labware=@assay_plate, mode="alpha");',
+    ).stdout,
+  );
+  const preview = result.results[0].entries;
+  assert.equal(result.complete, true);
+  assert.equal(preview.applied, false);
+  assert.equal(preview.reviewRequired, true);
+  assert.equal(preview.artifact.events[0].details.mode, 'alpha');
+  assert.equal(preview.artifact.pin.revision, result.results[0].revision);
+  assert.equal(preview.artifact.trace[0].eventId, preview.artifact.events[0].eventId);
+  assert.deepEqual(preview.artifact.trace[0].obligations, ['a.operation', 'a.field.labware', 'a.field.mode']);
+});
+test('no unsupported units, lossy decimals or out-of-range expansions silently enter the pipeline', () => {
+  for (const value of ['1 [mL]', '0.10000000000000000001', '0']) {
+    const r = resolve(
+      'DESIGN a USING serial_dilution ON @assay_plate WITH points=9,replicates=1,factor=2,volumeUl=' +
+        value +
+        '; EXPLAIN PLAN a;',
+    );
+    const plan = r.inspections[0].entries;
+    assert.equal(plan.action, null);
+    assert.deepEqual(
+      plan.blockers.map((b) => b.field),
+      ['points', 'volumeUl'],
+    );
+  }
+});
+test('preview-only inputs can be bound without changing the intent-level required arguments', () => {
+  const partial = 'DESIGN p USING serial_dilution ON @assay_plate WITH factor=2, points=3; EXPLAIN PLAN p;';
+  const draft = resolve(partial);
+  assert.equal(draft.complete, true);
+  assert.deepEqual(
+    draft.inspections[0].entries.blockers.map((b) => b.field),
+    ['replicates', 'volumeUl'],
+  );
+  const bound = resolve(partial + ' BIND p.replicates=1; BIND p.volumeUl=50 [uL]; EXPLAIN PLAN p;');
+  const plan = bound.inspections.at(-1).entries;
+  assert.equal(plan.ready, true);
+  assert.equal(plan.action.volumeUl, 50);
+  assert.equal(plan.complete, false);
+  assert.throws(() => resolve(partial + ' BIND p.points=2;'), { code: 'CLL_SEMANTIC' });
+});

@@ -17,3 +17,25 @@ symbols:
   right_to_left: direction
   manual_bench: environment
   biologist: operator
+
+# Approved projections into the existing scientist-intent pipeline. Every other
+# field remains an explicit blocker until it has a downstream verification rule.
+previews:
+  read:
+    revision: 1
+    verifier: read
+    required: [labware]
+    fields: {labware: reference, mode: text}
+  serial_dilution:
+    revision: 1
+    verifier: serial-pattern
+    required: [target, factor, points, replicates, volumeUl]
+    fields: {target: reference, factor: number, points: integer, replicates: integer, volumeUl: microliters}
+    limits: {points: 8, replicates: 12}
+    unsupported:
+      source: A library selection has no verified mapping to a physical source and its events.
+      direction: The installed expander advances down rows and cannot enforce a requested direction.
+      medium: The pattern has no verified formulation or medium binding.
+      instrument: The pattern cannot enforce a channel count.
+      environment: The pattern cannot enforce a bench assignment.
+      operator: The pattern cannot enforce an operator assignment.

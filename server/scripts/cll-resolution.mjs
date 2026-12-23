@@ -28,7 +28,15 @@ export function resolutionContext(
           (a.kind === 'resolvable' ? (typeof a.domain === 'string' ? a.domain : 'reference') : a.kind),
       ]),
     );
+    const preview = Object.hasOwn(declaration.previews, name) ? declaration.previews[name] : null;
+    if (
+      preview &&
+      (Object.keys(preview.fields).some((key) => !args.has(key)) ||
+        preview.required.some((key) => !Object.hasOwn(preview.fields, key)))
+    )
+      throw new Error('Preview contract does not match the vocabulary.');
     operations.set(name, {
+      preview,
       args,
       required: verb.args.filter((a) => a.required).map((a) => a.name),
       constraints: map(extension.constraints ?? {}),

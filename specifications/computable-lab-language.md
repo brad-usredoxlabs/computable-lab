@@ -553,4 +553,21 @@ The final check exits 3 because four decisions remain open. The two uses of `?ta
 - Keep the source file and the JSON check result together for an audit. The latter includes the AST version, UTF-8 spans, source and semantic digests, context revision, binding history and outstanding decisions. Canonical JSON sorts object keys and omits comments and spans. Source and context together determine the draft revision.
 - `bind` accepts one answer and exclusively creates a new source file. Supply `--revision` from the previous JSON check's first result to reject intervening source or context changes. Without that flag the command uses the source it just loaded. Reopening always checks the bindings under the current context. A repeat answer or type conflict cannot overwrite a prior answer.
 - `--ref alias=key` and a `--bindings` manifest such as `{"version":1,"references":{"plate":"PLATE-fixture"}}` can name records already accessible in the selected context. Neither mechanism fills a decision. The offline CLI has no live reference provider. `--fixture` explicitly enables the synthetic records.
-- A complete semantic check establishes declaration resolution only. The headless CLI retains navigation as unapplied. Embedded `EXPLAIN PLAN` reports that planning is unavailable until Phase 7.
+- A complete semantic check establishes declaration resolution only. The headless CLI retains navigation as unapplied. Embedded `EXPLAIN PLAN` inspects the logical mapping at that point in the document.
+
+## Phase 7 integration evidence
+
+The [planner](../server/src/cll/resolve.ts) records each obligation with its source span, dependencies and either a mapping or a diagnostic. A logical plan alone cannot certify a preview. The [bridge](../server/src/cll/bridge.ts) submits supported plans through the existing scientist-intent compiler and checks the returned events against the obligations. It withholds events on missing evidence, field loss, stale authority or empty output.
+
+```sh
+./scripts/cll explain plan --fixture examples/cll/read-preview.cll
+./scripts/cll explain plan --fixture --format json examples/cll/screening.cll
+```
+
+The first command returns one reviewable read event. The second exits 1 with a partial plan and no events. The screening request includes a left-to-right constraint that the installed pattern cannot enforce. Its library source, medium, equipment, environment, operator and desired cell state also lack verified mappings. A plan blocked solely by missing decisions exits 3. A ready plan without a compiler host exits 5. Use `--name` to select a design.
+
+The [preview declarations](../schema/language/resolution.yaml) currently cover a read with explicit labware and optional mode, and a target-only serial pattern with explicit factor, points, replicates and volumeUl. The latter accepts at most eight points and twelve replicates. It uses the installed compiler's row progression and terminal waste transfer. Verification covers event order, connectivity, quantities and target identity. It makes no claim about actual well contents. Compiler warnings remain visible.
+
+The CLI supplies synthetic records only with `--fixture`. A live host must provide lookup services, compiler revision and current authorization and revision checks. The review artifact links events to obligations. Keep its digest separately for `checkPreview` to detect edits. `diffPreviews` compares inputs and children across compilations while ignoring regenerated event IDs. Neither preview nor inspection applies changes or authorizes execution.
+
+[Bridge tests](../server/src/cll/bridge.test.ts) exercise the installed compiler and tampered results. [CLI tests](../server/scripts/cll.test.mjs) cover plan inspection, binding and blocked output.

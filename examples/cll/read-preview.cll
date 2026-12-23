@@ -1,0 +1,4 @@
+USE PROJECT @study;
+DESIGN inspect_plate
+    USING read(labware = @assay_plate, mode = "alpha");
+EXPLAIN PLAN inspect_plate;

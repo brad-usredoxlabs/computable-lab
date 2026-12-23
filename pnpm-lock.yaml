@@ -12,6 +12,9 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
     devDependencies:
+      jiti:
+        specifier: ^2.6.1
+        version: 2.7.0
       vitest:
         specifier: ^1.6.1
         version: 1.6.1(@types/node@20.19.41)(jsdom@29.1.1)(lightningcss@1.32.0)(supports-color@7.2.0)(terser@5.48.0)

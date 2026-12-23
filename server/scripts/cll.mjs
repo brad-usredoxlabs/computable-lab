@@ -13,7 +13,7 @@ const usage = `CLL 0.1 — offline authoring
   cll init PATH
   cll fmt [--check | --write] PATH
   cll check [--syntax-only | --fixture] [--format json] PATH
-  cll explain intent [--name DESIGN] [--fixture] PATH
+  cll explain intent|plan [--name DESIGN] [--fixture] PATH
   cll show facts|requirements|assumptions|unresolved|conflicts [--name DESIGN] [--fixture] PATH
   cll bind PATH --answer 'BIND design_name.slot = value;' --out NEW_PATH [--revision ID] [--fixture]
   Semantic commands also accept --format json, --ref alias=key and --bindings PATH.
@@ -72,7 +72,7 @@ function options() {
   if (
     inspection &&
     !(command === 'explain'
-      ? topic === 'INTENT'
+      ? ['INTENT', 'PLAN'].includes(topic)
       : ['FACTS', 'UNRESOLVED', 'CONFLICTS', 'ASSUMPTIONS', 'REQUIREMENTS'].includes(topic))
   )
     throw new UsageError(usage);
@@ -183,6 +183,18 @@ function printInspection(result, source) {
   const authored = ({ span }) => bytes.subarray(span.start, span.end).toString().trim();
   const { topic, objective, entries } = result;
   console.log(topic, objective);
+  if (topic === 'PLAN') {
+    const { plan, artifact } = entries;
+    console.log(plan.operation, plan.implementation?.pipeline ?? 'No implementation');
+    for (const item of plan.obligations) console.log(item.id, item.status, item.reason ?? '');
+    if (artifact) {
+      console.log('Review required ·', artifact.events.length, 'events · unapplied');
+      for (const event of artifact.events)
+        console.log(event.eventId, event.event_type, JSON.stringify(event.details));
+      for (const warning of new Set(artifact.warnings)) console.log('Compiler warning', warning);
+    } else console.log('Preview blocked', entries.code);
+    return;
+  }
   if (topic === 'INTENT') {
     if (result.project) console.log('Project', authored(result.project));
     for (const n of result.navigation) console.log('Unapplied', authored(n));
@@ -241,6 +253,53 @@ async function designCommand(command, source, values, topic) {
       },
     ];
   }
+  let planExit = 0;
+  if (topic === 'PLAN') {
+    const out = results[0];
+    const plan = out.entries;
+    const blocked = plan.blockers.filter(
+      (item) => !['CLL_DECISION', 'CLL_REFERENCE', 'CLL_TYPE'].includes(item.code),
+    );
+    diagnostics = [
+      ...diagnostics,
+      ...blocked.map((item) => ({
+        objective: out.objective,
+        revision: result.revision,
+        slot: item.field,
+        code: item.code,
+        reason: item.reason,
+        span: item.span,
+        blocks: 'event-preview',
+        severity:
+          item.code === 'CLL_PRECONDITION' || item.code === 'CLL_STATE_UNVERIFIED' ? 'decision' : 'error',
+      })),
+    ];
+    if (plan.ready && !diagnostics.length && values.fixture) {
+      const { fixturePreview } = await import('./cll-preview.mjs');
+      out.entries = await fixturePreview(result, out.objective, context);
+    } else
+      out.entries = {
+        plan,
+        applied: false,
+        complete: false,
+        code: plan.ready && !diagnostics.length ? 'CLL_NO_PREVIEW_HOST' : 'CLL_INCOMPLETE',
+      };
+    if (!out.entries.complete) {
+      planExit = 3;
+      if (out.entries.code !== 'CLL_INCOMPLETE') {
+        const code = out.entries.code;
+        planExit =
+          code === 'CLL_STALE' ? 4 : code === 'CLL_COMPILER_ERROR' || code === 'CLL_NO_PREVIEW_HOST' ? 5 : 1;
+        diagnostics.push({
+          code,
+          objective: out.objective,
+          revision: result.revision,
+          severity: 'error',
+          reason: 'No verified event preview was produced.',
+        });
+      }
+    }
+  }
   const errors = diagnostics.some((d) => d.severity === 'error');
   if (command === 'bind' && !errors) {
     writeFileSync(values.out, source, { flag: 'wx', mode: 0o600 });
@@ -255,7 +314,9 @@ async function designCommand(command, source, values, topic) {
     if (result.complete) console.log('Declaration resolved. No plan or effects were generated.');
     if (command === 'bind' && !errors) console.log('Saved', values.out);
   }
-  if (errors) process.exitCode = 1;
+  if (planExit >= 4) process.exitCode = planExit;
+  else if (errors) process.exitCode = 1;
+  else if (planExit) process.exitCode = planExit;
   else if (command === 'check' && !result.complete) process.exitCode = 3;
 }
 let structuredOutput = false;

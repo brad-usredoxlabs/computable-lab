@@ -2,7 +2,20 @@
 import type { Argument, Document, Expression, Reference, Span, Statement } from './ast.js';
 
 type Design = Extract<Statement, { kind: 'design' }>;
-type Contract = { args: Map<string, string>; required: string[]; constraints: Map<string, string> };
+type PreviewContract = {
+  revision: number;
+  verifier: string;
+  required: string[];
+  unsupported?: Record<string, string>;
+  fields: Record<string, 'reference' | 'text' | 'number' | 'integer' | 'microliters'>;
+  limits?: Record<string, number>;
+};
+type Contract = {
+  preview?: PreviewContract | null;
+  args: Map<string, string>;
+  required: string[];
+  constraints: Map<string, string>;
+};
 export interface ResolutionContext {
   revision: string;
   operations: Map<string, Contract>;
@@ -233,6 +246,11 @@ function objective(design: Design, statement: number, context: ResolutionContext
       slot(key, contract.args.get(key)!, design.operation.span, 'contract');
     }
   function bind(s: Extract<Statement, { kind: 'bind' }>, index: number) {
+    // Preview-only inputs become bindable without making them mandatory for intent inspection.
+    if (!slots.has(s.slot) && !supplied.has(s.slot) && contract.preview?.required.includes(s.slot)) {
+      const expected = contract.args.get(s.slot) ?? invalid(s, 'Undeclared preview argument.');
+      slot(s.slot, expected, design.operation.span, 'contract');
+    }
     const decision = slots.get(s.slot) ?? invalid(s, 'No open slot with that name.');
     if (bindings.has(s.slot)) invalid(s, 'Slot already answered.', 'CLL_DUPLICATE');
     authoredBytes += s.span.end - s.span.start;
@@ -296,6 +314,7 @@ function objective(design: Design, statement: number, context: ResolutionContext
     return structuredClone({
       statement,
       objective: design.name,
+      previewContract: contract.preview ?? null,
       revision: bindings.size + 1,
       design,
       facts,
@@ -413,8 +432,166 @@ export function inspectObjective(o: ReturnType<ReturnType<typeof objective>['ins
     case 'CONFLICTS':
       return o.conflicts;
     case 'PLAN':
-      return { complete: false, reason: 'Logical planning is unavailable.', unresolved: o.unresolved };
+      return planObjective(o);
     default:
       throw new Error('Unsupported inspection topic');
   }
+}
+
+export type Objective = ReturnType<ReturnType<typeof objective>['inspect']>;
+type Obligation = {
+  id: string;
+  field: string;
+  span: Span;
+  dependencies: string[];
+  status: 'blocked' | 'mapped' | 'bound' | 'pending';
+  code?: string;
+  reason?: string;
+};
+function numeric(value: string) {
+  // Wire numbers must round-trip to exactly the authored decimal spelling
+  // after removing insignificant zeros. Never silently round a supplied fact.
+  const n = Number(value);
+  const normalized = value
+    .replace(/^0+(?=\d)/, '')
+    .replace(/(\.\d*?)0+$/, '$1')
+    .replace(/\.$/, '');
+  return n > 0 && n <= Number.MAX_SAFE_INTEGER && String(n) === normalized ? n : null;
+}
+
+// A logical mapping is not evidence that an event actually carries the field.
+export function planObjective(o: Objective) {
+  const contract = o.previewContract;
+  const operation = o.design.operation.name;
+  const action: Record<string, string | number> = { action: operation };
+  const obligations: Obligation[] = [];
+  const bindings = new Map(o.bindings.map((b) => [b.slot, b.value]));
+  const prefix = o.objective + '.';
+  function obligation(field: string, span: Span, id = prefix + field, dependencies: string[] = []) {
+    const item: Obligation = { id, field, span, dependencies, status: 'mapped' };
+    obligations.push(item);
+    return item;
+  }
+  function block(item: Obligation, code: string, reason: string) {
+    item.status = 'blocked';
+    item.code = code;
+    item.reason = reason;
+  }
+  const root = obligation('operation', o.design.operation.span, prefix + 'operation');
+  if (!contract) block(root, 'CLL_NO_IMPLEMENTATION', 'No verified event mapping is registered.');
+  const supplied = new Set<string>();
+  if (o.facts.length * o.slots.length > 1000000) invalid(o.design, 'Planning budget exceeded.', 'CLL_LIMIT');
+  for (const fact of o.facts) {
+    const { field, span } = fact;
+    const answer = fact.basis === 'answer';
+    const slot = answer ? o.slots.find((s) => s.name === field) : undefined;
+    const dependencies = answer
+      ? []
+      : o.slots
+          .filter(
+            (s) => s.origin === 'authored' && s.uses.some((u) => u.start >= span.start && u.end <= span.end),
+          )
+          .map((s) => prefix + 'answer.' + s.name);
+    const item = obligation(field, span, prefix + (answer ? 'answer.' : 'field.') + field, dependencies);
+    if (answer && slot?.origin === 'authored') {
+      item.status = 'bound';
+      continue;
+    }
+    supplied.add(field);
+    if (fact.role === 'required') {
+      block(item, 'CLL_STATE_UNVERIFIED', 'This state requires evidence at the declared milestone.');
+      continue;
+    }
+    const mapping = contract && Object.hasOwn(contract.fields, field) ? contract.fields[field] : null;
+    if (!mapping) {
+      block(
+        item,
+        'CLL_UNSUPPORTED_FIELD',
+        contract?.unsupported?.[field] ?? 'No verified event mapping for ' + field + '.',
+      );
+      continue;
+    }
+    let value = fact.value;
+    while (value.kind === 'group') value = value.value;
+    if (value.kind === 'unknown') {
+      const bound = bindings.get(value.value);
+      if (!bound) {
+        item.status = 'pending';
+        continue;
+      }
+      value = bound;
+      while (value.kind === 'group') value = value.value;
+    }
+    let wire: string | number | null = null;
+    if (mapping === 'reference' && value.kind === 'reference') {
+      const key = value.value,
+        form = value.form;
+      wire =
+        o.references.find(
+          (r) => r.reference.form === form && r.reference.value === key && r.type === 'labware',
+        )?.id ?? null;
+    } else if (mapping === 'text' && value.kind === 'string' && value.value.trim()) wire = value.value;
+    else if (
+      (mapping === 'number' || mapping === 'integer' || mapping === 'microliters') &&
+      (value.kind === 'decimal' ||
+        (mapping === 'microliters' && value.kind === 'quantity' && value.unit === 'uL'))
+    ) {
+      wire = numeric(value.value);
+      if (mapping === 'integer' && !Number.isSafeInteger(wire)) wire = null;
+    }
+    const max = contract?.limits?.[field];
+    if (wire === null || (typeof wire === 'number' && max !== undefined && wire > max))
+      block(
+        item,
+        'CLL_UNSUPPORTED_VALUE',
+        'Value cannot be represented within the verified contract for ' + field + '.',
+      );
+    else action[field] = wire;
+  }
+  for (const field of contract?.required ?? []) {
+    if (!supplied.has(field) && !o.unresolved.some((u) => u.slot === field))
+      block(
+        obligation(field, o.design.operation.span, prefix + 'field.' + field),
+        'CLL_PRECONDITION',
+        'Preview requires an explicit value for ' + field + '.',
+      );
+  }
+  for (const [i, issue] of o.unresolved.entries()) {
+    block(
+      obligation(
+        issue.slot,
+        issue.span,
+        issue.code === 'CLL_DECISION' ? prefix + 'answer.' + issue.slot : prefix + 'issue.' + i,
+      ),
+      issue.code,
+      issue.reason,
+    );
+  }
+  const blockers = obligations.filter((item) => item.status === 'blocked');
+  return {
+    version: 1,
+    objective: o.objective,
+    revision: o.revision,
+    purpose: 'event-preview',
+    operation,
+    implementation: contract
+      ? { pipeline: 'scientist-intent-compile', revision: contract.revision, verifier: contract.verifier }
+      : null,
+    obligations,
+    blockers,
+    unresolved: o.unresolved,
+    steps: [
+      {
+        operation,
+        inputs: o.facts,
+        references: o.references,
+        requires: o.requirements,
+        output: 'proposed-events',
+      },
+    ],
+    action: blockers.length ? null : action,
+    ready: blockers.length === 0,
+    complete: false,
+    applied: false,
+  };
 }
