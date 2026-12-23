@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
 import { readCll, ReadError } from '../src/cll/read.ts';
-import { inspectObjective, ResolutionError } from '../src/cll/resolve.ts';
+import { inspectObjective, ResolutionError, planDiagnostics } from '../src/cll/resolve.ts';
 import { CatalogError } from '../src/cll/catalog.ts';
 import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 
@@ -300,23 +300,7 @@ async function designCommand(command, source, values, topic, pinnedContext) {
   if (topic === 'PLAN') {
     const out = results[0];
     const plan = out.entries;
-    const blocked = plan.blockers.filter(
-      (item) => !['CLL_DECISION', 'CLL_REFERENCE', 'CLL_TYPE'].includes(item.code),
-    );
-    diagnostics = [
-      ...diagnostics,
-      ...blocked.map((item) => ({
-        objective: out.objective,
-        revision: result.revision,
-        slot: item.field,
-        code: item.code,
-        reason: item.reason,
-        span: item.span,
-        blocks: 'event-preview',
-        severity:
-          item.code === 'CLL_PRECONDITION' || item.code === 'CLL_STATE_UNVERIFIED' ? 'decision' : 'error',
-      })),
-    ];
+    diagnostics = [...diagnostics, ...planDiagnostics(plan, result.revision)];
     if (plan.ready && !diagnostics.length && values.fixture) {
       const { fixturePreview } = await import('./cll-preview.mjs');
       out.entries = await fixturePreview(result, out.objective, context);

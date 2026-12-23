@@ -75,6 +75,13 @@ export async function parseReport(text: string) {
     revision,
     profile,
     verified,
+    proposalModel:
+      isRow(value.authoring) && typeof value.authoring.model === 'string' ? value.authoring.model : undefined,
+    readyForPreview:
+      isRow(value.authoring) &&
+      !value.diagnostics.length &&
+      value.results.length > 0 &&
+      value.results.every((r) => isRow(r.entries) && isRow(r.entries.plan) && r.entries.plan.ready === true),
     complete: value.complete,
     results: value.results as Row[],
     diagnostics: value.diagnostics as Row[],
@@ -128,7 +135,9 @@ export function ReportView({ report }: { report: Report }) {
   return (
     <>
       <p>
-        {profile} · {complete ? 'Complete' : 'Incomplete'} · Revision <code>{revision}</code>
+        {profile} · {report.proposalModel && 'Proposed by ' + report.proposalModel + ' · '}
+        {report.readyForPreview ? 'Logical plan ready for preview' : complete ? 'Complete' : 'Incomplete'} ·
+        Revision <code>{revision}</code>
       </p>
       {!report.verified && (
         <p role="status">This browser cannot check source digests here. Use HTTPS or localhost to verify.</p>
@@ -220,6 +229,7 @@ export function CllInspector() {
         <div>
           <small>COMPUTABLE LAB / LOCAL REPORT</small>
           <h1>CLL inspector</h1>
+          <a href="/cll/author">Author a design →</a>
         </div>
         <label>
           Open report{' '}

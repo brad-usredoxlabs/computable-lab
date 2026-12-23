@@ -120,3 +120,63 @@
     max-height: 32dvh;
   }
 }
+.cll-inspector a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cll-author fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.cll-tools,
+.cll-fields {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.cll-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.cll-fields label {
+  display: grid;
+  gap: 5px;
+}
+.cll-author input,
+.cll-author select,
+.cll-author textarea {
+  border: 1px solid #8297a588;
+  border-radius: 5px;
+  padding: 8px;
+  color: inherit;
+  background: transparent;
+  min-width: 0;
+}
+.cll-author textarea {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+  font: 14px/1.6 monospace;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.cll-author button {
+  border-color: #8297a566;
+}
+.cll-author button[aria-pressed='true'],
+.cll-author button.cll-primary {
+  background: #155b74;
+  color: white;
+}
+.cll-author button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cll-author [role='alert'] {
+  border-left: 4px solid #ce6130;
+  padding-left: 12px;
+}

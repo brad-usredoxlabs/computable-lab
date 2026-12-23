@@ -600,3 +600,23 @@ Open the [native inspector](../app/src/cll/CllInspector.tsx) at `/cll`. Choose a
 ```
 
 The second example deliberately exits 1 and retains its diagnostics. Selecting an obligation or diagnostic locates its UTF-8 span in the original text. Expand evidence to inspect the CLI result including event traces. Reports are read-only snapshots up to 16 MiB. The inspector checks revision consistency and verifies the source digest and revision with Web Crypto when available. It warns when the browser lacks that capability. These checks establish no provenance or current authority. Importing a report never submits its source or applies events.
+
+## Phase 9 integration evidence
+
+Use **Author a design** from `/cll` or open `/cll/author` with a selected lab identity. The [editor](../app/src/cll/CllAuthor.tsx) supports three entry points.
+
+- **CLL source** accepts a document up to 64 KiB. Opening a file only stages it. Inspect the plan to submit the source to the server.
+- **Design form** discovers operations and typed fields from the installed public vocabulary. Each value is one CLL expression. Omit a field to leave it unspecified or use a named unknown such as `?plate`. State requirements are separate from operations. Edit the generated source for constructs outside the form.
+- **AI proposal** explicitly requests one new DESIGN from the configured model. The temporary job contains the request and public signatures. It receives no existing draft, prior answers, private history, tools or execution permissions. Check the generated source against the original request. A well-formed proposal can still omit a fact. Inference availability and model fidelity are separate from compiler parity.
+
+The [authoring endpoint](../server/src/api/routes/cll.ts) accepts only offline metadata or explicit synthetic fixtures. Both use an authenticated host and recheck the actor before returning a report. Offline describes the record context. The AI button still sends its prompt to the configured inference service. No live project records are fetched. The [authoring service](../server/src/cll/author.ts) parses generated source and uses the [same revision and resolution code](../server/src/cll/source.ts) as the CLI. It compares plans without source coordinates or incidental field ordering. Each original plan retains its spans. A logical plan carries no preview receipt or execution authority.
+
+To reproduce without inference, choose **Synthetic fixtures**, open `examples/cll/screening.cll`, inspect the plan, select `screening.target`, enter `@assay_plate` and bind the answer. Save the revised source as `design.cll`. The binding appends one statement, preserves comments and records the parent revision in the report. Reopening it in the CLI uses the same fixture context.
+
+```sh
+./scripts/cll explain intent --fixture design.cll
+./scripts/cll show unresolved --fixture design.cll
+./scripts/cll explain plan --fixture --format json --include-source design.cll
+```
+
+The final command deliberately remains blocked by unsupported constraints. The [parity tests](../server/src/cll/author.test.ts) cover this screening objective and the supported read example with controlled model responses. They verify access denial, changed identity, stale revisions, invalid answers, unavailable inference and rejection of extra model commands. [Editor tests](../app/src/cll/CllAuthor.test.tsx) cover explicit inference and report invalidation after edits. Regular chat continues to use its existing workflow.

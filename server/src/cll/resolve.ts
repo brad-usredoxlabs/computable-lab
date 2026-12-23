@@ -2,7 +2,7 @@
 import type { Argument, Document, Expression, Reference, Span, Statement } from './ast.js';
 
 type Design = Extract<Statement, { kind: 'design' }>;
-type PreviewContract = {
+export type PreviewContract = {
   revision: number;
   verifier: string;
   required: string[];
@@ -599,4 +599,20 @@ export function planObjective(o: Objective) {
     complete: false,
     applied: false,
   };
+}
+
+export function planDiagnostics(plan: ReturnType<typeof planObjective>, revision: string) {
+  return plan.blockers
+    .filter((item) => !['CLL_DECISION', 'CLL_REFERENCE', 'CLL_TYPE'].includes(item.code ?? ''))
+    .map((item) => ({
+      objective: plan.objective,
+      revision,
+      slot: item.field,
+      code: item.code,
+      reason: item.reason,
+      span: item.span,
+      blocks: 'event-preview',
+      severity:
+        item.code === 'CLL_PRECONDITION' || item.code === 'CLL_STATE_UNVERIFIED' ? 'decision' : 'error',
+    }));
 }

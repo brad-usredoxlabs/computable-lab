@@ -2023,6 +2023,8 @@ export async function createServer(
       await assertRequiredJourneys(ctx);
       const {registerJourneyViewRoutes}=await import('./api/routes/journey-views.js');
       registerJourneyViewRoutes(instance,ctx,aiThreadsRoot);
+      const { registerCllRoutes } = await import("./api/routes/cll.js");
+      registerCllRoutes(instance, async request => (await ctx.localIdentityService.resolveRequestUser(request, {requireExplicitIdentity:true})).userId, () => inquiryModel);
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
       registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer,()=>inquiryModel);
     }

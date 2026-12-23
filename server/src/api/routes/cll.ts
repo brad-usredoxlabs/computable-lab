@@ -1,0 +1,46 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { InquiryModel } from '../../knowledge/InquiryRead.js';
+import { author, AuthorError, catalog, installedContext } from '../../cll/author.js';
+import { ResolutionError } from '../../cll/resolve.js';
+import { CllSyntaxError } from '../../cll/index.js';
+
+export function registerCllRoutes(
+  app: FastifyInstance,
+  identity: (request: FastifyRequest) => Promise<string | null | undefined>,
+  getModel: () => InquiryModel | undefined,
+) {
+  const contexts = new Map<boolean, ReturnType<typeof installedContext>>();
+  function publication(fixture: boolean) {
+    if (!contexts.has(fixture)) contexts.set(fixture, installedContext(fixture));
+    return contexts.get(fixture)!;
+  }
+  app.get('/cll/catalog', async () => catalog(publication(false)));
+  app.post('/cll/author', { bodyLimit: 256 * 1024 }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const actor = await identity(req);
+    if (!actor) return reply.code(401).send({ message: 'Select a lab user to author CLL.' });
+    const body = req.body as { profile?: unknown } | null;
+    if (body?.profile !== 'offline' && body?.profile !== 'fixture')
+      return reply.code(400).send({ message: 'Choose an installed CLL profile.' });
+    try {
+      const result = await author(body, publication(body.profile === 'fixture'), getModel);
+      if (actor !== (await identity(req)))
+        return reply.code(403).send({ message: 'Authoring identity changed.' });
+      return result;
+    } catch (e) {
+      if (e instanceof AuthorError) return reply.code(e.status).send({ message: e.message });
+      if (e instanceof CllSyntaxError)
+        return reply
+          .code(400)
+          .send({
+            ...e.diagnostic,
+            message: e.diagnostic.line + ':' + e.diagnostic.column + ' ' + e.message,
+          });
+      if (e instanceof ResolutionError)
+        return reply
+          .code(e.code === 'CLL_UNAVAILABLE' ? 403 : e.code === 'CLL_STALE' ? 409 : 400)
+          .send({ code: e.code, message: e.message, span: e.span });
+      throw e;
+    }
+  });
+}
