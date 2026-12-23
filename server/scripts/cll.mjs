@@ -18,7 +18,8 @@ const usage = `CLL 0.1 — offline authoring
   cll query [--format json] --file PATH
 
 Use - for stdin. Query supports SHOW TYPES, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
-Use query --fixture for SELECT and DEFINE VIEW on synthetic data. No records are resolved or changed.`;
+Use query --fixture for SELECT, DEFINE VIEW, SHOW FACTS or ASSUMPTIONS FOR name,
+and SHOW LINEAGE, COMPOSITION or PROVENANCE OF @alias on synthetic data. No records are resolved or changed.`;
 
 class UsageError extends Error {}
 function options() {
@@ -174,13 +175,21 @@ try {
       const ast = parseCll(source);
       if (command === 'query' && values.fixture) {
         const { fixture } = await import('./cll-fixture.mjs');
-        const { results, complete } = readCll(ast, fixture);
+        const { stateReader } = await import('../src/cll/state.ts');
+        const { publication } = await import('./cll-state-fixture.mjs');
+        const { results, complete } = readCll(ast, { ...fixture, state: stateReader(publication) });
         const diagnostics = complete
           ? []
-          : [{ code: 'CLL_UNKNOWN', message: 'Some predicates were unknown.' }];
+          : [{ code: 'CLL_UNKNOWN', message: 'Some predicates or evidence were unresolved.' }];
         if (structuredOutput) checkResult(true, diagnostics, results, complete);
         else {
           for (const result of results) {
+            if (result.kind === 'inspection') {
+              console.log(result.topic, result.snapshot, result.complete ? 'complete' : 'incomplete');
+              for (const entry of result.entries) console.log(JSON.stringify(entry, null, 2));
+              if (result.gaps.length) console.log('Gaps', result.gaps.join(', '));
+              continue;
+            }
             console.log('Snapshot', result.snapshot, result.asOf ?? 'current');
             console.log(result.columns.map((c) => c.name ?? c.type).join('  '));
             for (const row of result.rows)

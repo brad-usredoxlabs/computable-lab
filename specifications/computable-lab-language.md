@@ -515,3 +515,20 @@ ORDER BY s.id, r.id;
 - Views expose one record or distinct named fields. Ordering compares each key independently, with missing keys last. Unknown predicates exclude rows and mark the batch incomplete. The predicates `unused`, `occupied` and `eligible` consume separate declared evidence. A historical alias must resolve to a supplied snapshot. There is no fallback to current state.
 - Numeric results use decimal strings with types and units in the column metadata. Arithmetic uses exact integer fractions, with a bounded decimal representation. Nonterminating division, incompatible dimensions and unsupported conversions fail explicitly. `IN list(...)` accepts compatible scalar members.
 - The [native graph adapter](../server/src/cll/graphRead.ts) accepts a trusted, bounded publication and the host's actor-bound GraphQuery v2 executor. It reads the published tables and directed edges, checks source, permission and revision consistency, and retains the referenced proofs. It rejects incomplete or paginated reads. Its current-snapshot support is tested against the [SQLite graph fixture](../server/src/graph-query/ComposableEngine.test.ts). Historical aliases are tested offline. Live CLI connections, arbitrary historical lookup and lineage inspection are outside this phase.
+
+## Phase 5 integration evidence
+
+The [state reader](../server/src/cll/state.ts) inspects an authorized publication supplied by the host. It pins one revision per identity, a project, a snapshot and an evaluation time. A mixed graph and inspection batch must share the graph snapshot, including its permission scope. The host is responsible for authorizing every exposed field, reference and evidence ID. The CLI uses only the [synthetic publication](../server/scripts/cll-state-fixture.mjs) when explicitly requested.
+
+```sh
+./scripts/cll query --fixture 'SHOW FACTS FOR screening; SHOW ASSUMPTIONS FOR screening;'
+./scripts/cll query --fixture --format json 'SHOW LINEAGE OF @material; SHOW COMPOSITION OF @material; SHOW PROVENANCE OF @material;'
+./scripts/cll query --fixture 'SHOW COMPOSITION OF @input;'
+```
+
+- Facts retain independent scientific roles, bases, authority, resolution, recorded times, valid times or milestones, revisions and evidence. The fixture includes a target, observations, a supplied prediction and a convention. Inspecting a prediction checks its declared support and never invokes a model. Missing or circular dependencies yield a gap.
+- Assumptions list direct dependents. A convention needs a decision and version within the applicable project and effective interval, inclusive of the start and exclusive of the end. An imported publication cannot grant approval.
+- Lineage checks the derivation's output reference, follows inputs back to documented origins, and identifies the protocol revision and execution graph separately. Unavailable links, cycles and excessive depth produce gaps. Provenance includes the available specification and observation evidence.
+- Composition preserves the nested formulation and observed components separately. A percentage denominator is keyed by subject, revision and component path. A missing denominator stays unresolved. In the fixture, the conditioned material has complete lineage and partial measured composition. Each inspection reports its own completeness and gaps. A gap makes the batch incomplete while retaining the available evidence.
+
+The host supplies the claim and material projections. Automatic ingestion of live records, declaration binding and plan generation are outside this phase.

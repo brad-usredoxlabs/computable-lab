@@ -1,5 +1,6 @@
 // Pure evaluation over one host-authorized, bounded snapshot. No source paths,
 // permissions, executable callbacks or graph queries come from the document.
+import type { StateReader } from './state.js';
 import type { Document, Expression, Select, Span } from './ast.js';
 
 export type Scalar = 'text' | 'boolean' | 'datetime' | 'decimal' | `[${string}]`;
@@ -28,6 +29,7 @@ export interface Table {
   rows: Row[];
 }
 export interface Snapshot {
+  state?: StateReader;
   id: string;
   project: string;
   tables: Table[];
@@ -446,6 +448,28 @@ export function readCll(document: Document, snapshot: Snapshot) {
         unavailable(s);
       continue;
     }
+    if (
+      s.kind === 'inspect' &&
+      s.command === 'SHOW' &&
+      s.target !== null &&
+      ['FACTS', 'ASSUMPTIONS', 'PROVENANCE', 'LINEAGE', 'COMPOSITION'].includes(s.topic)
+    ) {
+      const state = snapshot.state;
+      if (!state || state.project !== snapshot.project || state.snapshot !== snapshot.id) unavailable(s);
+      const result = state.inspect(s.topic, s.target, (cost) => charge(s, cost)) ?? unavailable(s);
+      if (result.gaps.length) complete = false;
+      results.push({
+        kind: 'inspection' as const,
+        statement,
+        snapshot: snapshot.id,
+        asOf: state.asOf,
+        topic: s.topic,
+        target: s.target,
+        complete: !result.gaps.length,
+        ...result,
+      });
+      continue;
+    }
     if (s.kind !== 'view' && s.kind !== 'select') fail(s, 'Expected a read statement.', 'CLL_UNSUPPORTED');
     const q = s.kind === 'view' ? s.query : s;
     const { columns, selected, output, base } = select(q);
@@ -483,7 +507,7 @@ export function readCll(document: Document, snapshot: Snapshot) {
     } else
       results.push({
         statement,
-        kind: 'select',
+        kind: 'select' as const,
         snapshot: snapshot.id,
         asOf: base.asOf ?? null,
         columns: columns.map(({ name, type }) => ({ name, type })),

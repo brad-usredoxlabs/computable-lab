@@ -14,6 +14,7 @@ import { readCll, ReadError, type Table, type Snapshot, type Scalar, type Value 
 
 export interface GraphPublication {
   project: string;
+  state?: NonNullable<Snapshot['state']>;
   scope?: NonNullable<ComposableGraphQuery['scope']>;
   tables: { name: string; kind: string; fields: Record<string, Scalar> }[];
   relations: { name: string; from: string; to: string }[];
@@ -115,7 +116,10 @@ export async function readGraphCll(
     relations,
     project: publication.project,
     units: publication.units,
+    ...(publication.state ? { state: publication.state } : {}),
   });
-  const used = new Set(result.results.flatMap((r) => r.rows.flatMap((row) => row.evidence)));
+  const used = new Set(
+    result.results.flatMap((r) => (r.kind === 'select' ? r.rows.flatMap((row) => row.evidence) : [])),
+  );
   return { ...result, proofs: [...used].map((k) => proofs.get(k) ?? stop()) };
 }

@@ -1,3 +1,4 @@
+import {stateReader} from '../cll/state.js';
 import {parseCll} from '../cll/index.js';
 import {readGraphCll} from '../cll/graphRead.js';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
@@ -98,6 +99,18 @@ describe('deterministic authorized binding execution',()=>{
  const result=async(q:ComposableGraphQuery,e=engine)=>{
   const value=await run(q,e);expect(value).not.toHaveProperty('error');return value as ComposableGraphResult;
  };
+ it('CLL binds inspections and authorized rows to the same snapshot',async()=>{
+  const table={project:'study',units:{},tables:[{name:'analysis_run',kind:'analysis-run',fields:{title:'text' as const}}],relations:[]};
+  const query='SELECT a.title FROM analysis_run AS a;';
+  const current=await readGraphCll(parseCll(query),table,q=>run(q));
+  const state=(snapshot:string)=>stateReader({snapshot,project:'study',asOf:'2026-01-01T00:00:00Z',
+    declarations:[{name:'screening',claims:[],complete:true}],aliases:{},records:[],origins:[],observations:[],denominators:[]});
+  const batch=parseCll(query+' SHOW FACTS FOR screening;');
+  const mixed=await readGraphCll(batch,{...table,state:state(current.results[0]!.snapshot)},q=>run(q));
+  expect(mixed.results[1]).toMatchObject({kind:'inspection',complete:true,entries:[]});
+  expect(mixed.proofs).toEqual(current.proofs);
+  await expect(readGraphCll(batch,{...table,state:state('other')},q=>run(q))).rejects.toMatchObject({code:'CLL_UNAVAILABLE'});
+ });
  it('CLL preserves native authorized edge multiplicity and source proofs',async()=>{
   const doc=parseCll('SELECT a.title, b.title FROM analysis_run AS a JOIN analysis_run AS b VIA refers_to ORDER BY a.title, b.title;');
   const publication={project:'study',units:{},tables:[{name:'analysis_run',kind:'analysis-run',fields:{title:'text' as const}}],
@@ -105,8 +118,10 @@ describe('deterministic authorized binding execution',()=>{
   const native=await result({queryVersion:2,op:'match',match:{nodes:[{as:'a',kind:'analysis-run'},{as:'b',kind:'analysis-run'}],
     edges:[{from:'a',via:'refers_to',to:'b'}]},return:[{as:'a',expression:field('a','title')},{as:'b',expression:field('b','title')}]});
   const cll=await readGraphCll(doc,publication,q=>run(q));
-  expect(cll.results[0]!.rows.map(r=>r.values)).toEqual(native.rows.map(r=>[r.values.a.value,r.values.b.value]).sort());
-  expect(cll.results[0]!.rows).toHaveLength(4);
+  const selected=cll.results[0]!;
+  if(selected.kind!=='select')throw new Error('Expected selected rows');
+  expect(selected.rows.map(r=>r.values)).toEqual(native.rows.map(r=>[r.values.a,r.values.b].map(c=>c?.type==='text'?c.value:null)).sort());
+  expect(selected.rows).toHaveLength(4);
   expect(cll.proofs.some(p=>p.relation==='refers_to')).toBe(true);
   await expect(readGraphCll(doc,publication,async q=>{
     const v=await result(q);

@@ -452,3 +452,165 @@ test('whole rows honor field publication, returned values cannot mutate the next
   assert.throws(() => read('SELECT s.status FROM samples(@study) AS s;', data), { code: 'CLL_UNAVAILABLE' });
   assert.deepEqual(values('SELECT 1 [d] > 1 [h] FROM samples(@study) AS s WHERE s.id="S2";'), [[true]]);
 });
+
+import { stateReader } from '../src/cll/state.ts';
+import { publication } from './cll-state-fixture.mjs';
+function inspect(source, change = () => {}) {
+  const data = structuredClone(publication);
+  change(data);
+  return read(source, { ...fixture, state: stateReader(data) });
+}
+const factsQuery = 'SHOW FACTS FOR screening; SHOW ASSUMPTIONS FOR screening;';
+const historyQuery =
+  'SHOW LINEAGE OF @material; SHOW COMPOSITION OF @material; SHOW PROVENANCE OF @material;';
+test('claims preserve role, basis, authority, valid time and recorded time independently', () => {
+  const { results, complete } = inspect(factsQuery);
+  assert.equal(complete, true);
+  const [target, observation, baseline, estimate, policy] = results[0].entries;
+  assert.deepEqual(
+    [target.role, target.authority, target.valid.milestone, target.value.value],
+    ['required', 'confirmed', 'review', '20'],
+  );
+  assert.deepEqual(
+    [observation.role, observation.basis, observation.value.value],
+    ['observed', 'measurement', '18'],
+  );
+  assert.notEqual(observation.valid.at, observation.recordedAt);
+  assert.notEqual(observation.valid.at, baseline.valid.at);
+  assert.deepEqual(
+    [estimate.basis, estimate.model.version, estimate.model.inputs, estimate.model.uncertainty],
+    ['prediction', '1', ['baseline'], null],
+  );
+  assert.equal(policy.authority, 'approved');
+  assert.deepEqual(
+    results[1].entries.map((c) => [c.id, c.affected]),
+    [['policy', ['estimate']]],
+  );
+});
+test('an ineffective convention cannot support a prediction', () => {
+  for (const change of [
+    (a) => (a.scope = 'other'),
+    (a) => (a.version = ''),
+    (a) => (a.decision = ''),
+    (a) => (a.effectiveFrom = '2027-02-01T00:00:00Z'),
+    (a) => (a.effectiveUntil = publication.asOf),
+  ]) {
+    const { results, complete } = inspect(factsQuery, (p) => change(p.declarations[0].claims[4].adoption));
+    assert.equal(complete, false);
+    assert.equal(results[1].entries[0].authority, 'proposed');
+    assert.deepEqual(results[0].entries[3].value, { gap: 'unsupported-dependency' });
+  }
+});
+test('incomplete, circular and mislabeled predictions report gaps without altering observations', () => {
+  for (const change of [
+    (c) => (c.model.inputs = ['missing']),
+    (c) => (c.model.inputs = ['estimate']),
+    (c) => (c.model.conditions = []),
+    (c) => (c.role = 'observed'),
+    (c) => (c.model.version = ''),
+  ]) {
+    const { results } = inspect(factsQuery, (p) => change(p.declarations[0].claims[3]));
+    assert.ok(results[0].entries[3].value.gap);
+    assert.equal(results[0].entries[1].value.value, '18');
+  }
+});
+test('a conditioned instance has verifiable lineage independent of partial observations', () => {
+  const { results, complete } = inspect(historyQuery);
+  assert.equal(complete, false);
+  const [lineage, composition, provenance] = results;
+  assert.equal(lineage.complete, true);
+  const derivation = lineage.entries[0].history;
+  assert.equal(derivation.kind, 'material-derivation');
+  assert.deepEqual(
+    derivation.history.inputs.map((i) => i.id),
+    ['MINST-medium', 'MINST-source'],
+  );
+  assert.equal(derivation.history.protocol.revision, 'protocol-3');
+  assert.equal(derivation.history.execution.revision, 'events-7');
+  assert.deepEqual(composition.gaps, ['partial-composition']);
+  assert.deepEqual(
+    composition.entries.map((e) => e.basis),
+    ['observed'],
+  );
+  assert.deepEqual(provenance.entries[1], { observation: 'measurement-2', evidence: ['instrument-1'] });
+});
+test('a formulated input retains nested quantities, denominator gaps and separate observed evidence', () => {
+  const input = 'SHOW COMPOSITION OF @input;';
+  const result = inspect(input).results[0];
+  assert.deepEqual(result.gaps, ['unknown-denominator', 'unmeasured-composition']);
+  assert.deepEqual(
+    result.entries.map((e) => e.basis),
+    ['specified'],
+  );
+  const [blend, supplement] = result.entries[0].composition;
+  assert.equal(blend.composition[1].concentration.value, 20);
+  assert.equal(blend.composition[1].denominator, 'final');
+  assert.equal(supplement.denominator, null);
+  const spec = inspect('SHOW COMPOSITION OF @formulation;', (p) =>
+    p.denominators.push({ subject: 'MSPEC-mix', revision: 'spec-1', path: '/1', basis: 'starting' }),
+  );
+  assert.equal(spec.complete, true);
+  assert.equal(spec.results[0].entries[0].composition[1].denominator, 'starting');
+});
+test('lineage rejects cycles, mismatched outputs and inaccessible links', () => {
+  const q = 'SHOW LINEAGE OF @material;';
+  for (const [gap, change] of [
+    ['lineage-cycle', (d) => (d.inputs = d.outputs)],
+    ['unverified-derivation', (d) => (d.outputs = [])],
+    ['unavailable-evidence', (d) => (d.inputs[0].id = 'hidden')],
+  ]) {
+    const result = inspect(q, (p) => change(p.records[1]));
+    assert.equal(result.complete, false);
+    assert.ok(result.results[0].gaps.includes(gap));
+    assert.ok(!JSON.stringify(result).includes('hidden'));
+  }
+});
+test('snapshot isolation, exact record keys and unavailable names', () => {
+  const reader = stateReader(publication);
+  const snapshot = { ...fixture, state: reader };
+  const text = 'SHOW LINEAGE OF @"MINST-derived";';
+  const first = read(text, snapshot);
+  first.results[0].entries[0].name = 'changed';
+  assert.equal(read(text, snapshot).results[0].entries[0].name, 'Conditioned medium');
+  for (const source of [
+    'SHOW FACTS FOR absent;',
+    'SHOW LINEAGE OF @unknown;',
+    'SHOW LINEAGE OF @"material";',
+  ])
+    assert.throws(() => read(source, snapshot), { code: 'CLL_UNAVAILABLE' });
+  assert.throws(() => read(text, { ...snapshot, id: 'other' }), { code: 'CLL_UNAVAILABLE' });
+  assert.throws(() => read(text, { ...snapshot, project: 'other' }), { code: 'CLL_UNAVAILABLE' });
+});
+test('fixture CLI returns per-inspection completeness and suppresses failed batches', () => {
+  const args = ['query', '--fixture', '--format', 'json', '--file', '-'];
+  const result = JSON.parse(run(args, historyQuery).stdout);
+  assert.equal(result.complete, false);
+  assert.deepEqual(
+    result.results.map((r) => r.complete),
+    [true, false, true],
+  );
+  assert.deepEqual(JSON.parse(run(args, historyQuery + ' SHOW FACTS FOR missing;', 4).stdout).results, []);
+  assert.match(run(['query', '--fixture', 'SHOW LINEAGE OF @material;']).stdout, /events-7/);
+});
+test('an imported document cannot adopt a model assumption or establish complete coverage', () => {
+  const { results } = inspect(factsQuery, (p) => {
+    const rule = p.declarations[0].claims[4];
+    rule.basis = 'publication';
+    delete rule.adoption;
+    p.declarations[0].complete = false;
+  });
+  assert.equal(results[1].entries[0].authority, 'proposed');
+  assert.equal(results[0].entries[3].value.gap, 'unsupported-dependency');
+  assert.ok(results[0].gaps.includes('incomplete-coverage'));
+  assert.equal(results[0].asOf, publication.asOf);
+});
+test('an incomplete lineage cannot become a documented origin just because a record is present', () => {
+  const result = inspect('SHOW LINEAGE OF @material;', (p) => {
+    p.origins = [];
+  });
+  assert.deepEqual(result.results[0].gaps, ['unknown-origin']);
+  assert.throws(
+    () => stateReader({ ...publication, records: [...publication.records, publication.records[0]] }),
+    /ambiguous/,
+  );
+});
