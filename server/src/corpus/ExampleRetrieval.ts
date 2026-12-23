@@ -69,5 +69,5 @@ export function exampleContext(matches:Match[]){
     if(refs.length===3)break
   }
   const text=refs.length ? format(samples) : ''
-  return {refs,text}
+  return {refs,text,samples}
 }

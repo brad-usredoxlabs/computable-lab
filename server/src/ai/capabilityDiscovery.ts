@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { hash } from '../agent-runtime/ComponentProjection.js';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import type { ComponentCatalogue } from '../agent-runtime/ComponentCatalogue.js';
@@ -42,7 +43,7 @@ const normalize = (s: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
-type Entry = Omit<z.infer<typeof definition>, 'requires'>;
+type Entry = z.infer<typeof definition> & { owner:string; version:string; effects:unknown; prerequisites:unknown; inputSchema?:unknown; outputSchema?:unknown };
 type Options = {
   context: EditorContext;
   tools: readonly ToolDefinition[];
@@ -76,7 +77,8 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
           return componentsAllowed;
       }
     })
-    .map(({ requires: _, ...entry }) => entry);
+    .map(entry => ({...entry, owner:'conversation',version:hash(entry),prerequisites:entry.requires,
+      effects:entry.intent?'Proposal subject to compiler and controller review':'Read-only discovery'}));
 
   // Read the installed contracts at most once per turn. Never cache an
   // actor's effective menu or infer readiness from installation.
@@ -91,6 +93,9 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
         {
           id: c.id,
           title: spec.title,
+          requires:'components', owner:c.owner, version:String(spec.version),
+          prerequisites:spec.prerequisites, effects:c.nativeReview?.operations??[],
+          inputSchema:c.startInputSchema, outputSchema:c.resultType,
           terms: [c.id, spec.title, ...(policy.componentTerms[c.id] ?? []), ...spec.useWhen],
           input: Object.keys(spec.inputs ?? {}).join(', ') || 'See inputs',
           output: c.resultType ?? Object.keys(c.outputs ?? {}).join(', '),
@@ -102,13 +107,16 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
       ];
     });
   }
-  async function search(input: { query: string } | { ids: string[] }) {
+  async function available() {
     snapshot ??= installed().catch(() => null);
     const components = await snapshot;
-    const all = [
-      ...entries.filter((e) => components?.length || e.tool !== 'component_catalogue'),
-      ...(components ?? []),
-    ];
+    return {
+      unavailable: components === null,
+      all: [...entries.filter(e => components?.length || e.tool !== 'component_catalogue'), ...(components ?? [])],
+    };
+  }
+  async function search(input: { query: string } | { ids: string[] }) {
+    const {all, unavailable}=await available();
     const ids = 'ids' in input ? [...new Set(input.ids)] : undefined;
     const q = 'query' in input ? normalize(input.query) : '';
     const words = new Set(q.split(' ').filter((w) => w.length > 3));
@@ -130,10 +138,14 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
       })
       .filter((r) => r.score > 0)
       .sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
-    const matches = ranked.slice(0, limit).map(({ entry: { terms: _, secondary: __, ...entry } }) => entry);
+    const matches = ranked.slice(0, limit).map(({entry})=>({
+      id:entry.id,title:entry.title,intent:entry.intent,tool:entry.tool,guidance:entry.guidance,
+      effects:entry.effects,version:entry.version,
+    }));
     return {
+      status:matches.length?'available':unavailable?'unavailable':'no-match',
       executionAuthorized: false,
-      ...(components === null ? { componentStatus: 'unavailable' } : {}),
+      ...(unavailable ? { componentStatus: 'unavailable' } : {}),
       matches,
       ...(ids ? { missingIds: ids.filter((id) => !matches.some((m) => m.id === id)) } : {}),
     };
@@ -164,5 +176,13 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
     }
     return hints.length > 1 ? hints.join('\n') : '';
   }
-  return { search, hints };
+  async function describe(id:string) {
+    const {all, unavailable}=await available();
+    const matches=all.filter(e=>e.id===id);
+    if(matches.length!==1)
+      return {status:matches.length>1?'ambiguous':unavailable?'unavailable':'no-match',executionAuthorized:false};
+    const {terms,secondary,...contract}=matches[0]!;
+    return {status:'available',executionAuthorized:false,contract};
+  }
+  return { search, hints, describe };
 }

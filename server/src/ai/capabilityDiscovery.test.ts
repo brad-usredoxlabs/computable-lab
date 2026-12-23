@@ -183,3 +183,23 @@ it('advertises only the experimental notes already supplied to the conversation'
   expect(result.matches[0]?.id).toBe('experiment-notes');
   expect(JSON.stringify(result)).not.toContain('private text');
 });
+
+it('discovers an additional installed declaration and describes only the requested contract',async()=>{
+  const f=await recordHarness();
+  try {
+    const catalogue=structuredClone(await discoverComponents(f.ctx));
+    const template=catalogue.components.find(c=>c.availability.installed && c.contract && c.surface)!;
+    const extra={...template,id:'fixture-report-reader',owner:'fixture-owner',
+      contract:{...template.contract!,title:'Fixture report reader',version:'7.0',useWhen:['review fixture reports']}};
+    catalogue.components.push(extra);
+    const discovery=capabilityDiscovery({...menu,catalogue:async()=>catalogue});
+    const found=await discovery.search({query:'review fixture reports'});
+    expect(found.matches[0]).toMatchObject({id:extra.id,version:'7.0'});
+    expect(found.matches[0]).not.toHaveProperty('prerequisites');
+    expect(await discovery.describe(extra.id)).toMatchObject({status:'available',executionAuthorized:false,
+      contract:{id:extra.id,version:'7.0',owner:extra.owner,prerequisites:template.contract!.prerequisites}});
+    expect(await discovery.describe('not-installed')).toMatchObject({status:'no-match'});
+    const filtered=capabilityDiscovery({...menu,catalogue:async()=>catalogue,allowed:['describe_tool']});
+    expect(await filtered.describe(extra.id)).toMatchObject({status:'no-match'});
+  } finally {await f.close()}
+});

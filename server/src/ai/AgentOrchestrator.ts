@@ -1,3 +1,4 @@
+import { retrieve, retrievalTools } from './discoveryReads.js';
 import { attempt, clarify, isolatedMessages, repairParts, restrictIntent, type JobKind } from './inferenceJob.js';
 import { systemMessage, jobMessages, permanentPrompt } from './universalPrompt.js';
 import { inspectRequest, type PromptPart } from './promptInspection.js';
@@ -11,7 +12,7 @@ import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueC
 import { committedChat, type ChatWarmup } from './warm/ChatWarmup.js';
 import type { WarmPrefix } from './warm/PromptWarmupManager.js';
 import { capabilityDiscovery } from './capabilityDiscovery.js';
-import { withoutDiscovery, capabilityTool, queryInput, boundedContinuation, boundedDiscovery, createSurfaceDiscovery, decisionHistoryKey, discoveryPolicy, discoveryTools, lookupTool, recentDecisions, withDiscoveryIntent, type SurfaceDecision } from './surfaceDiscovery.js';
+import { withoutDiscovery, capabilityTool, describeTool, queryInput, boundedContinuation, boundedDiscovery, createSurfaceDiscovery, decisionHistoryKey, discoveryBudget, discoveryPolicy, discoveryTools, lookupTool, recentDecisions, withDiscoveryIntent, type SurfaceDecision } from './surfaceDiscovery.js';
 import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
 import {object} from '../revisions/RecordRevisionService.js';
 import type {ComponentCatalogue} from '../agent-runtime/ComponentCatalogue.js';
@@ -1711,6 +1712,20 @@ export function createAgentOrchestrator(
         }
         const question = missingNavigationScope(navigation.decision.ids[0], context);
         if (question) return {success:true,clarificationNeeded:question};
+        const destination=navigation.candidates[0]!;
+        if (['id or label','alias','path'].includes(destination.reason) && (!toolFilter || toolFilter.includes(lookupTool.function.name))) {
+          const compiler=workspaceCompilerDeps(request);
+          if (!compiler) return {success:false,error:'Workspace navigation is unavailable.'};
+          const compiled=await compileWorkspaceAction({action:'open-surface',surface:destination.id},compiler);
+          if (!compiled.ok) return {success:false,error:compiled.diagnostics.map(d=>d.message).join(' ')};
+          const mismatch=compiledTargetCandidateIds(compiled.action.target)
+            .some(id=>attachedMismatchGateFor(surface??'default',context.attachedProtocol?.recordId,id));
+          if (mismatch) return {success:false,error:'The requested workspace conflicts with the attached record.'};
+          onEvent?.({type:'agent_action',action:compiled.action});
+          const review=compiled.action.surface && deps.surfaces?.get(compiled.action.surface)?.navigationReview;
+          return {success:true,notes:[review?'Workbench proposed for review. Accept the workspace proposal to continue.'
+            :'Navigation requested for '+destination.label+'.']};
+        }
       }
       const entryRoute = context.journeyThread?.originRoute ?? ('route' in context && typeof context.route === 'string' ? context.route : undefined);
       if (entryRoute && discovery && !navigation && !nativeDialogue && !deterministicOnly && !attachments?.length &&
@@ -2661,12 +2676,12 @@ export function createAgentOrchestrator(
       // requests render identical tool blocks (prefix-relevant).
       let toolDefs = prefix.tools ?? [];
       const allowed = discoveryTools.map(t=>t.function.name).filter(name=>!toolFilter || toolFilter.includes(name));
-      const capabilities = discovery && allowed.includes(capabilityTool.function.name)
+      const capabilities = discovery && (allowed.includes(capabilityTool.function.name) || allowed.includes(describeTool.function.name))
         ? capabilityDiscovery({context, tools:toolDefs, allowed, limit:discoveryPolicy.batchSize,
             ...(deps.componentDiscovery ? {catalogue:deps.componentDiscovery} : {})})
         : undefined;
       // Keep request-specific recommendations out of the shared warm prefix.
-      if (capabilities && context[projectUse] && !nativeDialogue && !isDocDiscussionTurn) {
+      if (capabilities && allowed.includes(capabilityTool.function.name) && context[projectUse] && !nativeDialogue && !isDocDiscussionTurn) {
         const hints=await capabilities.hints(prompt);
         const user=messages.at(-1);
         if (hints && user?.role==='user') {
@@ -3046,6 +3061,12 @@ export function createAgentOrchestrator(
             try {
               if (name===capabilityTool.function.name && capabilities) {
                 content=boundedDiscovery(await capabilities.search(queryInput.parse(input)));
+              } else if (name===describeTool.function.name && capabilities) {
+                const selection=queryInput.parse(input);
+                if (!('ids' in selection) || selection.ids.length!==1) throw Error('Select one capability.');
+                content=boundedDiscovery(await capabilities.describe(selection.ids[0]!));
+              } else if (retrievalTools.some(t=>t.function.name===name)) {
+                content=boundedDiscovery(await retrieve(name,input,chatScope?.reads,discoveryPolicy.batchSize,discoveryBudget));
               } else if (name===lookupTool.function.name) {
                 const lookup=discovery.resolve(input);
                 if (input?.query) lastQuery=lookup;
@@ -3059,7 +3080,7 @@ export function createAgentOrchestrator(
                 content=boundedDiscovery(inspected);
               }
             } catch {
-              success=false; content=JSON.stringify({error:'Inspection unavailable or invalid. Check the requested IDs and section.'});
+              success=false; content=JSON.stringify({status:'unavailable',error:'Inspection unavailable or invalid. Check the requested IDs and section.'});
             }
             const durationMs=Date.now()-started;
             totalToolCalls++;

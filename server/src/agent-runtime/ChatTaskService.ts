@@ -11,7 +11,8 @@ import {documentChat} from '../retrieval/DocumentChat.js';
 import { proposalsFor } from '../knowledge/InquiryProposal.js';
 import { reasoningScope } from '../knowledge/InquiryIntent.js';
 import { committedChat, type WarmRef } from '../ai/warm/ChatWarmup.js';
-import { decisionHistoryKey, recentDecisions } from '../ai/surfaceDiscovery.js';
+import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
+import { createSurfaceDiscovery, navigationPrefix, discoveryPolicy, decisionHistoryKey, recentDecisions } from '../ai/surfaceDiscovery.js';
 import {loadInteractionAdapters} from './InteractionAdapters.js';
 import {currentAction} from '../provenance/ActionContext.js';
 import {readableCitationReferences} from '../retrieval/SourceTools.js';
@@ -89,7 +90,12 @@ export class ChatTaskService {
   // "research question" can otherwise attach unrelated textbook citations.
   const projectRecall=planningChat && /^(?:what(?: is| are|['’]s)|show(?: me)?|list|remind me of) (?:our|my|the|this project['’]s) (?:project(?:['’]s)? )?(?:(?:saved|current|working|active|recorded|main) )?(?:research questions?|hypothes[ie]s|observations?|predictions?|interpretations?|decisions?|open questions?)(?: (?:in|for) this (?:project|study))?[?.!]*$/i.test(prompt.trim().replace(/\s+/g,' '));
   const planningOnly=planningChat && !followup && /^\/plan\s+\S/.test(prompt);
-  if(!planningOnly&&!followup&&!projectRecall&&(planningChat||documentChatSurface)){
+  // Browser navigation normally precedes chat. A direct server request for a
+  // registry destination also needs no library search or objective planning.
+  const navigationOnly=!followup && discoveryPolicy.enabled &&
+    navigationPrefix(prompt) &&
+    createSurfaceDiscovery(loadDefaultSurfacesRegistry(this.ctx.schemaDir)).navigation(prompt);
+  if(!navigationOnly&&!planningOnly&&!followup&&!projectRecall&&(planningChat||documentChatSurface)){
     emit({type:'status',message:'Searching saved documents…'});
     const prior=state.tasks.find(t=>t.taskId===state.activeTaskId)?.chatTurn?.sources.filter(s=>s.recordId.startsWith('VPDF-'));
     try{
@@ -157,7 +163,30 @@ export class ChatTaskService {
      }
      let loop:ObjectiveLoop|undefined
      const scope=effectiveContext[projectUse]
-     if(project && scope?.preview && !library?.inventoryAnswer){
+     const reads:import('../ai/discoveryReads.js').DiscoveryReads={};
+     if (planningChat || documentChatSurface) reads.search_library=async query=>{
+       signal.throwIfAborted();
+       const found=await documentChat(this.ctx,actor,query,null,undefined,planningChat?'project-workspace-chat':'add-source');
+       signal.throwIfAborted();
+       const pins=[...currentTurn.sources,...found.pins];
+       await this.checkSources(actor,current,{...currentTurn,sources:pins});
+       for(const pin of found.pins) if(!currentTurn.sources.some(s=>s.recordId===pin.recordId))currentTurn.sources.push(pin);
+       library={status:found.evidence.status,documents:[...library?.documents??[],...found.evidence.documents]};
+       return found;
+     };
+     effectiveContext[committedChat]!.reads=reads;
+     if(!navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
+       reads.search_corpus=async query=>{
+         signal.throwIfAborted();
+         const found=await new ChatCorpus(this.ctx,this.root,actor).retrieve({
+           prompt:query,projectId:project.recordId,surface,taskId:current.taskId,planning:planningOnly,
+           ...(loop?.objective?.check?{check:loop.objective.check}:{}),
+           ...(capture.eventSchemaHash?{schemaHash:capture.eventSchemaHash}:{})
+         });
+         signal.throwIfAborted();
+         if (found.refs.length) capture.examples=[...new Map([...(capture.examples??[]),...found.refs].map(r=>[r.id,r])).values()];
+         return found;
+       };
        // Use the original request on clarification turns, including tasks begun
        // before automatic planning shipped. Never start a second manual plan.
        const original=current.prompt??prompt
@@ -429,7 +458,7 @@ export class ChatTaskService {
     const patch={...(checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{}),nativeCreationRequests,...(workspaceProjection?{workspaceProjection}:{})};
     const delivery={deliveryId:thread.messageId+'-reply',prompt,result};
     const goal=result.success ? suggestion : undefined;
-    const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode,goal,capture):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,goal,capture);
+    const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode,goal,capture,currentTurn.sources):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,goal,capture,currentTurn.sources);
     const already=await runtime.get(state.conversationId),delivered=already.tasks.find(t=>t.taskId===task.taskId)?.turns?.find(t=>t.messageId===thread.messageId)?.delivery;
     state=delivered?already:await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);
     current=state.tasks.find(item=>item.taskId===task.taskId)!;

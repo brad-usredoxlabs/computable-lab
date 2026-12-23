@@ -1,6 +1,8 @@
 enabled: true
 batchSize: 3
 resultBytes: 8000
+# Per discovery response, excluding provider framing.
+resultTokens: 8000
 readRounds: 2
 historyDecisions: 2
 historyTokens: 512
@@ -18,7 +20,7 @@ instructions: >-
   Use component_catalogue for selected static contract sections and inspect_component_continuation for current action readiness.
   In forced agent_intent mode request a read with intent discover and the discovery field.
   Route patterns describe destinations. Send navigation through workspace_action.
-capabilityTool: Find relevant capabilities by purpose or IDs. Returns inputs, outputs, permissions and presentation. Read-only.
+capabilityTool: Find relevant capabilities by purpose or IDs. Returns short descriptions and effects. Use describe_tool with one ID for prerequisites.
 surfaceTool: Resolve a surface by name, alias, path, role keywords, or registered IDs. Read-only.
 componentTool: Inspect the selected static contract section for registered component IDs or their surface IDs. Live readiness requires the controller.
 sections:

@@ -189,3 +189,13 @@ The [orchestrator regression](../server/src/ai/AgentOrchestrator.shorthandChat.t
 The prompt inspector labels foreground attempts by job, attempt number, output contract, remaining budget and task revision when available. Read-only discovery exchanges may continue within a job. A repair starts a new message list.
 
 The focused integration run passed 227 tests across 19 server test files and the server type check. Request isolation was tested with scripted model responses. Live model quality and private corpus performance still require qualification.
+
+## Phase 7 integration evidence
+
+Exact standalone destinations identified by ID, label, alias or path can go directly to the workspace compiler. A dispatch reports a navigation request. The browser still owns mount verification and compound request handling. Scope, target and native review checks remain in effect.
+
+The discovery interface uses `lookup_surfaces` and `lookup_capabilities` for ranked search. Request `describe_tool` with a single ID in `ids` for a versioned capability contract. Use `component_catalogue` to inspect a declared section of an installed component. The controller binds `search_corpus` and `search_library` to the authorized task. Both accept a short `query`. Examples carry a revision and selection reason. Passages carry a source revision and citation ID. The existing `agent_intent` envelope supports both discovery and final submission.
+
+[Discovery policy](../config/agent/surface-discovery.yaml) limits each response to three matches and 8,000 UTF-8 bytes. The content token limit uses a conservative byte bound for byte-fallback models. After two discovery reads the model gets the terminal contract without discovery. A missing reader returns unavailable. An authorized search with no results returns no-match.
+
+[Discovery tests](../server/src/ai/discoveryReads.test.ts) cover direct navigation without inference, separate corpus and library calls, scope rejection and budget exhaustion. [Capability tests](../server/src/ai/capabilityDiscovery.test.ts) add an installed component to a test catalogue and retrieve its contract without editing the universal prompt. The focused run passed 245 server and 983 frontend tests plus the server type check. These include scripted model calls and navigation resolver tests. Live model selection and browser mount timing remain unmeasured.

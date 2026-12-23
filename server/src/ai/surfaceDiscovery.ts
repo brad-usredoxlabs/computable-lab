@@ -1,3 +1,4 @@
+import { retrievalTools } from './discoveryReads.js';
 import { jobMessages } from './universalPrompt.js';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
@@ -14,6 +15,7 @@ export const discoveryPolicy = z
     enabled: z.boolean(),
     batchSize: positive,
     resultBytes: positive,
+    resultTokens: positive,
     readRounds: positive,
     historyDecisions: positive,
     historyTokens: positive,
@@ -47,6 +49,8 @@ for (const section of discoveryPolicy.planning.sections)
     throw new Error(`Unknown planning section in surface-discovery.yaml: ${section}`);
 
 const policy = discoveryPolicy;
+// Count each UTF-8 byte as at most one content token on byte-fallback models.
+export const discoveryBudget = Math.min(policy.resultBytes, policy.resultTokens);
 const names = z.array(z.string().min(1).max(160)).min(1).max(policy.batchSize);
 export const queryInput = z.union([
   z.strictObject({ query: z.string().trim().min(1).max(256) }),
@@ -80,7 +84,10 @@ function tool(name: string, description: string, parameters: Record<string, unkn
 export const lookupTool = tool('lookup_surfaces', policy.surfaceTool, surfaceParams);
 export const contractTool = tool('component_catalogue', policy.componentTool, componentParams);
 export const capabilityTool = tool('lookup_capabilities', policy.capabilityTool, surfaceParams);
-export const discoveryTools = [lookupTool, contractTool, capabilityTool];
+export const describeTool = tool('describe_tool', 'Inspect one capability by exact ID for prerequisites, effects and version. No execution.', {
+  type:'object',additionalProperties:false,required:['ids'],properties:{ids:{...ids,maxItems:1}},
+});
+export const discoveryTools = [lookupTool, contractTool, capabilityTool, describeTool, ...retrievalTools];
 // Exhausting reads must preserve the scoped terminal schema, including
 // intended use, project reasoning and native proposals.
 export function withoutDiscovery(tools: ToolDefinition[], forced = false): ToolDefinition[] {
@@ -100,6 +107,7 @@ export function withDiscoveryIntent(terminal: ToolDefinition, offered = discover
   const fields = def.function.parameters.properties as Record<string, Record<string, unknown>>;
   fields.intent = { ...fields.intent, enum: [...(fields.intent!.enum as string[]), 'discover'] };
   fields.discovery = {
+    description: offered.map(t=>t.function.name+' — '+t.function.description).join('\n'),
     type: 'object',
     properties: {
       tool: { type: 'string', enum: offered.map((t) => t.function.name) },
@@ -150,7 +158,7 @@ export function boundedContinuation(value: unknown): string {
     typeof value === 'object' &&
     'readiness' in value &&
     'component' in value &&
-    Buffer.byteLength(JSON.stringify(value)) > policy.resultBytes
+    Buffer.byteLength(JSON.stringify(value)) > discoveryBudget
   ) {
     const component = value.component;
     return boundedDiscovery({
@@ -181,11 +189,16 @@ export function groundingFields(): readonly string[] {
 
 export function boundedDiscovery(value: unknown): string {
   const json = JSON.stringify(value) ?? 'null';
-  return Buffer.byteLength(json) <= policy.resultBytes
+  return Buffer.byteLength(json) <= discoveryBudget
     ? json
     : JSON.stringify({
+        status: 'unavailable',
         error: 'Inspection exceeds the response budget. Request a narrower section or fewer IDs.',
       });
+}
+export function navigationPrefix(prompt:string) {
+  const text=prompt.trim().toLowerCase().replace(/^please\s+/, '');
+  return policy.navigationPrefixes.find(p=>text.startsWith(p+' '));
 }
 function match(s: SurfaceSpec, query: string) {
   const q = normalize(query);
@@ -262,7 +275,7 @@ export function createSurfaceDiscovery(
       unresolved: 'query' in args && best.length > 1,
     };
     const missingIds = 'ids' in args ? args.ids.filter((id) => !candidates.some((c) => c.id === id)) : [];
-    return { candidates, decision, ...(missingIds.length ? { missingIds } : {}) };
+    return { status:candidates.length?'available':'no-match', candidates, decision, ...(missingIds.length ? { missingIds } : {}) };
   }
   function navigation(prompt: string, previous?: SurfaceDecision) {
     const text = prompt
@@ -271,7 +284,7 @@ export function createSurfaceDiscovery(
       .trim()
       .toLowerCase()
       .replace(/^please\s+/, '');
-    const start = policy.navigationPrefixes.find((p) => text.startsWith(p + ' '));
+    const start = navigationPrefix(text);
     if (!start && (!previous?.unresolved || previous.revision !== revision)) return;
     let term = (start ? text.slice(start.length) : text).trim().replace(/^(?:the|a|an)\s+/, '');
     const suffix = policy.scopeSuffixes.find((s) => term.endsWith(' ' + s));
@@ -385,13 +398,14 @@ export function createSurfaceDiscovery(
     const all = await catalogue();
     // A surface ID is an accepted alias for its component, but the reply always
     // names the canonical component and the fields of that one section.
+    const installed = all.components.filter(c=>c.availability.installed);
     const canonical = ids.map(
-      (id) => all.components.find((c) => c.id === id || c.id === registry.get(id)?.taskAdapter)?.id ?? id,
+      (id) => installed.find((c) => c.id === id || c.id === registry.get(id)?.taskAdapter)?.id ?? id,
     );
-    const components = projectComponents(all.components, canonical, policy.sections[section]!);
+    const components = projectComponents(installed, canonical, policy.sections[section]!);
     // Unknown IDs are named back to the caller instead of disappearing, so every
     // surface reports the same missing result for an equivalent request.
-    const missingIds = canonical.filter((id) => !all.components.some((c) => c.id === id));
+    const missingIds = canonical.filter((id) => !installed.some((c) => c.id === id));
     // `narrowed` is a hoisted declaration in this closure, so an over-budget read
     // is narrowed here rather than escaped to the caller.
     return narrowed({ section, components, ...(missingIds.length ? { missingIds } : {}) });
@@ -400,7 +414,7 @@ export function createSurfaceDiscovery(
    * field first becomes a bounded summary of its declared shape, then the ID
    * batch is paged down. The caller always receives usable declared fields. */
   function narrowed(value: { section: string; components: Array<Record<string, unknown>>; missingIds?: string[] }) {
-    const fits = (candidate: unknown) => Buffer.byteLength(JSON.stringify(candidate)) <= policy.resultBytes;
+    const fits = (candidate: unknown) => Buffer.byteLength(JSON.stringify(candidate)) <= discoveryBudget;
     if (fits(value)) return value;
     const summarised = {
       ...value,

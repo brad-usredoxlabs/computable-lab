@@ -466,3 +466,28 @@ it('retains validation evidence and reuses only paired answers when retrying the
  expect(cases.map(c=>c.category)).toEqual(['regression','regression']);
  expect((await corpus.preview({id:cases[0]!.id})).example.history.at(-1)?.shorthandRejections).toEqual(rejected);
 });
+
+it('skips default retrieval for registry navigation and pins an on-demand library read across reload',async()=>{
+ const f=await setup();
+ const studyId='STU-discovery';
+ const study=await create(f.ctx,'study',{kind:'study',recordId:studyId,shortSlug:'discovery',title:'Discovery'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const binding={endpoint:'browser' as const,scope:studyId,threadId:'discovery-test'};
+ const page=(messageId:string):EditorContext=>({labwares:[],availableVerbs:[],eventSummary:'',recordId:studyId,studyId,
+   journeyThread:{...binding,messageId,originRoute:'/project/'+studyId}});
+ const documents=await import('../retrieval/DocumentChat.js');
+ const source=(await f.ctx.store.get('RUN-CHAT-TASK'))!;
+ const pin={recordId:source.recordId,revision:token(source)};
+ const search=vi.spyOn(documents,'documentChat').mockResolvedValue({pins:[pin],evidence:{status:'available',documents:[]}});
+ await f.make().run(f.actor,'Go to /ingestion','analysis',page('nav'),async()=>f.result,vi.fn());
+ expect(search).not.toHaveBeenCalled();
+ await f.make().run(f.actor,'What is our research question?','analysis',page('find'),async(_send,_instruction,effective)=>{
+   const reads=effective![committedChat]!.reads!;
+   await reads.search_library!('specific report');
+   expect(search).toHaveBeenCalledTimes(1);
+   expect(search.mock.calls[0]?.slice(1,3)).toEqual([f.actor,'specific report']);
+   return f.result;
+ },vi.fn());
+ const view=await f.make().attach(f.actor,binding);
+ expect(view!.state.tasks.at(-1)!.chatTurn!.sources).toContainEqual(pin);
+});
