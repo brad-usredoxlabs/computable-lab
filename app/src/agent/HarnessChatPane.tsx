@@ -352,8 +352,28 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           if(!state || state.binding.threadId!==chat.threadId)return null
           const turn=state.tasks.flatMap(t=>[t.chatTurn,...t.turns??[]]).find(t=>t?.delivery?.deliveryId===message.id)
           if(!turn)return null
+          const delivery=turn.delivery
+          const rejected=delivery?.result.shorthandRejections
+          const canRetry=turn===settledTurn && activeTask===displayedTask && !!activeTask &&
+            turn.phase==='failed' && !turn.actionId && !activeTask.currentActionId &&
+            !selection?.through && chat.messages.at(-1)?.id===message.id
           const examples=turn.capture?.examples
           return <>
+            {delivery && !!rejected?.length && <div className="chat-log-intent-card">
+              <details>
+                <summary>Rejected drafts ({rejected.length}) · regression candidate</summary>
+                {rejected.map((attempt,index)=><div key={index}>
+                  <strong>Attempt {index+1} · {attempt.model}</strong>
+                  <ul>{attempt.diagnostics.map((text,i)=><li key={i}>{text}</li>)}</ul>
+                  <pre className="chat-log-intent-card__body">{attempt.draft}</pre>
+                </div>)}
+              </details>
+              {canRetry && <button type="button" disabled={chat.isStreaming||chat.isAccepting||task?.loading}
+                onClick={()=>void chat.sendPrompt(delivery.prompt,undefined,{
+                  taskPurpose:'revise',
+                  ...(turn.answers?.length ? {clarificationAnswers:turn.answers.map(({requestId,value})=>({requestId,value,label:value}))} : {}),
+                })}>Retry draft</button>}
+            </div>}
             <ChatCorpus key={message.id} reply={{conversationId:state.conversationId,replyId:message.id}}/>
             {turn.capture?.workPlan && <details>
               <summary>Task objectives · {turn.capture.workPlan.length}</summary>

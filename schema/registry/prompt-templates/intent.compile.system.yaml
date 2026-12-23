@@ -39,7 +39,7 @@ content: |
 
   ARGUMENTS (declared per-verb arguments; a name written with '?' is OPTIONAL — the compiler treats its absence as legal):
   - seed — source?:resolvable(labware|material), material?:resolvable(material), labware?:resolvable(labware), volumeUl?:quantity, duration?:scalar, temperatureC?:quantity, composition?:resolvable(material)
-  - incubate — labware?:resolvable(labware), source?:resolvable(labware), duration?:scalar, temperatureC?:quantity, co2Percent?:quantity, targetWells?:wells, rpm?:quantity
+  - incubate — instrument?:resolvable(instrument), labware?:resolvable(labware), source?:resolvable(labware), duration?:scalar, temperatureC?:quantity, co2Percent?:quantity, targetWells?:wells, rpm?:quantity
   - mix — source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), duration?:scalar, volume?:quantity, cycles?:quantity, rpm?:quantity, temperatureC?:quantity, wells?:wellset(labware)
   - resuspend — source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), volumeUl?:quantity
   - dilute — source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), ratio?:scalar, volumeUl?:quantity
@@ -48,7 +48,7 @@ content: |
   - read — labware?:resolvable(labware), instrument?:resolvable(instrument), mode?:scalar, wavelength?:scalar, readout?:scalar
   - add_material — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), source_name?:scalar, volumeUl:quantity, volume?:quantity, composition?:resolvable(material), targetWells:wells
   - create_container — labware?:resolvable(labware|labware-definition), source_name?:scalar
-  - transfer — source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), volumeUl?:quantity, volume?:quantity, sourceWells?:wells, targetWells?:wells
+  - transfer — channels?:quantity, source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), volumeUl?:quantity, volume?:quantity, sourceWells?:wells, targetWells?:wells
   - stain — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), duration?:scalar, volumeUl?:quantity
   - fix — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), duration?:scalar
   - permeabilize — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), duration?:scalar

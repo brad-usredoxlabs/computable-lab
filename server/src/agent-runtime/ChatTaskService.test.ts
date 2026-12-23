@@ -420,3 +420,28 @@ it('keeps the compiled preview when a later objective summarizes it and avoids r
  expect(await send()).toMatchObject({shorthand:'Layout A'})
  expect(calls).toBe(2)
 })
+
+it('retains validation evidence and reuses only paired answers when retrying the same failed turn', async()=>{
+ const f=await setup(),id='STU-ARCHIVE';
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'archive',title:'Archive'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const binding={endpoint:'browser' as const,scope:id,threadId:'retry-thread'};
+ const page=(messageId:string)=>({labwares:[],availableVerbs:[],eventSummary:'',recordId:id,studyId:id,
+   activeTabKind:'project-details',journeyThread:{...binding,messageId,originRoute:'/project/'+id}});
+ await f.make().run(f.actor,'Review dimensions','analysis',page('original'),async()=>({success:true,
+   clarificationRequests:[{id:'Width',kind:'parameter' as const,prompt:'Width?',options:[]}]}),vi.fn());
+ const rejected=[{draft:'broken',diagnostics:['/actions'],model:'local'}];
+ for(const message of ['answer','retry']){
+   const {state}=(await f.make().attach(f.actor,binding))!;
+   const turn={...page(message),agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
+   await f.make().run(f.actor,'Use the answers','analysis',turn,async()=>({success:false,error:'invalid',shorthandRejections:rejected}),vi.fn(),[{requestId:'Width',value:'32'},{requestId:'extra',value:'99'}]);
+   const last=(await f.make().attach(f.actor,binding))!.state.tasks[0]!.turns!.at(-1)!;
+   expect(last.delivery?.result.shorthandRejections).toEqual(rejected);
+   expect(last.answers).toEqual([{requestId:'Width',question:'Width?',value:'32'}]);
+ }
+ const {ChatCorpus}=await import('../corpus/ChatCorpus.js');
+ const corpus=new ChatCorpus(f.ctx,f.root,f.actor);
+ const cases=await corpus.list();
+ expect(cases.map(c=>c.category)).toEqual(['regression','regression']);
+ expect((await corpus.preview({id:cases[0]!.id})).example.history.at(-1)?.shorthandRejections).toEqual(rejected);
+});

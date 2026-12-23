@@ -1,3 +1,4 @@
+import { ShorthandRepair } from './shorthandRepair.js';
 import { projectJourneyResume } from './ProjectJourney.js';
 import { assessPreviewRequirements } from '../compiler/scientistIntent/previewRequirements.js';
 import { isIntendedUse, projectUse, withIntendedUse, intendedUseGuidance } from '../agent-runtime/ScientificIntent.js';
@@ -1783,9 +1784,10 @@ export function createAgentOrchestrator(
       // the compliance arm and the coerce anti-echo clause both read it.
       const compliancePolicy = loadForcedToolCompliancePolicy(forcedToolCompliancePolicyPath ?? defaultForcedToolCompliancePolicyPath);
       let eventGraphRefusalAsked = false;
-      let shorthandRepairAsked = false;
+      const repair = new ShorthandRepair();
+      let nextRepairModel: string | undefined;
       // L2-SUITE-A-uifix2 FIX2 (D4): the EMPTY-shorthand re-ask (distinct from
-      // shorthandRepairAsked, which is the schema-REJECTION re-ask). The on-box
+      // the repair loop, which is the schema-REJECTION re-ask). The on-box
       // model sometimes emits intent=event_shorthand with NO shorthand YAML at
       // all (junk envelope keys or a bare clarification). That model-output
       // gap degrades honestly: a model-carried clarification becomes the
@@ -2707,17 +2709,19 @@ export function createAgentOrchestrator(
         onEvent?.({ type: 'status', message: isDocDiscussionTurn ? 'Preparing summary…' : 'Preparing response…' });
 
         let response: import('./types.js').CompletionResponse;
+        const turnModel = nextRepairModel ?? inferenceConfig.model;
+        nextRepairModel = undefined;
         try {
           const completionReq: import('./types.js').CompletionRequest = {
-            model: inferenceConfig.model,
+            model: turnModel,
             messages,
-            temperature: inferenceConfig.temperature ?? 0.1,
+            temperature: repair.attempts.length ? 0 : inferenceConfig.temperature ?? 0.1,
             // Unset budgets stay unset; the profile may declare an explicit limit.
             ...(budget ? { reasoning_budget_tokens: budget } : {}),
             ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
             // Routes this request to the slot holding the background-warmed
             // prefix for this editor context (llama.cpp fork; no-op elsewhere).
-            ...(affinity ? {cache_key:affinity,...(chatScope?{cache_prompt:true}:{})} : {}),
+            ...(affinity && turnModel === model ? {cache_key:affinity,...(chatScope?{cache_prompt:true}:{})} : {}),
             ...(enableThinking !== undefined ? { enableThinking } : {}),
           };
           if (toolDefs.length > 0) {
@@ -3726,7 +3730,7 @@ export function createAgentOrchestrator(
             // NEVER a repaired re-parse) -> the frozen deterministic compiler
             // via the chat seam (compileShorthandDeterministically) with the
             // production deps. A schema-invalid payload is MALFORMED MODEL
-            // OUTPUT: re-ask ONCE with the contract quoted (the 502 class's
+            // OUTPUT: retry with bounded schema feedback (the 502 class's
             // chat analogue — origin-based, never substring-sniffing), then an
             // honest failure. Harness gates ride at the INTENT boundary:
             // needs-clarification -> the bar's ScientistIntentUnresolvedFacts
@@ -3740,6 +3744,7 @@ export function createAgentOrchestrator(
               let shorthandYaml = agentIntent.shorthand ?? '';
               const elapsedSh = () => Date.now() - t0;
               const shorthandSummary = (res: AgentResult): void => {
+                if (repair.attempts.length) res.shorthandRejections = repair.attempts;
                 const elapsed = elapsedSh();
                 const summary: AgentSummary = {
                   traceId: tid,
@@ -3816,21 +3821,24 @@ export function createAgentOrchestrator(
               let shorthandDoc: import('../compiler/scientistIntent/types.js').ScientistIntent;
               try {
                 shorthandDoc = parseShorthandForChat(shorthandYaml);
+                repair.check(shorthandYaml);
               } catch (err) {
                 onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: false, durationMs: 0 });
-                if (err instanceof ScientistIntentValidationError && !shorthandRepairAsked) {
-                  // Re-ask ONCE with the contract quoted (origin-based: this is
-                  // the model payload's own validation failure, not prose).
-                  shorthandRepairAsked = true;
-                  onEvent?.({ type: 'status', message: 'The shorthand document was rejected by the scientist-intent schema; asking the AI to re-emit it…' });
-                  messages.push({ role: 'user', content: malformedShorthandRepairPrompt(err, shorthandYaml) });
+                const failure = err instanceof ScientistIntentValidationError
+                  ? repair.reject(err, shorthandYaml, turnModel, turn + 1 < effectiveMaxTurns,
+                      process.env.CL_SHORTHAND_REPAIR_MODEL?.trim())
+                  : undefined;
+                if (failure?.retry && err instanceof ScientistIntentValidationError) {
+                  nextRepairModel = failure.alternate;
+                  const label = nextRepairModel ? 'Trying the configured repair model' : 'Correcting rejected fields';
+                  onEvent?.({ type: 'status', message: label+' · attempt '+(repair.attempts.length+1) });
+                  messages.push({ role: 'user', content: malformedShorthandRepairPrompt(err, shorthandYaml, failure.guidance) });
                   continue;
                 }
-                const malformed = err instanceof ScientistIntentValidationError
-                  ? `The shorthand document was rejected by the scientist-intent schema and could not be repaired: ${err.message}`
-                  : `The shorthand document could not be parsed: ${err instanceof Error ? err.message : String(err)}`;
-                console.warn(`[agent ${tid}] ${malformed}`);
-                const malformedResult: AgentResult = { success: false, error: malformed };
+                const malformedResult: AgentResult = {
+                  success: false,
+                  error: failure?.error ?? 'The shorthand document could not be parsed.',
+                };
                 shorthandSummary(malformedResult);
                 return malformedResult;
               }

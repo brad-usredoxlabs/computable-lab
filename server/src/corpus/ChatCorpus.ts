@@ -31,6 +31,7 @@ function snapshot(state:AgentTaskState,replyId:string) {
         answers:turn.answers??[],questions:result.clarificationRequests??(result.clarification?[result.clarification]:[]),
         response:result.error||result.clarificationNeeded||result.notes?.join('\n')||'',
         success:result.success,refusal:result.refusal,passages:result.sourceCitations??[],
+        ...(result.shorthandRejections?.length ? {shorthandRejections:result.shorthandRejections} : {}),
         capture:turn.capture,shorthand:result.shorthand,events:result.events??[],
         labwareAdditions:result.labwareAdditions,recordCreations:result.recordCreations,
         requirements:result.requirementsReview,proposal:result.workstateProposal??result.inquiryProposal??result.sequenceProposal,

@@ -629,6 +629,8 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  /** Diagnostic evidence only. Never a compiled proposal. */
+  shorthandRejections?: Array<{draft:string; diagnostics:string[]; model:string}>
   requirementsReview?: {
     graphDraft?:import('../../../server/src/ai/graphDraft').GraphDraft
     operation:'project-preview'

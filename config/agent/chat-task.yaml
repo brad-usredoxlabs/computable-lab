@@ -2,7 +2,7 @@ version: 1
 protocolLibraryContext: true
 sourceContextFields: [runId, eventGraphId, protocolId, recordId, studyId]
 dialogueEvents: [status, thinking, text_delta, error, pipeline_diagnostics, gc_review_proposal]
-dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage, surfaceDecisions]
+dialogueResultFields: [success, notes, error, shorthandRejections, clarificationNeeded, proseDeliverable, usage, surfaceDecisions]
 dialogueInstruction: >-
   This turn discusses the same pending task and its current native review.
   Answer the scientist's question using the supplied working fields and evidence.

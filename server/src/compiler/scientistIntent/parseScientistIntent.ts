@@ -28,6 +28,13 @@ export const SCIENTIST_INTENT_SCHEMA_ID =
  * and get a FRESH validator with the fixture's enum injected (bait 2 — a test
  * must never patch schema text against the shared cache).
  */
+const registeredSchemas = new WeakMap<AjvValidator, Record<string, unknown>>();
+
+/** Use the same vocabulary-injected schema for validation and feedback. */
+export function scientistIntentSchema(): Readonly<Record<string, unknown>> {
+  return registeredSchemas.get(getValidator(defaultScientistIntentVocabulary()))!;
+}
+
 const validatorCache = new Map<ScientistIntentVocabulary, AjvValidator>();
 
 function getValidator(vocabulary: ScientistIntentVocabulary): AjvValidator {
@@ -47,6 +54,7 @@ function getValidator(vocabulary: ScientistIntentVocabulary): AjvValidator {
   const defs = schema.$defs as Record<string, unknown>;
   (defs.actionVerb as Record<string, unknown>).enum = vocabulary.toolActionEnum();
   validator.addSchema(schema as Parameters<AjvValidator['addSchema']>[0], SCIENTIST_INTENT_SCHEMA_ID);
+  registeredSchemas.set(validator, schema);
   validatorCache.set(vocabulary, validator);
   return validator;
 }

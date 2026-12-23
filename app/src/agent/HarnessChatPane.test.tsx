@@ -584,3 +584,22 @@ it('starts fresh when a pending project request is repeated and keeps ordinary r
     expect(chat.sendPrompt).toHaveBeenNthCalledWith(2,task.prompt,undefined,{taskPurpose:'new-task'})
   } finally {controller.mockRestore()}
 })
+
+it('keeps rejected drafts separate and retries the latest failed turn with its paired answers', async () => {
+  const delivery={deliveryId:'reply',prompt:'Use the answers',result:{success:false,
+    shorthandRejections:[{model:'local',draft:'invalid draft',diagnostics:['/actions/0 test detail']}]}}
+  const task={taskId:'t',context:{},turns:[{phase:'failed',delivery,answers:[{requestId:'width',value:'32'}]}]}
+  const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+    view:{state:{binding:{scope:'STU-a',threadId:'thread-a'},tasks:[task],activeTaskId:'t'},projection:{}},
+  } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+  try {
+    const chat=stubChat({threadId:'thread-a',messages:[message('reply','assistant')]})
+    render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    fireEvent.click(await screen.findByText(/Rejected drafts/))
+    expect(screen.getByText('invalid draft')).toBeTruthy()
+    expect(screen.queryByTestId('chat-log-intent-card-body')).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'Retry draft'}))
+    expect(chat.sendPrompt).toHaveBeenCalledWith('Use the answers',undefined,
+      {taskPurpose:'revise',clarificationAnswers:[{requestId:'width',value:'32',label:'32'}]})
+  } finally {controller.mockRestore()}
+})

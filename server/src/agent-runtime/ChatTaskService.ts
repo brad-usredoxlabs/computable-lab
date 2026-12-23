@@ -110,8 +110,13 @@ export class ChatTaskService {
   const scientificIntent:ScientificIntent|undefined = isIntendedUse(requested)
     ? {intendedUse:requested,source:'scientist',originMessageId:thread.messageId}
     : followup ? previous?.scientificIntent : undefined;
+  // A failed draft did not issue new questions. Only reuse the server's
+  // paired answers for an exact replay on this same bound task.
+  const replayAnswers = previous?.phase==='failed' && previous.delivery?.result.shorthandRejections?.length &&
+    previous.delivery.prompt===prompt && !previous.actionId ? previous.answers : undefined;
   const answers=planningChat&&reference?.purpose==='revise'&&!reference.actionId&&Array.isArray(submitted)
-    ? (previous?.delivery?.result.clarificationRequests??[]).flatMap(q=>{
+    ? replayAnswers?.filter(a=>submitted.some(s=>s?.requestId===a.requestId && s.value===a.value))
+      ?? (previous?.delivery?.result.clarificationRequests??[]).flatMap(q=>{
         const picked=submitted.filter(a=>a?.requestId===q.id);
         const value=picked[0]?.value??picked[0]?.label??picked[0]?.optionId;
         return picked.length===1&&typeof value==='string'?[{requestId:q.id,question:q.prompt,value}]:[];
@@ -423,6 +428,20 @@ export class ChatTaskService {
     const already=await runtime.get(state.conversationId),delivered=already.tasks.find(t=>t.taskId===task.taskId)?.turns?.find(t=>t.messageId===thread.messageId)?.delivery;
     state=delivered?already:await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);
     current=state.tasks.find(item=>item.taskId===task.taskId)!;
+    // Only new failed deliveries. A regression case is never retrieved as
+    // guidance. Revision zero cannot overwrite a scientist's existing review.
+    if (!delivered && !result.success && result.shorthandRejections?.length) {
+      try {
+        const corpus = new ChatCorpus(this.ctx,this.root,actor);
+        const entry = await corpus.preview({conversationId:state.conversationId, replyId:delivery.deliveryId});
+        await corpus.save({digest:contentHash(entry.example),
+          conversationId:state.conversationId, replyId:delivery.deliveryId, expectedRevision:0,
+          category:'regression', title:'Draft validation failure · '+thread.messageId.slice(-32), notes:'',
+        });
+      } catch {
+        console.warn('Unable to capture a private draft regression. The failed turn retains the diagnostics.');
+      }
+    }
    }
    if(!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;

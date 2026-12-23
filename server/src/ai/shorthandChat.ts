@@ -2021,6 +2021,7 @@ export function carryShorthandIdentity(
 export function malformedShorthandRepairPrompt(
   error: ScientistIntentValidationError,
   rejectedYaml: string,
+  guidance?: string,
 ): string {
   const errorLines = (error.errors ?? [])
     .slice(0, 8)
@@ -2042,6 +2043,7 @@ export function malformedShorthandRepairPrompt(
     '    targetWells: [A1]',
     defaultScientistIntentVocabulary().contractBlock(),
     'Re-emit the agent_intent call with intent "event_shorthand" and a corrected `shorthand` document. Do not emit events.',
+    ...(guidance ? [guidance] : []),
     'Rejected document:',
     rejectedYaml,
   ].join('\n');

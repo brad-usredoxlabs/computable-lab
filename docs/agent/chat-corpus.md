@@ -33,3 +33,13 @@ The server checks the current event graph schema, nonempty events, unique event 
 - **Uncertain** means the model asked for clarification or the structure passed without verified reference events.
 
 The saved sequence is the comparison baseline. The shorthand compiler is not rerun. Graphs stay in the report. The checks do not establish physical feasibility, validate every detail or compare the entire deck. Export before switching modes.
+
+## Recovering a rejected draft
+
+Chat can try two corrections after the initial submission, within the turn limit. Each correction receives the rejected document, validation paths and available field shapes. Repeated diagnostics stop the loop. For localized action errors, CL checks that unrelated action fields keep their original values.
+
+The optional server variable `CL_SHORTHAND_REPAIR_MODEL` names a different model available on the same inference endpoint. It enables one final attempt if the first three submissions produce distinct diagnostics. It is unset by default.
+
+Expand **Rejected drafts** to inspect each failed submission. **Retry draft** resubmits the latest failed draft request with its paired answers. Rejected submissions cannot be applied.
+
+For a terminal validation failure in a saved project chat, CL attempts to save a private regression case with the conversation history, rejected drafts and diagnostics. Regression cases are excluded from chat retrieval. Add the expected behavior in review notes before using a case for evaluation.

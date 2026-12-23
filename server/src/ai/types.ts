@@ -814,6 +814,8 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  /** Diagnostic evidence only. Never a compiled proposal. */
+  shorthandRejections?: import('./shorthandRepair.js').RejectedDraft[];
   planTitles?: string[];
   requirementsReview?:import('../compiler/scientistIntent/previewRequirements.js').RequirementsReview;
   reasoningIntent?: { fields: unknown; model: string };

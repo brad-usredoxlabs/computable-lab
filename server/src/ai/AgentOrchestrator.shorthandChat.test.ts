@@ -8,7 +8,7 @@
  * deterministic pipeline and must be IDENTICAL to a direct compileScientistIntent
  * run on the same document + spine. A raw `event_graph` call on the run-chat
  * surface is REFUSED (re-ask demands shorthand, never compiled). A model payload
- * that fails Ajv is a MALFORMED MODEL OUTPUT: re-ask ONCE, never repaired
+ * that fails Ajv is a MALFORMED MODEL OUTPUT: retry with bounded feedback, never repaired
  * in-place. The 422-class clarification round-trip rides the chat clarification
  * channel VERBATIM, and an answer folds back deterministically (splice → Ajv
  * re-parse → re-compile — no model call).
@@ -488,6 +488,21 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
     expect(JSON.stringify(model.captured[1].messages)).toMatch(/scientist-intent/);
   });
 
+  it('allows a third submission when diagnostics change and preserves the rejected versions', async () => {
+    const drafts = [ADD_DMEM_YAML.replace('action: add_material','action: vaporize'),
+      ADD_DMEM_YAML.replace('material: DMEM','material: []'), ADD_DMEM_YAML];
+    const model = stubModel(drafts.map(yaml => ({toolCalls:[shorthandCall(yaml)]})));
+    const orchestrator = createAgentOrchestrator(model.client,
+      {getToolDefinitions:()=>[], executeTool:vi.fn()},
+      {model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:3},orchestratorDeps());
+    const result = await orchestrator.run({...RUN_CHAT_REQUEST});
+    expect(result.success).toBe(true);
+    expect(model.callCount()).toBe(3);
+    expect(result.shorthand).toBe(drafts[2]);
+    expect(result.shorthandRejections?.map(r=>r.draft)).toEqual(drafts.slice(0,2));
+    expect(model.captured[1]?.temperature).toBe(0);
+  });
+
   it('reports an honest failure when the shorthand is invalid a second time — never a repaired compile', async () => {
     const invalidYaml = 'intentId: bad\nactions:\n  - action: vaporize\n';
     const model = stubModel([
@@ -502,6 +517,10 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
       orchestratorDeps(),
     );
     const result = await orchestrator.run({ ...RUN_CHAT_REQUEST });
+    expect(model.callCount()).toBe(2);
+    expect(result.shorthandRejections).toHaveLength(2);
+    expect(result.error).toContain('/actions/0/action');
+    expect(result.shorthand).toBeUndefined();
     expect(result.success).toBe(false);
     expect(result.events ?? []).toHaveLength(0);
     expect(String(result.error)).toMatch(/scientist-intent/i);
