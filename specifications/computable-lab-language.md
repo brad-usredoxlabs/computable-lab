@@ -448,3 +448,7 @@ Implement one shared language library with pure parsing, formatting and expressi
 **First release demonstration.** With inference disabled, open the section 1 file, inspect the intent, show assumptions and unresolved questions, bind a reference, explain the change, save it and reopen it in another client. A scientist must be able to point to the source of every displayed fact and see exactly why an objective remains blocked.
 
 **Release boundary.** Syntax support, semantic support, preview support and execution authorization are separate claims. Publish a capability matrix by operation and revision. An installation may support inspection while lacking a concrete implementation. It must say so before inviting the scientist to rely on a plan.
+
+## Phase 1 integration evidence
+
+The [contract inventory and ownership map](computable-lab-language-inventory.md) traces an authorized lineage read, project plate-layout navigation and an event proposal. It records schema differences, unsupported mappings, the offline audit command and focused test results. This phase establishes existing boundaries for CLL. Text parsing and the first offline CLI commands start in Phase 2.
