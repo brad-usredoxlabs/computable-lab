@@ -620,3 +620,19 @@ To reproduce without inference, choose **Synthetic fixtures**, open `examples/cl
 ```
 
 The final command deliberately remains blocked by unsupported constraints. The [parity tests](../server/src/cll/author.test.ts) cover this screening objective and the supported read example with controlled model responses. They verify access denial, changed identity, stale revisions, invalid answers, unavailable inference and rejection of extra model commands. [Editor tests](../app/src/cll/CllAuthor.test.tsx) cover explicit inference and report invalidation after edits. Regular chat continues to use its existing workflow.
+
+## Phase 10 integration evidence
+
+[Qualification report and capability matrix](computable-lab-language-qualification.md) · [Machine-readable evidence](computable-lab-language-qualification.json) · [Fixture pins](../server/scripts/cll-qualification.json)
+
+```sh
+./scripts/cll migrate --format json server/src/ai/fixtures/shorthand-add-dmem.yaml
+./scripts/cll qualify
+./scripts/cll qualify --format json
+```
+
+The [legacy adapter](../server/scripts/cll-legacy.mjs) validates scientist-intent shorthand against the installed vocabulary. It accepts a named file or stdin. JSON includes the exact original UTF-8 source, its digest, ordered actions, field values, candidate expressions and review codes. Protect it like the input document. An unsupported field withholds the entire corresponding fragment. A label or structured value can remain an explicit unknown. The adapter cannot infer whether a legacy action described existing state or requested a change. It returns exit 3 for review, even for a fully representable action. It never writes a replacement, constructs an event graph or grants execution authority.
+
+The [qualification runner](../server/scripts/cll-qualify.mjs) invokes the historical compiler replay kernel with its canned model and recording fixture store. It checks the original manifest, fixtures and expected responses, compares installed rules with their historical hashes, and repeats the cases in reverse order. It also evaluates migration preservation, binding isolation, access revocation and the operation matrix. Registry discovery alone establishes no semantic mapping. The matrix uses the installed context revision for all signatures and identifies each verified preview mapping revision. Only the named probes are qualified by these checks.
+
+Use a clean Git checkout. Failed qualification returns exit 1 with the findings. A changed pinned fixture stops replay before use. The runner has no baseline update option. The regression suite separately tests the runner's accounting, so passing regression tests can coexist with historical incompatibilities. This is an offline comparison. It measures neither live inference nor a private installation's records or execution policy.

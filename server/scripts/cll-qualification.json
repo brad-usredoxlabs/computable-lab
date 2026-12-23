@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "manifest": "4394204ac7a359840b065ad0a1de3c816a100d43b2f6de7551d96cb5f8fc0ae9",
+  "shorthand": {
+    "shorthand-add-dmem.yaml": "695bd62f2e3dbf5c015019de5b84e2316892aac0539beaaa8b57048df0f1a2bf",
+    "shorthand-ambiguous-material.yaml": "dc389af2b1d2b8519af970cc6446080dcb435756ecd1d485cf9bbfd9c31b03be",
+    "shorthand-deck-plate1.yaml": "56976bae033d4c90f79f98312cf4b525abda7b0147e8419e11064c5e2339b65c"
+  },
+  "examples": {
+    "read-preview.cll": "6a918640c13a58c91388fbfa609d4de0fddb5534f7460f1d59ce221b8b6e1897",
+    "screening.cll": "eeb98ae234fa37ea6dff7b00237caec674a9e31b2dcbd04dd78bc0d1b50a0f5c"
+  }
+}

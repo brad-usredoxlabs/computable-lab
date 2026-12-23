@@ -11,6 +11,8 @@ import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 
 const usage = `CLL 0.1 — offline authoring
   cll console [--profile offline|fixture] [--project STU-fixture] [--fixture]
+  cll migrate [--format json] PATH
+  cll qualify [--format json]
   cll init PATH
   cll fmt [--check | --write] PATH
   cll check [--syntax-only | --fixture] [--format json] PATH
@@ -62,6 +64,16 @@ function options() {
     positionals: [command, argument, ...rest],
   } = parsed;
   if (values.help || values.version) return { help: values.help ? usage : 'cll 0.1' };
+  if (command === 'qualify' || command === 'migrate') {
+    if (
+      (command === 'qualify' ? argument !== undefined : !argument) ||
+      rest.length ||
+      Object.keys(values).some((k) => k !== 'format') ||
+      (values.format !== undefined && values.format !== 'json')
+    )
+      throw new UsageError(usage);
+    return { command, path: argument, values };
+  }
   const inspection = command === 'show' || command === 'explain';
   const semantic = inspection || command === 'bind' || (command === 'check' && !values['syntax-only']);
   if (command === 'console') {
@@ -388,9 +400,16 @@ let structuredOutput =
 try {
   const { command, path, values, help, semantic, topic } = options();
   structuredOutput =
-    ['query', 'check', 'bind', 'show', 'explain'].includes(command) && values.format === 'json';
+    ['query', 'check', 'bind', 'show', 'explain', 'qualify', 'migrate'].includes(command) &&
+    values.format === 'json';
   if (help) console.log(help);
-  else if (command === 'console') {
+  else if (command === 'qualify') {
+    const { qualify, markdown } = await import('./cll-qualify.mjs');
+    const report = await qualify();
+    if (structuredOutput) checkResult(report.passed, report.failures, [report], report.passed);
+    else console.log(markdown(report));
+    if (!report.passed) process.exitCode = 1;
+  } else if (command === 'console') {
     const { runConsole } = await import('./cll-console.mjs');
     process.exitCode = await runConsole(values, { designCommand, queryCommand });
   } else if (command === 'init') {
@@ -405,7 +424,23 @@ try {
         : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
             readFileSync(path === '-' ? 0 : path),
           );
-    if (semantic) process.exitCode = await designCommand(command, source, values, topic);
+    if (command === 'migrate') {
+      const { legacyReader } = await import('./cll-legacy.mjs');
+      const review = (await legacyReader())(source);
+      if (structuredOutput) checkResult(true, review.issues, [review], false);
+      else {
+        console.log('Review required · original SHA-256', review.original.sha256);
+        for (const action of review.actions)
+          console.log(
+            action.index + 1,
+            action.candidate ?? 'No projection for ' + action.operation,
+            JSON.stringify(action.fields),
+          );
+        for (const issue of review.issues) console.log(issue.path, issue.code);
+        console.log('No events generated. The original file is unchanged.');
+      }
+      process.exitCode = 3;
+    } else if (semantic) process.exitCode = await designCommand(command, source, values, topic);
     else if (command === 'fmt') {
       const formatted = formatCll(source);
       if (values.write) replace(path, source, formatted);

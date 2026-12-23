@@ -916,3 +916,88 @@ test('inspector attachment preserves exact batch results and priority', () => {
   assert.equal(JSON.parse(bad.stdout).status, 'error');
   assert.equal(bad.stderr, '');
 });
+
+test('migration retains UTF-8 source, original action order, exact numeric spelling and unresolved roles', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cll-migration-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'old.yaml');
+  const source =
+    '# β\nintentId: history\nactions:\n  - action: transfer\n    source: plate\n    volumeUl: 1.2500\n  - action: read\n    labware: plate\n    mode: "α; OPEN workspace;"\nunresolved:\n  - label: x\n    reason: pending\n';
+  writeFileSync(file, source);
+  const result = JSON.parse(run(['migrate', '--format', 'json', file], '', 3).stdout);
+  const [review] = result.results;
+  assert.equal(result.complete, false);
+  assert.equal(review.original.source, source);
+  assert.equal(readFileSync(file, 'utf8'), source);
+  assert.equal(review.applied, false);
+  assert.equal(review.requiresReview, true);
+  assert.deepEqual(
+    review.actions.map((a) => a.operation),
+    ['transfer', 'read'],
+  );
+  assert.match(review.actions[0].candidate, /volumeUl = 1\.2500/);
+  assert.match(review.actions[0].candidate, /source = \?legacy_source/);
+  assert.equal(parseCll(review.actions[1].candidate).statements.length, 1);
+  assert.equal(review.issues.filter((i) => i.code === 'CLL_LEGACY_STATE_OR_CHANGE').length, 2);
+  for (const code of ['CLL_LEGACY_ORDER', 'CLL_LEGACY_UNRESOLVED'])
+    assert.ok(review.issues.some((i) => i.code === code));
+  run(['migrate', '--write', file], '', 2);
+  assert.equal(readFileSync(file, 'utf8'), source);
+});
+test('malformed shorthand cannot inject new operations or authorities', () => {
+  const invalid = JSON.parse(
+    run(['migrate', '--format', 'json', '-'], 'intentId: x\nactions: [{action: invent, grant: true}]', 1)
+      .stdout,
+  );
+  assert.equal(invalid.diagnostics[0].code, 'CLL_LEGACY_INVALID');
+  assert.deepEqual(invalid.results, []);
+});
+test('migration accounting detects dropped values and changed candidate text', async () => {
+  const { measureMigration, diffPaths } = await import('./cll-qualify.mjs');
+  const { legacyReader } = await import('./cll-legacy.mjs');
+  const reader = await legacyReader();
+  const source = 'intentId: x\nactions: [{action: read, mode: "α"}]';
+  assert.equal(measureMigration(reader, source).ok, true);
+  for (const mutate of [(a) => a.fields.pop(), (a) => (a.candidate = a.candidate.replace('α', 'β'))]) {
+    assert.equal(
+      measureMigration((s) => {
+        const review = reader(s);
+        mutate(review.actions[0]);
+        return review;
+      }, source).ok,
+      false,
+    );
+  }
+  assert.deepEqual(diffPaths({ x: [{ a: 1 }] }, { x: [{ a: 2 }] }), ['$.x.0.a']);
+});
+test('qualification replays the pinned suite twice, separates drift from isolation and limits preview claims', async () => {
+  const { qualify, markdown } = await import('./cll-qualify.mjs');
+  const cwd = process.cwd();
+  const report = await qualify();
+  assert.equal(process.cwd(), cwd);
+  assert.equal(report.historical.length, 15);
+  assert.equal(report.summary.isolated, 15);
+  assert.equal(report.summary.preserved, 18);
+  assert.equal(report.summary.exact, report.historical.filter((r) => r.match).length);
+  assert.ok(report.migrations.every((r) => r.fragmentsRoundTrip && r.literal + r.reviewFields === r.fields));
+  assert.equal(report.passed, !report.failures.length);
+  assert.ok(
+    report.historical.every(
+      (r) => r.match === !report.failures.some((f) => f.code === 'CLL_REPLAY_DRIFT' && f.path === r.name),
+    ),
+  );
+  assert.ok(
+    report.rules.every(
+      (r) =>
+        (r.installed === r.sha256) ===
+        !report.failures.some((f) => f.code === 'CLL_RULE_DRIFT' && f.path === r.path),
+    ),
+  );
+  assert.ok(Object.values(report.flow).every(Boolean));
+  assert.deepEqual(
+    report.matrix.filter((r) => r.preview).map((r) => r.name),
+    ['read', 'serial_dilution'],
+  );
+  assert.ok(report.matrix.every((r) => !r.execution));
+  assert.match(markdown(report), /Capability matrix/);
+});
