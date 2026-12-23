@@ -49,58 +49,23 @@ Use ontology lookup mainly when:
 
 ## Tracking Policy
 
-Labs may run in either:
-
-- `relaxed`
-- `tracked`
-
-In `relaxed` mode:
-- it is valid to add a formulation/spec and let the backend mint an implicit instance
-
-In `tracked` mode:
-- prefer explicit instances when available
-- if ad hoc instances are disallowed, do not assume implicit creation is acceptable
+In `relaxed` mode the backend may create an implicit instance for a formulation.
+In `tracked` mode prefer explicit instances. Respect the policy on ad hoc creation.
 
 ## Concentration Truth
 
-Concentration can be in one of three states:
-
-- known numeric concentration
-- explicitly unknown concentration
-- no concentration information provided
-
-Treat these as distinct.
-
-- Do not convert `unknown` into a guessed numeric value.
-- If a source well or inventory item has unknown concentration, preserve that uncertainty in reasoning.
-- Prefer local formulation or aliquot concentration over inferring from a semantic material concept.
+Distinguish known, explicitly unknown and unspecified concentrations.
+Preserve uncertainty. Use local formulation or aliquot data and never guess.
 
 ## Roles
 
-Roles are contextual, not intrinsic to materials.
-
-Do not treat any material, formulation, or instance as inherently:
-
-- sample
-- vehicle
-- positive control
-- treatment
-- matrix
-
-Those meanings come from event context and downstream assertions, not from the
-material record itself.
+Determine sample, vehicle, positive control, treatment and matrix roles from
+events and downstream assertions. Material records alone cannot establish them.
 
 ## Availability Questions
 
-For questions such as:
-
-- “What materials are available?”
-- “What can I add?”
-- “Do we have clofibrate?”
-- “What reagents are in the library?”
-
-Prefer the ranked local addable-material tool, then formulation and inventory
-tools. Do not rely on generic library search over only `material` records.
+Use the ranked local addable-material tool first, then formulation and inventory
+tools. Searching only `material` records gives an incomplete answer.
 
 ## Prompt Mentions
 

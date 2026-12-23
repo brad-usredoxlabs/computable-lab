@@ -1968,7 +1968,7 @@ export function heldReextractionContext(
   return [
     'CLARIFICATION ANSWERS for your previous shorthand document:',
     ...answerLines,
-    'Re-emit the COMPLETE corrected shorthand document (intent "event_shorthand") with these answers folded in. Keep every other action unchanged and KEEP the held document\'s intentId exactly as it appears below — do not mint a new intentId. Never write events, labware record ids, or deck slots.',
+    'Re-emit the COMPLETE corrected shorthand document (intent "event_shorthand") with these answers folded in. Apply answers only to their corresponding fields. Restore facts omitted from the draft when explicitly supplied in this task. Preserve unaffected actions and KEEP the held document\'s intentId exactly as it appears below — do not mint a new intentId. Never write events, labware record ids, or deck slots.',
     'Held document:',
     heldYaml,
   ].join('\n');

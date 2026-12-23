@@ -41,7 +41,7 @@ import type {
   PlateEventProposal,
 } from './types.js';
 import type { AiSurface } from './systemPrompt.js';
-import { buildSystemPrompt, buildSurfaceAwarePrompt, buildVolatileContextMessage, deriveContextCacheKey } from './systemPrompt.js';
+import { buildShorthandPrompt, buildSystemPrompt, buildSurfaceAwarePrompt, buildVolatileContextMessage, deriveContextCacheKey } from './systemPrompt.js';
 import { buildAnalysisGroundingBlockForSurface } from './analysisReferenceGrounding.js';
 import { buildWorkstateRulesBlockForSurface, bindWorkstateContext } from './workstateComposeRules.js';
 import { resolveMentionsForPrompt, buildResolvedContextMessage, type ResolvedMention } from './resolveMentions.js';
@@ -635,6 +635,15 @@ export const FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND = [
   ...FORCED_DRAFT_HEAD_BULLETS,
   ...FORCED_DRAFT_SHORTHAND_MIDDLE_BULLETS,
   ...FORCED_DRAFT_TAIL_BULLETS,
+].join('\n');
+
+const TASK_SHORTHAND_INSTRUCTION = [
+  `Finish with one ${AGENT_INTENT_TOOL_NAME} call. Choose the intent that matches the request.`,
+  'For an event draft use event_shorthand with a complete scientist-intent YAML document in shorthand. Include intentId and actions. Use only the action contract below.',
+  'Use the scientist’s labels and numeric parameters. Preserve components separately. Use known deck names and stated addresses. Never fabricate identifiers, bindings, options or quantities. The compiler produces events and deck placements.',
+  'For missing decisions use clarificationRequests with stable IDs and one question per field. Keep the same intentId on revisions.',
+  'Use deck_layout for layout changes and workspace_action for navigation. Use create_record only to propose new records. Instruments belong in equipmentRequirements.',
+  defaultScientistIntentVocabulary().contractBlock(),
 ].join('\n');
 
 type ChatbotCompileResult = Awaited<ReturnType<typeof runChatbotCompile>>;
@@ -1491,7 +1500,10 @@ export function createAgentOrchestrator(
       const historyMessages=(args.history??[]).map(normalizeHistoryMessage).filter((m):m is ChatMessage=>m!==null);
       return {messages:[{role:'system',content:sections.join('\n\n')},...(historyTurns>0?historyMessages.slice(-historyTurns):[])],tools:buildToolDefs(false,args.toolFilter,args.context),tool_choice:'auto'};
     }
-    const systemPrompt = args.surface
+    const draftingPolicy = forceDraftTool ? loadShorthandDraftingPolicy() : undefined;
+    const shorthand = draftingPolicy?.surfaces.includes(args.surface ?? '');
+    const compact = shorthand && !!args.context[committedChat]?.taskId && !args.context.attachedProtocol;
+    const systemPrompt = compact ? buildShorthandPrompt(args.context,args.sources) : args.surface
       ? buildSurfaceAwarePrompt(args.surface, args.context,args.sources)
       : buildSystemPrompt(args.context, systemPromptPath,args.sources);
     // Surface membership + cap + title are DATA (config/drafting/
@@ -1542,11 +1554,9 @@ export function createAgentOrchestrator(
     }
     const resident=chatRecords && deps.residentForChat ? await deps.residentForChat(chatRecords) : deps.residentContext;
     if (resident) add('Resident context',resident);
-    add('Submission policy',SUBMIT_SUGGESTION_INSTRUCTION);
+    if (!compact) add('Submission policy',SUBMIT_SUGGESTION_INSTRUCTION);
     if (forceDraftTool) {
-      const draftingPolicy = loadShorthandDraftingPolicy();
-      const shorthand = draftingPolicy?.surfaces.includes(args.surface ?? '');
-      add('Forced tool',shorthand ? FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND : FORCED_DRAFT_TOOL_INSTRUCTION);
+      add('Forced tool',compact ? TASK_SHORTHAND_INSTRUCTION : shorthand ? FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND : FORCED_DRAFT_TOOL_INSTRUCTION);
       if (shorthand && draftingPolicy?.compositionDrafting) add('Composition policy',draftingPolicy.compositionDrafting.guidance);
     }
     // Pushed LAST so they sit adjacent to the forced-tool instruction (OQ1

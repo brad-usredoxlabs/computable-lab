@@ -454,6 +454,8 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
     // shorthand + the answer. The accepted graph is the deterministic compile.
     expect(model.callCount()).toBe(1);
     expect(JSON.stringify(model.captured[0].messages)).toMatch('CLARIFICATION ANSWERS');
+    expect(JSON.stringify(model.captured[0].messages)).toContain('Restore facts omitted from the draft');
+    expect(JSON.stringify(model.captured[0].messages)).not.toContain('Keep every other action unchanged');
     expect(result.success).toBe(true);
     // L2-INTENTID-REDRAFT-1 (criterion 2): the fallback answer turn's result
     // shorthand carries the HELD identity (the held doc's intentId), not the
@@ -1474,4 +1476,28 @@ it('keeps stale browser history and unrelated answers out of a task prompt', asy
   const messages = JSON.stringify(model.captured[0].messages);
   expect(messages).not.toMatch(/stale-browser-transcript|stale-answer/);
   expect(messages).toContain('current-answer');
+});
+
+it.each(['event-editor', 'run-workspace'] as const)('uses a shorter compiler-only prefix for authorized %s drafts', async surface => {
+  const { committedChat } = await import('./warm/ChatWarmup.js');
+  const model = stubModel([]);
+  const agent = createAgentOrchestrator(model.client,
+    { getToolDefinitions: () => [], executeTool: vi.fn() },
+    { model: 'test-model', temperature: 0.1, maxTokens: 512 }, { maxTurns: 1 }, orchestratorDeps());
+  const context = { ...RUN_CHAT_REQUEST.context, eventSummary: 'accepted-state-marker',
+    [committedChat]: { actor:'user', conversationId:'chat', access:'acl', taskId:'one', history:[] } };
+  const build = agent.buildPrefixRequest!;
+  const legacy = await build({ surface, context: RUN_CHAT_REQUEST.context, forceDraftTool: true });
+  const compact = await build({ surface, context, forceDraftTool: true });
+  const system = String(compact.messages[0]?.content);
+  expect(system).toContain('accepted-state-marker');
+  expect(system).toContain('LAB-plate-1');
+  expect(system).toContain('event_shorthand');
+  expect(system).toContain('Restore omitted facts');
+  expect(system).not.toContain('## Event Detail Schemas');
+  expect(system.length).toBeLessThan(String(legacy.messages[0]?.content).length - 20000);
+  expect(compact.tools).toEqual(legacy.tools);
+  expect(compact.tool_choice).toEqual(legacy.tool_choice);
+  expect((await build({surface,context,forceDraftTool:true})).messages).toEqual(compact.messages);
+  expect(String((await build({surface,context,forceDraftTool:false})).messages[0]?.content)).toContain('## Event Detail Schemas');
 });
