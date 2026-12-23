@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 /**
  * Handler for generic record search endpoint.
  * 
@@ -253,10 +254,7 @@ Rules:
         headers,
         body: JSON.stringify({
           model: inferenceConfig.model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: `Create a record for: ${title}` },
-          ],
+          messages: jobMessages(systemPrompt, `Create a record for: ${title}`),
           temperature: inferenceConfig.temperature ?? 0.2,
           max_tokens: inferenceConfig.maxTokens ?? 4096,
         }),

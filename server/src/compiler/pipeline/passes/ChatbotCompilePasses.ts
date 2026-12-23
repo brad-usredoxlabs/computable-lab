@@ -1,3 +1,4 @@
+import { jobMessages } from '../../../ai/universalPrompt.js';
 import { MATERIAL_LAYER_FIELD } from '../../../ai/materialRefFields.js';
 import {readFileSync} from 'node:fs';
 import {parse as parseOperationPolicy} from 'yaml';
@@ -863,10 +864,7 @@ export function createAiPrecompilePass(deps: CreateAiPrecompilePassDeps): Pass {
 
       const raw = await deps.llmClient.complete({
         model: deps.model ?? 'claude-sonnet-4-6',
-        messages: [
-          { role: 'system', content: getAiPrecompileSystemPrompt() },
-          { role: 'user', content: JSON.stringify(state) }
-        ],
+        messages: jobMessages(getAiPrecompileSystemPrompt(), JSON.stringify(state)),
         response_format: { type: 'json_object' },
       } as CompletionRequest);
       const content = raw.choices[0]?.message?.content ?? '';

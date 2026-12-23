@@ -121,7 +121,7 @@ describe('meaning-preserving question planning',()=>{
    expect(h.ctx.graphQueryService!.queries.capabilities({}, {transport:'http'})).toHaveProperty('error');
    const caps=await owner(async()=>h.ctx.graphQueryService!.queries.capabilities({}, {transport:'http'}));expect((caps as any).planning.modelConfigured).toBe(true);
    const value=(await ask('Show the integrations that are successful',{selectedRecordIds:['PRT-QUESTION']})).json();expect(value.status).toBe('ready');expect(value.deterministic).toBe(false);expect(received).toHaveLength(1);expect(received[0].tools).toBeUndefined();expect(received[0].model).toBe('synthetic-http-planner');
-   const envelope=JSON.parse(received[0].messages[1].content);expect(envelope.context).toEqual([{id:'PRT-QUESTION',kind:'protocol',title:'Preparation'}]);expect(envelope).not.toHaveProperty('actor');expect(JSON.stringify(envelope)).not.toContain('Current instructions changed.');
+   const envelope=JSON.parse(received[0].messages[1].content.split('\n\n').at(-1)!);expect(envelope.context).toEqual([{id:'PRT-QUESTION',kind:'protocol',title:'Preparation'}]);expect(envelope).not.toHaveProperty('actor');expect(JSON.stringify(envelope)).not.toContain('Current instructions changed.');
   }finally{planner.configureModel(undefined);await provider.close();}
  });
  it('keeps time bounds, optional requests and inheritance distinct from comparison',async()=>{

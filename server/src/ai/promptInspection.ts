@@ -1,8 +1,9 @@
+import { promptAccounting } from './universalPrompt.js'
 import type { CompletionRequest } from './types.js'
 
 export type PromptPart = { source: string; text: string }
 export type PromptFrame =
-  | { id: string; stage: string; body: string; sections: {source:string; path:string; start:number; end:number}[] }
+  | { id: string; stage: string; body: string; accounting?: NonNullable<ReturnType<typeof promptAccounting>>; sections: {source:string; path:string; start:number; end:number}[] }
   | { id: string; promptTokens: number }
 export type PromptSink = (frame: PromptFrame) => void
 
@@ -42,7 +43,8 @@ export function captureRequest(request:CompletionRequest, body:string) {
       else if(content) sections.push({path,source:m.role+' message',start:0,end:content.length})
     })
     wire.tools?.forEach((tool,i)=>sections.push({path:'tools.'+i,source:'Tool · '+tool.function.name,start:0,end:JSON.stringify(tool).length}))
-    observer.send({id,stage:observer.stage,body,sections})
+    const accounting=promptAccounting(body,wire)
+    observer.send({id,stage:observer.stage,body,sections,...(accounting?{accounting}:{})})
   } catch { /* Inspection must never interrupt inference. */ }
 }
 

@@ -1,3 +1,4 @@
+import { jobMessages } from '../ai/universalPrompt.js';
 /**
  * The AI READ producer for oligo vendor documents (the fallback path).
  *
@@ -128,10 +129,7 @@ export async function readOligoOrderWithAi(
   const maxTokens = options.maxTokens ?? OLIGO_AI_FALLBACK_DEFAULTS.maxTokens;
   const responseFormat = options.responseFormat ?? OLIGO_AI_FALLBACK_DEFAULTS.responseFormat;
   const excerpt = text.length > maxContextChars ? text.slice(0, maxContextChars) : text;
-  const messages: CompletionRequest['messages'] = [
-    { role: 'system', content: draftPrompt },
-    { role: 'user', content: `VENDOR DOCUMENT TEXT:\n\n${excerpt}\n\nReturn the oligo-order-draft JSON object.` },
-  ];
+  const messages: CompletionRequest['messages'] = jobMessages(draftPrompt, `VENDOR DOCUMENT TEXT:\n\n${excerpt}\n\nReturn the oligo-order-draft JSON object.`);
   const validator = createValidator({ strict: false });
   validator.addSchema(draftSchema as never, OLIGO_DRAFT_SCHEMA_ID);
   const ask = (extra: CompletionRequest['messages']) => options.llmClient.complete({

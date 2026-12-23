@@ -57,6 +57,7 @@ export interface AiToolResultEvent {
 }
 
 export type PromptCapture = {
+  accounting?: {version:string; digest:string; model:string; requestBytes:number; systemBytes:number; toolsBytes:number; messagesBytes:number}
   id: string
   stage: string
   body: string

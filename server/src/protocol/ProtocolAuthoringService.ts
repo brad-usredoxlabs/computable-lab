@@ -1,3 +1,4 @@
+import { jobMessages } from '../ai/universalPrompt.js';
 import { recordDecision } from '../transactions/recordOperation.js';
 import type { RecordStore } from '../store/types.js';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
@@ -254,15 +255,8 @@ export class ProtocolAuthoringService {
     if (!client || !model) return [];
     const response = await client.complete({
       model,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Extract advisory structure suggestions from a lab protocol. Return only JSON with a suggestions array. ' +
-            'Each suggestion has kind material, equipment, step, unresolved_reference, or variant; label; optional roleId; description; sourceText; confidence. Do not invent facts.',
-        },
-        { role: 'user', content: prose.slice(0, 12000) },
-      ],
+      messages: jobMessages('Extract advisory structure suggestions from a lab protocol. Return only JSON with a suggestions array. ' +
+            'Each suggestion has kind material, equipment, step, unresolved_reference, or variant; label; optional roleId; description; sourceText; confidence. Do not invent facts.', prose.slice(0, 12000)),
       temperature: this.options.inferenceConfig?.temperature ?? 0,
       max_tokens: Math.min(this.options.inferenceConfig?.maxTokens ?? 2048, 4096),
     });

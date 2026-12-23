@@ -32,7 +32,7 @@ it('streams one typed proposal, strips server-only origins, and keeps the reason
     expect(client.complete).not.toHaveBeenCalled();
     const request = completeStream.mock.calls[0]![0];
     expect(request.tool_choice).toEqual({ type: 'function', function: { name: 'propose_journey' } });
-    expect(JSON.parse(request.messages[1]!.content!).candidates).toEqual([{ component: 'material-acquisition', requestId: 'actual-request', query: 'material' }]);
+    expect(JSON.parse(request.messages[1]!.content!.split('\n\n').at(-1)!).candidates).toEqual([{ component: 'material-acquisition', requestId: 'actual-request', query: 'material' }]);
     expect(JSON.stringify(request)).not.toContain('Private reasoning');
   } finally { await f.close(); }
 });
@@ -73,7 +73,8 @@ it('discards truncated JSON and automatically regenerates one complete proposal 
     expect(completeStream).toHaveBeenCalledTimes(2);
     const retry = completeStream.mock.calls[1]![0];
     expect(retry.max_tokens).toBe(393216);
-    expect(retry.messages[0]!.content).toContain('previous planning attempt');
+    expect(retry.messages.filter(m=>m.role==='system')).toHaveLength(1);
+    expect(retry.messages[1]!.content).toContain('compact');
     expect(JSON.stringify(retry)).not.toContain('partial');
     expect(JSON.stringify(retry)).not.toContain('Private reasoning');
   } finally { await f.close(); }

@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 /**
  * REST handlers for the knowledge-extraction AI endpoint.
  *
@@ -424,10 +425,7 @@ async function runKnowledgeExtraction(opts: {
     body.userHint ? ` Focus on: ${body.userHint}` : ''
   }`;
 
-  const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt },
-  ];
+  const messages: ChatMessage[] = jobMessages(systemPrompt, userPrompt);
 
   onEvent?.({ type: 'status', message: 'Extracting claims...' });
 

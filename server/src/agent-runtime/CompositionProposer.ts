@@ -1,3 +1,4 @@
+import { jobMessages } from '../ai/universalPrompt.js';
 import type { AppContext } from '../server.js';
 import type { CompletionRequest, InferenceClient, ToolCall } from '../ai/types.js';
 import { object } from '../revisions/RecordRevisionService.js';
@@ -47,10 +48,7 @@ export function createCompositionProposer(ctx: Pick<AppContext, 'validator'>, cl
     const request: CompletionRequest = {
       model, temperature: 0,
       ...(maxOutputTokens !== undefined ? { max_tokens: maxOutputTokens } : {}),
-      messages: [
-        { role: 'system', content: String(guidance ?? 'Use only the supplied registered component contracts and request identities. Propose steps; never claim execution.') },
-        { role: 'user', content: JSON.stringify(proposalInput) },
-      ],
+      messages: jobMessages(String(guidance ?? 'Use only the supplied registered component contracts and request identities. Propose steps; never claim execution.'), JSON.stringify(proposalInput)),
       tools: [{ type: 'function', function: { name: 'propose_journey', description: 'Propose a bounded composition for compiler validation. Does not invoke or save anything.', parameters } }],
       tool_choice: { type: 'function', function: { name: 'propose_journey' } },
     };
@@ -61,7 +59,7 @@ export function createCompositionProposer(ctx: Pick<AppContext, 'validator'>, cl
       if (result.finishReason === 'length') {
         if (attempt === 1) throw new CompositionProposalError(`The journey planner reached ${maxOutputTokens === undefined ? 'the provider output limit' : `its ${maxOutputTokens}-token output allowance`} after an automatic retry; no complete proposal was returned.`);
         // Never feed partial JSON or private reasoning back into the model.
-        request.messages = [{ role: 'system', content: 'A previous planning attempt exhausted its output allowance. Return a compact, complete propose_journey tool call covering the supplied requests.' }, ...request.messages];
+        request.messages = jobMessages('Return a compact, complete propose_journey tool call covering the supplied requests. Use only the registered candidates.', JSON.stringify(proposalInput));
         continue;
       }
       if (!result.finishReason) throw new CompositionProposalError('The journey planner stream ended before its proposal was complete.');

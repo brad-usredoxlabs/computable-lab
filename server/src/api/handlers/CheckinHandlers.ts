@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 /**
  * REST handlers for run check-in endpoints.
  *
@@ -362,10 +363,7 @@ export function createCheckinHandlers(options: CheckinHandlersOptions): CheckinH
       try {
         const completion = await inferenceClient.complete({
           model: inferenceConfig!.model,
-          messages: [
-            { role: 'system' as const, content: systemPrompt },
-            { role: 'user' as const, content: text.trim() },
-          ],
+          messages: jobMessages(systemPrompt, text.trim()),
           max_tokens: 1024,
           temperature: inferenceConfig?.temperature ?? 0.1,
         });

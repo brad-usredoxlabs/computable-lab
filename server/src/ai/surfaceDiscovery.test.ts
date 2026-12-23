@@ -108,7 +108,7 @@ it('composes multi-hop routes from the declared handoffs alone: one registry ext
   try {
     const seen: string[][] = [];
     const complete = vi.fn(async (request: CompletionRequest) => {
-      const routes = JSON.parse(request.messages[0]!.content.split('\n').slice(1).join('\n')) as Array<{id: string; components: string[]}>;
+      const routes = JSON.parse(request.messages[1]!.content.split('\n\n')[0]!.split('\n').slice(1).join('\n')) as Array<{id: string; components: string[]}>;
       seen.push(routes.map(route => route.id));
       expect(routes.every(route => route.components.length <= discoveryPolicy.journeyLookup.maxRouteSteps)).toBe(true);
       return {choices: [{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({route:'sequence-library/align-collection/dna-alignment/review-regions',mode:'start'})}}]};
@@ -199,7 +199,7 @@ it('runs a bounded surface and contract read before the forced terminal intent',
     expect(requests).toHaveLength(3);
     for (const r of requests)
       expect(r.tool_choice).toEqual({ type: 'function', function: { name: 'agent_intent' } });
-    expect(requests[0]?.messages[0]?.content).toContain(resolver.prefix);
+    expect(requests[0]?.messages[0]?.content).not.toContain(resolver.prefix);
     expect(requests[0]?.messages[0]?.content).not.toContain('Conversation Controller components');
     const last = requests[2]!;
     const resultText = last.messages.at(-1)!.content!;

@@ -1,3 +1,4 @@
+import { jobMessages } from '../ai/universalPrompt.js';
 import {textKey,termKey} from '../knowledge/paper/PaperSearchTerms.js';
 import {randomUUID} from 'node:crypto';
 import type {InferenceClient} from '../ai/types.js';
@@ -99,7 +100,7 @@ export class NLPlanner {
        const envelope={question:meaning.text,scope:request.scope??null,context,sources:request.sources??[],resolutions,obligations:meaning.obligations,catalog,admission:queries.admission(scope),...(diagnostics?{technicalRepair:diagnostics}:{})};
        const prompt=JSON.stringify(envelope);if(Buffer.byteLength(prompt)>this.policy.limits.maxModelBytes)throw new QuestionRefusal('unavailable','context-budget','The authorized planning context exceeds its byte budget. Narrow the selection or use a structured query.');
        let response:Awaited<ReturnType<InferenceClient['complete']>>;
-       try{response=await this.bounded(model.client.complete({model:model.model,messages:[{role:'system',content:this.policy.instructions},{role:'user',content:prompt}],tool_choice:'none',response_format:{type:'json_object'},temperature:0,max_tokens:this.policy.limits.maxOutputTokens,enableThinking:false}),Math.max(1,deadline-Date.now()),signal);}catch{if(signal?.aborted)throw new QuestionRefusal('unavailable','cancelled','The question was cancelled.');throw new QuestionRefusal('unavailable',Date.now()>=deadline?'planning-budget':'model-unavailable','The configured planner did not finish. No broader query was substituted.');}
+       try{response=await this.bounded(model.client.complete({model:model.model,messages:jobMessages(this.policy.instructions, prompt),tool_choice:'none',response_format:{type:'json_object'},temperature:0,max_tokens:this.policy.limits.maxOutputTokens,enableThinking:false}),Math.max(1,deadline-Date.now()),signal);}catch{if(signal?.aborted)throw new QuestionRefusal('unavailable','cancelled','The question was cancelled.');throw new QuestionRefusal('unavailable',Date.now()>=deadline?'planning-budget':'model-unavailable','The configured planner did not finish. No broader query was substituted.');}
        check();const text=response.choices[0]?.message.content;
        try{
         if(!text||Buffer.byteLength(text)>this.policy.limits.maxModelBytes)throw new Error('Model response is missing or exceeds its byte budget.');

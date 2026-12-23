@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 /**
  * REST handlers for AI-assisted ingestion analyze endpoint.
  *
@@ -359,10 +360,7 @@ export function createAiIngestionHandlers(
 
         const completionPromise = inferenceClient.complete({
           model,
-          messages: [
-            { role: 'system', content: 'You are a precise JSON generator. Output ONLY a single valid JSON object. No reasoning, no commentary, no markdown fences, no prose. Start your response with `{` and end with `}`.' },
-            { role: 'user', content: `${systemPrompt}\n\n/no_think\n\nRespond with ONLY the JSON object. Do not write a "Thinking Process" section. Do not write any text before or after the JSON. Begin your response with \`{\`.` },
-          ],
+          messages: jobMessages('You are a precise JSON generator. Output ONLY a single valid JSON object. No reasoning, no commentary, no markdown fences, no prose. Start your response with `{` and end with `}`.', `${systemPrompt}\n\n/no_think\n\nRespond with ONLY the JSON object. Do not write a "Thinking Process" section. Do not write any text before or after the JSON. Begin your response with \`{\`.`),
           temperature: 0,
           max_tokens: 8192,
           response_format: { type: 'json_object' },

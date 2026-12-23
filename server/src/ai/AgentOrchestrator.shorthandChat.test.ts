@@ -1,3 +1,4 @@
+import { permanentPrompt } from './universalPrompt.js';
 /**
  * SHORTHAND-CHAT — the run-chat shorthand acceptance suite (RED-first).
  *
@@ -916,7 +917,7 @@ actions:
         onEvent: e => events.push(e) });
       expect(inspect).toHaveBeenCalledTimes(enabled?1:0)
       if(enabled)expect(inspect.mock.calls[0]?.[0].sections.map((s:{source:string})=>s.source)).toEqual(
-        expect.arrayContaining(['material-system-rules.md','event-graph-agent.md','Corpus examples','Previous draft','User request']))
+        expect.arrayContaining(['Universal prompt','Accepted editor state','Compiler contract','Corpus examples','Previous draft','User request']))
       expect(result.success).toBe(true);
       expect(model.captured[0]?.max_tokens).toBeUndefined();
       expect(events).toContainEqual({ type: 'status', message: 'Model is thinking · 3 updates… 3s' });
@@ -1480,7 +1481,7 @@ it('keeps stale browser history and unrelated answers out of a task prompt', asy
 
 it.each(['event-editor', 'run-workspace'] as const)('uses a shorter compiler-only prefix for authorized %s drafts', async surface => {
   const { committedChat } = await import('./warm/ChatWarmup.js');
-  const model = stubModel([]);
+  const model = stubModel([{ toolCalls: [shorthandCall(ADD_DMEM_YAML)] }]);
   const agent = createAgentOrchestrator(model.client,
     { getToolDefinitions: () => [], executeTool: vi.fn() },
     { model: 'test-model', temperature: 0.1, maxTokens: 512 }, { maxTurns: 1 }, orchestratorDeps());
@@ -1489,15 +1490,17 @@ it.each(['event-editor', 'run-workspace'] as const)('uses a shorter compiler-onl
   const build = agent.buildPrefixRequest!;
   const legacy = await build({ surface, context: RUN_CHAT_REQUEST.context, forceDraftTool: true });
   const compact = await build({ surface, context, forceDraftTool: true });
-  const system = String(compact.messages[0]?.content);
-  expect(system).toContain('accepted-state-marker');
-  expect(system).toContain('LAB-plate-1');
-  expect(system).toContain('event_shorthand');
-  expect(system).toContain('Restore omitted facts');
-  expect(system).not.toContain('## Event Detail Schemas');
-  expect(system.length).toBeLessThan(String(legacy.messages[0]?.content).length - 20000);
+  expect(compact.messages[0]).toEqual({role:'system',content:permanentPrompt});
+  expect(compact.messages).toEqual(legacy.messages);
   expect(compact.tools).toEqual(legacy.tools);
   expect(compact.tool_choice).toEqual(legacy.tool_choice);
-  expect((await build({surface,context,forceDraftTool:true})).messages).toEqual(compact.messages);
-  expect(String((await build({surface,context,forceDraftTool:false})).messages[0]?.content)).toContain('## Event Detail Schemas');
+  expect((await build({surface,context,forceDraftTool:false})).messages[0]).toEqual(compact.messages[0]);
+  await agent.run({...RUN_CHAT_REQUEST,context,surface});
+  const sent = model.captured[0]!.messages;
+  expect(sent.filter(m=>m.role==='system')).toEqual([compact.messages[0]]);
+  const turn = sent.find(m=>m.role==='user')?.content;
+  expect(turn).toContain('accepted-state-marker');
+  expect(turn).toContain('LAB-plate-1');
+  expect(turn).toContain('event_shorthand');
+  expect(turn).not.toContain('## Event Detail Schemas');
 });

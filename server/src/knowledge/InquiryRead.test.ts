@@ -113,7 +113,7 @@ describe('Read-only project inquiry', () => {
     const previous = [{ prompt: chat.prompt, citations: ['rev'], text: 'Secret title', source: 'EXP-private' }];
     output([point]);
     await read('reader', { ...chat, previous, prompt: 'What was the objection?' });
-    const input = JSON.parse(String(complete.mock.calls[1]![0].messages[1]!.content));
+    const input = JSON.parse(String(complete.mock.calls[1]![0].messages[1]!.content).split('\n\n').at(-1)!);
     expect(input.previous).toEqual([{ prompt: chat.prompt, citations: ['rev'] }]);
     expect(JSON.stringify(input)).not.toMatch(/Secret title|EXP-private/);
     expect(await read('reader', { ...chat, through: 'b', previous })).toMatchObject({ error: 'INVALID_SCOPE' });

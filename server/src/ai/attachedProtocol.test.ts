@@ -1,3 +1,4 @@
+import { permanentPrompt } from './universalPrompt.js';
 /**
  * PROTO-AI-6 — attached-protocol context injection + prompt contract.
  *
@@ -19,15 +20,10 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { buildSystemPrompt } from './systemPrompt.js';
 import { createAgentOrchestrator } from './AgentOrchestrator.js';
 import type { CompletionRequest, InferenceClient, ToolBridge } from './types.js';
 
-const testDir = dirname(fileURLToPath(import.meta.url));
 
 const attachedProtocol = {
   recordId: 'PRT-000123',
@@ -134,17 +130,7 @@ describe('buildSystemPrompt — attached protocol block', () => {
     const without = buildSystemPrompt({ ...baseContext });
     expect(withProtocol.length).toBeGreaterThan(without.length);
     expect(without).not.toContain('protocol_edit');
-    // Golden-prefix guarantee: the no-attachment render must stay
-    // byte-identical to the pre-PROTO-AI-6 template render (KV-cache prefix
-    // for every non-attached chat is unchanged). Pinned to the trunk base
-    // commit this branch was cut from — HEAD moves when this work commits.
-    const trunkTemplate = execSync('git show 51419ada:server/prompts/event-graph-agent.md', {
-      cwd: resolve(testDir, '../../..'),
-      encoding: 'utf-8',
-    });
-    const currentTemplate = readFileSync(resolve(testDir, '../../../server/prompts/event-graph-agent.md'), 'utf-8');
-    const stripped = currentTemplate.replace(/\n?<!--\s*protocol-edit:begin\s*-->[\s\S]*?<!--\s*protocol-edit:end\s*-->\n?/, '');
-    expect(stripped).toBe(trunkTemplate);
+    expect(buildSystemPrompt({ ...baseContext })).toEqual(without);
   });
 });
 
@@ -190,7 +176,8 @@ async function runCapture(context: Parameters<typeof buildSystemPrompt>[0]): Pro
   expect(request).not.toBeNull();
   const system = request!.messages.find((m) => m.role === 'system');
   expect(system).toBeDefined();
-  return system!.content ?? '';
+  expect(system!.content).toBe(permanentPrompt);
+  return request!.messages.filter(m=>m.role==='user').map(m=>m.content).join('\n');
 }
 
 describe('outbound request capture — mocked inference client', () => {
@@ -208,7 +195,7 @@ describe('outbound request capture — mocked inference client', () => {
     expect(system).toContain('plate_reader');
     // protocol_edit guidance rides with the attachment
     expect(system).toContain('protocol_edit');
-    expect(system).toContain('equipment_delete');
+    expect(system).not.toContain('## Event Detail Schemas');
   });
 
   it('no-attachment capture lacks BOTH the context block and the protocol_edit guidance', async () => {

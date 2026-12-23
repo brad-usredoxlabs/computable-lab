@@ -1,3 +1,4 @@
+import { systemMessage } from '../../ai/universalPrompt.js';
 /**
  * Streaming handlers for the event-editor "Fix-it" side chat.
  *
@@ -875,11 +876,12 @@ async function synthesizeSpecAndFixture(args: {
   const seedDescription = await describeSeed(args.seed);
   // Single leading system message — vLLM rejects multiple system turns.
   const messages: ChatMessage[] = [
-    { role: 'system', content: `${SYNTHESIZE_SYSTEM_PROMPT}\n\n${seedDescription}` },
-    ...args.history.map((m) => ({ role: m.role, content: m.content } as ChatMessage)),
+    systemMessage(),
+    ...args.history.filter(m => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role, content: m.content } as ChatMessage)),
     {
       role: 'user',
       content:
+        `${SYNTHESIZE_SYSTEM_PROMPT}\n\n${seedDescription}\n\n` +
         'Now produce the JSON with "spec" and "fixture" keys as instructed. ' +
         'Include the exact failing prompt verbatim in fixture.input.prompt.',
     },
@@ -1809,9 +1811,9 @@ export function createEventEditorFixHandlers(
       // and the seed description go in together. Anything after the first
       // system message must be user/assistant.
       const messages: ChatMessage[] = [
-        { role: 'system', content: `${SYSTEM_PROMPT}\n\n${seedDescription}` },
-        ...body.history.map((m) => ({ role: m.role, content: m.content } as ChatMessage)),
-        { role: 'user', content: body.userMessage },
+        systemMessage(),
+        ...body.history.filter(m => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role, content: m.content } as ChatMessage)),
+        { role: 'user', content: `${SYSTEM_PROMPT}\n\n${seedDescription}\n\n${body.userMessage}` },
       ];
 
       try {

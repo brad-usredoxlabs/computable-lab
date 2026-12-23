@@ -8,7 +8,7 @@ import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
 import type {ComponentLifecycle} from '../agent-runtime/ComponentContinuation.js';
 
 const context={labwares:[],eventSummary:'No events.',availableVerbs:[]};
-it('gives forced-intent chat the compact registry with byte-identical warm/real grounding and no execution tools',async()=>{
+it('offers registry discovery without preloading the catalogue or execution tools',async()=>{
  const f=await recordHarness();
  try{
   const requests:CompletionRequest[]=[];
@@ -19,7 +19,7 @@ it('gives forced-intent chat the compact registry with byte-identical warm/real 
   expect(result.success).toBe(true);expect(result.events??[]).toEqual([]);
   const system=requests[0]?.messages.find(m=>m.role==='system')?.content;
   expect(system).toEqual(prefix.messages.find(m=>m.role==='system')?.content);
-  expect(system).toContain('paper-intake | Paper Intake | /literature/paper-intake');
+  expect(system).not.toContain('paper-intake | Paper Intake | /literature/paper-intake');
   expect(system).not.toContain('Conversation Controller components');
   expect(JSON.stringify(prefix.tools)).toContain('discover');
   expect(requests[0]?.tool_choice).toEqual({type:'function',function:{name:'agent_intent'}});
@@ -27,10 +27,16 @@ it('gives forced-intent chat the compact registry with byte-identical warm/real 
  }finally{await f.close();}
 });
 it('keeps chat available while explicitly refusing to invent availability after discovery failure',async()=>{
- const client={complete:vi.fn(),completeStream:vi.fn()} as InferenceClient;
+ const requests:CompletionRequest[]=[];
+ const client={complete:vi.fn(),completeStream:vi.fn(async function*(request:CompletionRequest){
+   requests.push(request);
+   yield {id:'answer',choices:[{index:0,delta:{content:'Unavailable'},finish_reason:'stop'}]};
+ })} as InferenceClient;
  const orchestrator=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{baseUrl:'http://fake',model:'test',temperature:0,maxTokens:512},{},{componentDiscovery:async()=>{throw new Error('registry broken');}});
  const prefix=await orchestrator.buildPrefixRequest!({context,surface:'event-editor'});
- expect(prefix.messages[0]?.content).toContain('Component discovery is unavailable.');
+ await orchestrator.run({context,surface:'event-editor',prompt:'Which components can help me?',forceDraftTool:true});
+ expect(requests[0]?.messages.find(m=>m.role==='user')?.content).toContain('Component discovery is unavailable.');
+ expect(prefix.messages[0]?.content).not.toContain('Component discovery is unavailable.');
  expect(prefix.messages[0]?.content).not.toContain('"installed":true');
 });
 it('grounds active dialogue with bounded adjacent metadata and identical warm/ordinary context, retaining completion outside the owner projection',async()=>{
@@ -44,7 +50,7 @@ it('grounds active dialogue with bounded adjacent metadata and identical warm/or
   expect((await orchestrator.run({context:native,surface:'analysis',prompt:'I saved the standard. Now I want to compare multiple samples!'})).success).toBe(true);
   expect(requests[0]!.messages[0]).toEqual(prefix.messages[0]);
   const system=String(requests[0]!.messages[0]!.content),all=requests[0]!.messages.map(m=>m.content).join('\n');
-  expect(system).toContain('"id":"gc-analysis"');expect(system).toContain('compare-multiple-samples');expect(system).toContain('"status":"ready"');
+  expect(all).toContain('"id":"gc-analysis"');expect(all).toContain('compare-multiple-samples');expect(all).toContain('"status":"ready"');
   const grounded=JSON.parse(await componentCatalogueGrounding(()=>discoverComponents(f.ctx),'gc-review',lifecycle)),adjacent=grounded.components.find((c:any)=>c.id==='gc-analysis');
   expect(adjacent).not.toHaveProperty('contract');expect(adjacent).not.toHaveProperty('nativeReview');expect(adjacent).not.toHaveProperty('outputs');
   expect(system).not.toContain('"id":"material-acquisition"');expect(all).toContain('FROZEN-REVISION');expect(all).toContain('"pendingReview":null');

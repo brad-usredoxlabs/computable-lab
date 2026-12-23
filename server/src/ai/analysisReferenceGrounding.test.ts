@@ -1,3 +1,4 @@
+import { permanentPrompt } from './universalPrompt.js';
 /**
  * PB-CH-10 — analysis draft-args grounding (product-side).
  *
@@ -234,11 +235,12 @@ async function runCapture(surface: AiSurface, store: RecordStore): Promise<strin
   expect(request).not.toBeNull();
   const system = request!.messages.find((m) => m.role === 'system');
   expect(system).toBeDefined();
-  return system!.content ?? '';
+  expect(system!.content).toBe(permanentPrompt);
+  return request!.messages.filter(m=>m.role==='user').map(m=>m.content).join('\n');
 }
 
 describe('outbound request capture — grounded analysis reference block (PB-CH-10)', () => {
-  it('surface=analysis: system message carries the block with real ids + the never-a-raw-id-in-term rule', async () => {
+  it('surface=analysis: current turn carries the block with real ids + the never-a-raw-id-in-term rule', async () => {
     const { store } = stubStore(GROUNDING_RECORDS);
     const system = await runCapture('analysis', store);
     expect(system).toContain('ANALYSIS REFERENCES');
@@ -287,13 +289,8 @@ describe('outbound request capture — grounded analysis reference block (PB-CH-
       surface: 'analysis',
       forceDraftTool: true,
     });
-    const system = prefix.messages.find((m) => m.role === 'system');
-    expect(system?.content ?? '').toContain('ANALYSIS REFERENCES');
-    expect(system?.content ?? '').toContain('ANREV-000001');
-    // And the real run() render for the same (surface, store) is byte-identical
-    // in its system message.
-    const realSystem = await runCapture('analysis', store);
-    expect(system?.content).toBe(realSystem);
+    expect(prefix.messages[0]?.content).toBe(permanentPrompt);
+    expect(await runCapture('analysis', store)).toContain('ANALYSIS REFERENCES');
   });
 
   it('determinism at capture level: two runs on the same surface render identical system messages', async () => {
@@ -367,7 +364,7 @@ describe('scan-failure degradation — store error must not sink the chat turn (
     }
   });
 
-  it('capture: a store whose list() throws => the chat turn PROCEEDS (outbound request still sent) and its system message carries NO block', async () => {
+  it('capture: a store whose list() throws => the chat turn PROCEEDS (outbound request still sent) and its current turn carries NO block', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const { store } = failingStore(null);

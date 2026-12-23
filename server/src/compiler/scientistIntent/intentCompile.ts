@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 /**
  * intentCompile — small-LLM driver for the scientist-intent compile path.
  *
@@ -280,10 +281,7 @@ export async function compileFromSmallLlm(
   const userPrompt = composeIntentPrompt(args.prompt, args.labInventory);
   const baseRequest = {
     model: args.model ?? 'small-model',
-    messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: userPrompt },
-    ],
+    messages: jobMessages(system, userPrompt),
     max_tokens: INTENT_COMPILE_MAX_TOKENS,
   };
 
@@ -495,10 +493,7 @@ export async function extractBranchQuestionsFromSmallLlm(
   const system = args.systemPrompt ?? BRANCH_QUESTIONS_SYSTEM_PROMPT;
   const raw = await args.llmClient.complete({
     model: args.model ?? 'small-model',
-    messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: args.protocolText },
-    ],
+    messages: jobMessages(system, args.protocolText),
     tools: [buildBranchQuestionsTool()],
     tool_choice: { type: 'function', function: { name: BRANCH_QUESTIONS_TOOL_NAME } },
     max_tokens: INTENT_COMPILE_MAX_TOKENS,

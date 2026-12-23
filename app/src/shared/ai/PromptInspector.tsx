@@ -50,6 +50,11 @@ function RequestView({capture, index}: {capture:PromptCapture; index:number}) {
     </div>
     {manual && <textarea aria-label="Request to copy" readOnly value={manual} rows={5}
       style={{width:'100%'}} onFocus={e=>e.currentTarget.select()} />}
+    {capture.accounting && <p>
+      {capture.accounting.version} · <code title={capture.accounting.digest}>{capture.accounting.digest.slice(0,12)}</code>
+      {' · '}{capture.accounting.requestBytes} bytes on wire · {capture.accounting.messagesBytes} message bytes
+      {' '}({capture.accounting.systemBytes} bytes of system text) · {capture.accounting.toolsBytes} tool bytes
+    </p>}
     <p>{capture.promptTokens == null ? 'Provider total unavailable.' : 'Total reported by the provider.'} Section estimates use four characters per token and exclude template overhead.</p>
     {sections.map((section, i) => <details key={i}>
       <summary style={{cursor:'pointer'}}>{section.source} · ≈{section.estimatedTokens} tokens</summary>

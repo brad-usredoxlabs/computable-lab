@@ -1,3 +1,4 @@
+import { jobMessages } from './universalPrompt.js';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -351,10 +352,7 @@ export function createSurfaceDiscovery(
       enableThinking: false,
       temperature: 0,
       max_tokens: routing.maxTokens,
-      messages: [
-        { role: 'system', content: routing.instruction + '\n' + JSON.stringify(routes) },
-        { role: 'user', content: prompt },
-      ],
+      messages: jobMessages(routing.instruction + '\n' + JSON.stringify(routes), prompt),
       response_format: {
         type: 'json_schema',
         json_schema: {
