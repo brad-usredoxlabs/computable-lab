@@ -167,3 +167,17 @@ Start measurement and test classification during Phase 5. Discovery and persiste
 Keep tests for authorization, provenance, compiler correctness, state isolation, consent and native receipts. Replace assertions about historical phrases with checks of observable outcomes and effective request contents. Remove obsolete tests with the code they protected and document their disposition. Never raise a budget to hide an instruction regression.
 
 Record the release revision, covered surfaces, measured results and open gaps for each phase. A failed rollout can revert to a known release. Do not retain a permanent second prompt architecture. The final acceptance question is whether a scientist can finish the requested work accurately, with the necessary decisions under their control.
+
+## Phase 5 integration evidence
+
+Revision `13c3189b9` introduced [cl-interactive-v1](../server/src/ai/universalPrompt.ts) for interactive chat, warmup, navigation, planning, repair, review and specialized authoring and inquiry calls. Job instructions and inputs travel separately from the shared system message. The local inspector reports the prompt digest, system text bytes, serialized messages (including the system message), tool definitions and total request bytes. These counts overlap. Use provider input usage for the total token count when available.
+
+The active `computable-qwen4-35b` profile (`qwen4-35b-a3b-ud-q2_k_xl`) reported **127 input tokens** for the shared prompt, provider framing and a “Reply OK” probe together. Its tokenizer endpoint returned HTTP 404, so the separate framing cost remains unknown. Real requests also carry task data and may include tools and history. Other tokenizers and comparative cold and warm private corpus performance remain unqualified.
+
+Run from `server/` with Node 22.18 or later and a local configuration. Omit profile names to use the active profile. The probe sends no conversation data and exits unsuccessfully at 500 tokens or more.
+
+```sh
+node scripts/qualify-prompt.mjs "$CONFIG" computable-qwen4-35b
+```
+
+Focused checks passed 301 server tests and one inspector UI test. One opt-in live benchmark was skipped. The server type check passed.
