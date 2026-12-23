@@ -353,12 +353,19 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           const turn=state.tasks.flatMap(t=>[t.chatTurn,...t.turns??[]]).find(t=>t?.delivery?.deliveryId===message.id)
           if(!turn)return null
           const delivery=turn.delivery
+          const derived=delivery?.result.derivations
           const rejected=delivery?.result.shorthandRejections
           const canRetry=turn===settledTurn && activeTask===displayedTask && !!activeTask &&
             turn.phase==='failed' && !turn.actionId && !activeTask.currentActionId &&
             !selection?.through && chat.messages.at(-1)?.id===message.id
           const examples=turn.capture?.examples
           return <>
+            {!!derived?.length && <details className="chat-log-intent-card">
+              <summary>Restored fields ({derived.length})</summary>
+              <ul>{derived.map(field=><li key={field.path}>
+                <code>{field.path}</code> = {field.value} · {field.input} ({field.rule})
+              </li>)}</ul>
+            </details>}
             {delivery && !!rejected?.length && <div className="chat-log-intent-card">
               <details>
                 <summary>Rejected drafts ({rejected.length}) · regression candidate</summary>

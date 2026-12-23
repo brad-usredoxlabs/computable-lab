@@ -110,6 +110,17 @@ export class ObjectiveLoop implements ObjectivePrompt {
     else if (result.refusal) outcome = { status: 'blocked' }
     else if (result.clarification || result.clarificationRequests?.length || result.clarificationNeeded)
       outcome = { status: 'waiting' }
+    else if (expected === 'preview' && intent === 'event_shorthand' && !result.events?.length &&
+      !(review?.graphDraft?.status === 'proposal' && review.graphDraft.graph.events.length)) {
+      outcome = {status:'blocked'}
+      this.pauseReason = 'Event preview incomplete. No editable events were generated. Revise the draft to continue.'
+    }
+    // An explanation can follow a preview without authorizing any write.
+    else if (!boundary && expected === 'preview' && intent === 'event_shorthand' &&
+      result.events?.length && result.shorthand && result.shorthand.length<=8000 &&
+      this.checks?.[this.index+1]==='answer' && this.index+2===this.steps.length &&
+      !review?.requirements.some(r=>r.requiredFor==='current-request'))
+      outcome = {status:'drafted',draft:result.shorthand}
     else if (
       boundary ||
       result.events?.length ||
@@ -141,7 +152,7 @@ export class ObjectiveLoop implements ObjectivePrompt {
       outcome = output.length <= 3000 ? { status: 'answered', output } : { status: 'review' }
     else if (
       intent === 'event_shorthand' &&
-      (!expected || expected === 'preview') &&
+      !expected &&
       review &&
       review.containers?.length &&
       result.shorthand &&

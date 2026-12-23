@@ -1,3 +1,5 @@
+import { reconcileProposal, type Derivation } from './compilerFeedback.js';
+import { revisionBudget, recoveryMessage } from './shorthandRepair.js';
 import { taskInferenceSignal } from './taskInference.js';
 import { retrieve, retrievalTools } from './discoveryReads.js';
 import { attempt, clarify, isolatedMessages, repairParts, restrictIntent, type JobKind } from './inferenceJob.js';
@@ -1778,8 +1780,8 @@ export function createAgentOrchestrator(
       const onDeck = isDeckSurface(surface) || context[projectUse]?.onDeck === true;
       const markBlockedPreview = (result: AgentResult) => {
         const review = result.requirementsReview;
-        if (!onDeck || review?.intendedUse !== 'design' || result.events?.length ||
-            review.graphDraft?.status === 'proposal' || !result.proseDeliverable) return;
+        if ((!onDeck && context[projectUse]?.planning?.objective?.check!=='preview') || review?.intendedUse !== 'design' || result.events?.length ||
+            (review.graphDraft?.status === 'proposal' && review.graphDraft.graph.events.length) || !result.proseDeliverable) return;
         delete result.proseDeliverable;
         const reason = review.graphDraft?.status === 'blocked' ? review.graphDraft.reason : result.notes?.[0];
         result.clarificationNeeded = 'Event preview incomplete. '+(reason || 'No editable events were generated.');
@@ -1788,9 +1790,7 @@ export function createAgentOrchestrator(
       };
       const model = inferenceConfig.model;
       /**
-       * SHORTHAND-CHAT run-scoped state. The raw-events refusal and the
-       * malformed-shorthand re-ask each get ONE re-ask per run (re-ask once,
-       * then an honest failure — never a silent repair). Membership of the
+       * SHORTHAND-CHAT run-scoped state. Membership of the
        * shorthand surfaces is DATA (config/drafting/shorthand-drafting.yaml).
        */
       const projectReturn = surfaceName==='analysis' && projectJourneyResume.has(context);
@@ -1800,17 +1800,19 @@ export function createAgentOrchestrator(
       // the compliance arm and the coerce anti-echo clause both read it.
       const compliancePolicy = loadForcedToolCompliancePolicy(forcedToolCompliancePolicyPath ?? defaultForcedToolCompliancePolicyPath);
       let eventGraphRefusalAsked = false;
-      const repair = new ShorthandRepair();
+      const repair = new ShorthandRepair(revisionBudget(chatScope?.job));
+      const inputs = [chatScope?.job?.original ?? prompt, ...(chatScope?.job?.statements ?? []).map(s => s.text)];
+      if (chatScope?.job?.original) inputs.push(prompt);
+      const answers = context[projectUse]?.answerTurns ?? (chatScope?.job?.confirmed?.length ? [chatScope.job.confirmed] : []);
       let nextRepairModel: string | undefined;
-      // L2-SUITE-A-uifix2 FIX2 (D4): the EMPTY-shorthand re-ask (distinct from
-      // the repair loop, which is the schema-REJECTION re-ask). The on-box
+      // Empty documents share the revision repair allowance. The on-box
       // model sometimes emits intent=event_shorthand with NO shorthand YAML at
       // all (junk envelope keys or a bare clarification). That model-output
       // gap degrades honestly: a model-carried clarification becomes the
       // answerable card (the model chose to ask), and otherwise ONE contract-
       // quoting repair re-ask, then the honest last-resort failure.
       let emptyShorthandRepairAsked = false;
-      let compositionRepairAsked = false;
+
       const draftingPolicy = shorthandSurface || context[projectUse]?.preview ? loadShorthandDraftingPolicy() : null;
       const compositionDrafting = shorthandSurface ? draftingPolicy?.compositionDrafting : undefined;
       const conversationKey = deriveContextCacheKey(surface, context);
@@ -1966,11 +1968,23 @@ export function createAgentOrchestrator(
           // CONSULTED (a real splice ran) — the synthesized no-splice recompile
           // branch must not log the folded line (nothing was folded there).
           const spliceFoldConsulted = foldAnswers.length > 0;
-          const folded = spliceFoldConsulted
+          let folded = spliceFoldConsulted
             ? foldAnswersIntoShorthand(held, foldAnswers)
             : readingAnswers.length > 0
               ? { yaml: held.yaml, doc: structuredClone(held.doc), answeredSlots: [] as AnsweredSlot[], bindings: [] as AcceptedShorthandBinding[] }
               : null;
+          let foldDerivations:Derivation[]=[];
+          if (folded && chatScope?.job?.original) {
+            const check = reconcileProposal(folded.doc,inputs,answers);
+            if (check.diagnostics.length) folded=null;
+            else if (check.derived.length) {
+              const yaml=stringifyShorthandYaml(check.proposal);
+              try {
+                folded={...folded,yaml,doc:parseShorthandForChat(yaml)};
+                foldDerivations=check.derived;
+              } catch { folded=null; } // Existing failed-fold path requests a fresh extraction.
+            }
+          }
           if (folded) {
             // REVISE-GHOST-1 (OQ-1 ruling): the fold's accepted {label, ref}
             // bindings join the conversation's active-proposal bindings (the
@@ -2177,6 +2191,7 @@ export function createAgentOrchestrator(
                   canonicalLabels: foldCanonicalLabels,
                 },
               );
+              if (foldDerivations.length) foldResult.derivations=foldDerivations;
               const foldElapsed = Date.now() - t0;
               const foldSummary: AgentSummary = {
                 traceId: tid, surface: surfaceName, model, success: foldResult.success, elapsedMs: foldElapsed,
@@ -2364,7 +2379,6 @@ export function createAgentOrchestrator(
       ];
       resolvedMentionsCount = resolvedMentions.length;
       const resolvedContextMessage = buildResolvedContextMessage(resolvedMentions);
-      
       // New: route through chatbot-compile pipeline
       const ctxMentions = Array.isArray(context?.mentions) ? context.mentions : undefined;
       const ctxLabwares = Array.isArray(context?.labwares) ? context.labwares : undefined;
@@ -2763,7 +2777,6 @@ export function createAgentOrchestrator(
       // targets non-empty prose non-compliance — a different class).
       let degenerateRetryConsumed = false;
       let degenerateRecoveryLogged = false;
-      let transitionCorrectionUsed = false;
       let requiredIntent: string | undefined;
       const startRepair=(diagnostic:string, intent?:string, rejected?:string)=>{
         kind='repair';
@@ -3144,8 +3157,8 @@ export function createAgentOrchestrator(
               const proposal=transitionArgs.transition,id=proposal?.transitionId;
               if(Object.keys(transitionArgs).some(key=>!['intent','transition','text'].includes(key))||!proposal||typeof proposal!=='object'||Array.isArray(proposal)||Object.keys(proposal).some(key=>key!=='transitionId')||typeof id!=='string'||!componentTransitionIds(context).includes(id)||transitionArgs.text!==undefined&&(typeof transitionArgs.text!=='string'||!transitionArgs.text.trim())){
                 const diagnostic={error:'Invalid component transition envelope. No task was changed.',receivedKeys:Object.keys(transitionArgs),transitionKeys:proposal&&typeof proposal==='object'?Object.keys(proposal):[],allowedTransitionIds:componentTransitionIds(context),requiredEnvelope:{intent:'component_transition',transition:{transitionId:'one allowedTransitionId'}},instruction:'Return exactly this envelope using an allowed transitionId. Omit optional text if empty. Do not include a proposal, route, actor or source references.'};
-                if(!transitionCorrectionUsed&&diagnostic.allowedTransitionIds.length&&turn+1<effectiveMaxTurns){
-                  transitionCorrectionUsed=true;startRepair(JSON.stringify(diagnostic),'component_transition',nativeMessage.tool_calls[0]!.function.arguments);totalToolCalls++;turnToolStats.push({name:AGENT_INTENT_TOOL_NAME,durationMs:0,success:false});onEvent?.({type:'status',message:'Correcting the declared transition request…'});turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});continue;
+                if(diagnostic.allowedTransitionIds.length && turn+1<effectiveMaxTurns && repair.budget.reserve(nativeMessage.tool_calls[0]!.function.arguments,[JSON.stringify(diagnostic)])){
+                  startRepair(JSON.stringify(diagnostic),'component_transition',nativeMessage.tool_calls[0]!.function.arguments);totalToolCalls++;turnToolStats.push({name:AGENT_INTENT_TOOL_NAME,durationMs:0,success:false});onEvent?.({type:'status',message:'Correcting the declared transition request…'});turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});continue;
                 }
                 return finishNative({success:false,error:'Choose a ready declared component transition. No task was changed.',usage:nativeUsage});
               }
@@ -3436,7 +3449,7 @@ export function createAgentOrchestrator(
             // fresh-request rule: a repeat prompt with no clarification
             // answers is a NEW drafting request; answering with your prior
             // summary is not a drafting action.
-            if(forcedToolComplianceAttempts<complianceEntry.maxRetries && turn+1<effectiveMaxTurns) {
+            if(forcedToolComplianceAttempts<complianceEntry.maxRetries && turn+1<effectiveMaxTurns && repair.budget.reserve(String(choice.message.content??''),[complianceEntry.nudge])) {
               forcedToolComplianceAttempts++;
               startRepair(complianceEntry.nudge,requiredIntent);
               onEvent?.({type:'status',message:complianceEntry.retryStatus});
@@ -3454,6 +3467,7 @@ export function createAgentOrchestrator(
             message: `${COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME} was not emitted natively; asking AI for compiler arguments…`,
           });
           try {
+            if(!repair.budget.reserve(String(choice.message.content??''),['forced-json'])) return {success:false,error:recoveryMessage};
             const coerceStart = Date.now();
             const coerceResponse = await awaitWithHeartbeat(
               inferenceClient.complete(auxiliary('repair · Forced JSON fallback',{
@@ -3734,7 +3748,6 @@ export function createAgentOrchestrator(
             }
           }
           const elapsed = Date.now() - t0;
-          
           // Record final turn stats
           const turnDuration = Date.now() - turnStart;
           turnStats.push({
@@ -3745,7 +3758,6 @@ export function createAgentOrchestrator(
             completionTokens: response.usage?.completion_tokens ?? 0,
             tools: turnToolStats,
           });
-          
           // Emit summary
           const summary: AgentSummary = {
             traceId: tid,
@@ -3766,7 +3778,6 @@ export function createAgentOrchestrator(
           };
           if (result.error) summary.error = result.error;
           logAgentSummary(tid, summary);
-          
           if (!result.success) {
             const preview = typeof assistantMsg.content === 'string'
               ? assistantMsg.content.replace(/\s+/g, ' ').slice(0, 400)
@@ -3832,7 +3843,7 @@ export function createAgentOrchestrator(
               const fidelity = validation?.valid ? sequenceRequestDiagnostics(sequenceAction, prompt) : [];
               if (!validation?.valid || fidelity.length) {
                 const errors=fidelity.length?fidelity.map(e=>`${e.path}: ${e.message}`):validation?.errors?.map(e=>`${e.path}: ${e.message}`)??['Sequence actions are not configured.'];
-                if(validation && forcedToolComplianceAttempts<2 && turn+1<effectiveMaxTurns) {
+                if(validation && turn+1<effectiveMaxTurns && repair.budget.reserve(rawToolArguments,errors)) {
                   forcedToolComplianceAttempts++;
                   onEvent?.({type:'status',message:'Correcting the proposed sequence action…'});
                   onEvent?.({type:'tool_result',toolName:submitCall.function.name,success:false,durationMs:0});
@@ -3865,7 +3876,9 @@ export function createAgentOrchestrator(
             if (agentIntent.intent === 'event_shorthand' || answerQuestions.length) {
               let shorthandYaml = agentIntent.shorthand ?? '';
               const elapsedSh = () => Date.now() - t0;
+              let derivations:Derivation[]=[];
               const shorthandSummary = (res: AgentResult): void => {
+                if (derivations.length) res.derivations=derivations;
                 if (repair.attempts.length) res.shorthandRejections = repair.attempts;
                 const elapsed = elapsedSh();
                 const summary: AgentSummary = {
@@ -3922,7 +3935,7 @@ export function createAgentOrchestrator(
                   shorthandSummary(cardResult);
                   return cardResult;
                 }
-                if (!emptyShorthandRepairAsked && turn + 1 < effectiveMaxTurns) {
+                if (!emptyShorthandRepairAsked && turn + 1 < effectiveMaxTurns && repair.budget.reserve('', ['empty draft'])) {
                   emptyShorthandRepairAsked = true;
                   onEvent?.({ type: 'status', message: 'The draft document came back empty; asking the AI to re-emit it…' });
                   startRepair(emptyShorthandRepairPrompt(effectivePrompt),'event_shorthand');
@@ -3960,7 +3973,7 @@ export function createAgentOrchestrator(
                 }
                 const malformedResult: AgentResult = {
                   success: false,
-                  error: failure?.error ?? 'The shorthand document could not be parsed.',
+                  error: failure?.error ?? recoveryMessage,
                 };
                 shorthandSummary(malformedResult);
                 return malformedResult;
@@ -4015,22 +4028,34 @@ export function createAgentOrchestrator(
               // + goldens stay byte-identical BY CONSTRUCTION (R1.7): this
               // is the AI path upstream of the compile; no MANIFEST treeState
               // pin is touched.
-              // Skip demotion on the fallback answer-turn: the model re-extracted
-              // quantities in response to a clarification re-ask — trust them.
+              // Check submitted fields before demotion so contradictions cannot disappear.
+              const coverage=reconcileProposal(shorthandDoc,inputs,answers);
               const demotion = fallbackCarryIntentId
                 ? { doc: shorthandDoc, demoted: [], notes: [] }
-                : demoteUnstatedQuantities(shorthandDoc, effectivePrompt, context[projectUse]?.answerTurns);
-              if (demotion.doc !== shorthandDoc) {
-                shorthandDoc = demotion.doc;
-                shorthandYaml = stringifyShorthandYaml({
-                  intentId: shorthandDoc.intentId,
-                  ...(typeof shorthandDoc.sourcePrompt === 'string'
-                    ? { sourcePrompt: shorthandDoc.sourcePrompt }
-                    : {}),
-                  actions: shorthandDoc.actions,
-                  unresolved: shorthandDoc.unresolved,
-                });
-                shorthandDoc = parseShorthandForChat(shorthandYaml);
+                : demoteUnstatedQuantities(shorthandDoc, inputs.join('\n'), answers);
+              const normalized=demotion.doc===shorthandDoc ? coverage : reconcileProposal(demotion.doc,inputs,answers);
+              derivations=normalized.derived;
+              for(const fact of coverage.derived) if(!derivations.some(d=>d.path===fact.path)) derivations.push(fact);
+              if (demotion.doc !== shorthandDoc || derivations.length || coverage.diagnostics.length) {
+                const diagnostics=coverage.diagnostics;
+                const {intentId,sourcePrompt,actions,unresolved}=normalized.proposal;
+                const candidate=stringifyShorthandYaml({intentId,sourcePrompt,actions,unresolved});
+                if(!diagnostics.length) {
+                  try { shorthandDoc=parseShorthandForChat(candidate); }
+                  catch(error) { diagnostics.push(error instanceof Error?error.message:'Invalid normalized proposal'); }
+                }
+                if(diagnostics.length) {
+                  repair.attempts.push({draft:shorthandYaml,diagnostics,model:turnModel});
+                  onEvent?.({type:'tool_result',toolName:submitCall.function.name,success:false,durationMs:0});
+                  if(turn+1<effectiveMaxTurns && repair.budget.reserve(shorthandYaml,diagnostics)){
+                    startRepair(diagnostics.join('\n'),'event_shorthand',shorthandYaml);
+                    continue;
+                  }
+                  const blocked:AgentResult={success:false,error:recoveryMessage};
+                  shorthandSummary(blocked);
+                  return blocked;
+                }
+                shorthandYaml=candidate;
                 for (const note of demotion.notes) {
                   extraSubmissionNotes.push(note);
                   console.log(`[agent ${tid}] ${note}`);
@@ -4099,8 +4124,9 @@ export function createAgentOrchestrator(
                     Array.isArray(repairContext[path]) && (repairContext[path] as unknown[]).length > 0)));
               if (extractionFaults && extractionFaults.length > 0) {
                 onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: false, durationMs: 0 });
-                if (!compositionRepairAsked && turn + 1 < effectiveMaxTurns) {
-                  compositionRepairAsked = true;
+                const diagnostics=extractionFaults.map(f=>JSON.stringify(f));
+                repair.attempts.push({draft:shorthandYaml, diagnostics, model:turnModel});
+                if (turn + 1 < effectiveMaxTurns && repair.budget.reserve(shorthandYaml,diagnostics)) {
                   onEvent?.({ type: 'status', message: compositionDrafting!.status });
                   startRepair([
                     compositionDrafting!.repairInstruction, compositionDrafting!.guidance,
@@ -4111,7 +4137,7 @@ export function createAgentOrchestrator(
                   ].join('\n\n'),'event_shorthand');
                   continue;
                 }
-                const failed: AgentResult = { success: false, error: compositionDrafting!.failure, shorthand: shorthandYaml };
+                const failed: AgentResult = { success: false, error: recoveryMessage };
                 shorthandSummary(failed);
                 return failed;
               }
@@ -4251,7 +4277,7 @@ export function createAgentOrchestrator(
             // moves.
             if (shorthandSurface && agentIntent.intent === 'event_graph') {
               onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: false, durationMs: 0 });
-              if (!eventGraphRefusalAsked) {
+              if (!eventGraphRefusalAsked && repair.budget.reserve(rawToolArguments,['wrong output contract'])) {
                 eventGraphRefusalAsked = true;
                 onEvent?.({ type: 'status', message: 'Event drafting on this surface goes through the scientist-intent shorthand; the raw event draft was refused. Asking the AI for a shorthand document…' });
                 console.warn(`[agent ${tid}] refused raw event_graph on shorthand surface ${surfaceName}; re-asking for shorthand`);
@@ -5871,7 +5897,6 @@ export function createAgentOrchestrator(
       // Max turns exceeded
       const elapsed = Date.now() - t0;
       console.warn(`[agent ${tid}] done success=false reason=max_turns turns=${maxTurns} toolCalls=${totalToolCalls} elapsedMs=${elapsed}`);
-      
       // Emit summary
       const summary: AgentSummary = {
         traceId: tid,
@@ -5892,7 +5917,6 @@ export function createAgentOrchestrator(
       };
       summary.error = `Agent did not converge after ${maxTurns} turns`;
       logAgentSummary(tid, summary);
-      
       return {
         success: false,
         error: `Agent did not converge after ${maxTurns} turns`,

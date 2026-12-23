@@ -1,3 +1,4 @@
+import { parseShorthandForChat } from "./shorthandChat.js";
 import { permanentPrompt } from './universalPrompt.js';
 /**
  * SHORTHAND-CHAT — the run-chat shorthand acceptance suite (RED-first).
@@ -524,11 +525,11 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
     const result = await orchestrator.run({ ...RUN_CHAT_REQUEST });
     expect(model.callCount()).toBe(2);
     expect(result.shorthandRejections).toHaveLength(2);
-    expect(result.error).toContain('/actions/0/action');
+    expect(result.shorthandRejections?.[1]?.diagnostics.join(' ')).toContain('/actions/0/action');
     expect(result.shorthand).toBeUndefined();
     expect(result.success).toBe(false);
     expect(result.events ?? []).toHaveLength(0);
-    expect(String(result.error)).toMatch(/scientist-intent/i);
+    expect(String(result.error)).toMatch(/Retry draft/);
   });
 
   it('the 422-class round-trip: needs-clarification rides the chat clarification channel VERBATIM', async () => {
@@ -1568,4 +1569,31 @@ it('blocks an undeclared tool on a read-only objective before dispatch',async()=
   const result=await agent.run({...RUN_CHAT_REQUEST,context:{...RUN_CHAT_REQUEST.context,[projectUse]:{planning}}});
   expect(result).toMatchObject({success:false,error:expect.stringContaining('outside the current job')});
   expect(executeTool).not.toHaveBeenCalled();
+});
+
+it('restores the named count after reload without carrying it to a replacement task with the same question ID', async()=>{
+  const {committedChat}=await import('./warm/ChatWarmup.js');
+  const {taskFacts}=await import('../agent-runtime/TaskFacts.js');
+  const yaml=JSON.stringify({intentId:'scoped',actions:[
+    {action:'add_material',material:'blue beads',labware:'Plate'},
+    {action:'serial_dilution',labware:'Plate'}
+  ]});
+  const model=stubModel([{toolCalls:[shorthandCall(yaml)]},{toolCalls:[shorthandCall(yaml)]}]);
+  const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+    {model:'test-model'},{maxTurns:3},orchestratorDeps());
+  for(const [taskId,original,value] of [['old','Each well will have 30,000 blue beads.','47 uL'],['new','Review the layout.','51 uL']] as const){
+    const stored=JSON.parse(JSON.stringify({taskId,prompt:original,chatTurn:{messageId:'first',sources:[]},
+      turns:[{messageId:'reply',sources:[],answers:[{requestId:'size',question:'What volume per well should the dilution series use?',value}]}]}));
+    const confirmed=[...taskFacts(stored).confirmed.values()];
+    const result=await agent.run({...RUN_CHAT_REQUEST,prompt:'Use the size provided.',context:{...RUN_CHAT_REQUEST.context,
+      [committedChat]:{actor:'user',conversationId:'shared',taskId,access:'acl',history:[],
+        job:{kind:'revise',original,turn:'reply',revision:4,requestId:'request',confirmed}}}});
+    expect(result.clarificationRequests?.length).toBeGreaterThan(0);
+    const parsed=parseShorthandForChat(result.shorthand!);
+    expect(parsed.actions[0]).not.toHaveProperty('volumeUl');
+    expect(parsed.actions[1]).toMatchObject({volumeUl:parseInt(value)});
+    if(taskId==='old') expect(parsed.actions[0]).toMatchObject({count:30000});
+    else expect(parsed.actions[0]).not.toHaveProperty('count');
+  }
+  expect(model.callCount()).toBe(2);
 });

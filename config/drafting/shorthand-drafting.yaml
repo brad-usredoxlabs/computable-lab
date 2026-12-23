@@ -173,3 +173,6 @@ quantityAnswerPatterns:
     points:
       question: '\bdilution[ -](?:points?\b|steps?\s*\(points?\))|^What value should the draft use for points\?$'
       answer: '^(\d+)(?:\s+(?:dilution\s+)?points?)?$'
+    volumeUl:
+      question: '^(?:what|which) (?:final )?volume per well should the dilution series use\s*(?:\([^)]*?[µμu]l\))?\?$'
+      answer: '^(\d+(?:\.\d+)?)\s*[µμu]l$'

@@ -313,7 +313,12 @@ export class ChatTaskService {
          break
        }
        if(!more){
-         if(preview && capture.objectives?.at(-1)?.status==='answered'){
+         if(preview && !result.success && capture.objectives?.at(-1)?.status==='failed'){
+           const reason=result.error || 'The final objective could not be completed.';
+           result={...preview,notes:[...(preview.notes??[]),'Partial result. '+reason],
+             ...(result.shorthandRejections?{shorthandRejections:result.shorthandRejections}:{})};
+           streamedAnswer=result.notes!.join('\n')
+         } else if(preview && capture.objectives?.at(-1)?.status==='answered'){
            result={...preview,notes:[...(preview.notes??[]),answer.trim()]}
            streamedAnswer=result.notes!.join('\n')
          }

@@ -7,9 +7,10 @@ const steps = ['Inspect', 'Draft', 'Review']
 const capture = (): NonNullable<ChatTurn['capture']> => ({ tools: [] })
 const draft: AgentResult = {
   success: true,
-  proseDeliverable: true,
+
   shorthand: 'sample draft',
-  events: [],
+  events: [{eventId:'sample',event_type:'sample',verb:'sample',vocabPackId:'general',details:{},
+      provenance:{actor:'ai-agent',timestamp:'2026-01-01T00:00:00Z',method:'automated',actionGroupId:'draft'}}],
   requirementsReview: {
     operation: 'project-preview',
     intendedUse: 'design',
@@ -77,4 +78,13 @@ it('delivers a final summary that repeats a concise finding without another call
   expect(loop.finish({ success: true }, 'Green and blue', 'answer', false)).toBe(false)
   expect(data.objectives?.at(-1)?.status).toBe('answered')
   expect(loop.pauseReason).toBe('')
+})
+
+it('blocks an empty event preview before the summary can claim completion',()=>{
+  const data=capture(),loop=new ObjectiveLoop('Preview then report',data,vi.fn())
+  loop.checks=['preview','answer']
+  loop.begin(['Preview','Report'])
+  expect(loop.finish({...draft,events:[],proseDeliverable:true},'Ready','event_shorthand',false)).toBe(false)
+  expect(data.objectives?.[0]?.status).toBe('blocked')
+  expect(loop.pauseReason).toContain('incomplete')
 })

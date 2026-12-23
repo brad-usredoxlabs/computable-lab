@@ -587,6 +587,7 @@ it('starts fresh when a pending project request is repeated and keeps ordinary r
 
 it('keeps rejected drafts separate and retries the latest failed turn with its paired answers', async () => {
   const delivery={deliveryId:'reply',prompt:'Use the answers',result:{success:false,
+    derivations:[{path:'/actions/0/count',value:32,input:'sample',rule:'explicit-count-per-destination'}],
     shorthandRejections:[{model:'local',draft:'invalid draft',diagnostics:['/actions/0 test detail']}]}}
   const task={taskId:'t',context:{},turns:[{phase:'failed',delivery,answers:[{requestId:'width',value:'32'}]}]}
   const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
@@ -595,6 +596,8 @@ it('keeps rejected drafts separate and retries the latest failed turn with its p
   try {
     const chat=stubChat({threadId:'thread-a',messages:[message('reply','assistant')]})
     render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    fireEvent.click(await screen.findByText(/Restored fields/))
+    expect(screen.getByText('/actions/0/count')).toBeTruthy()
     fireEvent.click(await screen.findByText(/Rejected drafts/))
     expect(screen.getByText('invalid draft')).toBeTruthy()
     expect(screen.queryByTestId('chat-log-intent-card-body')).toBeNull()

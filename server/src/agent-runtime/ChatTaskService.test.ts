@@ -404,7 +404,7 @@ it('rechecks the conversation study after revocation even on a blank workspace',
  } finally {deny.mockRestore()}
 });
 
-it('keeps the compiled preview when a later objective summarizes it and avoids replaying a delivered turn',async()=>{
+it.each([true,false])('retains the native preview when the summary succeeds or fails and replays once (success %s)',async(ok)=>{
  const {projectUse}=await import('./ScientificIntent.js')
  const f=await recordHarness()
  fixtures.push(f)
@@ -425,17 +425,19 @@ it('keeps the compiled preview when a later objective summarizes it and avoids r
    const prompt=planning.begin(steps)
    if(++calls===1){
      forward!({type:'tool_call',toolName:'agent_intent',args:{intent:'event_shorthand',intendedUse:'design'}})
-     return {success:true,events:[],proseDeliverable:true,shorthand:'Layout A',notes:['Draft only.'],
+     return {success:true,events:[{eventId:'sample',event_type:'sample',verb:'sample',vocabPackId:'general',details:{},
+      provenance:{actor:'ai-agent',timestamp:'2026-01-01T00:00:00Z',method:'automated',actionGroupId:'draft'}}],shorthand:'Layout A',notes:['Draft only.'],
        requirementsReview:{operation:'project-preview',intendedUse:'design',requirements:[],
          containers:[{id:'a',label:'Sample',mentions:[]}]}}
    }
    expect(scope.priorDraft).toBe('Layout A')
    expect(prompt).toContain('Layout A')
    forward!({type:'tool_call',toolName:'agent_intent',args:{intent:'answer'}})
+   if(!ok)return {success:false,error:'Summary unavailable.'}
    forward!({type:'text_delta',delta:'Summary'})
    return {success:true}
  },vi.fn())
- expect(await send()).toMatchObject({shorthand:'Layout A',notes:['Draft only.','Summary'],events:[]})
+ expect(await send()).toMatchObject({shorthand:'Layout A',notes:['Draft only.',ok?'Summary':'Partial result. Summary unavailable.'],events:[{eventId:'sample'}]})
  expect(await send()).toMatchObject({shorthand:'Layout A'})
  expect(calls).toBe(2)
 })

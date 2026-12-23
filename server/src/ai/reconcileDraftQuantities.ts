@@ -335,3 +335,21 @@ export function reconcileDraftQuantities(events: readonly unknown[], prompts: re
 
   return { events: out, notes };
 }
+
+// Accept only explicit per-destination statements with an exact material name.
+// A concentration, a nearby number or an example is not an absolute count.
+export function destinationCounts(words:string) {
+  const counts=new Map<string,number[]>();
+  for(const match of words.matchAll(new RegExp(tokenRe.source,'gi'))) {
+    const before=words.slice(0,match.index).split(/[.!?;\n]/).at(-1)!.trim();
+    const after=words.slice(match.index!+match[0].length);
+    if (!COUNT_WORD_RE.test(match[2]!.toLowerCase()) || isVolumeUnit(match[2]!)) continue;
+    if (!/^(?:each|every) well (?:will have|has|contains|should have)$/i.test(before) &&
+        !(/^(?:add|seed|use)?$/i.test(before) && /^\s+per well\b/i.test(after))) continue;
+    if (!/^\s*(?:[.,;!]|$|per well\b)/i.test(after)) continue;
+    const label=match[0].slice(match[1]!.length).trim().toLowerCase();
+    const amount=parseAmount(match[1]!);
+    if(amount && Number.isSafeInteger(amount)) counts.set(label,[...counts.get(label)??[],amount]);
+  }
+  return counts;
+}

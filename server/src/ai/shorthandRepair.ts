@@ -44,10 +44,32 @@ function feedback(error: ScientistIntentValidationError) {
   });
 }
 
-/** Retain failed submissions as evidence only. Never merge or coerce model output. */
+export const recoveryMessage = 'I couldn’t prepare a valid preview. Nothing was applied. Choose Retry draft or revise the request.';
+
+export class RepairBudget {
+  private seen = new Set<string>();
+  get remaining() { return 2 - this.seen.size; }
+  reserve(proposal:string, diagnostics:string[]) {
+    const key=JSON.stringify([proposal,[...new Set(diagnostics)].sort()]);
+    if (!this.remaining || this.seen.has(key)) return false;
+    this.seen.add(key);
+    return true;
+  }
+}
+
+// All objectives in one controller revision share the same allowance.
+// Weak keys keep this state off the wire and out of subsequent revisions.
+const budgets = new WeakMap<object,RepairBudget>();
+export function revisionBudget(job?:object) {
+  if(!job) return new RepairBudget();
+  let budget=budgets.get(job);
+  if(!budget) budgets.set(job,budget=new RepairBudget());
+  return budget;
+}
+
 export class ShorthandRepair {
   readonly attempts: RejectedDraft[] = [];
-  private seen = new Set<string>();
+  constructor(readonly budget = new RepairBudget()) {}
   private protectedValues: {parts:string[]; value:unknown}[] = [];
 
   check(yaml: string) {
@@ -62,9 +84,6 @@ export class ShorthandRepair {
   reject(error: ScientistIntentValidationError, yaml: string, model: string, canContinue: boolean, alternate?: string) {
     const issues = feedback(error);
     const diagnostics = issues.length ? issues.map(i=>i.text) : [error.message];
-    const signature = JSON.stringify([...diagnostics].sort());
-    const repeated = this.seen.has(signature);
-    this.seen.add(signature);
     this.attempts.push({draft:yaml, diagnostics, model});
     const n = this.attempts.length;
     if (n === 1) {
@@ -87,14 +106,13 @@ export class ShorthandRepair {
         }
       } catch { /* Invalid YAML has no reliable field paths. */ }
     }
-    const retry = canContinue && !repeated && (n < 3 || (n === 3 && alternate && alternate !== model));
+    const retry = canContinue && this.budget.reserve(yaml,diagnostics);
     const guidance = [
       'Change only the rejected fields. Preserve the intentId, all other actions, confirmed answers and quantities. Do not invent missing facts. Ask for clarification if needed.',
       ...new Set(diagnostics),
       ...(n>1 ? ['Review each nested item and required field against the shapes above before submitting.'] : []),
     ].join('\n');
-    return {retry: Boolean(retry), alternate: retry && n===3 ? alternate : undefined, guidance,
-      error:'The scientist-intent draft failed validation after '+n+' attempt'+(n===1?'':'s')+'. '+
-        (repeated?'The same errors recurred. ':'')+diagnostics.join('\n')};
+    return {retry, alternate: retry && !this.budget.remaining && alternate && alternate!==model ? alternate : undefined,
+      guidance, error:recoveryMessage};
   }
 }

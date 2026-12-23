@@ -209,3 +209,15 @@ Partial replies to model questions retain the remaining questions without callin
 [Replay tests](../server/src/agent-runtime/TaskFacts.test.ts) exercise long histories and stale correction references. [Controller tests](../server/src/agent-runtime/ChatTaskService.test.ts) cover partial answers, reload, warmup, concurrent submissions, changed records and late output. These checks use local fixtures and scripted model responses.
 
 The focused run passed 288 tests across 23 server test files and the server type check. Live model and browser qualification remain separate.
+
+## Phase 9 integration evidence
+
+The [repair controller](../server/src/ai/shorthandRepair.ts) allows two repairs within a proposal revision. A configured alternate model can take the second repair. The controller compares the rejected submission and the unordered set of diagnostics together. A changed submission can use the remaining attempt. A repeated pair stops immediately. The chat shows a recovery action and keeps field paths and rejected drafts in the expandable inspection panel.
+
+[Proposal reconciliation](../server/src/ai/compilerFeedback.ts) checks a uniquely identified material’s explicit per-destination count and answers with declared field mappings. Changes pass through schema validation before compilation. The chat can display the destination path, input, rule and restored value. A conflicting submitted value goes through repair. An ambiguous match or an answer without the required unit cannot populate unrelated fields. Existing compiler resolvers still own position selection and remaining questions.
+
+[Objective handling](../server/src/agent-runtime/ObjectiveLoop.ts) stops an event preview that has neither editable events nor an equivalent graph with events. A final explanation can follow a compiled preview without applying it. If that explanation fails, the preview remains available with a partial result notice. Native authorization, revision checks and transaction receipts remain authoritative.
+
+The [reconciliation tests](../server/src/ai/compilerFeedback.test.ts), [chat tests](../server/src/ai/AgentOrchestrator.shorthandChat.test.ts), [controller tests](../server/src/agent-runtime/ChatTaskService.test.ts) and [native receipt tests](../server/src/agent-runtime/MaterialTaskService.test.ts) cover the editor regression, replacement tasks, partial delivery and recovery. Scripted responses exercise the controller independently of live model quality.
+
+The focused run passed 368 server tests across 32 files, 28 chat panel tests and both TypeScript checks. Live model qualification remains in Phase 10.
