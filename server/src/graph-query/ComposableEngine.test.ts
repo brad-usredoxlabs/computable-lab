@@ -1,3 +1,5 @@
+import {parseCll} from '../cll/index.js';
+import {readGraphCll} from '../cll/graphRead.js';
 import {beforeAll,afterAll,describe,it,expect} from 'vitest';
 import {readFile} from 'node:fs/promises';
 import {parse} from 'yaml';
@@ -96,6 +98,22 @@ describe('deterministic authorized binding execution',()=>{
  const result=async(q:ComposableGraphQuery,e=engine)=>{
   const value=await run(q,e);expect(value).not.toHaveProperty('error');return value as ComposableGraphResult;
  };
+ it('CLL preserves native authorized edge multiplicity and source proofs',async()=>{
+  const doc=parseCll('SELECT a.title, b.title FROM analysis_run AS a JOIN analysis_run AS b VIA refers_to ORDER BY a.title, b.title;');
+  const publication={project:'study',units:{},tables:[{name:'analysis_run',kind:'analysis-run',fields:{title:'text' as const}}],
+    relations:[{name:'refers_to',from:'analysis_run',to:'analysis_run'}]};
+  const native=await result({queryVersion:2,op:'match',match:{nodes:[{as:'a',kind:'analysis-run'},{as:'b',kind:'analysis-run'}],
+    edges:[{from:'a',via:'refers_to',to:'b'}]},return:[{as:'a',expression:field('a','title')},{as:'b',expression:field('b','title')}]});
+  const cll=await readGraphCll(doc,publication,q=>run(q));
+  expect(cll.results[0]!.rows.map(r=>r.values)).toEqual(native.rows.map(r=>[r.values.a.value,r.values.b.value]).sort());
+  expect(cll.results[0]!.rows).toHaveLength(4);
+  expect(cll.proofs.some(p=>p.relation==='refers_to')).toBe(true);
+  await expect(readGraphCll(doc,publication,async q=>{
+    const v=await result(q);
+    if(q.match.edges.length)v.snapshot!.permissionScopeHash='changed';
+    return v;
+  })).rejects.toMatchObject({code:'CLL_UNAVAILABLE'});
+ });
  it('joins via actual SQLite edges with exact disposable committed source proofs and no writes',async()=>{
   const before=await h.ctx.repoAdapter.captureSnapshot!();readIds=[];
   const value=await result(joined());expect(value.rows).toHaveLength(2);expect(value.rows.map(r=>r.values.d)).toEqual([expect.objectContaining({type:'reference',value:expect.objectContaining({id:'ANR-D'})}),expect.objectContaining({type:'reference',value:expect.objectContaining({id:'ANR-D'})})]);

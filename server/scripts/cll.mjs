@@ -4,6 +4,7 @@ import { chmodSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSy
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
+import { readCll, ReadError } from '../src/cll/read.ts';
 import { CatalogError } from '../src/cll/catalog.ts';
 import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 
@@ -17,7 +18,7 @@ const usage = `CLL 0.1 — offline authoring
   cll query [--format json] --file PATH
 
 Use - for stdin. Query supports SHOW TYPES, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
-This inspects public definitions only. No records are resolved or changed.`;
+Use query --fixture for SELECT and DEFINE VIEW on synthetic data. No records are resolved or changed.`;
 
 class UsageError extends Error {}
 function options() {
@@ -26,6 +27,7 @@ function options() {
     parsed = parseArgs({
       allowPositionals: true,
       options: {
+        fixture: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean' },
         check: { type: 'boolean' },
@@ -43,6 +45,7 @@ function options() {
     positionals: [command, argument, ...rest],
   } = parsed;
   if (values.help || values.version) return { help: values.help ? usage : 'cll 0.1' };
+  if (values.fixture && command !== 'query') throw new UsageError('Only query accepts --fixture.');
   if (values.file && (command !== 'query' || argument !== undefined || values.file.length !== 1))
     throw new UsageError('Use query TEXT or query --file PATH.');
   const path = values.file?.[0] ?? argument;
@@ -129,12 +132,12 @@ function printCatalog(results) {
     }
   }
 }
-function checkResult(ok, diagnostics = [], results = ok ? [{ check: 'syntax-only' }] : []) {
+function checkResult(ok, diagnostics = [], results = ok ? [{ check: 'syntax-only' }] : [], complete = ok) {
   console.log(
     JSON.stringify({
       version: '0.1',
       status: ok ? 'ok' : 'error',
-      complete: ok,
+      complete,
       results,
       diagnostics,
     }),
@@ -169,7 +172,25 @@ try {
       } else process.stdout.write(formatted);
     } else {
       const ast = parseCll(source);
-      if (command === 'query') {
+      if (command === 'query' && values.fixture) {
+        const { fixture } = await import('./cll-fixture.mjs');
+        const { results, complete } = readCll(ast, fixture);
+        const diagnostics = complete
+          ? []
+          : [{ code: 'CLL_UNKNOWN', message: 'Some predicates were unknown.' }];
+        if (structuredOutput) checkResult(true, diagnostics, results, complete);
+        else {
+          for (const result of results) {
+            console.log('Snapshot', result.snapshot, result.asOf ?? 'current');
+            console.log(result.columns.map((c) => c.name ?? c.type).join('  '));
+            for (const row of result.rows)
+              console.log(
+                row.values.map((v) => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join('  '),
+              );
+          }
+          if (!complete) console.error(diagnostics[0].message);
+        }
+      } else if (command === 'query') {
         const { queryPublicCatalog } = await import('./cll-catalog.mjs');
         const results = queryPublicCatalog(ast);
         if (structuredOutput) checkResult(true, [], results);
@@ -184,7 +205,7 @@ try {
 } catch (error) {
   const syntax = error instanceof CllSyntaxError;
   const invalidUtf8 = error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA';
-  const catalog = error instanceof CatalogError;
+  const catalog = error instanceof CatalogError || error instanceof ReadError;
   const diagnostic = catalog
     ? { code: error.code, message: error.message, span: error.span }
     : syntax

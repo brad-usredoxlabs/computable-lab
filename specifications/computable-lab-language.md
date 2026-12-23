@@ -122,7 +122,7 @@ A view is a named read expression evaluated against the caller's authorized snap
 
 `SELECT` projects one row per matching source element and preserves multiplicity. Only `ORDER BY` promises an order. Ties require a stable key when order matters. A scientific assignment cannot depend on incidental storage order. Collection membership and graph traversal may be expressed through typed catalog functions. Implementations must diagnose an unsupported query shape before returning partial data as complete.
 
-Phase 4 targets explicit joins. A scientist can match rows with a typed `ON` predicate or follow a declared relationship with `VIA`. Plan for inner, left, right and full joins, with explicit `CROSS JOIN` for a bounded Cartesian product. Temporal and spatial matches require typed constraints. Resolve both sides under the same authorized snapshot, preserve multiplicity and provenance, and report unknown cardinality. Never guess a relationship from matching field names. Phase 3 publishes relationship metadata only.
+Phase 4 supports explicit joins. A scientist can match rows with a typed `ON` predicate or follow a declared relationship with `VIA`. Use inner, left, right and full joins, with explicit `CROSS JOIN` for a bounded Cartesian product. Temporal and spatial matches require typed constraints. Resolve both sides under the same authorized snapshot, preserve multiplicity and provenance, and report unknown cardinality. Never guess a relationship from matching field names. A host must publish the authorized relationship before a query can follow it.
 
 ### 3.3 Novel combinations without new grammar
 
@@ -188,7 +188,10 @@ operation: NAME ["(" [arguments] ")"]
 requirement: "REQUIRE"i ["EACH"i NAME "IN"i expr] "SATISFIES"i expr ["AT"i expr]
 bind: "BIND"i NAME "." NAME "=" expr
 view: "DEFINE"i "VIEW"i NAME "AS"i select
-select: "SELECT"i expr ("," expr)* "FROM"i expr "AS"i NAME filters
+select: "SELECT"i expr ("," expr)* "FROM"i expr "AS"i NAME join_clause* filters
+join_clause: [join_mode] "JOIN"i expr "AS"i NAME ("ON"i expr | "VIA"i NAME)
+           | "CROSS"i "JOIN"i expr "AS"i NAME
+join_mode: "INNER"i | ("LEFT"i | "RIGHT"i | "FULL"i) ["OUTER"i]
 filters: ["AS"i "OF"i expr] ["WHERE"i expr] ["ORDER"i "BY"i ordering ("," ordering)*]
 ordering: expr ["ASC"i | "DESC"i]
 inspect: "EXPLAIN"i ("INTENT"i | "PLAN"i) NAME
@@ -488,4 +491,27 @@ Type IDs come from schema `$id`. The type version identifies the catalog publica
 
 Operation identity includes source, ID and version. For example, `mix` describes the scientist-intent signature and `registry_mix` describes the registry entry. Null arguments mean the signature is unavailable. A null implementation means the catalog makes no execution claim.
 
-The [catalog projection](../server/src/cll/catalog.ts) accepts a host access predicate. The offline CLI exposes only installed public metadata and has no record access or execution authority. Unknown and inaccessible names produce the same diagnostic and exit code 4. A failed batch returns no entries. Authenticated record queries and joins remain future work.
+The [catalog projection](../server/src/cll/catalog.ts) accepts a host access predicate. The offline CLI exposes only installed public metadata and has no record access or execution authority. Unknown and inaccessible names produce the same diagnostic and exit code 4. A failed batch returns no entries. Phase 4 adds a separate read evaluator and native graph adapter.
+
+## Phase 4 integration evidence
+
+The [read evaluator](../server/src/cll/read.ts) runs document-local views, predicates, projections, ordering and joins against a bounded snapshot. The offline CLI requires `--fixture` to select its [synthetic data](../server/scripts/cll-fixture.mjs). It never chooses a lab, project or actor on the user's behalf.
+
+```sh
+./scripts/cll query --fixture 'SELECT s.id, r.id FROM samples(@study) AS s LEFT JOIN readings(@study) AS r VIA sample_readings ORDER BY s.id, r.id;'
+./scripts/cll query --fixture --format json 'SELECT p.id FROM positions(@prior_plate) AS p AS OF @yesterday_close WHERE occupied(p);'
+```
+
+A typed predicate can express the same match for this fixture.
+
+```cll
+SELECT s.id, r.id
+FROM samples(@study) AS s
+LEFT JOIN readings(@study) AS r ON s.id = r.sample_id
+ORDER BY s.id, r.id;
+```
+
+- `VIA` follows directed edges by versioned identity. It requires one unambiguous left endpoint. An `ON` expression must reference both sides. `CROSS JOIN` explicitly requests a product. All joins share a work budget, preserve repeated matches and carry row evidence. Outer joins mark unmatched values as unbound.
+- Views expose one record or distinct named fields. Ordering compares each key independently, with missing keys last. Unknown predicates exclude rows and mark the batch incomplete. The predicates `unused`, `occupied` and `eligible` consume separate declared evidence. A historical alias must resolve to a supplied snapshot. There is no fallback to current state.
+- Numeric results use decimal strings with types and units in the column metadata. Arithmetic uses exact integer fractions, with a bounded decimal representation. Nonterminating division, incompatible dimensions and unsupported conversions fail explicitly. `IN list(...)` accepts compatible scalar members.
+- The [native graph adapter](../server/src/cll/graphRead.ts) accepts a trusted, bounded publication and the host's actor-bound GraphQuery v2 executor. It reads the published tables and directed edges, checks source, permission and revision consistency, and retains the referenced proofs. It rejects incomplete or paginated reads. Its current-snapshot support is tested against the [SQLite graph fixture](../server/src/graph-query/ComposableEngine.test.ts). Historical aliases are tested offline. Live CLI connections, arbitrary historical lookup and lineage inspection are outside this phase.

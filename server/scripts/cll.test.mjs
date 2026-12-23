@@ -289,11 +289,12 @@ test('invalid registrations and unresolved publication mappings fail closed', ()
   bad.vocabulary.verbs.push({ name: 'missing_fixture', args: [] }, { name: 'missing_fixture', args: [] });
   assert.throws(() => createCatalog(bad, () => true), /Missing or ambiguous/);
   assert.throws(
-    () => loadCatalogSources((path) => {
-      const doc = yaml(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
-      if (path === 'schema/language/catalog.yaml') doc.types.bad = '../bad';
-      return doc;
-    }),
+    () =>
+      loadCatalogSources((path) => {
+        const doc = yaml(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
+        if (path === 'schema/language/catalog.yaml') doc.types.bad = '../bad';
+        return doc;
+      }),
     /Invalid installed/,
   );
 });
@@ -316,4 +317,138 @@ test('catalog CLI accepts text, files and stdin, rejects mixed batches without p
   const missing = JSON.parse(run([...command, 'DESCRIBE TYPE missing_item;'], '', 4).stdout);
   assert.equal(missing.diagnostics[0].code, 'CLL_UNAVAILABLE');
   assert.ok(!JSON.stringify(missing).includes('missing_item'));
+});
+
+import { readCll } from '../src/cll/read.ts';
+import { fixture } from './cll-fixture.mjs';
+const read = (text, data = fixture) => readCll(parseCll(text), data);
+const values = (text, data) => read(text, data).results[0].rows.map((row) => row.values);
+test('alternating positions preserve unknown eligibility and do not infer unused from empty', () => {
+  const result = read(cases[3]);
+  assert.equal(result.complete, false);
+  assert.deepEqual(
+    result.results[0].rows.map((row) => row.values[0].id),
+    ['A1'],
+  );
+  assert.deepEqual(values('SELECT p.id FROM positions(@prior_plate) AS p WHERE unused(p);'), []);
+});
+test('historical view binds the requested snapshot independently of present occupancy', () => {
+  const historical = cases[4].split(';')[0];
+  const result = read(
+    'DEFINE VIEW previous AS ' +
+      historical +
+      '; SELECT p.id FROM previous AS p; SELECT p.id FROM positions(@prior_plate) AS p WHERE occupied(p);',
+  );
+  assert.deepEqual(
+    result.results.map((r) => [r.asOf, r.rows[0].values]),
+    [
+      ['yesterday_close', ['A1']],
+      [null, ['B1']],
+    ],
+  );
+  assert.throws(() => read(historical.replace('yesterday_close', 'missing') + ';'), {
+    code: 'CLL_UNAVAILABLE',
+  });
+});
+test('order is independent of source traversal, with distinct order per use of a view', () => {
+  const reversed = structuredClone(fixture);
+  for (const table of reversed.tables) table.rows.reverse();
+  const program = cases[2].split('SHOW LINEAGE')[0] + 'SELECT s.id FROM received AS s ORDER BY s.id;';
+  const result = read(program);
+  assert.deepEqual(read(program, reversed), result);
+  assert.deepEqual(
+    result.results.map((r) => r.rows.map((row) => row.values[0])),
+    [
+      ['S2', 'S1'],
+      ['S1', 'S2'],
+    ],
+  );
+  assert.deepEqual(
+    values(
+      'DEFINE VIEW ids AS SELECT s.id FROM samples(@study) AS s; SELECT a.id FROM ids AS a WHERE a.id IN list("S1","S2") ORDER BY a.id;',
+    ),
+    [['S1'], ['S2']],
+  );
+});
+test('compatible durations, exact decimals, nonnegative modulo and diagnostic arithmetic', () => {
+  assert.deepEqual(values(cases[5]), [['S1', '48']]);
+  const from = ' FROM samples(@study) AS s WHERE s.id = "S1";';
+  assert.deepEqual(values('SELECT -3 MOD 2, 0.1 + 0.2, 9007199254740993 + 1, 1 / 8, 1 [d] + 6 [h]' + from), [
+    ['1', '0.3', '9007199254740994', '0.125', '1.25'],
+  ]);
+  for (const expr of [
+    '1 / 0',
+    '1 / 3',
+    '3 MOD -2',
+    '0.5 MOD 2',
+    's.elapsed + 2 [mL]',
+    '"1" + 1',
+    'NOT 1',
+    '1 [missing]',
+  ])
+    assert.throws(() => values('SELECT ' + expr + from), { code: 'CLL_TYPE' });
+});
+test('three-valued predicates and missing reasons remain distinct from zero', () => {
+  const from = ' FROM readings(@study) AS r';
+  assert.deepEqual(
+    values('SELECT FALSE AND ?a, TRUE OR ?b, NOT ?c, r.score' + from + ' WHERE r.id = "R3";'),
+    [[false, true, { reason: 'unknown' }, { reason: 'unmeasured' }]],
+  );
+  const result = read('SELECT r.score' + from + ' WHERE r.score = 0;');
+  assert.equal(result.complete, false);
+  assert.deepEqual(
+    result.results[0].rows.map((r) => r.values),
+    [['0']],
+  );
+  assert.equal(read('SELECT r.id' + from + ' WHERE FALSE AND ?a;').complete, true);
+});
+test('typed ON and declared VIA preserve multiplicity, evidence and outer rows', () => {
+  const base = 'SELECT s.id, r.id FROM samples(@study) AS s ';
+  for (const [mode, count] of [
+    ['JOIN', 2],
+    ['INNER JOIN', 2],
+    ['LEFT OUTER JOIN', 4],
+    ['RIGHT JOIN', 3],
+    ['FULL JOIN', 5],
+  ]) {
+    const q = base + mode + ' readings(@study) AS r ';
+    const via = q + 'VIA sample_readings ORDER BY s.id, r.id;';
+    const on = q + 'ON s.id = r.sample_id ORDER BY s.id, r.id;';
+    roundtrip(via);
+    roundtrip(on);
+    assert.deepEqual(values(via), values(on));
+    assert.equal(values(via).length, count);
+    assert.ok(read(via).results[0].rows[0].evidence.includes('link-1'));
+  }
+  assert.equal(values(base + 'CROSS JOIN readings(@study) AS r;').length, 9);
+  const join = base + 'JOIN readings(@study) AS r ';
+  for (const clause of ['ON TRUE', 'ON s.elapsed = r.id', 'VIA missing', 'ON s.id = r.hidden', ';'])
+    assert.throws(() => read(join + clause + ';'));
+  const large = structuredClone(fixture);
+  large.tables[0].rows = Array(500).fill(large.tables[0].rows[0]);
+  assert.throws(() => read('SELECT a.id FROM samples(@study) AS a CROSS JOIN samples(@study) AS b;', large), {
+    code: 'CLL_LIMIT',
+  });
+});
+test('CLI fixture is explicit and never returns partial batches on error', () => {
+  const cli = ['query', '--format', 'json', '--fixture', '--file', '-'];
+  const result = JSON.parse(run(cli, cases[3]).stdout);
+  assert.equal(result.complete, false);
+  assert.equal(result.diagnostics[0].code, 'CLL_UNKNOWN');
+  const bad = JSON.parse(run(cli, cases[5] + ' SELECT a.private FROM samples(@study) AS a;', 4).stdout);
+  assert.deepEqual(bad.results, []);
+  assert.equal(bad.diagnostics[0].code, 'CLL_UNAVAILABLE');
+  run(['query', cases[5]], '', 1);
+  run(['fmt', '--fixture', '-'], '', 2);
+});
+test('whole rows honor field publication, returned values cannot mutate the next read', () => {
+  const data = structuredClone(fixture);
+  delete data.tables[0].fields.status;
+  const q = 'SELECT s FROM samples(@study) AS s;';
+  const row = values(q, data)[0][0];
+  assert.equal(Object.hasOwn(row, 'status'), false);
+  row.id = 'changed';
+  assert.equal(values(q, data)[0][0].id, 'S2');
+  assert.throws(() => read('SELECT s.status FROM samples(@study) AS s;', data), { code: 'CLL_UNAVAILABLE' });
+  assert.deepEqual(values('SELECT 1 [d] > 1 [h] FROM samples(@study) AS s WHERE s.id="S2";'), [[true]]);
 });

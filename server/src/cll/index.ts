@@ -20,7 +20,7 @@ const keywords = new Set([
   ...(
     'USE PROJECT OPEN FOR DESIGN USING FROM ON WITH REQUIRE EACH IN SATISFIES AT BIND DEFINE VIEW AS ' +
     'SELECT OF WHERE ORDER BY ASC DESC EXPLAIN INTENT PLAN SHOW TYPES OPERATIONS DESCRIBE TYPE OPERATION ' +
-    'OR AND NOT MOD TRUE FALSE'
+    'OR AND NOT MOD TRUE FALSE JOIN INNER LEFT RIGHT FULL OUTER CROSS VIA'
   ).split(' '),
 ]);
 const comparisons = ['=', '!=', '<', '<=', '>', '>=', 'IN'];
@@ -237,6 +237,20 @@ function parse(source: string) {
     const collection = expression();
     take('AS');
     const alias = name();
+    const joins: Select['joins'] = [];
+    const modes = ['INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS'] as const;
+    while (is('JOIN') || modes.some(is)) {
+      const pos = start();
+      current().indent = indent;
+      const mode = is('JOIN') ? 'INNER' : (take(...modes).kind as Select['joins'][number]['mode']);
+      if (mode !== 'INNER' && mode !== 'CROSS') eat('OUTER');
+      take('JOIN');
+      const source = expression();
+      take('AS');
+      const right = name();
+      const condition = mode === 'CROSS' ? null : take('ON', 'VIA').kind === 'ON' ? expression() : name();
+      joins.push({ mode, source, alias: right, condition, span: span(pos) });
+    }
     let asOf = null;
     if (clause('AS', indent)) {
       take('OF');
@@ -253,7 +267,7 @@ function parse(source: string) {
         order.push({ value, direction, span: span(pos) });
       } while (eat(','));
     }
-    return { kind: 'select', columns, from: collection, alias, asOf, where, order, span: span(from) };
+    return { kind: 'select', columns, from: collection, alias, joins, asOf, where, order, span: span(from) };
   }
   function design(): Statement {
     const from = take('DESIGN').span.start;

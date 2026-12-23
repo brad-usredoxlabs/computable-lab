@@ -28,6 +28,12 @@ export type Select = Located<{
   columns: Expression[];
   from: Expression;
   alias: string;
+  joins: Located<{
+    mode: 'INNER' | 'LEFT' | 'RIGHT' | 'FULL' | 'CROSS';
+    source: Expression;
+    alias: string;
+    condition: Expression | string | null;
+  }>[];
   asOf: Expression | null;
   where: Expression | null;
   order: Located<{ value: Expression; direction: 'ASC' | 'DESC' | null }>[];
