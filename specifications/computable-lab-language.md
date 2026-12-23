@@ -636,3 +636,7 @@ The [legacy adapter](../server/scripts/cll-legacy.mjs) validates scientist-inten
 The [qualification runner](../server/scripts/cll-qualify.mjs) invokes the historical compiler replay kernel with its canned model and recording fixture store. It checks the original manifest, fixtures and expected responses, compares installed rules with their historical hashes, and repeats the cases in reverse order. It also evaluates migration preservation, binding isolation, access revocation and the operation matrix. Registry discovery alone establishes no semantic mapping. The matrix uses the installed context revision for all signatures and identifies each verified preview mapping revision. Only the named probes are qualified by these checks.
 
 Use a clean Git checkout. Failed qualification returns exit 1 with the findings. A changed pinned fixture stops replay before use. The runner has no baseline update option. The regression suite separately tests the runner's accounting, so passing regression tests can coexist with historical incompatibilities. This is an offline comparison. It measures neither live inference nor a private installation's records or execution policy.
+
+## Proposed extensions
+
+The [INSERT implementation plan](computable-lab-language-insert.md) describes reviewed record creation, the first equipment registration example and priorities for related commands. It does not change the current grammar or authorize writes.
