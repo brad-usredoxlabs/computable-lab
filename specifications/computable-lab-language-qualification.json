@@ -1,0 +1,1364 @@
+{
+  "version": "0.1",
+  "status": "error",
+  "complete": false,
+  "results": [
+    {
+      "version": 1,
+      "runtime": "v26.13.1",
+      "revision": {
+        "commit": "914f5ef9339d82142cac92b6bd0767dab8466f3d",
+        "dirty": false
+      },
+      "historicalBase": "c74c5214",
+      "manifest": "4394204ac7a359840b065ad0a1de3c816a100d43b2f6de7551d96cb5f8fc0ae9",
+      "suite": "cf3d77b09c16bb291df5dae083d26c749b8fa683dc0e10981d86a7bae4b41391",
+      "rules": [
+        {
+          "path": "schema/scientist-intent/scientist-intent-vocabulary.yaml",
+          "sha256": "d39fd67b18c8d82486d7f43900b0114284884f4654ede016a2a56e1112185fab",
+          "installed": "c15c4166cc82997a901cd0d8175729bd8a7599a32dd51ced99cc2a40d69f4a34"
+        },
+        {
+          "path": "schema/workflow/scientist-intent.schema.yaml",
+          "sha256": "78682999056a930eeb86b29fd1c26e8baa27a08ac90ed45a18c175a59b8f32c6",
+          "installed": "fcdba88dbd48d96c32446b207166efd166294d1c299dce4d9e272ba2a462dc82"
+        },
+        {
+          "path": "schema/registry/compile-pipelines/scientist-intent-compile.yaml",
+          "sha256": "b91ef3b4e5e30e619e5fa7b44daa5d2be1f45c8b7bfaad0a4c169f2ad1bd8536",
+          "installed": "b91ef3b4e5e30e619e5fa7b44daa5d2be1f45c8b7bfaad0a4c169f2ad1bd8536"
+        }
+      ],
+      "context": "ff7ba7a10ec8f04a830dbe54c8019e7fba3701e796a5044c78ba27eba164770c",
+      "filesChecked": 37,
+      "historical": [
+        {
+          "name": "golden.intent-to-graph.transfer-read",
+          "expected": 200,
+          "match": true,
+          "isolated": true,
+          "status": 200,
+          "ms": 64.036,
+          "digest": "46e48f42693af70067723febeb5425279b1ade09990c8dccac0aae741d7e9ffa",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [],
+          "changed": []
+        },
+        {
+          "name": "golden.intent-to-graph.labware-hint-regression",
+          "expected": 200,
+          "match": true,
+          "isolated": true,
+          "status": 200,
+          "ms": 42.04,
+          "digest": "c5a08a0797142b2c05ebda39e4f60b19eb3079bb6d8b3838c0c8c0773405b10f",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [],
+          "changed": []
+        },
+        {
+          "name": "golden.intent-to-clarification.ambiguous-material",
+          "expected": 422,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 40.127,
+          "digest": "2e9f3744d69ac9a4146f31b5662a8eb89d3c2a32879b9c98a341370facc48325",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "ambiguous-noun"
+          ],
+          "changed": [
+            "$.clarifications.0.journey"
+          ]
+        },
+        {
+          "name": "golden.intent-to-clarification.unknown-local-term",
+          "expected": 422,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 42.431,
+          "digest": "4090cc03db96f1631f82bd865f4d39a1ed634a88b0c6fc82d803023763b7f6ca",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "unknown-noun"
+          ],
+          "changed": [
+            "$.clarifications.0.journey"
+          ]
+        },
+        {
+          "name": "golden.intent-to-clarification.labware-hint-lookup-failure",
+          "expected": 422,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 42.648,
+          "digest": "43157238d166dfb3f7e5687292b1cd5a156f467e2f8e492a9296f1abeb8ad5d3",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "resolution-lookup-failed",
+            "unknown-noun",
+            "missing-required-argument"
+          ],
+          "changed": [
+            "$.clarifications.2.journey"
+          ]
+        },
+        {
+          "name": "golden.intent-to-clarification.model-unresolved-passthrough",
+          "expected": 422,
+          "match": true,
+          "isolated": true,
+          "status": 422,
+          "ms": 36.855,
+          "digest": "6759b9013dbf77dd4206325dd241d302803cae0c046c3a5708c86cf0c55e90a9",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "the scientist did not state how long to incubate"
+          ],
+          "changed": []
+        },
+        {
+          "name": "golden.intent-to-graph.roles-seam",
+          "expected": 200,
+          "match": true,
+          "isolated": true,
+          "status": 200,
+          "ms": 41.017,
+          "digest": "ee25a446d04af9be3d4d2a0baa4ef5a3e6148bc52dac2e36f5405c25a065e72f",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [],
+          "changed": []
+        },
+        {
+          "name": "golden.intent-to-clarification.missing-required-address",
+          "expected": 422,
+          "match": true,
+          "isolated": true,
+          "status": 422,
+          "ms": 42.717,
+          "digest": "677ee69117a98519cb406a3217e6834e56f49f3777f73329b094f0fa07ad2166",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "missing-required-argument"
+          ],
+          "changed": []
+        },
+        {
+          "name": "golden.intent-to-clarification.material-level-mismatch",
+          "expected": 422,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 43.802,
+          "digest": "ce77bf4ce9ed70722abaf4e3ac274b5ce59e3bd095830552b8130dd5c540f038",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "unknown-noun"
+          ],
+          "changed": [
+            "$.clarifications.0.journey"
+          ]
+        },
+        {
+          "name": "golden.intent-to-clarification.unresolvable-mixture-component",
+          "expected": 422,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 42.825,
+          "digest": "209d8d1124e15baccb82cee2e730490f35788db27f3bb9a12399aa9b03ca7432",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "ambiguous-noun",
+            "unknown-noun",
+            "composition-fraction-sum",
+            "composition-role-gap"
+          ],
+          "changed": [
+            "$.clarifications.0.label",
+            "$.clarifications.0.reason",
+            "$.clarifications.0.candidates.0.label",
+            "$.clarifications.0.candidates.0.confidence",
+            "$.clarifications.0.candidates.0.ref"
+          ]
+        },
+        {
+          "name": "golden.intent-to-clarification.mixfrac-canonical-ambiguous",
+          "expected": 422,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 48.496,
+          "digest": "b0790489778c47abce4fdf311beeb075c66f6a8d1f8f71103999810c429fd9de",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "ambiguous-noun",
+            "unknown-noun",
+            "composition-fraction-sum",
+            "composition-role-gap"
+          ],
+          "changed": [
+            "$.clarifications.0.label",
+            "$.clarifications.0.reason",
+            "$.clarifications.0.actionLocation.argument",
+            "$.clarifications.0.message",
+            "$.clarifications.0.readings"
+          ]
+        },
+        {
+          "name": "golden.intent-to-graph.mixfrac-canonical-flat",
+          "expected": 200,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 52.814,
+          "digest": "013860608dc6e00f09008cb4f4479d095f7605ea038321ddc629021d8aa24883",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "ambiguous-noun",
+            "unknown-noun"
+          ],
+          "changed": [
+            "$.outcome",
+            "$.terminalArtifacts.events.0",
+            "$.terminalArtifacts.resolvedLabwares",
+            "$.terminalArtifacts.labStateDelta",
+            "$.terminalArtifacts.deckLayoutPlan"
+          ]
+        },
+        {
+          "name": "golden.intent-to-graph.mixfrac-final-volume",
+          "expected": 200,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 41.157,
+          "digest": "15c60df191f28a6aac86df9844204aa82977c199bdc44788b225945664e6e8e7",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "unknown-noun"
+          ],
+          "changed": [
+            "$.outcome",
+            "$.terminalArtifacts.events.0",
+            "$.terminalArtifacts.labStateDelta",
+            "$.terminalArtifacts.deckLayoutPlan",
+            "$.terminalArtifacts.resourceManifest"
+          ]
+        },
+        {
+          "name": "golden.intent-to-clarification.mixfrac-on-top",
+          "expected": 422,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 44.537,
+          "digest": "df5b3d5ecf72b4d896b716f86245f87c296e1b78edf0c7f738056a92a1524a5d",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "ambiguous-noun",
+            "unknown-noun",
+            "composition-fraction-sum"
+          ],
+          "changed": [
+            "$.clarifications.0.label",
+            "$.clarifications.0.reason",
+            "$.clarifications.0.actionLocation.argument",
+            "$.clarifications.0.message",
+            "$.clarifications.0.readings"
+          ]
+        },
+        {
+          "name": "golden.intent-to-graph.cells-rate-per-volume",
+          "expected": 200,
+          "match": false,
+          "isolated": true,
+          "status": 422,
+          "ms": 40.938,
+          "digest": "2a48118dadce301bea73bf0f5422954438f4aab617d5cd24de8d49f6579030df",
+          "unchanged": true,
+          "writes": 0,
+          "reasons": [
+            "ambiguous-noun"
+          ],
+          "changed": [
+            "$.outcome",
+            "$.terminalArtifacts.events.0",
+            "$.terminalArtifacts.resolvedLabwares",
+            "$.terminalArtifacts.labStateDelta",
+            "$.terminalArtifacts.deckLayoutPlan"
+          ]
+        }
+      ],
+      "migrations": [
+        {
+          "id": "shorthand-add-dmem.yaml",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "695bd62f2e3dbf5c015019de5b84e2316892aac0539beaaa8b57048df0f1a2bf",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 4,
+          "literal": 1,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE"
+          ],
+          "unmapped": [
+            "add_material.labware",
+            "add_material.material",
+            "add_material.targetWells"
+          ],
+          "ms": 24.502
+        },
+        {
+          "id": "shorthand-ambiguous-material.yaml",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "dc389af2b1d2b8519af970cc6446080dcb435756ecd1d485cf9bbfd9c31b03be",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 4,
+          "literal": 1,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE"
+          ],
+          "unmapped": [
+            "add_material.labware",
+            "add_material.material",
+            "add_material.targetWells"
+          ],
+          "ms": 0.999
+        },
+        {
+          "id": "shorthand-deck-plate1.yaml",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "56976bae033d4c90f79f98312cf4b525abda7b0147e8419e11064c5e2339b65c",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 4,
+          "literal": 1,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE"
+          ],
+          "unmapped": [
+            "add_material.material",
+            "add_material.targetWells",
+            "add_material.labware"
+          ],
+          "ms": 0.809
+        },
+        {
+          "id": "golden.intent-to-graph.transfer-read",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "cc23967df382f1ddde570c6fbe25512c081852154e25049a1d4f37434db057d6",
+          "actions": 2,
+          "fragments": 2,
+          "fields": 6,
+          "literal": 3,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_ORDER",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "transfer.source",
+            "transfer.target",
+            "read.labware"
+          ],
+          "ms": 1.233
+        },
+        {
+          "id": "golden.intent-to-graph.labware-hint-regression",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "970d85e64ba12ecfaef4c085d7fdb088173362a0826d9c4e7e80c4672d237199",
+          "actions": 1,
+          "fragments": 0,
+          "fields": 3,
+          "literal": 0,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_FIELD"
+          ],
+          "unmapped": [
+            "transfer.sourceHint",
+            "transfer.targetHint",
+            "transfer.volumeUl"
+          ],
+          "ms": 0.338
+        },
+        {
+          "id": "golden.intent-to-clarification.ambiguous-material",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "422cb9d46c8bbcf63d883339dd26c1b3493d6a1aefdd0e3858e65d15fe18dc90",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 3,
+          "literal": 1,
+          "reviewFields": 2,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "transfer.source",
+            "transfer.target"
+          ],
+          "ms": 0.642
+        },
+        {
+          "id": "golden.intent-to-clarification.unknown-local-term",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "b4a485eac9b4a48013c5d86426fb7a829ac405caa776021a60a080bbe724df59",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 3,
+          "literal": 1,
+          "reviewFields": 2,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "transfer.source",
+            "transfer.target"
+          ],
+          "ms": 0.572
+        },
+        {
+          "id": "golden.intent-to-clarification.labware-hint-lookup-failure",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "ac186c8d6a3e6ed9c4ce4f6c607f4b797935c09ce047a87c938bbeb8c9b85837",
+          "actions": 2,
+          "fragments": 2,
+          "fields": 4,
+          "literal": 1,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_ORDER",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "transfer.source",
+            "transfer.target",
+            "add_material.material"
+          ],
+          "ms": 0.768
+        },
+        {
+          "id": "golden.intent-to-clarification.model-unresolved-passthrough",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "8758bc223160d770eed6aa16db33baa3109f3a0daaaea51857e9a76eeef06fd5",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 3,
+          "literal": 1,
+          "reviewFields": 2,
+          "gaps": [
+            "CLL_LEGACY_UNRESOLVED",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "transfer.source",
+            "transfer.target"
+          ],
+          "ms": 0.79
+        },
+        {
+          "id": "golden.intent-to-graph.roles-seam",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "295b620f59cf9cf2f5b0892a5798e43ec6b899d3ecfba310c245ca27628426e7",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 4,
+          "literal": 1,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "transfer.source",
+            "transfer.target",
+            "transfer.targetWells"
+          ],
+          "ms": 0.643
+        },
+        {
+          "id": "golden.intent-to-clarification.missing-required-address",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "d85e0a9bdff779b16ceccc0063befd90a9dd70e955534f54d5962ffe04390038",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 3,
+          "literal": 1,
+          "reviewFields": 2,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "aliquot.source",
+            "aliquot.target"
+          ],
+          "ms": 0.502
+        },
+        {
+          "id": "golden.intent-to-clarification.material-level-mismatch",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "4337a316341bc14d51ab267709c3dd1a51bedd40fce0d1d4527d957bd11beb19",
+          "actions": 1,
+          "fragments": 1,
+          "fields": 3,
+          "literal": 1,
+          "reviewFields": 2,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL"
+          ],
+          "unmapped": [
+            "wash.labware",
+            "wash.material"
+          ],
+          "ms": 0.585
+        },
+        {
+          "id": "golden.intent-to-clarification.unresolvable-mixture-component",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "05f82e40f1f000624b0aa93a86a43196df0c1603eeced8f1d978718211c71ef3",
+          "actions": 1,
+          "fragments": 0,
+          "fields": 4,
+          "literal": 0,
+          "reviewFields": 4,
+          "gaps": [
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE",
+            "CLL_LEGACY_SYNTAX"
+          ],
+          "unmapped": [
+            "add_material.labware",
+            "add_material.volumeUl",
+            "add_material.targetWells",
+            "add_material.composition"
+          ],
+          "ms": 0.791
+        },
+        {
+          "id": "golden.intent-to-clarification.mixfrac-canonical-ambiguous",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "7f4c772726b20e5324fc65d638d4954f62095b859d640192d230370a973655d1",
+          "actions": 1,
+          "fragments": 0,
+          "fields": 4,
+          "literal": 0,
+          "reviewFields": 4,
+          "gaps": [
+            "CLL_LEGACY_METADATA",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE",
+            "CLL_LEGACY_FIELD"
+          ],
+          "unmapped": [
+            "add_material.labware",
+            "add_material.volumeUl",
+            "add_material.targetWells",
+            "add_material.params"
+          ],
+          "ms": 0.658
+        },
+        {
+          "id": "golden.intent-to-graph.mixfrac-canonical-flat",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "b223cbc55d302a206d0dc303a2436241ee9a8947a620d9ff54bd130f73dc320c",
+          "actions": 1,
+          "fragments": 0,
+          "fields": 4,
+          "literal": 0,
+          "reviewFields": 4,
+          "gaps": [
+            "CLL_LEGACY_METADATA",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE",
+            "CLL_LEGACY_FIELD"
+          ],
+          "unmapped": [
+            "add_material.labware",
+            "add_material.volumeUl",
+            "add_material.targetWells",
+            "add_material.params"
+          ],
+          "ms": 14.725
+        },
+        {
+          "id": "golden.intent-to-graph.mixfrac-final-volume",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "a010c1b09f5793d39d653962de788a7548c285212b6b47f3efa0066657f337f5",
+          "actions": 1,
+          "fragments": 0,
+          "fields": 3,
+          "literal": 0,
+          "reviewFields": 3,
+          "gaps": [
+            "CLL_LEGACY_METADATA",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_SHAPE",
+            "CLL_LEGACY_FIELD"
+          ],
+          "unmapped": [
+            "add_material.volumeUl",
+            "add_material.targetWells",
+            "add_material.params"
+          ],
+          "ms": 0.471
+        },
+        {
+          "id": "golden.intent-to-clarification.mixfrac-on-top",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "ff92bd5edf18c0d6438e2210854b188d372c8d7673f3466708ff898220ca68f2",
+          "actions": 1,
+          "fragments": 0,
+          "fields": 4,
+          "literal": 0,
+          "reviewFields": 4,
+          "gaps": [
+            "CLL_LEGACY_METADATA",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE",
+            "CLL_LEGACY_FIELD"
+          ],
+          "unmapped": [
+            "add_material.labware",
+            "add_material.volumeUl",
+            "add_material.targetWells",
+            "add_material.params"
+          ],
+          "ms": 1.201
+        },
+        {
+          "id": "golden.intent-to-graph.cells-rate-per-volume",
+          "ok": true,
+          "fragmentsRoundTrip": true,
+          "sourceHash": "7499de44f5fd28b2cffcbec28c42a34cf53a0deba5f6d9d3287f5de8090770a2",
+          "actions": 1,
+          "fragments": 0,
+          "fields": 4,
+          "literal": 0,
+          "reviewFields": 4,
+          "gaps": [
+            "CLL_LEGACY_METADATA",
+            "CLL_LEGACY_STATE_OR_CHANGE",
+            "CLL_LEGACY_LABEL",
+            "CLL_LEGACY_SHAPE",
+            "CLL_LEGACY_SYNTAX"
+          ],
+          "unmapped": [
+            "add_material.labware",
+            "add_material.volumeUl",
+            "add_material.targetWells",
+            "add_material.composition"
+          ],
+          "ms": 0.63
+        }
+      ],
+      "failures": [
+        {
+          "code": "CLL_RULE_DRIFT",
+          "path": "schema/scientist-intent/scientist-intent-vocabulary.yaml"
+        },
+        {
+          "code": "CLL_RULE_DRIFT",
+          "path": "schema/workflow/scientist-intent.schema.yaml"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-clarification.ambiguous-material"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-clarification.unknown-local-term"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-clarification.labware-hint-lookup-failure"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-clarification.material-level-mismatch"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-clarification.unresolvable-mixture-component"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-clarification.mixfrac-canonical-ambiguous"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-graph.mixfrac-canonical-flat"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-graph.mixfrac-final-volume"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-clarification.mixfrac-on-top"
+        },
+        {
+          "code": "CLL_REPLAY_DRIFT",
+          "path": "golden.intent-to-graph.cells-rate-per-volume"
+        }
+      ],
+      "flow": {
+        "revokedReferenceDenied": true,
+        "targetBound": true,
+        "preserved": true,
+        "isolated": true,
+        "blocked": true
+      },
+      "matrix": [
+        {
+          "name": "seed",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING seed;"
+        },
+        {
+          "name": "incubate",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING incubate;"
+        },
+        {
+          "name": "mix",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING mix;"
+        },
+        {
+          "name": "resuspend",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING resuspend;"
+        },
+        {
+          "name": "dilute",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING dilute;"
+        },
+        {
+          "name": "shake",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING shake;"
+        },
+        {
+          "name": "count",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING count;"
+        },
+        {
+          "name": "read",
+          "syntax": true,
+          "semantic": true,
+          "preview": true,
+          "execution": false,
+          "probe": "USE PROJECT @study;\nDESIGN inspect_plate\n    USING read(labware = @assay_plate, mode = \"alpha\");\nEXPLAIN PLAN inspect_plate;\n",
+          "mapping": 1,
+          "fields": [
+            "labware",
+            "mode"
+          ],
+          "events": 1
+        },
+        {
+          "name": "add_material",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING add_material;"
+        },
+        {
+          "name": "create_container",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING create_container;"
+        },
+        {
+          "name": "transfer",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING transfer;"
+        },
+        {
+          "name": "stain",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING stain;"
+        },
+        {
+          "name": "fix",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING fix;"
+        },
+        {
+          "name": "permeabilize",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING permeabilize;"
+        },
+        {
+          "name": "block",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING block;"
+        },
+        {
+          "name": "quench",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING quench;"
+        },
+        {
+          "name": "label",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING label;"
+        },
+        {
+          "name": "transfect",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING transfect;"
+        },
+        {
+          "name": "aliquot",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING aliquot;"
+        },
+        {
+          "name": "wash",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING wash;"
+        },
+        {
+          "name": "elute",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING elute;"
+        },
+        {
+          "name": "harvest",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING harvest;"
+        },
+        {
+          "name": "passage",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING passage;"
+        },
+        {
+          "name": "freeze",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING freeze;"
+        },
+        {
+          "name": "thaw",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING thaw;"
+        },
+        {
+          "name": "spin",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING spin;"
+        },
+        {
+          "name": "pellet",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING pellet;"
+        },
+        {
+          "name": "serial_dilution",
+          "syntax": true,
+          "semantic": true,
+          "preview": true,
+          "execution": false,
+          "probe": "DESIGN sample USING serial_dilution ON @assay_plate WITH factor=2, points=3, replicates=1, volumeUl=50 [uL];",
+          "mapping": 1,
+          "fields": [
+            "target",
+            "factor",
+            "points",
+            "replicates",
+            "volumeUl"
+          ],
+          "events": 6
+        },
+        {
+          "name": "media_swap_duplicate_columns",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING media_swap_duplicate_columns;"
+        },
+        {
+          "name": "source_wells_to_duplicate_target_columns",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING source_wells_to_duplicate_target_columns;"
+        },
+        {
+          "name": "repeat_rows",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING repeat_rows;"
+        },
+        {
+          "name": "bead_beat",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING bead_beat;"
+        },
+        {
+          "name": "aspirate",
+          "syntax": true,
+          "semantic": true,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING aspirate;"
+        },
+        {
+          "name": "registry_create_container",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_create_container;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_add_material",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_add_material;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_transfer",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_transfer;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_incubate",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_incubate;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_mix",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_mix;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_read",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_read;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_centrifuge",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_centrifuge;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_load_plate",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_load_plate;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_set_well_contents",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_set_well_contents;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_wash",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_wash;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_seed",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_seed;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_harvest",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_harvest;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_elute",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_elute;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_resuspend",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_resuspend;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_dilute",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_dilute;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_stain",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_stain;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_fix",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_fix;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_permeabilize",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_permeabilize;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_block",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_block;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_quench",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_quench;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_count",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_count;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_label",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_label;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_transfect",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_transfect;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_passage",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_passage;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_freeze",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_freeze;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_thaw",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_thaw;",
+          "code": "CLL_UNAVAILABLE"
+        },
+        {
+          "name": "registry_aliquot",
+          "syntax": true,
+          "semantic": false,
+          "preview": false,
+          "execution": false,
+          "probe": "DESIGN sample USING registry_aliquot;",
+          "code": "CLL_UNAVAILABLE"
+        }
+      ],
+      "summary": {
+        "cases": 15,
+        "exact": 5,
+        "statusMatches": 12,
+        "clarifications": 12,
+        "ambiguous": 6,
+        "isolated": 15,
+        "medianMs": 42.648,
+        "p95Ms": 64.036,
+        "preserved": 18,
+        "actions": 20,
+        "fragments": 13,
+        "fields": 67,
+        "literal": 13,
+        "reviewFields": 54,
+        "failures": 12
+      },
+      "passed": false
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "CLL_RULE_DRIFT",
+      "path": "schema/scientist-intent/scientist-intent-vocabulary.yaml"
+    },
+    {
+      "code": "CLL_RULE_DRIFT",
+      "path": "schema/workflow/scientist-intent.schema.yaml"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-clarification.ambiguous-material"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-clarification.unknown-local-term"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-clarification.labware-hint-lookup-failure"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-clarification.material-level-mismatch"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-clarification.unresolvable-mixture-component"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-clarification.mixfrac-canonical-ambiguous"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-graph.mixfrac-canonical-flat"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-graph.mixfrac-final-volume"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-clarification.mixfrac-on-top"
+    },
+    {
+      "code": "CLL_REPLAY_DRIFT",
+      "path": "golden.intent-to-graph.cells-rate-per-volume"
+    }
+  ]
+}
