@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_INTENT_TOOL_DEF, SUBMIT_SUGGESTION_TOOL_DEF } from './submitSuggestionTool.js';
 import { getEquipmentKindRegistry } from '../registry/EquipmentKindRegistry.js';
-import { FORCED_DRAFT_TOOL_INSTRUCTION } from './AgentOrchestrator.js';
+import { TASK_SHORTHAND_INSTRUCTION } from './AgentOrchestrator.js';
 
 /** Every `equipment:<token>` spelled anywhere in the emission contract. */
 function advertisedKinds(text: string): string[] {
@@ -25,7 +25,7 @@ function advertisedKinds(text: string): string[] {
 const contractText = [
   JSON.stringify(SUBMIT_SUGGESTION_TOOL_DEF.function.parameters),
   JSON.stringify(AGENT_INTENT_TOOL_DEF.function.parameters),
-  FORCED_DRAFT_TOOL_INSTRUCTION,
+  TASK_SHORTHAND_INSTRUCTION,
 ].join('\n');
 
 const advertised = advertisedKinds(contractText);

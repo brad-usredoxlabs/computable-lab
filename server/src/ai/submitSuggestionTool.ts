@@ -829,6 +829,35 @@ export function buildAgentIntentToolDef(surfaceIds?: readonly string[]): ToolDef
   return def;
 }
 
+// Project the declaration for interactive discovery without duplicating job
+// instructions in tool descriptions. Keep all validation and registry fields.
+export function interactiveIntentTool(definition: ToolDefinition): ToolDefinition {
+  const tool = structuredClone(definition);
+  tool.function.description = 'Submit one proposed intent, clarification or answer.';
+  const fields = tool.function.parameters.properties as Record<string, Record<string, unknown>>;
+  const labels: Record<string, string> = {
+    intent: 'Requested operation.',
+    shorthand: 'event_shorthand scientist-intent YAML. Include intentId and actions.',
+    gcReview: 'gc_review proposal for the current review.',
+    runExecution: 'run_execution proposal for the selected run.',
+    protocolMethod: 'protocol_method proposal.',
+    clarificationRequests: 'Unresolved decisions, one stable ID per question.',
+    equipmentRequirements: 'Bench instruments for the proposed draft.',
+    records: 'New record proposals for review.',
+    action: 'workspace_action envelope.',
+    workstate: 'compose_workstate proposal.',
+    analysis: 'compose_analysis proposal.',
+    recordDraft: 'compose_record_draft proposal.',
+    receiving: 'compose_receiving attestation proposal.',
+    chain: 'compose_execute_chain proposal.',
+  };
+  for (const [key, label] of Object.entries(labels)) {
+    const field = fields[key];
+    if (field) field.description = label;
+  }
+  return tool;
+}
+
 export interface AgentIntentArgs {
   intent: 'event_graph' | 'deck_layout' | 'create_record' | 'protocol_edit' | 'workspace_action' | 'run_execution' | 'gc_review' | 'protocol_method' | 'compose_workstate' | 'compose_analysis' | 'query_workstate_history' | 'event_shorthand' | 'compose_record_draft' | 'compose_receiving' | 'compose_execute_chain' | 'sequence_action' | 'answer' | 'unknown';
   platformId?: string;

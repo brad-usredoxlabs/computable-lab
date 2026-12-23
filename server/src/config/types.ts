@@ -382,7 +382,7 @@ export interface AgentConfig {
   historyTurns?: number;
   /** Draft request flow (default 'forced-tool'); see DraftFlowMode. */
   draftFlowMode?: DraftFlowMode;
-  /** Path to system prompt template (default "prompts/event-graph-agent.md") */
+  /** Optional template for the specialized knowledge extraction job */
   systemPromptPath?: string;
   /**
    * SH-QC-1S R1 — override path for the forced-tool compliance policy DATA

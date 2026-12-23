@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildSystemPrompt, buildVolatileContextMessage } from './systemPrompt.js';
+import { buildShorthandPrompt, buildVolatileContextMessage } from './systemPrompt.js';
 
-describe('buildSystemPrompt', () => {
+describe('buildShorthandPrompt', () => {
   it('renders protocol-step context (protocol planning) as a dedicated block', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       labwares: [],
       eventSummary: 'No events yet.',
       vocabPackId: 'liquid-handling/v1',
@@ -22,7 +22,7 @@ describe('buildSystemPrompt', () => {
   });
 
   it('renders localProtocolSetup sections for the localization surface', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       labwares: [],
       eventSummary: 'No events yet.',
       vocabPackId: 'liquid-handling/v1',
@@ -51,7 +51,7 @@ describe('buildSystemPrompt', () => {
   });
 
   it('renders pending setup rows (no ref yet) as "not set yet"', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       labwares: [],
       eventSummary: 'No events yet.',
       vocabPackId: 'liquid-handling/v1',
@@ -64,7 +64,7 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('Sample plate → not set yet');
   });
   it('formats well-state concentration truth and counts explicitly', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       labwares: [],
       eventSummary: 'No events yet.',
       vocabPackId: 'liquid-handling/v1',
@@ -102,7 +102,7 @@ describe('buildSystemPrompt', () => {
   });
 
   it('formats GraphLemur revision context with source-preserving instructions', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       labwares: [],
       eventSummary: 'No events yet.',
       vocabPackId: 'liquid-handling/v1',
@@ -153,7 +153,7 @@ describe('buildSystemPrompt', () => {
   });
 
   it('formats generic preview revision context without GraphLemur wording', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       labwares: [],
       eventSummary: 'No events yet.',
       vocabPackId: 'liquid-handling/v1',

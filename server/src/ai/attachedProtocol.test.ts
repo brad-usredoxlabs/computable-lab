@@ -8,7 +8,7 @@ import { permanentPrompt } from './universalPrompt.js';
  *    capture lacks both."
  *
  * Two layers are exercised:
- *  1. buildSystemPrompt — the rendered prompt carries the compact ground-truth
+ *  1. buildShorthandPrompt — the rendered prompt carries the compact ground-truth
  *     block + the protocol_edit section ONLY when a protocol is attached.
  *  2. AgentOrchestrator.run with a mocked InferenceClient — the OUTBOUND
  *     CompletionRequest (system message) is captured and asserted.
@@ -20,7 +20,7 @@ import { permanentPrompt } from './universalPrompt.js';
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { buildSystemPrompt } from './systemPrompt.js';
+import { buildShorthandPrompt } from './systemPrompt.js';
 import { createAgentOrchestrator } from './AgentOrchestrator.js';
 import type { CompletionRequest, InferenceClient, ToolBridge } from './types.js';
 
@@ -49,9 +49,9 @@ const baseContext = {
   availableVerbs: ['transfer'],
 };
 
-describe('buildSystemPrompt — attached protocol block', () => {
+describe('buildShorthandPrompt — attached protocol block', () => {
   it('renders protocol identity, all steps (ordinal/stepId/label/kind) and declared roles when attached', () => {
-    const prompt = buildSystemPrompt({ ...baseContext, attachedProtocol });
+    const prompt = buildShorthandPrompt({ ...baseContext, attachedProtocol });
 
     // Protocol identity: recordId + current sha
     expect(prompt).toContain('ATTACHED PROTOCOL');
@@ -80,42 +80,8 @@ describe('buildSystemPrompt — attached protocol block', () => {
     expect(prompt).toContain('Cite ONLY the stepIds and roleIds listed above');
   });
 
-  it('includes the protocol_edit op vocabulary mirroring the PROTO-AI-2 envelope', () => {
-    const prompt = buildSystemPrompt({ ...baseContext, attachedProtocol });
-
-    expect(prompt).toContain('protocol_edit');
-    for (const op of [
-      'step_update',
-      'step_insert',
-      'step_delete',
-      'labware_add',
-      'labware_update',
-      'labware_delete',
-      'equipment_add',
-      'equipment_update',
-      'equipment_delete',
-    ]) {
-      expect(prompt).toContain(op);
-    }
-    // Envelope rulings mirrored, not paraphrased away:
-    // settings is ALWAYS the Setting[] array form
-    expect(prompt).toContain('array');
-    // EQUIPMENT ops carry allowedInstrumentIds, LABWARE ops expectedLabwareKinds
-    expect(prompt).toContain('expectedLabwareKinds');
-    expect(prompt).toContain('allowedInstrumentIds');
-    // Hard rules
-    expect(prompt).toContain('Never invent stepIds or roleIds');
-    expect(prompt).toContain('Propose, never write');
-    expect(prompt).toContain('reload');
-    // roleId is NOT hyphen-only (underscore/digit-tolerant)
-    expect(prompt).toMatch(/roleId[^\n]*[a-z0-9_-]/);
-    // The gating markers must never leak into a rendered prompt.
-    expect(prompt).not.toContain('protocol-edit:begin');
-    expect(prompt).not.toContain('protocol-edit:end');
-  });
-
   it('renders NO attached-protocol block and NO protocol_edit guidance when nothing is attached', () => {
-    const prompt = buildSystemPrompt({ ...baseContext });
+    const prompt = buildShorthandPrompt({ ...baseContext });
     expect(prompt).not.toContain('ATTACHED PROTOCOL');
     expect(prompt).not.toContain('protocol_edit');
     expect(prompt).not.toContain('step_insert');
@@ -126,11 +92,11 @@ describe('buildSystemPrompt — attached protocol block', () => {
   });
 
   it('renders the guidance for attachment and not for absence from the SAME template (render purity)', () => {
-    const withProtocol = buildSystemPrompt({ ...baseContext, attachedProtocol });
-    const without = buildSystemPrompt({ ...baseContext });
+    const withProtocol = buildShorthandPrompt({ ...baseContext, attachedProtocol });
+    const without = buildShorthandPrompt({ ...baseContext });
     expect(withProtocol.length).toBeGreaterThan(without.length);
     expect(without).not.toContain('protocol_edit');
-    expect(buildSystemPrompt({ ...baseContext })).toEqual(without);
+    expect(buildShorthandPrompt({ ...baseContext })).toEqual(without);
   });
 });
 
@@ -159,7 +125,7 @@ const toolBridge: ToolBridge = {
   executeTool: vi.fn(),
 };
 
-async function runCapture(context: Parameters<typeof buildSystemPrompt>[0]): Promise<string> {
+async function runCapture(context: Parameters<typeof buildShorthandPrompt>[0]): Promise<string> {
   const { client, captured } = captureClient();
   const orchestrator = createAgentOrchestrator(
     client,

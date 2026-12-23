@@ -1,12 +1,8 @@
 import {expect,it,vi} from 'vitest';
-import {formatAttachedProtocol,buildSurfaceAwarePrompt,buildSystemPrompt} from './systemPrompt.js';
-it('uses the event-editor contract for the run surface registered to draft shorthand',()=>{
- const context={labwares:[],availableVerbs:[],eventSummary:'',vocabPackId:'general'};
- expect(buildSurfaceAwarePrompt('run-workspace',context)).toBe(buildSystemPrompt(context));
-});
+import {formatAttachedProtocol,buildShorthandPrompt} from './systemPrompt.js';
 it('loads every editor prompt from its module location when the server starts at the repository root',()=>{
  const cwd=vi.spyOn(process,'cwd').mockReturnValue('/');
- try{expect(()=>buildSystemPrompt({labwares:[],availableVerbs:[],eventSummary:'',vocabPackId:'general'})).not.toThrow();}
+ try{expect(()=>buildShorthandPrompt({labwares:[],availableVerbs:[],eventSummary:'',vocabPackId:'general'})).not.toThrow();}
  finally{cwd.mockRestore();}
 });
 it('labels pinned source quantities as reference context and limits planning to the selected steps',()=>{

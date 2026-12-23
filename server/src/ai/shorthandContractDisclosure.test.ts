@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AGENT_INTENT_TOOL_DEF } from './submitSuggestionTool.js';
-import { FORCED_DRAFT_TOOL_INSTRUCTION } from './AgentOrchestrator.js';
+import { TASK_SHORTHAND_INSTRUCTION } from './AgentOrchestrator.js';
 import { malformedShorthandRepairPrompt } from './shorthandChat.js';
 import { ScientistIntentValidationError } from '../compiler/scientistIntent/parseScientistIntent.js';
 import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vocabulary.js';
@@ -46,8 +46,8 @@ describe('shorthand contract disclosure (generated, three sites)', () => {
   });
 
   it('the forced-draft instruction carries the block interpolated ONCE (OQ1 ruling)', () => {
-    expect(FORCED_DRAFT_TOOL_INSTRUCTION).toContain(block);
-    const occurrences = FORCED_DRAFT_TOOL_INSTRUCTION.split(block).length - 1;
+    expect(TASK_SHORTHAND_INSTRUCTION).toContain(block);
+    const occurrences = TASK_SHORTHAND_INSTRUCTION.split(block).length - 1;
     expect(occurrences).toBe(1);
   });
 
@@ -68,7 +68,7 @@ describe('shorthand contract disclosure (generated, three sites)', () => {
     const union = unionVerbsFromSource(readFileSync(TYPES_PATH, 'utf-8'));
     for (const [name, text] of [
       ['tool def', shorthandDesc],
-      ['forced draft', FORCED_DRAFT_TOOL_INSTRUCTION],
+      ['forced draft', TASK_SHORTHAND_INSTRUCTION],
       ['repair prompt', malformedShorthandRepairPrompt(new ScientistIntentValidationError('x', []), 'intentId: x\nactions: []\n')],
     ] as const) {
       const disclosed = blockVerbs(text);
@@ -100,7 +100,7 @@ describe('shorthand contract disclosure (generated, three sites)', () => {
     expect(teachingLines.length).toBeGreaterThan(0); // the shipped vocab declares teaching
     for (const [name, text] of [
       ['tool def', shorthandDesc],
-      ['forced draft', FORCED_DRAFT_TOOL_INSTRUCTION],
+      ['forced draft', TASK_SHORTHAND_INSTRUCTION],
       ['repair prompt', malformedShorthandRepairPrompt(new ScientistIntentValidationError('x', []), 'intentId: x\nactions: []\n')],
     ] as const) {
       for (const line of teachingLines) {

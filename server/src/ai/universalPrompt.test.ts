@@ -10,7 +10,7 @@ it('uses a single versioned instruction across warm paths and auxiliary jobs', a
     { getToolDefinitions: () => [], executeTool: async () => { throw Error('unexpected execution'); } },
     {baseUrl:'http://fixture',model:'fixture'}, {});
   const context = {labwares:[],eventSummary:'PRIVATE MARKER',availableVerbs:[],vocabPackId:'general'};
-  for (const surface of ['event-editor','run-workspace','analysis','protocol-review','sequences','ingestion'] as const) {
+  for (const surface of ['event-editor','run-workspace','analysis','protocol-review','sequences','ingestion','workspace.deck','materials','formulations','literature','protocol-ide','protocol-builder','run-workspace:overview','run-workspace:plan','run-workspace:biology','run-workspace:readouts','run-workspace:results','run-workspace:claims'] as const) {
     for (const forceDraftTool of [true,false]) {
       const {messages} = await agent.buildPrefixRequest!({context,surface,forceDraftTool});
       expect(messages).toEqual([{role:'system',content:permanentPrompt}]);

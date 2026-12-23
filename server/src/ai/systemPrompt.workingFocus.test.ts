@@ -6,7 +6,7 @@
  * I'm looking at" resolves to exactly that step and the model never invents one.
  */
 import { describe, expect, it } from 'vitest';
-import { buildSystemPrompt } from './systemPrompt.js';
+import { buildShorthandPrompt } from './systemPrompt.js';
 
 const BASE = {
   labwares: [],
@@ -15,9 +15,9 @@ const BASE = {
   availableVerbs: ['transfer'],
 };
 
-describe('buildSystemPrompt — WORKING FOCUS block (PB-CH-4)', () => {
+describe('buildShorthandPrompt — WORKING FOCUS block (PB-CH-4)', () => {
   it('renders the block only when workingFocus is present, citing protocolId + stepId', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       ...BASE,
       workingFocus: { protocolId: 'PRT-000123', stepId: 'step-read', label: 'Read plate', ordinal: 2 },
     });
@@ -30,12 +30,12 @@ describe('buildSystemPrompt — WORKING FOCUS block (PB-CH-4)', () => {
   });
 
   it('renders no WORKING FOCUS block when workingFocus is absent (byte-stable prefix otherwise)', () => {
-    const prompt = buildSystemPrompt(BASE);
+    const prompt = buildShorthandPrompt(BASE);
     expect(prompt).not.toContain('WORKING FOCUS');
   });
 
   it('renders the ordinal as ? when the focus carries none (no invented number)', () => {
-    const prompt = buildSystemPrompt({
+    const prompt = buildShorthandPrompt({
       ...BASE,
       workingFocus: { protocolId: 'PRT-000123', stepId: 'step-read', label: 'Read plate' },
     });

@@ -29,5 +29,5 @@ export { createInferenceClient, testInferenceEndpoint, listInferenceModels } fro
 export { createToolBridge, AGENT_ALLOWED_TOOLS, DOMAIN_TOOL_SUBSETS } from './ToolBridge.js';
 export type { DraftDomain } from './ToolBridge.js';
 export { createAgentOrchestrator } from './AgentOrchestrator.js';
-export { buildSystemPrompt, buildSurfaceAwarePrompt } from './systemPrompt.js';
+export { permanentPrompt, promptVersion } from './universalPrompt.js';
 export { RunContextAssembler } from './RunContextAssembler.js';

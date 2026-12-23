@@ -30,7 +30,7 @@ const outputs = {
 export function attempt(kind: JobKind, messages: ChatMessage[], tools: ToolDefinition[], remaining: number) {
   if (!Object.hasOwn(outputs, kind) || !Number.isSafeInteger(remaining) || remaining < 1) throw new Error('Invalid inference job or exhausted budget.');
   if (kind === 'clarify') throw new Error('Use the deterministic clarification form.');
-  if (messages[0]?.role !== 'system' || messages.slice(1).some(m=>m.role==='system'))
+  if (messages[0]?.role !== 'system' || messages[0].content !== systemMessage().content || messages.slice(1).some(m=>m.role==='system'))
     throw new Error('Unexpected system instruction in job context.');
   return {
     kind, promptVersion, output: outputs[kind], remaining,

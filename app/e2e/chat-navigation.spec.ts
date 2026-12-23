@@ -18,6 +18,15 @@ const routes: Record<string,string> = {
   'sequence-library':'/sequences/library?project='+study,
   sequences:'/sequences', 'equipment-create':'/record/new/equipment',
 }
+// Destination content is lazy-loaded. A changed URL and the persistent chat
+// input can both appear while the working pane still shows a loading screen.
+const visibleContent: Record<string,string> = {
+  'labware-create':'Add a labware definition', 'formulation-create':'Prepare a local formulation',
+  find:'My knowledge', analysis:'Define a method (Python)', knowledge:'Literature & Bio-Source Explorer',
+  'material-acquisition':'Choose a material', ingestion:'Add documents', 'paper-intake':'My paper drafts',
+  'sequence-library':'Curate sequences and reviewed collections', sequences:'Sequences & assays',
+  'equipment-create':'New Equipment',
+}
 const missing = ['gc-analysis','gc-review','run-plan','run-design','run-execute','results',
   'protocol-workbench','protocol-review','oligo-comparison','oligo-intake','record-create',
   'protocol-handoff','sequence-regions','primer-design','sequence-specificity']
@@ -78,11 +87,18 @@ async function openChat(page:Page) {
 for (const [id, path] of Object.entries(routes)) {
   test('open '+id+' without inference', async ({page}) => {
     const {send,turns,errors} = await openChat(page)
+    await page.evaluate(() => document.addEventListener('click', () => performance.mark('nav-submit'), { capture:true, once:true }))
     await send(id === 'ingestion' ? 'Open source intake' : 'Open '+id)
     const target = new URL(path,page.url())
     await page.waitForURL(url => url.pathname === target.pathname &&
       Array.from(target.searchParams).every(([key,value]) => url.searchParams.get(key) === value))
     await expect(page.getByRole('textbox',{name:'Message',exact:true}).first()).toBeVisible()
+    await page.getByText(visibleContent[id], {exact:false}).first().waitFor({state:'visible'})
+    const ms = await page.evaluate(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      return Math.round(performance.measure('destination-visible','nav-submit').duration)
+    })
+    console.log('NAVIGATION '+JSON.stringify({id,ms,calls:turns.length}))
     expect(errors).toEqual([])
     expect(turns).toEqual([])
   })

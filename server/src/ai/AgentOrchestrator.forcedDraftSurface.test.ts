@@ -66,6 +66,8 @@ async function runSystem(surface?: AiSurface): Promise<string> {
   });
   const request = captured();
   expect(request).not.toBeNull();
+  // Count the messages and schemas sent to inference, excluding local inspection metadata.
+  expect(JSON.stringify(request).length).toBeLessThanOrEqual(47_180);
   const system = request!.messages.find((m) => m.role === 'system');
   expect(system).toBeDefined();
   expect(system!.content).toBe(permanentPrompt);
@@ -100,11 +102,8 @@ describe('Universal system prompt and scoped compiler contract', () => {
     expect(current.includes(defaultScientistIntentVocabulary().contractBlock())).toBe(surface!=='analysis');
   });
 
-  it('pin 4 [variant disclosure parity]: the shorthand variant is exported, carries the generated contractBlock EXACTLY ONCE, and its disclosed verb set equals the tool enum BOTH directions (bait #2)', async () => {
-    const mod = await import('./AgentOrchestrator.js');
-    const variant = (mod as Record<string, unknown>).FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND;
-    expect(typeof variant, 'the shorthand variant export is missing').toBe('string');
-    const text = variant as string;
+  it('delivers the generated vocabulary once in the active editor request', async () => {
+    const text=await runSystem('event-editor');
     const vocab = defaultScientistIntentVocabulary();
     const block = vocab.contractBlock();
     expect(text).toContain(block);

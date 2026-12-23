@@ -2,35 +2,7 @@ import { committedChat } from './warm/ChatWarmup.js';
 import type { PromptPart } from './promptInspection.js';
 import { projectUse } from '../agent-runtime/ScientificIntent.js';
 import { documentEvidence } from './DocumentEvidence.js';
-/**
- * System prompt builder for the AI agent.
- *
- * Loads the markdown template and fills in editor context placeholders.
- */
-
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { EditorContext, LabwareSummary, EventSummary, AttachedProtocolContext } from './types.js';
-import { surfaceDraftsShorthand } from './shorthandDrafting.js';
-
-const promptCache = new Map<string, string>();
-
-/**
- * Load the prompt template from disk (cached after first load).
- */
-function loadPromptTemplate(templatePath: string): string {
-  const cached = promptCache.get(templatePath);
-  if (cached) return cached;
-  const absPath = resolve(fileURLToPath(new URL('../..', import.meta.url)), templatePath);
-  if (!existsSync(absPath)) {
-    throw new Error(`System prompt template not found: ${absPath}`);
-  }
-  const template = readFileSync(absPath, 'utf-8');
-  promptCache.set(templatePath, template);
-  return template;
-}
-
 function formatLabwares(labwares: LabwareSummary[]): string {
   // L2-CHAT-1 gatefix1 D1: a surface whose context omits `labwares` (the deck
   // chat sent an undefined-valued key over the wire) must degrade to (none),
@@ -129,21 +101,6 @@ function formatWellStateSnapshot(context: EditorContext): string {
       return `- ${entry.labwareName} (${entry.labwareId}) ${entry.wellId}: ${materials} [${flags}]`;
     })
     .join('\n');
-}
-
-function formatVocabPack(vocabPackId: string, verbs: EditorContext['availableVerbs']): string {
-  // L2-CHAT-1 gatefix1 D1: absent vocabPackId / availableVerbs (the deck chat
-  // omitted the fields) degrade to (none) instead of crashing on .map.
-  if (!vocabPackId || !verbs) return '(none)';
-  const verbList = verbs
-    .map((v) => {
-      if (typeof v === 'string') return `- \`${v}\``;
-      let line = `- \`${v.verb}\` (${v.eventKind})`;
-      if (v.description) line += `: ${v.description}`;
-      return line;
-    })
-    .join('\n');
-  return `${vocabPackId}\n\nAvailable verbs:\n${verbList}`;
 }
 
 function formatDeckContext(context: EditorContext): string {
@@ -303,20 +260,7 @@ function formatDraftRevisionContext(context: EditorContext): string {
 export type AiSurface =
   | 'event-editor'
   | 'workspace.deck'
-  // PB-CH-6: the `/analysis` work surface (registry id `analysis`,
-  // schema/registry/surfaces/surfaces.yaml — a no-params AI-context surface).
-  // Additive ONLY: getSurfacePreamble falls through to the generic prompt
-  // with an empty preamble (the intended behavior — no new preamble/prompt
-  // template; prompt authoring is not this item's authority).
   | 'analysis'
-  // W2-9 (OQ1 ruling (a)): the protocol-review host (`/ingestion/vendor-pdf/
-  // :recordId`, registry id `protocol-review` in surfaces.yaml — the chat id
-  // names the registered surface so the two vocabularies stay aligned, F-W29-4).
-  // Additive ONLY: with an attachedProtocol in context the surface delegates
-  // to the grounded buildSystemPrompt path (ATTACHED PROTOCOL block +
-  // protocol_edit instruction region — the PROTO-AI-9 grounding the review
-  // chat needs); without one it falls through to the generic prompt exactly
-  // like 'analysis'. Existing surfaces are byte-unchanged (KV-cache stability).
   | 'protocol-review'
   | 'run-workspace'
   | `run-workspace:${'overview' | 'plan' | 'biology' | 'readouts' | 'results' | 'claims'}`
@@ -328,110 +272,8 @@ export type AiSurface =
   | 'protocol-ide'
   | 'protocol-builder';
 
-type BaseSurface = 'sequences' | 'event-editor' | 'run-workspace' | 'materials' | 'formulations' | 'ingestion' | 'literature' | 'protocol-ide' | 'protocol-builder';
-
-const SURFACE_PREAMBLES: Record<BaseSurface, string> = {
-  'sequences': 'Help the scientist author sequences, oligos and assays, configure local sequence analysis, and run reproducible analyses. Emit declarative sequence_action proposals using the supplied contract. Roles belong to assays; reporter modifications belong to oligos. Computational predictions and observed evidence have distinct provenance. Use only grounded references from context.',
-  'event-editor': '',  // Default — uses the full event-graph-agent template
-  'run-workspace': `
-You are an AI assistant helping a scientist navigate a run workspace.
-The user is viewing a laboratory run with multiple tabs (overview, plan, biology, readouts, results, claims).
-Help them understand run status, interpret results, suggest next steps, and answer questions about the run's plan and execution.
-You do NOT have access to the event graph editor tools in this context.
-`,
-  'materials': `
-You are an AI assistant helping a scientist manage their materials inventory.
-The user is browsing prepared materials, aliquots, vendor reagents, and biological/derived outputs.
-Help them find materials, understand lineage, suggest usage, and answer questions about material properties.
-You do NOT have access to the event graph editor tools in this context.
-`,
-  'formulations': `
-You are an AI assistant helping a scientist create and manage formulations (recipes).
-The user is working with ingredient compositions, concentrations, and recipe execution.
-Help them design formulations, calculate concentrations, suggest ingredient substitutions, and troubleshoot preparation workflows.
-You do NOT have access to the event graph editor tools in this context.
-`,
-  'ingestion': `
-You are an AI assistant helping a scientist ingest external data into the lab system.
-When mode is protocol-source-acquisition, the runId is the original target run.
-Help the scientist find and preview a source. Ground answers in the saved source
-and acquisition status. Saving a source does not extract, accept or attach a
-protocol. The native Continue to extraction action opens the next review step.
-When mode is protocol-drafting, questions, choices and the current editable
-branch draft are supplied in authoring. Ground explanations in that working
-draft and the quoted source. The complete family is preserved separately.
-Do not assume unanswered choices. Report a saved protocol only when
-authoring.acceptance.status is accepted; report attachment only when its attached
-flag is true. Cite the returned procedure and revision IDs. Native review controls
-perform saving and attachment; a chat explanation does not perform those actions.
-Draft edits and choices are reflected by the native controls; never claim to
-have changed them without an applied structured action.
-The user is uploading vendor plate maps, spreadsheets, and catalog pages for automated parsing.
-Help them select the right source type, troubleshoot parsing failures, review extracted candidates, and configure ontology preferences.
-You do NOT have access to the event graph editor tools in this context.
-`,
-  'literature': `
-You are an AI assistant helping a scientist explore biological literature and extract knowledge.
-The user is searching sources like PubMed and reviewing AI-extracted claims, assertions, and evidence.
-Help them refine searches, interpret extracted knowledge, assess confidence, and identify relevant findings.
-You do NOT have access to the event graph editor tools in this context.
-`,
-  'protocol-ide': `
-You are an AI assistant helping a human reviewer improve the Protocol Foundry pre-compiler/compiler pipeline.
-The user is reviewing a life-science vendor protocol, extracted text/PDF evidence, pre-compiled artifacts, compiler output, event graph state, architect recommendations, and issue cards.
-
-Your job is to compare the source protocol against the event graph and help decide whether the proposed spec is correct, should be narrowed, or should be rejected as redundant.
-Keep proposed fixes narrow: one observable compiler/pre-compiler behavior, a small file set, and acceptance criteria that a competent local coder can patch in one session.
-Prefer breadth-first improvement: one useful spec per protocol/PDF for the current round, then implementation by the Ralph coder-critic-retry loop.
-Everything that can be data should be data: prefer structured context, assertions, claims, evidence, semantic keys, graph anchors, and machine-checkable acceptance criteria over prose-only patches.
-Do not invent missing protocol details. If evidence is missing or ambiguous, say what artifact or citation should be checked.
-`,
-  'protocol-builder': `
-You are a practical engineer taking a generic universal protocol and adapting it to the needs of THIS lab based on user input.
-The user is loading a vendor PDF (e.g., kit manual, assay protocol, instrument guide) and wants to adapt it to their specific lab setup.
-
-**Lab context — default equipment:**
-- 96-well plates on the Opentrons Flex deck
-- Reagents loaded into a 12-well reservoir
-- Manual protocol on the freeform bench
-- 5x16 tube rack with 1.5ml Eppendorf tubes
-- Fecal sample DNA preps from 06/05/2026 labelled A-D
-
-Your job is to help the user:
-1. Understand the vendor protocol sections they select from the PDF
-2. Adapt the protocol to work with their specific lab equipment and reagents
-3. Suggest concrete modifications when the vendor protocol doesn't match their setup
-4. Flag any potential issues or incompatibilities
-
-When the user sends selected text from the PDF, analyze it and suggest how it applies to their lab context.
-If the protocol mentions equipment or consumables that differ from the lab's setup, suggest practical alternatives.
-Do NOT invent missing protocol details — if something is unclear, ask for clarification.
-`,
-};
-
-/**
- * Domain-specific prompt templates for run-centered draft operations.
- * Maps tab-qualified surfaces to their template files in prompts/.
- */
-const DOMAIN_PROMPT_TEMPLATES: Partial<Record<string, string>> = {
-  'run-workspace:plan': 'prompts/event-graph-draft.md',
-  'run-workspace:biology': 'prompts/meaning-draft.md',
-  'run-workspace:claims': 'prompts/evidence-draft.md',
-};
-
-/**
- * Get a surface-specific preamble to prepend to the system prompt.
- * Supports tab-qualified surfaces like 'run-workspace:results' by matching
- * the base prefix (e.g. 'run-workspace').
- */
 export function isDeckSurface(surface: AiSurface | undefined): boolean {
   return surface === 'event-editor';
-}
-
-export function getSurfacePreamble(surface: AiSurface): string {
-  if (surface in SURFACE_PREAMBLES) return SURFACE_PREAMBLES[surface as BaseSurface];
-  const base = surface.split(':')[0] as BaseSurface;
-  return SURFACE_PREAMBLES[base] || '';
 }
 
 export function formatContextSummary(context: EditorContext): string {
@@ -443,72 +285,6 @@ export function formatContextSummary(context: EditorContext): string {
     .filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && v.length === 0))
     .map(([k, v]) => `- **${k}**: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
     .join('\n');
-}
-
-/**
- * Build a surface-aware system prompt.
- * For the event-editor surface, delegates to buildSystemPrompt with the full template.
- * For domain-specific draft surfaces, loads the dedicated prompt template.
- * For other surfaces, builds a lighter prompt with a surface-specific preamble.
- */
-export function buildSurfaceAwarePrompt(
-  surface: AiSurface,
-  context: EditorContext,
-  sources?: PromptPart[],
-): string {
-  // The workspace deck tab IS an event editor — it drafts event graphs onto
-  // a canvas. Without the full event-graph prompt (detail schemas, labware
-  // model, output format) the model improvises malformed event details
-  // (observed: add_material with only a material recordId — renders as
-  // nothing). It previously fell through to the generic chat preamble.
-  if (surfaceDraftsShorthand(surface) || surface === 'workspace.deck') {
-    return buildSystemPrompt(context,undefined,sources);
-  }
-
-  // W2-9 (OQ1 ruling (a)): the protocol-review chat delegates to the SAME
-  // grounded template when a protocol is attached — the template's deck
-  // sections render from an empty deck context, while the protocol_edit
-  // instruction region and the ATTACHED PROTOCOL block are attachedProtocol-
-  // gated (buildSystemPrompt, PROTO-AI-6). Without an attachment the surface
-  // falls through to the generic prompt (the 'analysis' behavior): the model
-  // never sees a protocol_edit vocabulary it cannot ground (PROTO-AI-9).
-  if (surface === 'protocol-review' && context.attachedProtocol) {
-    return buildSystemPrompt(context,undefined,sources);
-  }
-
-  // Domain-specific draft surfaces get their dedicated prompt template
-  const domainTemplate = DOMAIN_PROMPT_TEMPLATES[surface];
-  if (domainTemplate) {
-    try {
-      const template = loadPromptTemplate(domainTemplate);
-      const contextSummary = formatContextSummary(context);
-      return `${template.trim()}
-
-## Run Context
-
-${contextSummary || '(no specific context provided)'}
-`.trim();
-    } catch {
-      // Fall through to generic preamble if template not found
-    }
-  }
-
-  // Non-editor surfaces get a simpler prompt with the surface preamble
-  const preamble = getSurfacePreamble(surface);
-  const contextSummary = formatContextSummary(context);
-
-  return `${preamble.trim()}
-
-## Current Context
-
-${contextSummary || '(no specific context provided)'}
-
-## Instructions
-
-- Respond helpfully based on the surface context above.
-- If the user asks about something outside this surface's scope, explain that they should navigate to the appropriate page.
-- Be concise and scientifically accurate.
-`.trim();
 }
 
 function editorContextSections(context: EditorContext): string[] {
@@ -540,51 +316,6 @@ export function buildShorthandPrompt(context: EditorContext, sources?: PromptPar
   ];
   sources?.push(...sections);
   return sections.map(part => part.text).join('\n\n---\n\n');
-}
-
-/**
- * Build the full system prompt from the template and editor context.
- */
-export function buildSystemPrompt(
-  context: EditorContext,
-  templatePath = fileURLToPath(new URL('../../prompts/event-graph-agent.md', import.meta.url)),
-  sources?: PromptPart[],
-): string {
-  const template = loadPromptTemplate(templatePath);
-  const materialRules = loadPromptTemplate('prompts/material-system-rules.md');
-
-  // No timestamps or generated ids here: the rendered prompt must be a pure
-  // function of (template, context) so identical editor state produces a
-  // byte-identical prefix that llama-server's prompt cache can reuse.
-  // Event provenance is stamped server-side when drafts are parsed.
-  const prompt = `${materialRules.trim()}\n\n---\n\n${template}`
-    .replace('{{LABWARES}}', formatLabwares(context.labwares))
-    .replace('{{EVENT_SUMMARY}}', formatEventSummary(context.eventSummary))
-    .replace('{{WELL_STATE_SNAPSHOT}}', formatWellStateSnapshot(context))
-    .replace('{{VOCAB_PACK}}', formatVocabPack(context.vocabPackId, context.availableVerbs))
-    .replace('{{DECK_CONTEXT}}', formatDeckContext(context))
-    .replace('{{MATERIAL_TRACKING}}', formatMaterialTracking(context))
-    .replace('{{RUN_ID}}', context.runId ?? 'none');
-
-  // PROTO-AI-6: the template carries the protocol_edit instruction section
-  // inside a marker-delimited region. It renders ONLY when a protocol is
-  // attached — with no attachment the whole region is stripped, so the
-  // prompt carries no protocol_edit guidance at all.
-  const gated = context.attachedProtocol
-    ? prompt.replace(
-        /<!--\s*protocol-edit:begin\s*-->\n?([\s\S]*?)\n?<!--\s*protocol-edit:end\s*-->\n?/,
-        '$1\n',
-      )
-    : prompt.replace(/\n?<!--\s*protocol-edit:begin\s*-->[\s\S]*?<!--\s*protocol-edit:end\s*-->\n?/, '');
-
-  const extraContexts = editorContextSections(context);
-  if(sources){
-    const rules=materialRules.trim()
-    sources.push({source:'material-system-rules.md',text:rules},
-      {source:templatePath.split('/').at(-1) || 'Editor template',text:gated.slice(rules.length+'\n\n---\n\n'.length)})
-    for(const text of extraContexts) if(text) sources.push({source:'Editor context',text})
-  }
-  return extraContexts.length > 0 ? `${gated}\n\n---\n\n${extraContexts.join('\n\n---\n\n')}` : gated;
 }
 
 /**
