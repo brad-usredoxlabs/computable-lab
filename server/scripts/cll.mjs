@@ -4,6 +4,7 @@ import { chmodSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSy
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
+import { CatalogError } from '../src/cll/catalog.ts';
 import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 
 const usage = `CLL 0.1 — offline authoring
@@ -12,7 +13,11 @@ const usage = `CLL 0.1 — offline authoring
   cll check --syntax-only [--format json] PATH
   cll export [--format json | yaml] PATH
 
-Use - for stdin. No records are resolved and no statements are executed.`;
+  cll query [--format json] TEXT
+  cll query [--format json] --file PATH
+
+Use - for stdin. Query supports SHOW TYPES, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
+This inspects public definitions only. No records are resolved or changed.`;
 
 class UsageError extends Error {}
 function options() {
@@ -27,6 +32,7 @@ function options() {
         write: { type: 'boolean' },
         'syntax-only': { type: 'boolean' },
         format: { type: 'string' },
+        file: { type: 'string', multiple: true },
       },
     });
   } catch (e) {
@@ -34,10 +40,13 @@ function options() {
   }
   const {
     values,
-    positionals: [command, path, ...rest],
+    positionals: [command, argument, ...rest],
   } = parsed;
   if (values.help || values.version) return { help: values.help ? usage : 'cll 0.1' };
-  if (!['init', 'fmt', 'check', 'export'].includes(command) || !path || rest.length)
+  if (values.file && (command !== 'query' || argument !== undefined || values.file.length !== 1))
+    throw new UsageError('Use query TEXT or query --file PATH.');
+  const path = values.file?.[0] ?? argument;
+  if (!['init', 'fmt', 'check', 'export', 'query'].includes(command) || !path || rest.length)
     throw new UsageError(usage);
   if (values.write && values.check) throw new UsageError('Choose either --write or --check.');
   if ((values.write || values.check) && command !== 'fmt')
@@ -48,7 +57,7 @@ function options() {
   if (command !== 'check' && values['syntax-only']) throw new UsageError('Only check accepts --syntax-only.');
   if (
     values.format !== undefined &&
-    !(command === 'check' && values.format === 'json') &&
+    !(['check', 'query'].includes(command) && values.format === 'json') &&
     !(command === 'export' && ['json', 'yaml'].includes(values.format))
   )
     throw new UsageError('Unsupported format for ' + command);
@@ -76,22 +85,66 @@ function replace(path, source, formatted) {
     }
   }
 }
-function checkResult(ok, diagnostics = []) {
+function printCatalog(results) {
+  for (const { kind, entries } of results) {
+    for (const { name, source, version, details, schemaRef } of entries) {
+      console.log([kind.toUpperCase(), name, source, 'v' + version].join('  '));
+      if (!details) continue;
+      if (schemaRef) console.log('  ' + schemaRef);
+      if (kind === 'type') {
+        for (const p of details.properties) {
+          const range = p.cardinality.min + '..' + (p.cardinality.max ?? '*');
+          console.log(
+            '  ' +
+              p.name +
+              '  ' +
+              p.type +
+              '  ' +
+              range +
+              (p.projection ? '  ' + p.projection.availability : ''),
+          );
+        }
+        for (const r of details.relations)
+          console.log(
+            '  ' + r.id + '  ' + r.from.join(', ') + ' → ' + r.to.join(', ') + '  ' + r.availability,
+          );
+        for (const group of details.unitsByDimension)
+          console.log('  ' + group.dimension + '  ' + group.units.join(', '));
+        if (!details.graphMapping) console.log('  No published graph mapping.');
+      } else {
+        if (details.class) console.log('  ' + details.class);
+        if (details.primitive) console.log('  Primitive  ' + details.primitive);
+        for (const a of details.arguments ?? [])
+          console.log(
+            '  ' +
+              a.name +
+              '  ' +
+              a.kind +
+              '  ' +
+              (a.required ? 'required' : 'optional') +
+              (a.domain ? '  ' + a.domain : ''),
+          );
+        if (!details.arguments) console.log('  No published argument contract.');
+      }
+    }
+  }
+}
+function checkResult(ok, diagnostics = [], results = ok ? [{ check: 'syntax-only' }] : []) {
   console.log(
     JSON.stringify({
       version: '0.1',
       status: ok ? 'ok' : 'error',
       complete: ok,
-      results: ok ? [{ check: 'syntax-only' }] : [],
+      results,
       diagnostics,
     }),
   );
 }
 
-let jsonCheck = false;
+let structuredOutput = false;
 try {
   const { command, path, values, help } = options();
-  jsonCheck = command === 'check' && values.format === 'json';
+  structuredOutput = ['query', 'check'].includes(command) && values.format === 'json';
   if (help) console.log(help);
   else if (command === 'init') {
     writeFileSync(path, '-- Inspect the available scientific vocabulary.\nSHOW TYPES;\nSHOW OPERATIONS;\n', {
@@ -99,8 +152,12 @@ try {
       mode: 0o600,
     });
   } else {
-    const bytes = readFileSync(path === '-' ? 0 : path);
-    const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    const source =
+      command === 'query' && !values.file
+        ? path
+        : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+            readFileSync(path === '-' ? 0 : path),
+          );
     if (command === 'fmt') {
       const formatted = formatCll(source);
       if (values.write) replace(path, source, formatted);
@@ -112,25 +169,40 @@ try {
       } else process.stdout.write(formatted);
     } else {
       const ast = parseCll(source);
-      if (command === 'export') {
+      if (command === 'query') {
+        const { queryPublicCatalog } = await import('./cll-catalog.mjs');
+        const results = queryPublicCatalog(ast);
+        if (structuredOutput) checkResult(true, [], results);
+        else printCatalog(results);
+      } else if (command === 'export') {
         if (values.format === 'yaml') process.stdout.write(stringify(ast));
         else console.log(JSON.stringify(ast, null, 2));
-      } else if (jsonCheck) checkResult(true);
+      } else if (structuredOutput) checkResult(true);
       else console.log('Valid CLL syntax. References and readiness were not checked.');
     }
   }
 } catch (error) {
   const syntax = error instanceof CllSyntaxError;
   const invalidUtf8 = error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA';
-  const diagnostic = syntax
-    ? error.diagnostic
-    : { code: invalidUtf8 ? 'CLL_UTF8' : 'CLL_IO', message: error.message };
-  if (jsonCheck) checkResult(false, [diagnostic]);
+  const catalog = error instanceof CatalogError;
+  const diagnostic = catalog
+    ? { code: error.code, message: error.message, span: error.span }
+    : syntax
+      ? error.diagnostic
+      : { code: invalidUtf8 ? 'CLL_UTF8' : 'CLL_IO', message: error.message };
+  if (structuredOutput) checkResult(false, [diagnostic]);
   else
     console.error(
       syntax
         ? `${diagnostic.line}:${diagnostic.column} [${diagnostic.code}] ${diagnostic.message}`
         : error.message,
     );
-  process.exitCode = error instanceof UsageError ? 2 : syntax || invalidUtf8 ? 1 : 5;
+  process.exitCode =
+    error instanceof UsageError
+      ? 2
+      : catalog && error.code === 'CLL_UNAVAILABLE'
+        ? 4
+        : syntax || invalidUtf8 || catalog
+          ? 1
+          : 5;
 }

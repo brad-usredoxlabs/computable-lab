@@ -120,7 +120,9 @@ DESCRIBE OPERATION serial_dilution;
 
 A view is a named read expression evaluated against the caller's authorized snapshot. It cannot capture another actor's permissions. Saving or publishing a view to the shared catalog requires a separate governed operation.
 
-`SELECT` projects one row per matching source element and preserves multiplicity. Only `ORDER BY` promises an order. Ties require a stable key when order matters. A scientific assignment cannot depend on incidental storage order. Collection membership, graph traversal and joins may be expressed through typed catalog functions. Implementations must diagnose an unsupported query shape before returning partial data as complete.
+`SELECT` projects one row per matching source element and preserves multiplicity. Only `ORDER BY` promises an order. Ties require a stable key when order matters. A scientific assignment cannot depend on incidental storage order. Collection membership and graph traversal may be expressed through typed catalog functions. Implementations must diagnose an unsupported query shape before returning partial data as complete.
+
+Phase 4 targets explicit joins. A scientist can match rows with a typed `ON` predicate or follow a declared relationship with `VIA`. Plan for inner, left, right and full joins, with explicit `CROSS JOIN` for a bounded Cartesian product. Temporal and spatial matches require typed constraints. Resolve both sides under the same authorized snapshot, preserve multiplicity and provenance, and report unknown cardinality. Never guess a relationship from matching field names. Phase 3 publishes relationship metadata only.
 
 ### 3.3 Novel combinations without new grammar
 
@@ -468,4 +470,22 @@ printf '%s\n' 'show assumptions for screening;' | ./scripts/cll fmt -
 npm run test:cll
 ```
 
-The executable also works as `npm run --silent cll -- <arguments>`. The [conformance tests](../server/scripts/cll.test.mjs) load the examples above directly. Syntax-only success covers well-formed source. An unknown operation or unbound reference stays symbolic. Catalog lookup, semantic checking, query execution, console sessions and plan generation are later phases. Parsing `OPEN` never navigates.
+The executable also works as `npm run --silent cll -- <arguments>`. The [conformance tests](../server/scripts/cll.test.mjs) load the examples above directly. Syntax-only success covers well-formed source. An unknown operation or unbound reference stays symbolic. Phase 3 adds catalog lookup. Semantic checking, record queries, console sessions and plan generation come later. Parsing `OPEN` never navigates.
+
+## Phase 3 integration evidence
+
+The offline CLI reads the [public catalog](../schema/language/catalog.yaml) through the [installed loader](../server/scripts/cll-catalog.mjs). Run from the repository root.
+
+```sh
+./scripts/cll query 'SHOW TYPES; SHOW OPERATIONS;'
+./scripts/cll query 'DESCRIBE TYPE run; DESCRIBE OPERATION serial_dilution;'
+printf '%s\n' 'DESCRIBE TYPE quantity;' | ./scripts/cll query --file - --format json
+```
+
+To publish a type, add its alias and existing schema path to the reviewed manifest. To publish an operation, register it in its source vocabulary or registry and include its name in the corresponding manifest list. The [tests](../server/scripts/cll.test.mjs) extend both through fixture data alone.
+
+Type IDs come from schema `$id`. The type version identifies the catalog publication. Descriptions include top-level property references, declared units and cardinalities. Comparisons require an exact graph field mapping. Relationship metadata follows approved graph declarations and visible endpoints. A null mapping or cardinality conveys missing information.
+
+Operation identity includes source, ID and version. For example, `mix` describes the scientist-intent signature and `registry_mix` describes the registry entry. Null arguments mean the signature is unavailable. A null implementation means the catalog makes no execution claim.
+
+The [catalog projection](../server/src/cll/catalog.ts) accepts a host access predicate. The offline CLI exposes only installed public metadata and has no record access or execution authority. Unknown and inaccessible names produce the same diagnostic and exit code 4. A failed batch returns no entries. Authenticated record queries and joins remain future work.

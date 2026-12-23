@@ -133,7 +133,7 @@ test('CLI offline mode, JSON diagnostics, syntax errors and usage errors', () =>
   run(['check', '-'], '', 2);
   run(['fmt', '--write', '-'], '', 2);
   run(['fmt', '--check', '--write', 'file.cll'], '', 2);
-  run(['query', 'SHOW TYPES;'], '', 2);
+  run(['query', 'SHOW TYPES;', '--file', '-'], '', 2);
 });
 test('CLI YAML and JSON exports deserialize to the same authored tree', () => {
   const text = '-- β\nBIND d.x = 9007199254740993.00 [h];';
@@ -175,4 +175,145 @@ test('no catalog, project lookup or command dispatch is needed for an unbound fi
   );
   assert.deepEqual(semantic(ast.statements[2].from), { kind: 'unknown', value: 'input' });
   assert.equal(ast.version, '0.1');
+});
+
+import { createCatalog } from '../src/cll/catalog.ts';
+import { loadCatalogSources } from './cll-catalog.mjs';
+const installed = loadCatalogSources();
+const query = (catalog, text) => catalog.query(parseCll(text));
+const catalog = createCatalog(installed, () => true);
+
+test('published lists round-trip through DESCRIBE and keep same-spelling contracts distinct', () => {
+  const lists = query(catalog, 'SHOW TYPES; SHOW OPERATIONS;');
+  for (const { kind, entries } of lists) {
+    assert.ok(entries.length);
+    for (const summary of entries) {
+      const [
+        {
+          entries: [{ details, ...description }],
+        },
+      ] = query(catalog, 'DESCRIBE ' + kind + ' ' + summary.name + ';');
+      assert.deepEqual(summary, description);
+      assert.equal(summary.access, 'metadata-only');
+      assert.ok(details);
+    }
+  }
+  const [verb, registry] = query(catalog, 'DESCRIBE OPERATION mix; DESCRIBE OPERATION registry_mix;').map(
+    (r) => r.entries[0],
+  );
+  assert.equal(verb.id, registry.id);
+  assert.ok(Array.isArray(verb.details.arguments));
+  assert.equal(registry.details.arguments, null);
+  assert.notEqual(verb.source, registry.source);
+});
+
+test('type inspection preserves declared units, cardinality, graph evidence and missing mappings', () => {
+  const [quantity, runType, material] = query(
+    catalog,
+    'DESCRIBE TYPE quantity; DESCRIBE TYPE run; DESCRIBE TYPE material_instance;',
+  ).map((r) => r.entries[0].details);
+  assert.ok(quantity.unitsByDimension.find((g) => g.dimension === 'volume').units.includes('uL'));
+  assert.ok(runType.properties.find((p) => p.name === 'title').comparisons.includes('eq'));
+  assert.deepEqual(runType.properties.find((p) => p.name === 'tags').cardinality, { min: 0, max: null });
+  assert.ok(runType.relations.find((r) => r.id === 'run_experiment').evidenceRule);
+  assert.equal(material.graphMapping, null);
+  assert.deepEqual(material.relations, []);
+});
+
+test('fixture changes only installed data, with no language or model changes', () => {
+  const extra = loadCatalogSources((path) => {
+    if (path === 'schema/lab/fixture.schema.yaml')
+      return { $id: 'urn:fixture:reading', properties: { intensity: { type: 'number' } } };
+    const doc = yaml(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
+    if (path === 'schema/language/catalog.yaml') {
+      doc.types.fixture_reading = 'lab/fixture.schema.yaml';
+      doc.operations.verbs.push('review_fixture');
+    }
+    if (path === 'schema/scientist-intent/scientist-intent-vocabulary.yaml')
+      doc.verbs.push({
+        name: 'review_fixture',
+        class: 'simple',
+        args: [{ name: 'label', kind: 'scalar', required: true }],
+      });
+    return doc;
+  });
+  const extended = createCatalog(extra, () => true);
+  const [types, ops, type, op] = query(
+    extended,
+    'SHOW TYPES; SHOW OPERATIONS; DESCRIBE TYPE fixture_reading; DESCRIBE OPERATION review_fixture;',
+  );
+  assert.ok(types.entries.some((t) => t.name === 'fixture_reading'));
+  assert.ok(ops.entries.some((o) => o.name === 'review_fixture'));
+  assert.equal(type.entries[0].details.properties[0].name, 'intensity');
+  assert.equal(op.entries[0].details.arguments[0].required, true);
+  assert.equal(op.entries[0].details.implementation, null);
+  assert.throws(() => query(catalog, 'DESCRIBE TYPE fixture_reading;'), { code: 'CLL_UNAVAILABLE' });
+});
+
+test('scope filters names, fields and graph endpoints before projection and does not share results', () => {
+  const hidden = new Set(['experiment', 'protocol', 'run.title', 'measurement_run', 'serial_dilution']);
+  const restricted = createCatalog(installed, (_, name) => !hidden.has(name));
+  const [types, ops, runType] = query(restricted, 'SHOW TYPES; SHOW OPERATIONS; DESCRIBE TYPE run;');
+  assert.ok(!types.entries.some((t) => hidden.has(t.name)));
+  assert.ok(!ops.entries.some((o) => hidden.has(o.name)));
+  const { properties, relations } = runType.entries[0].details;
+  assert.ok(!properties.some((p) => p.name === 'title'));
+  assert.ok(!relations.some((r) => r.id === 'measurement_run' || r.id === 'run_experiment'));
+  assert.ok(!relations.some((r) => r.to.includes('protocol')));
+  const failure = (text) => {
+    try {
+      query(restricted, text);
+    } catch (e) {
+      return [e.code, e.message];
+    }
+    assert.fail('Expected inaccessible name');
+  };
+  for (const [kind, name] of [
+    ['TYPE', 'experiment'],
+    ['OPERATION', 'serial_dilution'],
+  ]) {
+    assert.deepEqual(
+      failure('DESCRIBE ' + kind + ' ' + name + ';'),
+      failure('DESCRIBE ' + kind + ' unknown_name;'),
+    );
+  }
+  const read = () => query(catalog, 'DESCRIBE TYPE run;')[0].entries[0].details;
+  read().properties.length = 0;
+  assert.ok(read().properties.length);
+});
+
+test('invalid registrations and unresolved publication mappings fail closed', () => {
+  const bad = structuredClone(installed);
+  bad.manifest.operations.verbs.push('missing_fixture');
+  assert.throws(() => createCatalog(bad, () => true), /Missing or ambiguous/);
+  bad.vocabulary.verbs.push({ name: 'missing_fixture', args: [] }, { name: 'missing_fixture', args: [] });
+  assert.throws(() => createCatalog(bad, () => true), /Missing or ambiguous/);
+  assert.throws(
+    () => loadCatalogSources((path) => {
+      const doc = yaml(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
+      if (path === 'schema/language/catalog.yaml') doc.types.bad = '../bad';
+      return doc;
+    }),
+    /Invalid installed/,
+  );
+});
+
+test('catalog CLI accepts text, files and stdin, rejects mixed batches without partial output', (t) => {
+  const command = ['query', '--format', 'json'];
+  const stdin = JSON.parse(
+    run([...command, '--file', '-'], 'SHOW TYPES; DESCRIBE TYPE material_instance;').stdout,
+  );
+  assert.equal(stdin.results.length, 2);
+  assert.match(run(['query', 'DESCRIBE OPERATION serial_dilution;']).stdout, /pattern/);
+  const dir = mkdtempSync(join(tmpdir(), 'cll-query-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'catalog.cll');
+  run(['init', file]);
+  assert.equal(JSON.parse(run([...command, '--file', file]).stdout).results.length, 2);
+  const blocked = JSON.parse(run([...command, 'SHOW TYPES; OPEN plate_layout;'], '', 1).stdout);
+  assert.deepEqual(blocked.results, []);
+  assert.equal(blocked.diagnostics[0].code, 'CLL_UNSUPPORTED');
+  const missing = JSON.parse(run([...command, 'DESCRIBE TYPE missing_item;'], '', 4).stdout);
+  assert.equal(missing.diagnostics[0].code, 'CLL_UNAVAILABLE');
+  assert.ok(!JSON.stringify(missing).includes('missing_item'));
 });

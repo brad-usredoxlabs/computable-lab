@@ -1,0 +1,31 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/language/catalog.schema.yaml
+title: CLL public metadata publication
+type: object
+additionalProperties: false
+required: [version, types, operations, relations, comparisons]
+properties:
+  version: {const: 1}
+  types:
+    type: object
+    minProperties: 1
+    propertyNames: {pattern: '^[a-zA-Z_][a-zA-Z_0-9]*$'}
+    additionalProperties:
+      type: string
+      pattern: '^([A-Za-z0-9_-]+/)+[A-Za-z0-9_-]+\.schema\.yaml$'
+  operations:
+    type: object
+    additionalProperties: false
+    required: [verbs, registry]
+    properties:
+      verbs: {$ref: '#/$defs/names'}
+      registry: {$ref: '#/$defs/names'}
+  relations: {$ref: '#/$defs/names'}
+  comparisons:
+    type: object
+    additionalProperties: {$ref: '#/$defs/names'}
+$defs:
+  names:
+    type: array
+    uniqueItems: true
+    items: {type: string, minLength: 1}
