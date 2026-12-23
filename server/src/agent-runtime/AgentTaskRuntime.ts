@@ -1,3 +1,4 @@
+import { cancelTaskInference } from '../ai/taskInference.js';
 import {changePlan, planTitles, settlePhase, startPhase} from './AgentPlan.js';
 import {resolveWorkflow} from "./WorkflowAdmission.js";
 import {independentAfterIntake,readyForReview,actionInComposition,type CompositionState,type CompositionReturn} from './compositionTypes.js';
@@ -119,6 +120,10 @@ export class AgentTaskRuntime {
     const path = this.path(id), temporary = `${path}.${randomUUID()}.tmp`;
     try { await writeFile(temporary, JSON.stringify(stored, null, 2), { encoding: 'utf8', mode: 0o600 }); await rename(temporary, path); }
     finally { await rm(temporary, { force: true }); }
+    // Only a committed cancellation may interrupt a live model request.
+    for (const task of stored.state.tasks) {
+      if (task.status === 'cancelled') cancelTaskInference(task.taskId);
+    }
   }
   private async locked<T>(id: string, operation: () => Promise<T>): Promise<T> {
     const path = this.path(id); await mkdir(dirname(path), { recursive: true });

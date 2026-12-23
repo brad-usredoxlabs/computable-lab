@@ -1,3 +1,4 @@
+import { taskInferenceSignal } from './taskInference.js';
 import { captureRequest, captureUsage } from './promptInspection.js';
 /**
  * Thin OpenAI-compatible HTTP client for LLM inference.
@@ -149,11 +150,14 @@ export function createInferenceClient(
   }
 
   async function fetchCompletion(request: CompletionRequest, stream: boolean, signal: AbortSignal, downgradeInfo?: Record<string, unknown>): Promise<Response> {
+    const task = taskInferenceSignal();
+    if (task) signal = AbortSignal.any([signal, task]);
     const body = { ...normalizeRequest(request, downgradeInfo), ...(stream ? {stream:true,stream_options:{include_usage:true}} : {}) };
     for (let attempt=0; attempt<2; attempt++) {
       const serialized = JSON.stringify(body);
       options?.observeRequest?.(serialized);
       if (!isOpenRouter) captureRequest(request,serialized);
+      signal.throwIfAborted();
       const response = await fetch(`${baseUrl}/chat/completions`, {method:'POST', headers, body:serialized, signal});
       if (response.ok) return response;
       const detail = await response.text();
@@ -239,6 +243,7 @@ export function createInferenceClient(
           signal?.throwIfAborted();
           return await completeOnce(request, signal);
         } catch (err) {
+          taskInferenceSignal()?.throwIfAborted();
           lastError = err instanceof Error ? err : new Error(String(err));
           // Only retry on transient network errors (fetch failed, ECONNRESET, etc.)
           const isTransient =
@@ -317,10 +322,12 @@ export function createInferenceClient(
             // Do not swallow them as malformed chunks or pass them off as an empty answer.
             if (parsed.error) throw new Error(`Inference stream error: ${JSON.stringify(parsed.error)}`);
             if (parsed.usage) captureUsage(request,parsed.usage.prompt_tokens);
+            taskInferenceSignal()?.throwIfAborted();
             yield normalizeReasoningDelta(parsed);
           }
         }
       } catch (err) {
+        taskInferenceSignal()?.throwIfAborted();
         if (err instanceof DOMException && err.name === 'AbortError') {
           if (abortReason === 'max') {
             throw new Error(`Inference stream exceeded the configured maximum ${streamMaxMs}ms`);

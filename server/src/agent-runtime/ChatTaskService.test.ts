@@ -1,3 +1,4 @@
+import {taskInferenceSignal} from '../ai/taskInference.js';
 import {afterEach,expect,it,vi} from 'vitest';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
@@ -117,8 +118,9 @@ it('keeps late output from superseding a newer request',async()=>{
    holdShorthandIntent(key,{yaml:id,doc:{intentId:id,actions:[]},clarifications:[]});
    return key;
  };
+ let oldSignal:AbortSignal|undefined;
  const first=f.make().run(f.actor,'Old instruction','run-workspace',f.context,async(_,__,ctx)=>{
-   started=true;await gate;save(ctx!,'old');return f.result;
+   oldSignal=taskInferenceSignal();started=true;await gate;save(ctx!,'old');return f.result;
  },vi.fn());
  const rejected=expect(first).rejects.toThrow(/superseded/i);await vi.waitFor(()=>expect(started).toBe(true));
  const newer={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'request-two'}};
@@ -126,6 +128,8 @@ it('keeps late output from superseding a newer request',async()=>{
  await f.make().run(f.actor,'New instruction','run-workspace',{...newer,loopAskCounts:{old:4}},async(_,__,ctx)=>{
    expect(ctx?.[committedChat]).toMatchObject({history:[],questionIds:[]});
    expect(ctx?.loopAskCounts).toBeUndefined();
+   expect(oldSignal?.aborted).toBe(true);
+   expect(taskInferenceSignal()?.aborted).toBe(false);
    newKey=save(ctx!,'new');return f.result;
  },vi.fn());release();await rejected;
  expect(peekHeldShorthandIntent(newKey)?.yaml).toBe('new');

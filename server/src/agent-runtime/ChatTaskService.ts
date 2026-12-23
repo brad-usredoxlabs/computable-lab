@@ -1,3 +1,4 @@
+import { withTaskInference } from '../ai/taskInference.js';
 import {ObjectiveLoop} from './ObjectiveLoop.js';
 import {proposeGraph,type GraphFallback} from '../ai/graphFallback.js';
 import {ChatCorpus} from '../corpus/ChatCorpus.js';
@@ -133,7 +134,7 @@ export class ChatTaskService {
   await this.ctx.actionProvenance?.bindCurrent('task/'+state.conversationId+'/'+task.taskId);
   // Separate from the flow lock: reads and newer turns remain responsive while
   // inference runs, but duplicate HTTP calls cannot execute the same turn twice.
-  return withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.${task.taskId}.${contentHash(thread.messageId).slice(0,16)}.run.lock`),async()=>{
+  return withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.${task.taskId}.${contentHash(thread.messageId).slice(0,16)}.run.lock`),()=>withTaskInference(task.taskId,async signal=>{
    state=await runtime.get(state.conversationId);
    if(state.activeTaskId!==task.taskId)throw new AgentRuntimeError('This chat request was superseded.');
    let current=state.tasks.find(item=>item.taskId===task.taskId)!;
@@ -239,6 +240,7 @@ export class ChatTaskService {
        let intent:string|undefined
        let answer=''
        const forward=(event:AgentEvent)=>{
+         if(signal.aborted)return;
          // Keep only public operations. The live model feed is never recorded here.
          if(event.type==='tool_call'){
            capture.tools.push({type:event.type,toolName:event.toolName,
@@ -267,7 +269,9 @@ export class ChatTaskService {
          }
          if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)
        }
+       signal.throwIfAborted();
        result=await execute(forward,currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute)
+       signal.throwIfAborted();
        streamedAnswer=answer
        if(!loop)break
        await this.checkSources(actor,current,currentTurn)
@@ -451,7 +455,7 @@ export class ChatTaskService {
    emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
    if(failure)throw failure;
    return currentTurn.delivery!.result;
-  });
+  }));
  }
  private async chatPolicy(){
   const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string;dialogueTool?:{intent:string;inputField:string};contextSources?:string[];nativeReview?:{proposalField:string;readyMessage:string}}>};
