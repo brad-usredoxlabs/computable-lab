@@ -471,7 +471,7 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
   });
 
   it('re-asks ONCE on a schema-invalid shorthand (MALFORMED MODEL OUTPUT) and compiles the corrected document', async () => {
-    const invalidYaml = 'intentId: bad\nactions:\n  - action: vaporize\n';
+    const invalidYaml = 'intentId: chat-add-dmem\nactions:\n  - action: vaporize\n';
     const model = stubModel([
       { toolCalls: [shorthandCall(invalidYaml)] },
       { toolCalls: [shorthandCall(ADD_DMEM_YAML)] },
@@ -504,6 +504,8 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
     expect(result.shorthand).toBe(drafts[2]);
     expect(result.shorthandRejections?.map(r=>r.draft)).toEqual(drafts.slice(0,2));
     expect(model.captured[1]?.temperature).toBe(0);
+    expect(JSON.stringify(model.captured[2]?.messages)).not.toContain('vaporize');
+    expect(model.captured[2]?.messages.map(m=>m.role)).toEqual(['system','user']);
   });
 
   it('reports an honest failure when the shorthand is invalid a second time — never a repaired compile', async () => {
@@ -1503,4 +1505,65 @@ it.each(['event-editor', 'run-workspace'] as const)('uses a shorter compiler-onl
   expect(turn).toContain('LAB-plate-1');
   expect(turn).toContain('event_shorthand');
   expect(turn).not.toContain('## Event Detail Schemas');
+});
+
+it('isolates interpretation, deterministic clarification, revision, repair and explanation in one task',async()=>{
+  const { committedChat }=await import('./warm/ChatWarmup.js');
+  const { projectUse }=await import('../agent-runtime/ScientificIntent.js');
+  const { permanentPrompt }=await import('./universalPrompt.js');
+  const question={id:'field',kind:'parameter',prompt:'Which value?'};
+  const model=stubModel([
+    {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'event_shorthand',clarificationRequests:[question]}}]},
+    {toolCalls:[shorthandCall(ADD_DMEM_YAML.replace('action: add_material','action: rejected_verb'))]},
+    {toolCalls:[shorthandCall(ADD_DMEM_YAML)]},
+    {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:'The proposal is pending.'}}]},
+  ]);
+  const executeTool=vi.fn();
+  const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool},
+    {model:'test-model'},{maxTurns:3},orchestratorDeps());
+  const owner={actor:'user',conversationId:'chat',taskId:'isolation',access:'acl',history:[]};
+  const context={...RUN_CHAT_REQUEST.context,[committedChat]:owner};
+  const first=await agent.run({...RUN_CHAT_REQUEST,context:{...context,[projectUse]:{examples:async()=>'interpret-only-example\n'}}});
+  expect(first.clarificationRequests?.[0]?.id).toBe('field');
+  expect(model.callCount()).toBe(1);
+  const job={kind:'revise' as const,turn:'second',revision:2,requestId:'request',original:'Original goal',
+    answers:[{requestId:'field',question:question.prompt,value:'confirmed-value'}]};
+  const second=await agent.run({...RUN_CHAT_REQUEST,context:{...context,
+    [committedChat]:{...owner,job,questionIds:['field'],history:[{role:'assistant',content:'expired-response'}]},
+    [projectUse]:{examples:async()=>'revision-only-example\n'}},
+    clarificationAnswers:[{requestId:'field',value:'confirmed-value'}]});
+  expect(second.success).toBe(true);
+  const planning={goal:'Report',steps:['Report'],begin:()=> 'verified-outcome',
+    objective:{title:'Report',check:'answer' as const,number:1}};
+  await agent.run({...RUN_CHAT_REQUEST,prompt:'Report',context:{...context,[projectUse]:{planning}}});
+  expect(model.callCount()).toBe(4);
+  for (const req of model.captured) {
+    expect(req.messages.map(m=>m.role)).toEqual(['system','user']);
+    expect(req.messages[0]?.content).toBe(permanentPrompt);
+  }
+  const [initial,revision,repair,explanation]=model.captured.map(r=>JSON.stringify(r.messages));
+  expect(initial).toContain('interpret-only-example');
+  expect(revision).not.toMatch(/interpret-only-example|expired-response/);
+  expect(revision).toContain('revision-only-example');
+  expect(repair).not.toMatch(/revision-only-example|expired-response/);
+  expect(repair).toContain('rejected_verb');
+  expect(repair).toContain('confirmed-value');
+  expect(repair).toContain('Original goal');
+  expect(explanation).toContain('verified-outcome');
+  expect(explanation).not.toMatch(/rejected_verb|confirmed-value|REJECTED|revision-only-example/);
+  expect(model.captured[3]?.tools?.[0]?.function.parameters.properties).toMatchObject({intent:{enum:['answer']}});
+  expect(executeTool).not.toHaveBeenCalled();
+});
+
+it('blocks an undeclared tool on a read-only objective before dispatch',async()=>{
+  const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
+  const model=stubModel([{toolCalls:[{name:'mutate',args:{}}]}]);
+  const executeTool=vi.fn();
+  const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool},
+    {model:'test-model'},{maxTurns:1},orchestratorDeps());
+  const planning={goal:'Explain',steps:['Explain'],begin:()=> 'verified outcome',
+    objective:{title:'Explain',check:'answer' as const,number:1}};
+  const result=await agent.run({...RUN_CHAT_REQUEST,context:{...RUN_CHAT_REQUEST.context,[projectUse]:{planning}}});
+  expect(result).toMatchObject({success:false,error:expect.stringContaining('outside the current job')});
+  expect(executeTool).not.toHaveBeenCalled();
 });

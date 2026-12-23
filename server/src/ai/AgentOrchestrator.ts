@@ -1,3 +1,4 @@
+import { attempt, clarify, isolatedMessages, repairParts, restrictIntent, type JobKind } from './inferenceJob.js';
 import { systemMessage, jobMessages, permanentPrompt } from './universalPrompt.js';
 import { inspectRequest, type PromptPart } from './promptInspection.js';
 import { ShorthandRepair } from './shorthandRepair.js';
@@ -1528,7 +1529,7 @@ export function createAgentOrchestrator(
       const rules = buildWorkstateRulesBlockForSurface(args.surface);
       if (rules) add('Workstate rules', rules);
     }
-    const historyMessages = Array.isArray(args.history)
+    const historyMessages = args.context[committedChat]?.job?.kind !== 'revise' && Array.isArray(args.history)
       ? args.history.map(normalizeHistoryMessage).filter((m): m is ChatMessage => m !== null)
       : [];
 
@@ -1572,7 +1573,7 @@ export function createAgentOrchestrator(
         if(answers?.length) request.clarificationAnswers=answers;
         else delete request.clarificationAnswers;
       }
-      const result = await runTurn(request, d => { decisions.unshift(d); });
+      const result = clarify(await runTurn(request, d => { decisions.unshift(d); }));
       return decisions.length ? {...result, surfaceDecisions: recentDecisions(decisions)} : result;
     },
   };
@@ -1637,7 +1638,7 @@ export function createAgentOrchestrator(
         new Map(req.messages.map((m,i)=>[i,[{source:stage+' · '+m.role,text:m.content??''}]])));
       const generateReviewGraph=async(system:string,input:string)=>{
         onEvent?.({type:'status',message:'Drafting an event graph for review…'})
-        const stream=inferenceClient.completeStream(auxiliary('Graph review',{
+        const stream=inferenceClient.completeStream(auxiliary('interpret · Graph review',{
           model:inferenceConfig.model,temperature:0,response_format:{type:'json_object'},
           ...(enableThinking!==undefined?{enableThinking}:{}),
           ...(budget?{reasoning_budget_tokens:budget}:{}),
@@ -2582,6 +2583,16 @@ export function createAgentOrchestrator(
       // answers in plain text instead of thrashing against the event-graph
       // system prompt's "return structured JSON or tool-call" directive.
       const isDocDiscussionTurn = !nativeDialogue&&attachmentMessages.length > 0;
+      let kind: JobKind = isDocDiscussionTurn ? 'explain'
+        : clarificationAnswers?.length || chatScope?.job?.kind==='revise' ? 'revise' : 'interpret';
+      const facts: PromptPart[] = [];
+      if (kind==='revise') {
+        if (chatScope?.job?.original) facts.push({source:'Original request',text:'Original scientist request\n'+chatScope.job.original});
+        const answers=chatScope?.job?.answers ?? clarificationAnswers;
+        const prior=context[projectUse]?.answerTurns?.slice(chatScope?.job?.answers?.length ? 1 : 0);
+        if (prior?.length) facts.push({source:'Earlier answers',text:'Previous decisions, newest first\n'+JSON.stringify(prior)});
+        if (answers?.length) facts.push({source:'Paired answers',text:'Scientist answers by field\n'+JSON.stringify(answers)});
+      }
       let messages: ChatMessage[];
       let prefix:WarmPrefix;
       systemParts.push({source:'Universal prompt',text:permanentPrompt});
@@ -2591,7 +2602,7 @@ export function createAgentOrchestrator(
         if (resolvedContextMessage) userParts.push({source:'Resolved context',text:resolvedContextMessage});
         userParts.push({source:'User request',text:prompt});
         const tools=discovery?discoveryTools.filter(t=>!toolFilter||toolFilter.includes(t.function.name)):[];
-        prefix={messages:[systemMessage(),...(historyTurns>0?historyMessages.slice(-historyTurns):[])],tools,tool_choice:'auto'};
+        prefix={messages:[systemMessage()],tools,tool_choice:'auto'};
         messages=[...prefix.messages,{role:'user',content:userParts.map(p=>p.text).join('\n\n')}];
       } else {
         const volatileParts: string[] = [];
@@ -2601,7 +2612,7 @@ export function createAgentOrchestrator(
         }
         if (navigation) contextPart('Navigation','Registry-resolved navigation. Use workspace_action open-surface with '+navigation.decision.ids[0]+'. The compiler binds the target.');
         if (!nativeDialogue) {
-          const volatileContext = buildVolatileContextMessage(context,inspector?userParts:undefined);
+          const volatileContext = buildVolatileContextMessage(context,userParts);
           if (volatileContext) volatileParts.push(volatileContext);
         }
         if (priorDecisions.length) contextPart('Prior decisions','Previous registry decisions: '+JSON.stringify(priorDecisions));
@@ -2637,6 +2648,7 @@ export function createAgentOrchestrator(
             forceDraftTool,
             ...(toolFilter ? { toolFilter } : {}),
           });
+        jobParts.push(...facts);
         userParts.unshift(...jobParts);
         messages=[...prefix.messages,{role:'user',content:[...jobParts.map(p=>p.text),userContent].join('\n\n')}];
       }
@@ -2683,6 +2695,16 @@ export function createAgentOrchestrator(
           currentMessage.content=examples+currentMessage.content
         }
       }
+      const objective=context[projectUse]?.planning?.objective;
+      const explainObjective=objective?.check==='answer' && !nativeDialogue && !isDocDiscussionTurn;
+      if (explainObjective) {
+        kind='explain';
+        const evidence=userParts.filter(p=>['Objective','Corpus examples','User request','Document library','Resolved context','Record facets','Run evidence','Original request','Paired answers'].includes(p.source));
+        userParts.splice(0,userParts.length,...evidence);
+        messages=isolatedMessages(evidence);
+        toolDefs=[{type:'function',function:{name:AGENT_INTENT_TOOL_NAME,description:'Report the supported answer or ask for missing decisions.',
+          parameters:{type:'object',additionalProperties:false,required:['intent'],properties:{intent:{enum:['answer']},text:{type:'string'},clarificationRequests:{type:'array',items:{type:'object',required:['id','kind','prompt']}}}}}}];
+      }
       if(inspector){
         parts.set(0,systemParts)
         parts.set(messages.length-1,userParts)
@@ -2712,6 +2734,18 @@ export function createAgentOrchestrator(
       let degenerateRetryConsumed = false;
       let degenerateRecoveryLogged = false;
       let transitionCorrectionUsed = false;
+      let requiredIntent: string | undefined;
+      const startRepair=(diagnostic:string, intent?:string, rejected?:string)=>{
+        kind='repair';
+        requiredIntent=intent;
+        const selected=repairParts(effectivePrompt,facts,diagnostic,rejected);
+        if (objective) selected.unshift({source:'Current objective',text:objective.title});
+        messages=isolatedMessages(selected);
+        parts.clear();
+        parts.set(0,systemParts);
+        parts.set(1,selected);
+        toolDefs=restrictIntent(withoutDiscovery(prefix.tools??[],true),AGENT_INTENT_TOOL_NAME,intent);
+      };
       // 2. Agent loop
       for (let turn = 0; turn < effectiveMaxTurns; turn++) {
         const turnStart = Date.now();
@@ -2724,11 +2758,12 @@ export function createAgentOrchestrator(
         let response: import('./types.js').CompletionResponse;
         const turnModel = nextRepairModel ?? inferenceConfig.model;
         nextRepairModel = undefined;
+        const job=attempt(kind,messages,toolDefs,effectiveMaxTurns-turn);
         try {
           const completionReq: import('./types.js').CompletionRequest = {
             model: turnModel,
-            messages,
-            temperature: repair.attempts.length ? 0 : inferenceConfig.temperature ?? 0.1,
+            messages:job.messages,
+            temperature: job.kind==='repair' ? 0 : inferenceConfig.temperature ?? 0.1,
             // Unset budgets stay unset; the profile may declare an explicit limit.
             ...(budget ? { reasoning_budget_tokens: budget } : {}),
             ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
@@ -2739,7 +2774,7 @@ export function createAgentOrchestrator(
           };
           if (toolDefs.length > 0) {
             completionReq.tools = toolDefs;
-            completionReq.tool_choice = prefix.tool_choice ?? 'auto';
+            completionReq.tool_choice = explainObjective || job.kind==='repair' ? {type:'function',function:{name:AGENT_INTENT_TOOL_NAME}} : prefix.tool_choice ?? 'auto';
           }
 
           // Accumulators for the streaming response
@@ -2765,7 +2800,7 @@ export function createAgentOrchestrator(
             type: 'status',
             message: 'Preparing response…',
           });
-          inspectRequest(completionReq,inspector,(repair.attempts.length?'Repair':'Chat')+' · turn '+(turn+1),parts)
+          inspectRequest(completionReq,inspector,job.kind+' · attempt '+(turn+1)+' · '+job.output+' · '+job.remaining+' available' + (chatScope?.job?' · revision '+chatScope.job.revision:''),new Map(parts))
           const stream = withStreamProgress(inferenceClient.completeStream(completionReq), () => {
             const now = Date.now();
             const elapsed = Math.round((now - modelStart) / 1000);
@@ -2810,7 +2845,7 @@ export function createAgentOrchestrator(
             const deltaContent = choice.delta?.content;
             if (typeof deltaContent === 'string' && deltaContent.length > 0) {
               accumulatedContent += deltaContent;
-              if (nativeDialogue||draftFlowMode !== 'forced-tool') {
+              if (!explainObjective && (nativeDialogue||draftFlowMode !== 'forced-tool')) {
                 onEvent?.({ type: 'text_delta', delta: deltaContent });
               }
             }
@@ -2948,8 +2983,44 @@ export function createAgentOrchestrator(
         }
 
         const choice = response.choices[0];
-          const nativeUsage={...totalUsage,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens,turns:turn+1,toolCalls:totalToolCalls};
-          const finishNative=(result:AgentResult)=>{turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice?.finish_reason??'stop',promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});logAgentSummary(tid,{traceId:tid,surface:surfaceName,model,success:result.success,elapsedMs:Date.now()-t0,turns:turnStats,totals:{turns:turn+1,toolCalls:totalToolCalls,promptTokens:totalUsage.promptTokens,completionTokens:totalUsage.completionTokens,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens},resolvedMentions:resolvedMentionsCount,bypass:null,...(result.error?{error:result.error}:{})});return result;};
+        const nativeUsage={...totalUsage,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens,turns:turn+1,toolCalls:totalToolCalls};
+        const finishNative=(result:AgentResult)=>{turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice?.finish_reason??'stop',promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});logAgentSummary(tid,{traceId:tid,surface:surfaceName,model,success:result.success,elapsedMs:Date.now()-t0,turns:turnStats,totals:{turns:turn+1,toolCalls:totalToolCalls,promptTokens:totalUsage.promptTokens,completionTokens:totalUsage.completionTokens,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens},resolvedMentions:resolvedMentionsCount,bypass:null,...(result.error?{error:result.error}:{})});return result;};
+        const callsForJob=choice?.message.tool_calls??[];
+        if (explainObjective && choice?.finish_reason==='length') return finishNative({success:false,error:'The explanation was incomplete.'});
+        if (explainObjective && callsForJob.length===1 && callsForJob[0]!.function.name===AGENT_INTENT_TOOL_NAME) {
+          // Older clients use the shorthand envelope for a question-only response.
+          let envelope;
+          try { envelope=JSON.parse(callsForJob[0]!.function.arguments); } catch { /* rejected below */ }
+          if (['answer','event_shorthand'].includes(envelope?.intent) && Array.isArray(envelope.clarificationRequests)
+              && Object.keys(envelope).every(k=>['intent','clarificationRequests'].includes(k))) {
+            const questions=parseClarificationRequests(envelope.clarificationRequests);
+            const card=legacyClarificationFromRequests(questions);
+            if (card && questions.length===envelope.clarificationRequests.length)
+              return finishNative({success:true,clarificationRequests:questions,clarification:card,usage:nativeUsage});
+          }
+        }
+        if (job.kind==='repair' || job.kind==='explain') {
+          const invalid=callsForJob.some(call=>{
+            if (!job.capabilities.includes(call.function.name)) return true;
+            if (call.function.name!==AGENT_INTENT_TOOL_NAME) return false;
+            try {
+              const value=JSON.parse(call.function.arguments);
+              if (eventGraphRefusalAsked && job.kind==='repair' && value.intent==='event_graph') return false;
+              return explainObjective ? value.intent!=='answer' || typeof value.text!=='string' || Object.keys(value).some(k=>!['intent','text'].includes(k))
+                : requiredIntent ? value.intent!==requiredIntent : value.intent==='discover';
+            } catch {return true}
+          });
+          if (invalid || (callsForJob.length>1 && !isDocDiscussionTurn))
+            return finishNative({success:false,error:'The response used a capability outside the current job.'});
+        }
+        if (explainObjective) {
+          const answer=callsForJob.length ? JSON.parse(callsForJob[0]!.function.arguments).text.trim() : undefined;
+          if(!answer)return finishNative({success:false,error:'The explanation was incomplete.'});
+          onEvent?.({type:'tool_call',toolName:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:answer}});
+          onEvent?.({type:'tool_result',toolName:AGENT_INTENT_TOOL_NAME,success:true,durationMs:0});
+          onEvent?.({type:'text_delta',delta:answer});
+          return finishNative({success:true,notes:[answer],proseDeliverable:true,usage:nativeUsage});
+        }
         if (discovery && choice?.message.tool_calls?.length) {
           const calls = choice.message.tool_calls;
           const inspections = calls.flatMap(call=>{
@@ -2968,7 +3039,7 @@ export function createAgentOrchestrator(
             const {call,name,input} = inspections[0]!;
             if (!discoveryTools.some(t=>t.function.name===name) || (toolFilter && !toolFilter.includes(name)))
               return {success:false,error:'That inspection is unavailable in this context.'};
-            messages.push(choice.message);
+            messages.push({role:'assistant',content:null,tool_calls:calls});
             const started=Date.now();
             let content:string,success=true;
             onEvent?.({type:'tool_call',toolName:name,args:input??{}});
@@ -3017,7 +3088,7 @@ export function createAgentOrchestrator(
           }
           const nativeReadTool=request.nativeReadTool;
           if(reads.length&&nativeReadTool&&reads.length===nativeMessage.tool_calls.length&&reads.every(call=>context.agentDiscussionReadTools?.some(tool=>tool.function.name===call.function.name))){
-            messages.push(nativeMessage);
+            messages.push({role:'assistant',content:null,tool_calls:reads});
             const results=await Promise.all(reads.map(async call=>{
               const started=Date.now();let success=true,content:string;
               try{const args:unknown=JSON.parse(call.function.arguments);if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Expected an inspection argument object.');onEvent?.({type:'status',message:'Inspecting saved evidence…'});onEvent?.({type:'tool_call',toolName:call.function.name,args:args as Record<string,unknown>});const inspected=await nativeReadTool(call.function.name,args as Record<string,unknown>);content=discovery && call.function.name==='inspect_component_continuation'?boundedContinuation(inspected):JSON.stringify(inspected);}
@@ -3036,7 +3107,7 @@ export function createAgentOrchestrator(
               if(Object.keys(transitionArgs).some(key=>!['intent','transition','text'].includes(key))||!proposal||typeof proposal!=='object'||Array.isArray(proposal)||Object.keys(proposal).some(key=>key!=='transitionId')||typeof id!=='string'||!componentTransitionIds(context).includes(id)||transitionArgs.text!==undefined&&(typeof transitionArgs.text!=='string'||!transitionArgs.text.trim())){
                 const diagnostic={error:'Invalid component transition envelope. No task was changed.',receivedKeys:Object.keys(transitionArgs),transitionKeys:proposal&&typeof proposal==='object'?Object.keys(proposal):[],allowedTransitionIds:componentTransitionIds(context),requiredEnvelope:{intent:'component_transition',transition:{transitionId:'one allowedTransitionId'}},instruction:'Return exactly this envelope using an allowed transitionId. Omit optional text if empty. Do not include a proposal, route, actor or source references.'};
                 if(!transitionCorrectionUsed&&diagnostic.allowedTransitionIds.length&&turn+1<effectiveMaxTurns){
-                  transitionCorrectionUsed=true;messages.push(nativeMessage,{role:'tool',tool_call_id:nativeMessage.tool_calls[0]!.id,content:JSON.stringify(diagnostic)});totalToolCalls++;turnToolStats.push({name:AGENT_INTENT_TOOL_NAME,durationMs:0,success:false});onEvent?.({type:'status',message:'Correcting the declared transition request…'});turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});continue;
+                  transitionCorrectionUsed=true;startRepair(JSON.stringify(diagnostic),'component_transition',nativeMessage.tool_calls[0]!.function.arguments);totalToolCalls++;turnToolStats.push({name:AGENT_INTENT_TOOL_NAME,durationMs:0,success:false});onEvent?.({type:'status',message:'Correcting the declared transition request…'});turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});continue;
                 }
                 return finishNative({success:false,error:'Choose a ready declared component transition. No task was changed.',usage:nativeUsage});
               }
@@ -3329,7 +3400,7 @@ export function createAgentOrchestrator(
             // summary is not a drafting action.
             if(forcedToolComplianceAttempts<complianceEntry.maxRetries && turn+1<effectiveMaxTurns) {
               forcedToolComplianceAttempts++;
-              messages.push({role:'user',content:complianceEntry.nudge});
+              startRepair(complianceEntry.nudge,requiredIntent);
               onEvent?.({type:'status',message:complianceEntry.retryStatus});
               continue;
             }
@@ -3347,12 +3418,9 @@ export function createAgentOrchestrator(
           try {
             const coerceStart = Date.now();
             const coerceResponse = await awaitWithHeartbeat(
-              inferenceClient.complete(auxiliary('Forced JSON fallback',{
+              inferenceClient.complete(auxiliary('repair · Forced JSON fallback',{
                 model: inferenceConfig.model,
-                messages: [
-                  ...messages.slice(0, -1),
-                  { role: 'user', content: buildForcedDraftJsonPrompt(prompt, compliancePolicy?.coerceAntiEcho) },
-                ],
+                messages:isolatedMessages(repairParts(effectivePrompt,facts,buildForcedDraftJsonPrompt(prompt, compliancePolicy?.coerceAntiEcho))),
                 temperature: 0,
                 // No silent ceiling: a draft JSON for a whole selected plate is
                 // exactly what an arbitrary 2048-token cap truncated (observed:
@@ -3708,6 +3776,8 @@ export function createAgentOrchestrator(
           // against the platform manifest before applying). Returns a deckLayout
           // result the client applies to the live editor + persists.
           if (submitCall.function.name === AGENT_INTENT_TOOL_NAME) {
+            if (requiredIntent && submitArgs.intent!==requiredIntent && !(eventGraphRefusalAsked && submitArgs.intent==='event_graph'))
+              return {success:false,error:'The repair changed the requested output contract.'};
             const agentIntent = parseAgentIntentArgs(submitArgs);
             if (navigation && agentIntent.intent !== 'workspace_action') {
               return {success:false,error:'The model did not produce a navigation action for the resolved destination.'};
@@ -3728,7 +3798,7 @@ export function createAgentOrchestrator(
                   forcedToolComplianceAttempts++;
                   onEvent?.({type:'status',message:'Correcting the proposed sequence action…'});
                   onEvent?.({type:'tool_result',toolName:submitCall.function.name,success:false,durationMs:0});
-                  for(const call of assistantMsg.tool_calls??[])messages.push({role:'tool',tool_call_id:call.id,content:call===submitCall?JSON.stringify({valid:false,errors,instruction:'Correct this proposal using the supplied action schema and the original user request. For new oligo bases with modifications use create_oligo; each modification needs position, label and role. Do not invent existing record references. Nothing has been saved.'}):'Ignored extra proposal; no action executed.'});
+                  startRepair(JSON.stringify({valid:false,errors}),'sequence_action',rawToolArguments);
                   continue;
                 }
                 return {success:false,error:`I could not prepare a valid sequence proposal. Nothing was saved. ${errors.slice(0,3).join('; ')}`};
@@ -3817,7 +3887,7 @@ export function createAgentOrchestrator(
                 if (!emptyShorthandRepairAsked && turn + 1 < effectiveMaxTurns) {
                   emptyShorthandRepairAsked = true;
                   onEvent?.({ type: 'status', message: 'The draft document came back empty; asking the AI to re-emit it…' });
-                  messages.push({ role: 'user', content: emptyShorthandRepairPrompt(effectivePrompt) });
+                  startRepair(emptyShorthandRepairPrompt(effectivePrompt),'event_shorthand');
                   continue;
                 }
                 onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: false, durationMs: 0 });
@@ -3847,8 +3917,7 @@ export function createAgentOrchestrator(
                   const label = nextRepairModel ? 'Trying the configured repair model' : 'Correcting rejected fields';
                   onEvent?.({ type: 'status', message: label+' · attempt '+(repair.attempts.length+1) });
                   const correction=malformedShorthandRepairPrompt(err, shorthandYaml, failure.guidance)
-                  parts.set(messages.length,[{source:'Schema rejection and repair instructions',text:correction}])
-                  messages.push({ role: 'user', content: correction });
+                  startRepair(correction,'event_shorthand');
                   continue;
                 }
                 const malformedResult: AgentResult = {
@@ -3994,18 +4063,13 @@ export function createAgentOrchestrator(
                 if (!compositionRepairAsked && turn + 1 < effectiveMaxTurns) {
                   compositionRepairAsked = true;
                   onEvent?.({ type: 'status', message: compositionDrafting!.status });
-                  for (const call of assistantMsg.tool_calls ?? []) {
-                    messages.push({ role: 'tool', tool_call_id: call.id, content: call === submitCall
-                      ? JSON.stringify({ valid: false, compilerFacts: extractionFaults })
-                      : 'Ignored additional proposal; no action executed.' });
-                  }
-                  messages.push({ role: 'user', content: [
+                  startRepair([
                     compositionDrafting!.repairInstruction, compositionDrafting!.guidance,
                     `Original request:\n${effectivePrompt}`,
                     `Rejected shorthand:\n${shorthandYaml}`,
                     `Supplied editor context:\n${JSON.stringify(repairContext)}`,
                     `Compiler facts:\n${JSON.stringify(extractionFaults)}`,
-                  ].join('\n\n') });
+                  ].join('\n\n'),'event_shorthand');
                   continue;
                 }
                 const failed: AgentResult = { success: false, error: compositionDrafting!.failure, shorthand: shorthandYaml };
@@ -4152,7 +4216,7 @@ export function createAgentOrchestrator(
                 eventGraphRefusalAsked = true;
                 onEvent?.({ type: 'status', message: 'Event drafting on this surface goes through the scientist-intent shorthand; the raw event draft was refused. Asking the AI for a shorthand document…' });
                 console.warn(`[agent ${tid}] refused raw event_graph on shorthand surface ${surfaceName}; re-asking for shorthand`);
-                messages.push({ role: 'user', content: buildForcedDraftJsonPrompt(effectivePrompt) });
+                startRepair(buildForcedDraftJsonPrompt(effectivePrompt),'event_shorthand');
                 continue;
               }
               const repeated = 'Event drafting on this surface goes through the scientist-intent shorthand — cannot draft: the raw event draft was refused again and the AI did not produce a shorthand document.';

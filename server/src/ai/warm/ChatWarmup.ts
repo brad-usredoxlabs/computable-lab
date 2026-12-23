@@ -6,6 +6,7 @@ import type { WarmPrefix } from './PromptWarmupManager.js';
 export const committedChat = Symbol('authorized committed chat');
 export interface ChatScope {
   // Supplied only by the authorized task runtime, never from browser JSON.
+  job?: import('../inferenceJob.js').JobBinding;
   taskId?: string;
   questionIds?: string[];
   actor: string;

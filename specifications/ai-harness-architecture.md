@@ -181,3 +181,11 @@ node scripts/qualify-prompt.mjs "$CONFIG" computable-qwen4-35b
 ```
 
 Focused checks passed 301 server tests and one inspector UI test. One opt-in live benchmark was skipped. The server type check passed.
+
+## Phase 6 integration evidence
+
+The [orchestrator regression](../server/src/ai/AgentOrchestrator.shorthandChat.test.ts) named `isolates interpretation, deterministic clarification, revision, repair and explanation in one task` captures four model requests across five stages. The clarification form validates distinct field IDs without inference. The revision receives the original request and paired answers. The repair receives the rejected proposal and current diagnostics. The explanation receives the current objective and selected evidence. The test checks the shared system message and absence of earlier instructions at each boundary. Separate cases cover repeated rejection, an attempted change of intent identity and an undeclared tool call during explanation.
+
+The prompt inspector labels foreground attempts by job, attempt number, output contract, remaining budget and task revision when available. Read-only discovery exchanges may continue within a job. A repair starts a new message list.
+
+The focused integration run passed 227 tests across 19 server test files and the server type check. Request isolation was tested with scripted model responses. Live model quality and private corpus performance still require qualification.

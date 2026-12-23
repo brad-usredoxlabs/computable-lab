@@ -71,7 +71,11 @@ export class ShorthandRepair {
       // Protect sibling fields for localized errors. A malformed document or
       // unknown verb can require a different structure throughout the action.
       try {
-        const actions = fields(parse(yaml)).actions;
+        const {actions,intentId} = fields(parse(yaml));
+        if (typeof intentId==='string' && intentId.trim() && issues.length &&
+            issues.every(i=>i.parts[0]==='actions')) {
+          this.protectedValues.push({parts:['intentId'],value:intentId});
+        }
         if (Array.isArray(actions) && issues.length && issues.every(i=>i.parts[0]==='actions' && i.parts.length>=3)) {
           actions.forEach((action,index)=>{
             const bad = issues.filter(i=>i.parts[1]===String(index)).map(i=>i.parts[2]);
@@ -85,7 +89,7 @@ export class ShorthandRepair {
     }
     const retry = canContinue && !repeated && (n < 3 || (n === 3 && alternate && alternate !== model));
     const guidance = [
-      'Change only the rejected fields. Preserve all other actions, confirmed answers and quantities. Do not invent missing facts. Ask for clarification if needed.',
+      'Change only the rejected fields. Preserve the intentId, all other actions, confirmed answers and quantities. Do not invent missing facts. Ask for clarification if needed.',
       ...new Set(diagnostics),
       ...(n>1 ? ['Review each nested item and required field against the shapes above before submitting.'] : []),
     ].join('\n');

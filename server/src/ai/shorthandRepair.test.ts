@@ -22,3 +22,10 @@ it('respects turn limits and only escalates once with explicit configuration',()
     expect(tries[2]?.alternate).toBe(alt==='different'?alt:undefined);
   }
 });
+
+it('protects a known intent identity while correcting an action',()=>{
+  const repair=new ShorthandRepair();
+  const original=JSON.stringify({intentId:'original',actions:[]});
+  repair.reject(error('/actions/0/action'),original,'model',true);
+  expect(()=>repair.check(original.replace('original','different'))).toThrow('changed');
+});

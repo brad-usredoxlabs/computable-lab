@@ -561,7 +561,13 @@ export class ChatTaskService {
      // The earlier task has committed turns. An empty filtered history must
      // remain authoritative even when the browser submits its transcript.
      if(restart)scope.hasCommittedTurns=true;
-     effectiveContext[committedChat]={...scope,taskId:current.taskId,questionIds,workspace:contentHash([current.context.surface,object(context).route,currentTurn.sources.map(s=>[s.recordId,s.revision]),
+     const revise=currentTurn.purpose==='revise' && currentTurn.mode==='preview';
+     if(revise) await this.checkSources(actor,current,current.chatTurn);
+     effectiveContext[committedChat]={...scope,taskId:current.taskId,questionIds,
+       job:{turn:currentTurn.messageId,revision:state.revision,requestId:currentTurn.requestId??current.requestId,
+         kind:revise?'revise':'interpret',...(revise?{original:current.prompt}:{}),
+         ...(currentTurn.answers?.length?{answers:currentTurn.answers}:{})},
+       workspace:contentHash([current.context.surface,object(context).route,currentTurn.sources.map(s=>[s.recordId,s.revision]),
        current.currentActionId, effectiveContext.nativeInteraction?.proposalBasis])};
      return {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract};
  }
