@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parse as yaml } from 'yaml';
+import { parseCll, formatCll, CllSyntaxError } from '../src/cll/index.ts';
+
+const spec = readFileSync(
+  new URL('../../specifications/computable-lab-language.md', import.meta.url),
+  'utf8',
+);
+const cases = [...spec.matchAll(/^```cll\n([\s\S]*?)^```/gm)].map((m) => m[1]);
+const semantic = (ast) => JSON.parse(JSON.stringify(ast, (k, v) => (k === 'span' ? undefined : v)));
+const first = (s) => parseCll(s).statements[0];
+
+function roundtrip(source) {
+  const formatted = formatCll(source);
+  assert.equal(formatCll(formatted), formatted);
+  assert.deepEqual(semantic(parseCll(formatted)), semantic(parseCll(source)));
+}
+test('all CLL examples in the specification round-trip without changing authored meaning', () => {
+  assert.ok(cases.length >= 7);
+  for (const source of cases) roundtrip(source);
+});
+test('the operation stays symbolic and all constraints survive parsing', () => {
+  const doc = parseCll(cases[0]);
+  const design = doc.statements[2];
+  assert.equal(design.operation.name, 'serial_dilution');
+  assert.deepEqual(design.operation.args, []);
+  assert.equal(design.from.args[1].value.kind, 'unknown');
+  assert.equal(design.options.length, 5);
+  assert.equal(design.requirements[0].at.value, 'milestone');
+  assert.deepEqual(semantic(design.on), semantic(design.requirements[0].each.collection.args[0].value));
+  assert.equal(first(cases[1]).slot, 'target');
+  assert.equal(first(cases[4]).asOf.value, 'yesterday_close');
+});
+test('UTF-8 ranges, comments, explicit keys and exact decimals survive export', () => {
+  const source =
+    '-- café 🧪\nuse project @"A;--京";\n BIND demo.amount = 00000012345678901234567.8900 [h]; -- µ';
+  roundtrip(source);
+  const doc = parseCll(source);
+  const slice = ({ span }) => Buffer.from(source).subarray(span.start, span.end).toString();
+  assert.equal(slice(doc), source);
+  assert.equal(slice(doc.statements[0]), 'use project @"A;--京";');
+  assert.equal(slice(doc.statements[0].project), '@"A;--京"');
+  assert.equal(doc.statements[0].project.form, 'key');
+  assert.equal(first('USE PROJECT @A;').project.form, 'alias');
+  assert.deepEqual(doc.comments.map(slice), ['-- café 🧪', '-- µ']);
+  assert.equal(doc.statements[1].value.value, '00000012345678901234567.8900');
+});
+test('case, keyword boundaries, escaped strings, comment markers and unary negation', () => {
+  assert.equal(
+    formatCll('sHoW   TypeS;open Orderly for @Study1;'),
+    'SHOW TYPES;\nOPEN Orderly FOR @Study1;\n',
+  );
+  roundtrip('BIND x.y = - -1 - -2; BIND x.z = - -- comment\n 1;');
+  roundtrip(String.raw`BIND x.y = f("a\";--", (a = b), z = true);`);
+  roundtrip('DESIGN d USING op REQUIRE SATISFIES TRUE REQUIRE SATISFIES FALSE;');
+  for (const t of ['assumptions', 'unresolved', 'conflicts', 'facts', 'requirements'])
+    roundtrip('show ' + t + ' for x;');
+  for (const t of ['composition', 'lineage', 'provenance', 'deviations']) roundtrip('show ' + t + ' of @x;');
+});
+test('operator precedence, associativity and ordered arguments', () => {
+  const expr = first('BIND a.b = NOT a.x + 2 * 3 = 4 AND c OR d;').value;
+  assert.equal(expr.operator, 'OR');
+  assert.equal(expr.left.operator, 'AND');
+  const neg = expr.left.left;
+  assert.equal(neg.operator, 'NOT');
+  assert.equal(neg.operand.operator, '=');
+  assert.equal(neg.operand.left.operator, '+');
+  assert.equal(neg.operand.left.right.operator, '*');
+  assert.equal(first('BIND x.y = a-b-c;').value.left.operator, '-');
+  const call = first('BIND x.y = f((a = b), key = ?v);').value;
+  assert.deepEqual(
+    call.args.map((a) => a.name),
+    [null, 'key'],
+  );
+});
+test('invalid syntax, reserved identifiers, duplicate arguments and excessive depth fail closed', () => {
+  for (const source of [
+    '',
+    '-- only',
+    'SHOW TYPES',
+    'SHOWTYPES;',
+    'SHOW TYPES; bogus;',
+    'OPEN select;',
+    'BIND x.v = a=b=c;',
+    'BIND x.v = f(x=1,2);',
+    'BIND x.v = f(x=1,x=2);',
+    'DESIGN d USING f(k=2) WITH k=1;',
+    'SELECT t FROM @x AS t WHERE ;',
+    'OPEN "literal";',
+    'BIND x.a = 1.2.3;',
+    'BIND x.y = "bad\\q";',
+    'USE PROJECT @"unfinished;',
+    'BIND a.b = ' + '('.repeat(120) + 'x' + ')'.repeat(120) + ';',
+    'BIND a.b = ' + 'x+'.repeat(1000) + '1;',
+  ]) {
+    assert.throws(() => parseCll(source), CllSyntaxError, source);
+  }
+});
+test('diagnostic byte range and one-based code point column point at the offending token', () => {
+  const prefix = '-- µ\nBIND d.name = "🔬" ';
+  assert.throws(
+    () => parseCll(prefix + 'bad;'),
+    (e) => {
+      const d = e.diagnostic;
+      assert.deepEqual(d.span, { start: Buffer.byteLength(prefix), end: Buffer.byteLength(prefix) + 3 });
+      assert.equal(d.line, 2);
+      assert.equal(d.column, Array.from(prefix.split('\n')[1]).length + 1);
+      assert.deepEqual(d.expected, [';']);
+      return true;
+    },
+  );
+});
+const cli = fileURLToPath(new URL('../../scripts/cll', import.meta.url));
+function run(args, input = '', expected = 0) {
+  const result = spawnSync(cli, args, { input, encoding: 'utf8', cwd: tmpdir(), timeout: 15000 });
+  assert.equal(result.status, expected, JSON.stringify([args, result.stderr, result.error]));
+  return result;
+}
+test('CLI offline mode, JSON diagnostics, syntax errors and usage errors', () => {
+  assert.match(run(['--version']).stdout, /0\.1/);
+  const check = ['check', '--syntax-only', '--format', 'json', '-'];
+  assert.equal(JSON.parse(run(check, 'OPEN missing;').stdout).results[0].check, 'syntax-only');
+  const failure = run(check, 'SHOW TYPES', 1);
+  assert.equal(failure.stderr, '');
+  assert.equal(JSON.parse(failure.stdout).diagnostics[0].span.start, 10);
+  assert.equal(JSON.parse(run(check, Buffer.from([255]), 1).stdout).diagnostics[0].code, 'CLL_UTF8');
+  run(['check', '-'], '', 2);
+  run(['fmt', '--write', '-'], '', 2);
+  run(['fmt', '--check', '--write', 'file.cll'], '', 2);
+  run(['query', 'SHOW TYPES;'], '', 2);
+});
+test('CLI YAML and JSON exports deserialize to the same authored tree', () => {
+  const text = '-- β\nBIND d.x = 9007199254740993.00 [h];';
+  assert.deepEqual(yaml(run(['export', '--format', 'yaml', '-'], text).stdout), parseCll(text));
+  assert.deepEqual(JSON.parse(run(['export', '-'], text).stdout), parseCll(text));
+  assert.equal(run(['fmt', '-'], text).stdout, formatCll(text));
+});
+test('init is exclusive and fmt writes only a valid named source on explicit request', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cll-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'example.cll');
+  run(['init', file]);
+  run(['fmt', '--check', file]);
+  writeFileSync(file, 'show types;');
+  run(['init', file], '', 5);
+  run(['fmt', '--check', file], '', 1);
+  assert.equal(readFileSync(file, 'utf8'), 'show types;');
+  run(['fmt', '--write', file]);
+  assert.equal(readFileSync(file, 'utf8'), 'SHOW TYPES;\n');
+  symlinkSync(file, file + '.link');
+  run(['fmt', '--write', file + '.link'], '', 5);
+  writeFileSync(file, 'not valid');
+  run(['fmt', '--write', file], '', 1);
+  assert.equal(readFileSync(file, 'utf8'), 'not valid');
+});
+
+test('formatter keeps inline and freestanding comments attached to their statements', () => {
+  const source = 'show types; -- inline\n-- separate\nshow operations;';
+  assert.equal(formatCll(source), 'SHOW TYPES; -- inline\n-- separate\nSHOW OPERATIONS;\n');
+  roundtrip(source);
+});
+
+test('no catalog, project lookup or command dispatch is needed for an unbound file', () => {
+  const source = 'USE PROJECT @missing; OPEN nowhere; DESIGN idea USING future_op FROM ?input;';
+  const ast = JSON.parse(run(['export', '--format', 'json', '-'], source).stdout);
+  assert.deepEqual(
+    ast.statements.map((s) => s.kind),
+    ['use', 'open', 'design'],
+  );
+  assert.deepEqual(semantic(ast.statements[2].from), { kind: 'unknown', value: 'input' });
+  assert.equal(ast.version, '0.1');
+});

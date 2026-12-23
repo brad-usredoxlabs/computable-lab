@@ -452,3 +452,20 @@ Implement one shared language library with pure parsing, formatting and expressi
 ## Phase 1 integration evidence
 
 The [contract inventory and ownership map](computable-lab-language-inventory.md) traces an authorized lineage read, project plate-layout navigation and an event proposal. It records schema differences, unsupported mappings, the offline audit command and focused test results. This phase establishes existing boundaries for CLL. Text parsing and the first offline CLI commands start in Phase 2.
+
+## Phase 2 integration evidence
+
+The [offline parser and formatter](../server/src/cll/index.ts) implement the section 4 syntax. The [authored AST](../server/src/cll/ast.ts) preserves statement order, named unknowns, explicit keys versus aliases, grouping, decimal spelling, units, comments and UTF-8 byte spans. Use the original source with those spans to recover spelling. Node line and column diagnostics are one-based, with columns counted in Unicode code points. The parser rejects excessive nesting, trees deeper than 256 levels and documents over 100,000 tokens.
+
+From the integration checkout with Node 22.18+ and the existing server dependencies, try the [CLI](../server/scripts/cll.mjs) without a running server.
+
+```sh
+./scripts/cll init example.cll
+./scripts/cll check --syntax-only example.cll
+./scripts/cll fmt --check example.cll
+./scripts/cll export --format yaml example.cll
+printf '%s\n' 'show assumptions for screening;' | ./scripts/cll fmt -
+npm run test:cll
+```
+
+The executable also works as `npm run --silent cll -- <arguments>`. The [conformance tests](../server/scripts/cll.test.mjs) load the examples above directly. Syntax-only success covers well-formed source. An unknown operation or unbound reference stays symbolic. Catalog lookup, semantic checking, query execution, console sessions and plan generation are later phases. Parsing `OPEN` never navigates.

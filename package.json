@@ -6,6 +6,8 @@
     "app"
   ],
   "scripts": {
+    "cll": "./scripts/cll",
+    "test:cll": "node --test server/scripts/cll.test.mjs",
     "dev": "./start-app.sh",
     "dev:server": "npm run dev -w server",
     "dev:app": "npm run dev -w app",
