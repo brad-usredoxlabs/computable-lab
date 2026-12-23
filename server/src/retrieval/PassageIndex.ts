@@ -27,6 +27,18 @@ export interface IndexedPassage {
     manifestKey: string;
     citation: Citation;
 }
+// Keep both the lexical cut and the final graph merge in the same order.
+// A citation ID incorporates the commit, so use it only after visible page ties.
+type RankedPassage = IndexedPassage & { score: number };
+export function comparePassages(a: RankedPassage, b: RankedPassage) {
+    if (a.score !== b.score) return b.score - a.score;
+    const left = a.citation.locator.anchor.pageNumber;
+    const right = b.citation.locator.anchor.pageNumber;
+    if (left !== right) return (left ?? Infinity) - (right ?? Infinity);
+    if (left !== undefined && a.citation.excerpt !== b.citation.excerpt)
+        return a.citation.excerpt < b.citation.excerpt ? -1 : 1;
+    return a.citation.id.localeCompare(b.citation.id) || a.manifestKey.localeCompare(b.manifestKey);
+}
 /** Thrown when a projection tries to stage or abandon work for a manifest key it no
  * longer owns. A superseded attempt must never append to, publish over, or point
  * the generation at another attempt's work. */
@@ -380,13 +392,15 @@ export class PassageIndex {
         type Row = { rowid: number; manifest_key: string; citation: string };
         // Bound materialization to three windows. Always intersect literal matches
         // with the original FTS expression and the reader's authorized manifests.
-        const read = (reverse: boolean, literal?: string) => this.db.prepare(`
+        const read = (reverse: boolean, literal?: string, byPage = false) => this.db.prepare(`
             SELECT f.rowid,p.manifest_key,p.citation
             FROM ${literal ? 'literal_fts l CROSS JOIN passage_fts f ON f.rowid=l.rowid' : 'passage_fts f'}
             JOIN passages p ON p.id=f.rowid
             JOIN allowed_manifests a ON a.key=p.manifest_key
             WHERE passage_fts MATCH ? ${literal ? 'AND literal_fts MATCH ?' : ''}
-            ORDER BY ${literal ? 'l' : 'f'}.rowid ${reverse ? 'DESC' : 'ASC'} LIMIT ?`)
+            ORDER BY ${byPage ? `json_extract(p.citation,'$.locator.anchor.pageNumber') IS NULL,
+                json_extract(p.citation,'$.locator.anchor.pageNumber'),json_extract(p.citation,'$.excerpt'),` : ''}
+                f.rowid ${reverse ? 'DESC' : 'ASC'} LIMIT ?`)
             .all(expression, ...(literal ? [literal] : []), budget + 1) as Row[];
         const first = read(false);
         this.lastSearchTruncated = first.length > budget;
@@ -395,7 +409,11 @@ export class PassageIndex {
             for (const row of read(true)) rows.set(row.rowid, row);
             const literal = phrases.map(p => p.toLowerCase()).filter(p => [...p].length >= 3)
                 .map(p => '"' + p.replace(/"/g, '""') + '"').join(' AND ');
-            if (literal) for (const row of read(false, literal)) rows.set(row.rowid, row);
+            // Disjoint windows can omit entire manuals. Use the bounded third
+            // fetch for early pages across the authorized matches, retaining the
+            // literal filter when supplied. Avoid a SQL sort on ordinary searches.
+            if (rows.size === 2 * (budget + 1))
+                for (const row of read(false, literal || undefined, true)) rows.set(row.rowid, row);
         }
         const weights = [...tokens.map(t => [t.toLowerCase(), this.policy.ranking.token] as const),
             ...phrases.map(p => [p.toLowerCase(), this.policy.ranking.phrase] as const)];
@@ -404,8 +422,7 @@ export class PassageIndex {
             const text = citation.excerpt.toLowerCase();
             const score = weights.reduce((sum, [term, weight]) => sum + (text.includes(term) ? weight : 0), 0);
             return { manifestKey: row.manifest_key, citation, score };
-        }).sort((a, b) => b.score - a.score || a.citation.id.localeCompare(b.citation.id)
-            || a.manifestKey.localeCompare(b.manifestKey)).slice(0, Math.min(budget, limit));
+        }).sort(comparePassages).slice(0, Math.min(budget, limit));
     }
     passages(keys: string[], limit: number): IndexedPassage[] { const result: IndexedPassage[] = []; for (const key of keys) {
         for (const row of this.db.prepare('SELECT citation FROM passages WHERE manifest_key=? ORDER BY id LIMIT ?').all(key, limit - result.length) as Array<{
