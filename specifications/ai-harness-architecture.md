@@ -221,3 +221,9 @@ The [repair controller](../server/src/ai/shorthandRepair.ts) allows two repairs 
 The [reconciliation tests](../server/src/ai/compilerFeedback.test.ts), [chat tests](../server/src/ai/AgentOrchestrator.shorthandChat.test.ts), [controller tests](../server/src/agent-runtime/ChatTaskService.test.ts) and [native receipt tests](../server/src/agent-runtime/MaterialTaskService.test.ts) cover the editor regression, replacement tasks, partial delivery and recovery. Scripted responses exercise the controller independently of live model quality.
 
 The focused run passed 368 server tests across 32 files, 28 chat panel tests and both TypeScript checks. Live model qualification remains in Phase 10.
+
+## Phase 10 integration evidence
+
+Revision `974d98099` retired the legacy interactive prompt builders and templates and shortened the tool menu. The [qualification report](../reports/ai-harness-phase10.md) records the pinned comparison, test migration, cache conditions, per-case measurements and reproduction steps.
+
+The focused run passed 443 server tests across 49 files, 1,011 app tests across three files, the server type check and a strict type check of the navigation spec. All 11 isolated browser destinations opened without a chat call. Six live read-only checks passed on each revision with 58% fewer total input tokens on the candidate. Private held-out scores remained 5/6 discovery, 4/5 comprehension and 12/12 retention. Full qualification remains open for the two corpus misses, additional tokenizer profiles and broader live multi-turn and isolation coverage.
