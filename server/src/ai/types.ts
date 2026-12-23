@@ -408,7 +408,7 @@ export interface MaterialJourneyReturn {
 export interface EditorContext {
   draftDeck?: unknown;
   intendedUse?: string;
-  [projectUse]?: { graphFallback?:import('./graphFallback.js').GraphFallback; planning?:import('../agent-runtime/ObjectiveLoop.js').ObjectivePrompt; examples?:()=>Promise<string>; projectId?:string; preview?:true; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
+  [projectUse]?: { onDeck?:boolean; graphFallback?:import('./graphFallback.js').GraphFallback; planning?:import('../agent-runtime/ObjectiveLoop.js').ObjectivePrompt; examples?:()=>Promise<string>; projectId?:string; preview?:true; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
   [documentEvidence]?: DocumentEvidence;
   [committedChat]?: ChatScope;
   /** Registry decisions from prior delivered turns in this actor's conversation. */

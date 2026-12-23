@@ -430,6 +430,8 @@ it('retains validation evidence and reuses only paired answers when retrying the
    activeTabKind:'project-details',journeyThread:{...binding,messageId,originRoute:'/project/'+id}});
  await f.make().run(f.actor,'Review dimensions','analysis',page('original'),async()=>({success:true,
    clarificationRequests:[{id:'Width',kind:'parameter' as const,prompt:'Width?',options:[]}]}),vi.fn());
+ const savedThread=await new AiThreadStore({rootDir:f.root}).getThread(f.actor,binding.endpoint,binding.scope,binding.threadId);
+ expect(savedThread.messages.at(-1)?.content).toBe('Width?');
  const rejected=[{draft:'broken',diagnostics:['/actions'],model:'local'}];
  for(const message of ['answer','retry']){
    const {state}=(await f.make().attach(f.actor,binding))!;

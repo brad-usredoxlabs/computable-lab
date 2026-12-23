@@ -30,6 +30,7 @@ export function assessPreviewRequirements(
   deferInventoryFor: readonly ('explore' | 'design')[] | undefined,
   facts: readonly ScientistIntentUnresolvedFact[] = compiled.clarifications,
   doc?: ScientistIntent,
+  onDeck = false,
 ): { required: readonly ScientistIntentUnresolvedFact[]; review?: RequirementsReview } {
   if (!intendedUse || compiled.outcome !== 'needs-clarification' || !facts.length) return { required: facts };
   const preview =
@@ -91,6 +92,18 @@ export function assessPreviewRequirements(
       rule: defer ? 'unresolved-inventory-identity' : 'compiler',
     };
   });
+
+  // A design in the editor needs an editable result. Once ordinary
+  // questions are resolved, keep the original binding questions available
+  // for the next answer turn. Layout-only cases still use graph review.
+  if (onDeck && intendedUse === 'design' && !required.length &&
+      requirements.every(r => r.requiredFor === 'inventory-binding')) {
+    required.push(...facts);
+    for (const requirement of requirements) {
+      requirement.requiredFor = 'current-request';
+      requirement.rule = 'compiler';
+    }
+  }
 
   return {
     required,

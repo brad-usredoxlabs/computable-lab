@@ -14,5 +14,5 @@ export async function publishChatTurn(root:string,actor:string,state:AgentTaskSt
  await store.append(actor,binding.endpoint,{idempotencyKey:turn.messageId,message:{role:'user',content:turn.prompt??task.prompt,metadata:{...(turn.purpose?{}:metadata),clarificationTurnId:turn.messageId}}},binding.scope,binding.threadId);
  const delivery=turn.delivery;if(!delivery)return;
  const result=delivery.result;
- await store.append(actor,binding.endpoint,{idempotencyKey:delivery.deliveryId,message:{role:'assistant',content:result.error||result.clarificationNeeded||result.notes?.join('\n')||'The request is ready for review.',metadata:{...result,clarificationTurnId:delivery.deliveryId,agentTaskDelivery:delivery.deliveryId,...(result.sequenceProposal?{sequenceProposalRequest:task.prompt}:{})}}},binding.scope,binding.threadId);
+ await store.append(actor,binding.endpoint,{idempotencyKey:delivery.deliveryId,message:{role:'assistant',content:result.error||result.clarificationNeeded||result.clarification?.prompt||result.clarificationRequests?.[0]?.prompt||result.notes?.join('\n')||'The request is ready for review.',metadata:{...result,clarificationTurnId:delivery.deliveryId,agentTaskDelivery:delivery.deliveryId,...(result.sequenceProposal?{sequenceProposalRequest:task.prompt}:{})}}},binding.scope,binding.threadId);
 }

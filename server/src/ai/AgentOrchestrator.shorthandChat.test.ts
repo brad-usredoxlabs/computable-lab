@@ -845,14 +845,14 @@ actions:
     material: Unknown gold
     volumeUl: 100
     targetWells: [A1]`;
-  async function run(use:'explore'|'design'|'validate'|undefined, text=yaml, preview=true) {
+  async function run(use:'explore'|'design'|'validate'|undefined, text=yaml, preview=true, surface:'analysis'|'event-editor'='analysis') {
     const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
     const call=shorthandCall(text);
     const model=stubModel([{toolCalls:[{...call,args:{...call.args,intendedUse:'explore'}}]}]);
     const orchestrator=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
       {model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:1},orchestratorDeps());
     const events:AgentEvent[]=[];
-    const result=await orchestrator.run({...RUN_CHAT_REQUEST,surface:'analysis',
+    const result=await orchestrator.run({...RUN_CHAT_REQUEST,surface,
       context:{labwares:[],eventSummary:'',availableVerbs:[],[projectUse]:{
         ...(preview?{preview:true as const}:{}),
         ...(use?{current:{intendedUse:use,source:'scientist' as const,originMessageId:'one'}}:{})
@@ -1165,6 +1165,18 @@ actions:
       expect(revise).toHaveBeenCalledOnce();
     }finally{await f.close()}
   },60000);
+  it('keeps a deck design waiting for bindings while allowing exploration', async()=>{
+    const {result}=await run('design',yaml,true,'event-editor');
+    expect(result.events).toEqual([]);
+    expect(result.proseDeliverable).toBeUndefined();
+    expect(result.clarificationRequests).toHaveLength(4);
+    expect(result.clarification?.prompt).toMatch(/^Event preview incomplete/);
+    expect(result.requirementsReview?.requirements.map(r=>r.requiredFor)).toEqual(Array(4).fill('current-request'));
+    expect(result.shorthand).toContain('Stock rack');
+    const exploration=await run('explore',yaml,true,'event-editor');
+    expect(exploration.result.proseDeliverable).toBe(true);
+    expect(exploration.result.clarificationRequests).toBeUndefined();
+  });
   it('defers two containers and two materials for planning without inventing events or asks',async()=>{
     const {result,events}=await run(undefined);
     expect(result.error).toBeUndefined();
@@ -1396,7 +1408,7 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
   } finally {await f.close()}
 })
 
-it('requests a tool-free graph review from library evidence when the preview cannot expand the macro',async()=>{
+it.each(['project-details','deck'])('requests a tool-free graph review when expansion is blocked on %s',async(activeTabKind)=>{
   const {recordHarness,create}=await import('../contracts/recordHarness.js')
   const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js')
   const {join}=await import('node:path')
@@ -1419,10 +1431,14 @@ it('requests a tool-free graph review from library evidence when the preview can
     const prompt='Design a layout with factor 7 and 3 points',route='/project/'+id
     const result=await chat.run(actor,prompt,'analysis',{
       labwares:['rack','plate'].map(labwareId=>({labwareId,name:labwareId,labwareType:'plate_96'})),
-      eventSummary:'',availableVerbs:[],route,studyId:id,recordId:id,activeTabKind:'project-details',
+      eventSummary:'',availableVerbs:[],route,studyId:id,recordId:id,activeTabKind,
       journeyThread:{endpoint:'browser',scope:id,threadId:'graph-thread',messageId:'one',originRoute:route}
     },async(forward,_,effective)=>agent.run({prompt,surface:'analysis',context:effective!,...(forward?{onEvent:forward}:{})}),vi.fn())
     expect(result.requirementsReview?.graphDraft).toEqual({status:'blocked',reason:'Missing context'})
+    if(activeTabKind==='deck'){
+      expect(result.proseDeliverable).toBeUndefined()
+      expect(result.clarificationNeeded).toContain('Event preview incomplete. Missing context')
+    }
     expect(search.mock.calls.at(-1)?.[2]).toBe('serial dilution')
     expect(model.captured).toHaveLength(2)
     expect(model.captured[1]).not.toHaveProperty('tools')

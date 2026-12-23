@@ -1770,6 +1770,17 @@ export function createAgentOrchestrator(
       const tid = traceId();
       const t0 = Date.now();
       const surfaceName = surface ?? 'default';
+      const onDeck = surfaceName === 'event-editor' || context[projectUse]?.onDeck === true;
+      const markBlockedPreview = (result: AgentResult) => {
+        const review = result.requirementsReview;
+        if (!onDeck || review?.intendedUse !== 'design' || result.events?.length ||
+            review.graphDraft?.status === 'proposal' || !result.proseDeliverable) return;
+        delete result.proseDeliverable;
+        const reason = review.graphDraft?.status === 'blocked' ? review.graphDraft.reason : result.notes?.[0];
+        result.clarificationNeeded = 'Event preview incomplete. '+(reason || 'No editable events were generated.');
+        result.notes = [result.clarificationNeeded, ...(result.notes ?? []).slice(1)
+          .filter(note => note !== 'No direct graph was produced. '+reason)];
+      };
       const model = inferenceConfig.model;
       /**
        * SHORTHAND-CHAT run-scoped state. The raw-events refusal and the
@@ -2067,7 +2078,7 @@ export function createAgentOrchestrator(
               );
               const scope=context[projectUse];
               const {required:survivingFacts,review}=assessPreviewRequirements(
-                compiledFold,scope?.preview?scope.current?.intendedUse:undefined,draftingPolicy?.deferInventoryFor,remainingFacts,folded.doc);
+                compiledFold,scope?.preview?scope.current?.intendedUse:undefined,draftingPolicy?.deferInventoryFor,remainingFacts,folded.doc,onDeck);
               if (survivingFacts.length > 0) {
                 // L2-FREEFORM-1 H4: the re-hold carries the ADVANCED ledger
                 // (the fold re-asked the surviving slots). The fold mapper
@@ -2142,6 +2153,7 @@ export function createAgentOrchestrator(
                 {
                   ...(foldH4Seed ? { priorLoopAskCounts: foldH4Seed } : {}),
                   ...(review?{review}:{}),
+                  onDeck,
                   canonicalLabels: foldCanonicalLabels,
                 },
               );
@@ -2157,6 +2169,7 @@ export function createAgentOrchestrator(
               console.log(`[agent ${tid}] done shorthand-fold success=${foldResult.success} events=${foldResult.events?.length ?? 0} elapsedMs=${foldElapsed}`);
               if(foldResult.proseDeliverable && foldResult.requirementsReview){
                 await scope?.graphFallback?.(foldResult,generateReviewGraph)
+                markBlockedPreview(foldResult);
                 onEvent?.({type:'text_delta',delta:foldResult.notes!.join('\n')});
               }
               return foldResult;
@@ -4036,7 +4049,7 @@ export function createAgentOrchestrator(
               const scope=context[projectUse];
               const intendedUse=scope?.current?.source==='scientist' ? scope.current.intendedUse
                 : isIntendedUse(submitArgs.intendedUse) ? submitArgs.intendedUse : scope?.current?.intendedUse;
-              const {required,review}=assessPreviewRequirements(compiledSh,scope?.preview?intendedUse:undefined,draftingPolicy?.deferInventoryFor,compiledSh.clarifications,shorthandDoc);
+              const {required,review}=assessPreviewRequirements(compiledSh,scope?.preview?intendedUse:undefined,draftingPolicy?.deferInventoryFor,compiledSh.clarifications,shorthandDoc,onDeck);
               const h4Seed = h4AskCountSeed();
               if (compiledSh.outcome === 'needs-clarification' && (required.length || !review)) {
                 // Hold the VALIDATED intent per conversation (the held localMacro
@@ -4070,6 +4083,7 @@ export function createAgentOrchestrator(
                 {
                   ...(h4Seed ? { priorLoopAskCounts: h4Seed } : {}),
                   ...(review?{review}:{}),
+                  onDeck,
                   canonicalLabels: shCanonicalLabels,
                 },
               );
@@ -4078,6 +4092,7 @@ export function createAgentOrchestrator(
               }
               if (shResult.proseDeliverable && shResult.requirementsReview) {
                 await scope?.graphFallback?.(shResult,generateReviewGraph)
+                markBlockedPreview(shResult);
                 onEvent?.({ type: 'text_delta', delta: (shResult.notes ?? []).join('\n') });
                 shorthandSummary(shResult);
                 return shResult;

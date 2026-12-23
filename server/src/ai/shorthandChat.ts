@@ -2130,6 +2130,7 @@ export function shorthandResultFromCompile(
   deck?: readonly DeckLabwareSummary[],
   options?: {
     review?: AgentResult['requirementsReview'];
+    onDeck?: boolean;
     /**
      * L2-FREEFORM-1 H4 (OQ4 ruling): the conversation's prior per-requestId
      * ask ledger (from the PREVIOUS done result's `loopAskCounts` — the
@@ -2181,6 +2182,9 @@ export function shorthandResultFromCompile(
         .filter(m => m.actionIndex === loc.actionIndex && m.action === loc.action && m.contents)
         .map(m => `${m.contents} (${container.label})`));
       if (labels.length === 1) request.prompt = `${labels[0]} — ${request.prompt}`;
+    }
+    if (options?.onDeck && review?.intendedUse === 'design' && requests[0]) {
+      requests[0].prompt = 'Event preview incomplete. '+requests[0].prompt;
     }
     const legacy = legacyClarificationFromRequests(requests);
     // L2-FREEFORM-1 H4 (OQ4 ruling): the requestId-identity loop detector.
