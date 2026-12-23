@@ -14,6 +14,8 @@ Run the browser suite against a running CL frontend and its matching API. Set `P
 node node_modules/@playwright/test/cli.js test chat-navigation.spec.ts --project=chromium --workers=2
 ```
 
-The browser suite starts from a synthetic project. It checks every registered destination for the expected behavior under that project's available context. Some destinations need a target or an approved proposal before they can open. Five scenarios check the outgoing instruction and destination context. Another interrupts thread loading with browser Back and checks that the unsent instruction returns to the composer. Model responses, writes, and review compilation are intercepted. The suite reads the live registry and empty-form projection.
+The browser suite opens a synthetic project on an unbound loopback origin. Keep that origin separate from the upstream frontend. Chromium can finish a session save after Playwright tears down request interception. The teardown test verifies that the session endpoint is unreachable once those handlers are gone.
+
+The suite mocks the project workspace and sequence catalogue. It checks every registered destination for the expected behavior under that project's available context. Some destinations need a target or an approved proposal before they can open. Five scenarios check the outgoing instruction and destination context. Another interrupts thread loading with browser Back and checks that the unsent instruction returns to the composer. Model responses, writes, and review compilation are intercepted. The suite reads the live registry and empty-form projection.
 
 When adding a surface, add its independent expectation to `chatNavigation.matrix.test.ts` and the corresponding behavior to `chat-navigation.spec.ts`. Both suites check the registered IDs for coverage drift.

@@ -1,7 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
+import { defaultWorkspaceState } from '../src/event-editor/workspace/types'
 
 // Use the real registry and routed app with an isolated project. Never persist
 // fixture conversations, workspace changes or proposals to the running server.
+// Chromium can send pagehide keepalive requests after Playwright removes
+// its routes. Use an unbound origin so a missed interception cannot save
+// a synthetic workspace in the operator's session.
+const isolatedOrigin = 'http://127.0.0.1:0'
+test.use({ serviceWorkers: 'block' })
 const study = 'STU-NAV-MATRIX'
 const project = '/project/' + study
 const routes: Record<string,string> = {
@@ -22,10 +28,16 @@ async function openChat(page:Page) {
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(scope => sessionStorage.setItem('cl.ai-active-conversation',
     JSON.stringify({endpoint:'browser',scope})),study)
-  await page.route('**/api/**', async route => {
+  const upstream = test.info().project.use.baseURL!
+  await page.route('**/*', async route => {
     const request = route.request()
-    const path = new URL(request.url()).pathname
-    if (path === '/api/session') return route.fulfill({json:{session:null}})
+    const url = new URL(request.url())
+    const path = url.pathname
+    const forward = () => route.continue({url: new URL(upstream).origin + path + url.search})
+    if (url.origin !== isolatedOrigin) return route.abort()
+    if (!path.startsWith('/api/')) return request.method() === 'GET' ? forward() : route.abort()
+    if (path === '/api/sequences/library') return route.fulfill({json:{projects:[{recordId:study,title:'Navigation project'}],sequences:[],collections:[]}})
+    if (path === '/api/session') return route.fulfill({json:{session:{tabs:[],activeTabId:null}}})
     if (path === '/api/records/'+study && request.method() === 'GET') return route.fulfill({json:{
       record:{recordId:study,schemaId:'https://computable-lab.com/schema/computable-lab/study.schema.yaml',
         meta:{contentSha:'v1'},payload:{recordId:study,title:'Navigation project',kind:'study'}},
@@ -42,11 +54,14 @@ async function openChat(page:Page) {
       result:{summary:'Review navigation',sessionDocument:{tabs:[],activeTabId:null}},
     }})
     // The editor projection is a read-only POST for an empty form.
-    if (request.method() === 'GET' || path.endsWith('/editor-draft')) return route.continue()
+    if (path === '/api/studies/'+study+'/workspace') return route.fulfill({json:{state:defaultWorkspaceState(study)}})
+    if (request.method() === 'GET' && !request.url().includes(study)) return forward()
+    if (request.method() === 'POST' && path.endsWith('/editor-draft')) return forward()
     return route.fulfill({json:{}})
   })
   const registry = page.waitForResponse(r => new URL(r.url()).pathname === '/api/surfaces')
-  await page.goto(project,{waitUntil:'domcontentloaded'})
+  await page.goto(isolatedOrigin+project,{waitUntil:'domcontentloaded'})
+  expect(new URL(page.url()).origin).toBe(isolatedOrigin)
   const {surfaces} = await (await registry).json()
   const labels = new Map<string,string>(surfaces.map((s:{id:string;label:string}) => [s.id,s.label]))
   expect(surfaces.map((s:{id:string}) => s.id).sort()).toEqual(
@@ -141,4 +156,14 @@ test('leaving during thread hydration recovers the unsent work without replaying
   }
   await expect(input).toBeEnabled()
   expect(turns).toEqual([])
+})
+
+
+test('session saves cannot reach the shared server after route teardown', async ({page}) => {
+  await openChat(page)
+  await page.unrouteAll({behavior:'wait'})
+  // Probe the same endpoint without writing any tab data.
+  const reachable = await page.evaluate(() =>
+    fetch('/api/session', {keepalive:true}).then(() => true, () => false))
+  expect(reachable).toBe(false)
 })
