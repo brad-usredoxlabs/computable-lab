@@ -5,13 +5,18 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
 import { readCll, ReadError } from '../src/cll/read.ts';
+import { inspectObjective, ResolutionError } from '../src/cll/resolve.ts';
 import { CatalogError } from '../src/cll/catalog.ts';
 import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 
 const usage = `CLL 0.1 — offline authoring
   cll init PATH
   cll fmt [--check | --write] PATH
-  cll check --syntax-only [--format json] PATH
+  cll check [--syntax-only | --fixture] [--format json] PATH
+  cll explain intent [--name DESIGN] [--fixture] PATH
+  cll show facts|requirements|assumptions|unresolved|conflicts [--name DESIGN] [--fixture] PATH
+  cll bind PATH --answer 'BIND design_name.slot = value;' --out NEW_PATH [--revision ID] [--fixture]
+  Semantic commands also accept --format json, --ref alias=key and --bindings PATH.
   cll export [--format json | yaml] PATH
 
   cll query [--format json] TEXT
@@ -29,6 +34,12 @@ function options() {
       allowPositionals: true,
       options: {
         fixture: { type: 'boolean' },
+        revision: { type: 'string' },
+        name: { type: 'string' },
+        answer: { type: 'string' },
+        out: { type: 'string' },
+        ref: { type: 'string', multiple: true },
+        bindings: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean' },
         check: { type: 'boolean' },
@@ -46,26 +57,48 @@ function options() {
     positionals: [command, argument, ...rest],
   } = parsed;
   if (values.help || values.version) return { help: values.help ? usage : 'cll 0.1' };
-  if (values.fixture && command !== 'query') throw new UsageError('Only query accepts --fixture.');
+  const inspection = command === 'show' || command === 'explain';
+  const semantic = inspection || command === 'bind' || (command === 'check' && !values['syntax-only']);
+  if (!semantic && (values.ref || values.bindings || (values.fixture && command !== 'query')))
+    throw new UsageError(usage);
+  if (values.name !== undefined && !inspection) throw new UsageError(usage);
+  if (
+    command === 'bind'
+      ? !values.answer || !values.out || values.out === '-'
+      : values.answer !== undefined || values.out !== undefined || values.revision !== undefined
+  )
+    throw new UsageError(usage);
+  const topic = inspection ? argument?.toUpperCase() : undefined;
+  if (
+    inspection &&
+    !(command === 'explain'
+      ? topic === 'INTENT'
+      : ['FACTS', 'UNRESOLVED', 'CONFLICTS', 'ASSUMPTIONS', 'REQUIREMENTS'].includes(topic))
+  )
+    throw new UsageError(usage);
+
   if (values.file && (command !== 'query' || argument !== undefined || values.file.length !== 1))
     throw new UsageError('Use query TEXT or query --file PATH.');
-  const path = values.file?.[0] ?? argument;
-  if (!['init', 'fmt', 'check', 'export', 'query'].includes(command) || !path || rest.length)
+  const path = inspection ? rest.shift() : (values.file?.[0] ?? argument);
+  if (
+    !['init', 'fmt', 'check', 'export', 'query', 'bind', 'show', 'explain'].includes(command) ||
+    !path ||
+    rest.length
+  )
     throw new UsageError(usage);
   if (values.write && values.check) throw new UsageError('Choose either --write or --check.');
   if ((values.write || values.check) && command !== 'fmt')
     throw new UsageError('Only fmt accepts --check or --write.');
   if ((values.write || command === 'init') && path === '-') throw new UsageError('A named file is required.');
-  if (command === 'check' && !values['syntax-only'])
-    throw new UsageError('Use check --syntax-only. Semantic checking is unavailable.');
+
   if (command !== 'check' && values['syntax-only']) throw new UsageError('Only check accepts --syntax-only.');
   if (
     values.format !== undefined &&
-    !(['check', 'query'].includes(command) && values.format === 'json') &&
+    !(['check', 'query', 'show', 'explain', 'bind'].includes(command) && values.format === 'json') &&
     !(command === 'export' && ['json', 'yaml'].includes(values.format))
   )
     throw new UsageError('Unsupported format for ' + command);
-  return { command, path, values };
+  return { command, path, values, semantic, topic };
 }
 
 function replace(path, source, formatted) {
@@ -145,10 +178,91 @@ function checkResult(ok, diagnostics = [], results = ok ? [{ check: 'syntax-only
   );
 }
 
+function printInspection(result, source) {
+  const bytes = Buffer.from(source);
+  const authored = ({ span }) => bytes.subarray(span.start, span.end).toString().trim();
+  const { topic, objective, entries } = result;
+  console.log(topic, objective);
+  if (topic === 'INTENT') {
+    if (result.project) console.log('Project', authored(result.project));
+    for (const n of result.navigation) console.log('Unapplied', authored(n));
+    console.log(authored(entries.design));
+    for (const b of entries.bindings) console.log(authored(b));
+    if (entries.unresolved.length)
+      printInspection({ ...result, topic: 'UNRESOLVED', entries: entries.unresolved }, source);
+    return;
+  }
+  if (!entries.length) console.log('None.');
+  for (const entry of entries) {
+    if (topic === 'FACTS') console.log(entry.field, entry.basis, authored(entry.requirement ?? entry.value));
+    else if (topic === 'REQUIREMENTS')
+      console.log(
+        entry.field ?? authored(entry.requirement),
+        entry.satisfied === null ? 'unverified' : entry.satisfied ? 'supplied' : 'unresolved',
+      );
+    else console.log(entry.slot, '(' + entry.expected + ')', entry.reason, entry.next);
+  }
+}
+async function designCommand(command, source, values, topic) {
+  if (!source.trim()) throw new UsageError('Expected CLL source.');
+  const { resolutionContext, resolveSource, bindSource } = await import('./cll-resolution.mjs');
+  const context = resolutionContext(values);
+  let result;
+  if (command === 'bind') {
+    const revision = values.revision ?? resolveSource(source, context).revision;
+    const edit = bindSource(source, context, values.answer, revision);
+    source = edit.source;
+    result = edit.result;
+  } else result = resolveSource(source, context);
+  let diagnostics = result.diagnostics;
+  let results = [result];
+  if (topic) {
+    const objective =
+      values.name === undefined
+        ? result.objectives.length === 1
+          ? result.objectives[0]
+          : null
+        : result.objectives.find((o) => o.objective === values.name);
+    if (!objective) throw new UsageError('Select one declared objective with --name.');
+    diagnostics = diagnostics.filter(
+      (d) => d.objective === objective.objective || (d.slot === 'project' && d.code === 'CLL_REFERENCE'),
+    );
+    results = [
+      {
+        topic,
+        objective: objective.objective,
+        statement: objective.statement,
+        revision: result.revision,
+        context: result.context,
+        project: result.project,
+        projectBinding: result.projectBinding,
+        navigation: result.navigation,
+        entries: inspectObjective(objective, topic),
+      },
+    ];
+  }
+  const errors = diagnostics.some((d) => d.severity === 'error');
+  if (command === 'bind' && !errors) {
+    writeFileSync(values.out, source, { flag: 'wx', mode: 0o600 });
+  }
+  if (structuredOutput) checkResult(!errors, diagnostics, results, !diagnostics.length);
+  else if (topic) printInspection(results[0], source);
+  else {
+    for (const o of result.objectives)
+      console.log(o.objective, 'revision', o.revision, '—', o.design.operation.name);
+    for (const d of result.diagnostics)
+      console.log(d.objective + '.' + d.slot, '(' + d.expected + ')', d.reason, d.next);
+    if (result.complete) console.log('Declaration resolved. No plan or effects were generated.');
+    if (command === 'bind' && !errors) console.log('Saved', values.out);
+  }
+  if (errors) process.exitCode = 1;
+  else if (command === 'check' && !result.complete) process.exitCode = 3;
+}
 let structuredOutput = false;
 try {
-  const { command, path, values, help } = options();
-  structuredOutput = ['query', 'check'].includes(command) && values.format === 'json';
+  const { command, path, values, help, semantic, topic } = options();
+  structuredOutput =
+    ['query', 'check', 'bind', 'show', 'explain'].includes(command) && values.format === 'json';
   if (help) console.log(help);
   else if (command === 'init') {
     writeFileSync(path, '-- Inspect the available scientific vocabulary.\nSHOW TYPES;\nSHOW OPERATIONS;\n', {
@@ -162,7 +276,8 @@ try {
         : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
             readFileSync(path === '-' ? 0 : path),
           );
-    if (command === 'fmt') {
+    if (semantic) await designCommand(command, source, values, topic);
+    else if (command === 'fmt') {
       const formatted = formatCll(source);
       if (values.write) replace(path, source, formatted);
       else if (values.check) {
@@ -214,7 +329,8 @@ try {
 } catch (error) {
   const syntax = error instanceof CllSyntaxError;
   const invalidUtf8 = error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA';
-  const catalog = error instanceof CatalogError || error instanceof ReadError;
+  const catalog =
+    error instanceof ResolutionError || error instanceof CatalogError || error instanceof ReadError;
   const diagnostic = catalog
     ? { code: error.code, message: error.message, span: error.span }
     : syntax
@@ -230,7 +346,7 @@ try {
   process.exitCode =
     error instanceof UsageError
       ? 2
-      : catalog && error.code === 'CLL_UNAVAILABLE'
+      : catalog && ['CLL_UNAVAILABLE', 'CLL_STALE'].includes(error.code)
         ? 4
         : syntax || invalidUtf8 || catalog
           ? 1

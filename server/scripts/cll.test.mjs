@@ -614,3 +614,177 @@ test('an incomplete lineage cannot become a documented origin just because a rec
     /ambiguous/,
   );
 });
+
+import { resolutionContext, resolveSource, bindSource } from './cll-resolution.mjs';
+const ctx = resolutionContext({ fixture: true });
+const resolve = (text) => resolveSource(text, ctx);
+const answer = 'BIND screening.target = @assay_plate;';
+test('section 1 retains authored constraints and one decision per typed slot', () => {
+  const draft = resolve(cases[0]);
+  const o = draft.objectives[0];
+  assert.equal(draft.complete, false);
+  assert.equal(draft.projectBinding.id, 'STU-fixture');
+  assert.deepEqual(
+    draft.navigation.map((n) => [n.surface, n.applied]),
+    [['plate_layout', false]],
+  );
+  assert.deepEqual(o.design, parseCll(cases[0]).statements[2]);
+  const facts = Object.fromEntries(o.facts.map((f) => [f.field, f.value]));
+  assert.equal(facts.source.args[0].value.args[0].value.value, 'Cayman Natural Compounds Library');
+  assert.equal(facts.target.kind, 'unknown');
+  assert.equal(facts.direction.value, 'left_to_right');
+  assert.equal(facts.environment.value, 'manual_bench');
+  assert.equal(facts.operator.value, 'biologist');
+  assert.equal(facts.instrument.args[0].value.value, '8');
+  assert.equal(facts.medium.args[0].value.value, 'RPMI');
+  assert.equal(facts['requirement.0'].left.args[1].value.value, 'HepG2');
+  assert.equal(facts['requirement.0'].right.value, '30000');
+  assert.equal(o.facts.at(-1).role, 'required');
+  assert.equal(o.requirements.at(-1).satisfied, null);
+  assert.deepEqual(o.assumptions, []);
+  assert.deepEqual(
+    o.unresolved.map((d) => d.slot),
+    ['source_column', 'target', 'milestone', 'factor', 'points'],
+  );
+  assert.equal(o.slots.find((s) => s.name === 'target').uses.length, 2);
+  assert.equal(o.slots.find((s) => s.name === 'points').origin, 'contract');
+  assert.deepEqual(
+    draft.inspections.map((i) => i.topic),
+    ['INTENT', 'ASSUMPTIONS', 'UNRESOLVED'],
+  );
+  assert.doesNotMatch(JSON.stringify(draft), /96-well|seed|create_container/);
+});
+test('BIND persists as authored text with unchanged comments, stable semantics and independent inspection revisions', () => {
+  const source = '-- α retained\n' + cases[0];
+  const before = resolve(source);
+  const updated = bindSource(source, ctx, answer, before.revision);
+  assert.ok(updated.source.startsWith(source));
+  assert.equal(updated.result.parent, before.revision);
+  assert.notEqual(updated.result.revision, before.revision);
+  const reopened = resolve(updated.source);
+  const formatted = resolve(formatCll(updated.source));
+  assert.equal(reopened.semanticDigest, formatted.semanticDigest);
+  assert.notEqual(reopened.sourceDigest, formatted.sourceDigest);
+  assert.equal(reopened.inspections.at(-1).entries.length, 5);
+  const o = reopened.objectives[0];
+  assert.equal(o.revision, 2);
+  assert.deepEqual(o.design, before.objectives[0].design);
+  assert.deepEqual(
+    o.unresolved.map((d) => d.slot),
+    ['source_column', 'milestone', 'factor', 'points'],
+  );
+  assert.equal(o.bindings[0].value.value, 'assay_plate');
+  assert.equal(o.references[0].id, 'PLATE-fixture');
+  assert.deepEqual(o.assumptions, []);
+  assert.throws(() => bindSource(updated.source, ctx, answer, before.revision), { code: 'CLL_STALE' });
+  assert.throws(() => bindSource(source, ctx, answer + ' OPEN records;', before.revision), {
+    code: 'CLL_SEMANTIC',
+  });
+  assert.throws(() => resolve(updated.source + answer), { code: 'CLL_DUPLICATE' });
+});
+test('implicit operation slots bind independently, with no plan or navigation effects', () => {
+  const result = resolve(
+    cases[0] +
+      cases[1] +
+      'BIND screening.factor=10; BIND screening.points=8; BIND screening.milestone=@review; BIND screening.source_column=2;',
+  );
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(result.objectives[0].bindings.length, 5);
+  assert.equal(result.objectives[0].requirements[0].satisfied, true);
+  assert.equal(result.inspections.at(-1).entries.complete, false);
+  assert.equal(result.navigation[0].applied, false);
+});
+test('typed unknowns, operation fields, permission boundaries and lexical scope fail closed', () => {
+  for (const text of [
+    'BIND screening.points=0;',
+    'BIND screening.factor=1;',
+    'BIND screening.target=@study;',
+    'BIND screening.points=1.5;',
+  ]) {
+    const o = resolve(cases[0] + text).objectives[0];
+    assert.equal(o.bindings.length, 0);
+    assert.equal(o.conflicts[0].code, 'CLL_TYPE');
+  }
+  assert.equal(resolve(cases[0].replace('?milestone', '?target')).objectives[0].conflicts.length, 1);
+  assert.throws(() => resolve(answer + cases[0]), { code: 'CLL_SEMANTIC' });
+  assert.throws(() => resolve(cases[0] + 'BIND screening.plate=2;'), { code: 'CLL_SEMANTIC' });
+  assert.throws(() => resolve(cases[0].replace('@study', '@assay_plate')), { code: 'CLL_UNAVAILABLE' });
+  assert.throws(() => resolve(cases[0] + answer.replace('assay_plate', 'hidden')), {
+    code: 'CLL_UNAVAILABLE',
+  });
+  assert.throws(() => resolve('DESIGN a USING serial_dilution(@assay_plate) FROM @assay_plate;'), {
+    code: 'CLL_DUPLICATE',
+  });
+  const pair = resolve(
+    'DESIGN a USING serial_dilution ON ?plate; DESIGN b USING serial_dilution ON ?plate; BIND b.plate=@assay_plate;',
+  );
+  assert.deepEqual(
+    pair.objectives.map((o) => o.bindings.length),
+    [0, 1],
+  );
+});
+test('CLI round-trip saves a new file, rejects stale answers and reopens without chat', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cll-resolution-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const original = join(dir, 'original.cll'),
+    out = join(dir, 'updated.cll');
+  writeFileSync(original, cases[0]);
+  const flags = ['--fixture', '--format', 'json'];
+  const check = JSON.parse(run(['check', original, ...flags], '', 3).stdout);
+  assert.equal(check.diagnostics.length, 5);
+  const bind = ['bind', original, '--answer', answer, '--out', out, ...flags];
+  assert.equal(
+    JSON.parse(run([...bind, '--revision', 'stale'], '', 4).stdout).diagnostics[0].code,
+    'CLL_STALE',
+  );
+  const saved = JSON.parse(run([...bind, '--revision', check.results[0].revision]).stdout);
+  assert.equal(saved.results[0].objectives[0].revision, 2);
+  assert.equal(readFileSync(original, 'utf8'), cases[0]);
+  const questions = JSON.parse(run(['show', 'unresolved', out, ...flags]).stdout).results[0].entries;
+  assert.equal(questions.length, 4);
+  assert.equal(
+    questions.some((q) => q.slot === 'target'),
+    false,
+  );
+  const intent = JSON.parse(run(['explain', 'intent', out, '--name', 'screening', ...flags]).stdout);
+  assert.equal(intent.results[0].entries.bindings.length, 1);
+  run(bind, '', 5);
+});
+test('reference manifests cannot supply authority or silently answer decisions', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cll-alias-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bindings = join(dir, 'aliases.json');
+  writeFileSync(bindings, JSON.stringify({ version: 1, references: { plate: 'PLATE-fixture' } }));
+  const context = resolutionContext({ fixture: true, bindings });
+  assert.equal(resolveSource(cases[0], context).objectives[0].bindings.length, 0);
+  assert.equal(
+    resolveSource(cases[0] + answer.replace('assay_plate', 'plate'), context).objectives[0].bindings.length,
+    1,
+  );
+  assert.throws(() => resolutionContext({ bindings }), { code: 'CLL_UNAVAILABLE' });
+  assert.throws(() => resolutionContext({ fixture: true, bindings, ref: ['plate=STU-fixture'] }), {
+    code: 'CLL_UNAVAILABLE',
+  });
+});
+test('runnable example matches the canonical declaration and human inspections retain the requirement', () => {
+  const example = readFileSync(new URL('../../examples/cll/screening.cll', import.meta.url), 'utf8');
+  assert.equal(example, formatCll(cases[0]));
+  const report = run(['show', 'facts', '--fixture', '-'], example).stdout;
+  assert.match(report, /REQUIRE EACH well/);
+  assert.match(report, /AT \?milestone/);
+  assert.equal(
+    run(['show', 'assumptions', '--fixture', '-'], example).stdout.trim(),
+    'ASSUMPTIONS screening\nNone.',
+  );
+});
+test('a selected inspection isolates unrelated slots and ambiguous selection fails', () => {
+  const source = 'DESIGN a USING serial_dilution WITH factor=2,points=3; DESIGN b USING serial_dilution;';
+  run(['show', 'unresolved', '-'], source, 2);
+  const scoped = JSON.parse(
+    run(['show', 'unresolved', '--name', 'a', '--format', 'json', '-'], source).stdout,
+  );
+  assert.equal(scoped.complete, true);
+  assert.deepEqual(scoped.diagnostics, []);
+  assert.deepEqual(scoped.results[0].entries, []);
+});

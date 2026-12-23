@@ -1,0 +1,19 @@
+# Read-only semantic signatures. These do not authorize an implementation.
+version: 1
+operations:
+  serial_dilution:
+    types: {source: source, target: labware, factor: factor, points: positive_integer, replicates: positive_integer}
+    constraints: {direction: direction, environment: environment, operator: operator, instrument: instrument, medium: material}
+functions:
+  library: {args: {label: text}, result: library}
+  column_of: {args: {library: library, column: positive_integer}, result: source}
+  pipette: {args: {channels: positive_integer}, result: instrument}
+  material: {args: {label: text}, result: material}
+  wells: {args: {target: labware}, result: well_set}
+  cell_count: {args: {position: well, material: text}, result: decimal}
+elements: {well_set: well}
+symbols:
+  left_to_right: direction
+  right_to_left: direction
+  manual_bench: environment
+  biologist: operator

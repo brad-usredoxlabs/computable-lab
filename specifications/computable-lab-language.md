@@ -532,3 +532,25 @@ The [state reader](../server/src/cll/state.ts) inspects an authorized publicatio
 - Composition preserves the nested formulation and observed components separately. A percentage denominator is keyed by subject, revision and component path. A missing denominator stays unresolved. In the fixture, the conditioned material has complete lineage and partial measured composition. Each inspection reports its own completeness and gaps. A gap makes the batch incomplete while retaining the available evidence.
 
 The host supplies the claim and material projections. Automatic ingestion of live records, declaration binding and plan generation are outside this phase.
+
+## Phase 6 integration evidence
+
+The [semantic resolver](../server/src/cll/resolve.ts) consumes a parsed declaration and an authorized context. The [CLI adapter](../server/scripts/cll-resolution.mjs) reads operation arguments and required flags from the installed scientist-intent vocabulary. The [resolution declarations](../schema/language/resolution.yaml) supply additional typed signatures, constraints and symbols. The fixture project, plate and milestone are synthetic references. No model, chat history, workspace or laboratory record is required to reproduce the example.
+
+```sh
+./scripts/cll explain intent --fixture examples/cll/screening.cll
+./scripts/cll show unresolved --fixture examples/cll/screening.cll
+./scripts/cll bind --fixture examples/cll/screening.cll \
+  --answer 'BIND screening.target = @assay_plate;' --out revised.cll
+./scripts/cll show unresolved --fixture revised.cll
+./scripts/cll show assumptions --fixture revised.cll
+./scripts/cll check --fixture --format json revised.cll
+```
+
+The final check exits 3 because four decisions remain open. The two uses of `?target` share one answer within `screening`. The operation contract supplies the outstanding `factor` and `points` questions. It makes no automatic choice of a plate, formulation, event or well selection. The requirement retains its quantified subject, predicate and milestone. State satisfaction remains unverified.
+
+- Embedded inspections capture the revision at their position in the document. CLI `show` and `explain intent` inspect the final declaration. Select an objective with `--name` when a file contains several. Declaration facts describe authored constraints and answers. Snapshot evidence remains separately inspectable through the Phase 5 reader.
+- Keep the source file and the JSON check result together for an audit. The latter includes the AST version, UTF-8 spans, source and semantic digests, context revision, binding history and outstanding decisions. Canonical JSON sorts object keys and omits comments and spans. Source and context together determine the draft revision.
+- `bind` accepts one answer and exclusively creates a new source file. Supply `--revision` from the previous JSON check's first result to reject intervening source or context changes. Without that flag the command uses the source it just loaded. Reopening always checks the bindings under the current context. A repeat answer or type conflict cannot overwrite a prior answer.
+- `--ref alias=key` and a `--bindings` manifest such as `{"version":1,"references":{"plate":"PLATE-fixture"}}` can name records already accessible in the selected context. Neither mechanism fills a decision. The offline CLI has no live reference provider. `--fixture` explicitly enables the synthetic records.
+- A complete semantic check establishes declaration resolution only. The headless CLI retains navigation as unapplied. Embedded `EXPLAIN PLAN` reports that planning is unavailable until Phase 7.

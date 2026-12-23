@@ -1,0 +1,17 @@
+USE PROJECT @study;
+OPEN plate_layout;
+DESIGN screening
+    USING serial_dilution
+    FROM column_of(library("Cayman Natural Compounds Library"), ?source_column)
+    ON ?target
+    WITH direction = left_to_right,
+         environment = manual_bench,
+         operator = biologist,
+         instrument = pipette(channels = 8),
+         medium = material("RPMI")
+    REQUIRE EACH well IN wells(?target)
+        SATISFIES cell_count(well, "HepG2") = 30000
+        AT ?milestone;
+EXPLAIN INTENT screening;
+SHOW ASSUMPTIONS FOR screening;
+SHOW UNRESOLVED FOR screening;
