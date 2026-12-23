@@ -852,3 +852,67 @@ test('preview-only inputs can be bound without changing the intent-level require
   assert.equal(plan.complete, false);
   assert.throws(() => resolve(partial + ' BIND p.points=2;'), { code: 'CLL_SEMANTIC' });
 });
+
+test('console stages without dispatch and protects both unsaved edits and existing files', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cll-console-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'one draft.cll'),
+    out = join(dir, 'next.cll');
+  const original =
+    '-- β\nUSE PROJECT @study;\nOPEN plate_layout;\nDESIGN d USING read(labware = ?plate);\nEXPLAIN PLAN d;\n';
+  writeFileSync(file, original);
+  const session = ['console', '--profile', 'fixture', '--project', 'STU-fixture'];
+  const staged = run(session, '.load ' + file + '\n.quit\n');
+  assert.doesNotMatch(staged.stdout, /PLAN d|applied|Preview blocked|Review required/);
+  const result = run(
+    session,
+    [
+      '.load ' + file,
+      'SHOW UNRESOLVED FOR d;',
+      'BIND d.plate =',
+      '@assay_plate;',
+      '.diff',
+      '.quit',
+      '.save ' + out,
+      'EXPLAIN PLAN d;',
+      '.quit',
+    ].join('\n'),
+  );
+  assert.match(result.stderr, /Unsaved draft/);
+  assert.match(result.stdout, /Draft revision [a-f0-9]{64}/);
+  assert.match(result.stdout, /Review required · 1 event · unapplied/);
+  assert.match(result.stdout, /\+ BIND d.plate/);
+  assert.equal(readFileSync(out, 'utf8'), original + '\nBIND d.plate =\n@assay_plate;\n');
+  run(session, '.load ' + out + '\n.save ' + file + '\n.quit', 5);
+  assert.equal(readFileSync(file, 'utf8'), original);
+});
+test('console frames semicolons, reports navigation and refuses profile fallback', async () => {
+  const { splitLine, completion } = await import('./cll-console.mjs');
+  assert.deepEqual(splitLine('SHOW TYPES; "a;b"; -- ;'), {
+    parts: ['SHOW TYPES;', ' "a;b";'],
+    rest: ' -- ;',
+  });
+  assert.ok(completion()('DESCRIBE OPERATION serial_')[0].includes('serial_dilution'));
+  const result = run(
+    ['console', '--fixture'],
+    'OPEN plate_layout;\nDESIGN sample USING read( -- ;\n labware=@assay_plate, mode="a;b");\nEXPLAIN INTENT sample;\n.quit!',
+  );
+  assert.match(result.stdout, /"applied":false/);
+  assert.match(result.stdout, /mode="a;b"/);
+  run(['console', '--profile', 'lab'], '', 2);
+  run(['console', '--fixture', '--project', 'elsewhere'], '', 4);
+  run(['console'], 'SHOW TYPES', 1);
+  run(['console', '--fixture'], 'USE PROJECT @other;\n.quit!', 4);
+});
+test('inspector attachment preserves exact batch results and priority', () => {
+  const src = '-- β\nDESIGN d USING read(labware = ?plate);';
+  const args = ['explain', 'plan', '--format', 'json', '-'];
+  const normal = JSON.parse(run(args, src, 3).stdout);
+  const { document, ...attached } = JSON.parse(run([...args, '--include-source'], src, 3).stdout);
+  assert.equal(document.source, src);
+  assert.equal(document.revision, normal.results[0].revision);
+  assert.deepEqual(attached, normal);
+  const bad = run(['check', '--format', 'json', '--bad'], src, 2);
+  assert.equal(JSON.parse(bad.stdout).status, 'error');
+  assert.equal(bad.stderr, '');
+});

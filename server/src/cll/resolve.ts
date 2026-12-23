@@ -331,7 +331,12 @@ function objective(design: Design, statement: number, context: ResolutionContext
   return { bind, inspect };
 }
 
-export function resolveCll(document: Document, context: ResolutionContext, revision: string) {
+export function resolveCll(
+  document: Document,
+  context: ResolutionContext,
+  revision: string,
+  allowContextOnly = false,
+) {
   const designs = new Map<string, ReturnType<typeof objective>>();
   let project: Reference | null = null;
   const navigation = [];
@@ -385,7 +390,7 @@ export function resolveCll(document: Document, context: ResolutionContext, revis
     }
   }
   const objectives = [...designs.values()].map((d) => d.inspect());
-  if (!objectives.length) invalid(document, 'Expected a design declaration.');
+  if (!objectives.length && !allowContextOnly) invalid(document, 'Expected a design declaration.');
   const projectId =
     project?.form === 'key' ? project.value : project ? context.aliases.get(project.value) : context.project;
   const diagnostics = objectives.flatMap((o) =>

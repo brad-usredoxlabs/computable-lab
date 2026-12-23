@@ -10,6 +10,7 @@ import { CatalogError } from '../src/cll/catalog.ts';
 import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 
 const usage = `CLL 0.1 — offline authoring
+  cll console [--profile offline|fixture] [--project STU-fixture] [--fixture]
   cll init PATH
   cll fmt [--check | --write] PATH
   cll check [--syntax-only | --fixture] [--format json] PATH
@@ -17,6 +18,7 @@ const usage = `CLL 0.1 — offline authoring
   cll show facts|requirements|assumptions|unresolved|conflicts [--name DESIGN] [--fixture] PATH
   cll bind PATH --answer 'BIND design_name.slot = value;' --out NEW_PATH [--revision ID] [--fixture]
   Semantic commands also accept --format json, --ref alias=key and --bindings PATH.
+  Add --include-source to check/show/explain --format json for the local /cll inspector.
   cll export [--format json | yaml] PATH
 
   cll query [--format json] TEXT
@@ -33,6 +35,9 @@ function options() {
     parsed = parseArgs({
       allowPositionals: true,
       options: {
+        profile: { type: 'string' },
+        project: { type: 'string' },
+        'include-source': { type: 'boolean' },
         fixture: { type: 'boolean' },
         revision: { type: 'string' },
         name: { type: 'string' },
@@ -59,6 +64,24 @@ function options() {
   if (values.help || values.version) return { help: values.help ? usage : 'cll 0.1' };
   const inspection = command === 'show' || command === 'explain';
   const semantic = inspection || command === 'bind' || (command === 'check' && !values['syntax-only']);
+  if (command === 'console') {
+    if (
+      argument !== undefined ||
+      Object.keys(values).some((k) => !['profile', 'project', 'fixture', 'ref', 'bindings'].includes(k))
+    )
+      throw new UsageError(usage);
+    if (values.profile !== undefined && !['offline', 'fixture'].includes(values.profile))
+      throw new UsageError('Unknown profile. Installed profiles are offline and fixture.');
+    if (values.fixture && values.profile === 'offline') throw new UsageError('Conflicting profiles.');
+    values.fixture ||= values.profile === 'fixture';
+    return { command, values };
+  }
+  if (
+    values.profile !== undefined ||
+    values.project !== undefined ||
+    (values['include-source'] && (!semantic || command === 'bind' || values.format !== 'json'))
+  )
+    throw new UsageError(usage);
   if (!semantic && (values.ref || values.bindings || (values.fixture && command !== 'query')))
     throw new UsageError(usage);
   if (values.name !== undefined && !inspection) throw new UsageError(usage);
@@ -166,10 +189,17 @@ function printCatalog(results) {
     }
   }
 }
-function checkResult(ok, diagnostics = [], results = ok ? [{ check: 'syntax-only' }] : [], complete = ok) {
+function checkResult(
+  ok,
+  diagnostics = [],
+  results = ok ? [{ check: 'syntax-only' }] : [],
+  complete = ok,
+  document,
+) {
   console.log(
     JSON.stringify({
       version: '0.1',
+      document,
       status: ok ? 'ok' : 'error',
       complete,
       results,
@@ -188,7 +218,11 @@ function printInspection(result, source) {
     console.log(plan.operation, plan.implementation?.pipeline ?? 'No implementation');
     for (const item of plan.obligations) console.log(item.id, item.status, item.reason ?? '');
     if (artifact) {
-      console.log('Review required ·', artifact.events.length, 'events · unapplied');
+      console.log(
+        'Review required ·',
+        artifact.events.length,
+        artifact.events.length === 1 ? 'event · unapplied' : 'events · unapplied',
+      );
       for (const event of artifact.events)
         console.log(event.eventId, event.event_type, JSON.stringify(event.details));
       for (const warning of new Set(artifact.warnings)) console.log('Compiler warning', warning);
@@ -215,10 +249,19 @@ function printInspection(result, source) {
     else console.log(entry.slot, '(' + entry.expected + ')', entry.reason, entry.next);
   }
 }
-async function designCommand(command, source, values, topic) {
+async function designCommand(command, source, values, topic, pinnedContext) {
   if (!source.trim()) throw new UsageError('Expected CLL source.');
-  const { resolutionContext, resolveSource, bindSource } = await import('./cll-resolution.mjs');
-  const context = resolutionContext(values);
+  const { resolutionContext, resolveSource, bindSource, identifySource } = await import(
+    './cll-resolution.mjs'
+  );
+  const context = pinnedContext ?? resolutionContext(values);
+  if (values['include-source'])
+    reportDocument = {
+      source,
+      ...identifySource(source, context),
+      context: context.revision,
+      profile: values.fixture ? 'fixture' : 'offline',
+    };
   let result;
   if (command === 'bind') {
     const revision = values.revision ?? resolveSource(source, context).revision;
@@ -304,7 +347,7 @@ async function designCommand(command, source, values, topic) {
   if (command === 'bind' && !errors) {
     writeFileSync(values.out, source, { flag: 'wx', mode: 0o600 });
   }
-  if (structuredOutput) checkResult(!errors, diagnostics, results, !diagnostics.length);
+  if (structuredOutput) checkResult(!errors, diagnostics, results, !diagnostics.length, reportDocument);
   else if (topic) printInspection(results[0], source);
   else {
     for (const o of result.objectives)
@@ -314,18 +357,59 @@ async function designCommand(command, source, values, topic) {
     if (result.complete) console.log('Declaration resolved. No plan or effects were generated.');
     if (command === 'bind' && !errors) console.log('Saved', values.out);
   }
-  if (planExit >= 4) process.exitCode = planExit;
-  else if (errors) process.exitCode = 1;
-  else if (planExit) process.exitCode = planExit;
-  else if (command === 'check' && !result.complete) process.exitCode = 3;
+  return planExit >= 4
+    ? planExit
+    : errors
+      ? 1
+      : planExit || (command === 'check' && !result.complete ? 3 : 0);
 }
-let structuredOutput = false;
+async function queryCommand(ast, values) {
+  if (values.fixture) {
+    const { fixture } = await import('./cll-fixture.mjs');
+    const { stateReader } = await import('../src/cll/state.ts');
+    const { publication } = await import('./cll-state-fixture.mjs');
+    const { results, complete } = readCll(ast, { ...fixture, state: stateReader(publication) });
+    const diagnostics = complete
+      ? []
+      : [{ code: 'CLL_UNKNOWN', message: 'Some predicates or evidence were unresolved.' }];
+    if (structuredOutput) checkResult(true, diagnostics, results, complete);
+    else {
+      for (const result of results) {
+        if (result.kind === 'inspection') {
+          console.log(result.topic, result.snapshot, result.complete ? 'complete' : 'incomplete');
+          for (const entry of result.entries) console.log(JSON.stringify(entry, null, 2));
+          if (result.gaps.length) console.log('Gaps', result.gaps.join(', '));
+          continue;
+        }
+        console.log('Snapshot', result.snapshot, result.asOf ?? 'current');
+        console.log(result.columns.map((c) => c.name ?? c.type).join('  '));
+        for (const row of result.rows)
+          console.log(
+            row.values.map((v) => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join('  '),
+          );
+      }
+      if (!complete) console.error(diagnostics[0].message);
+    }
+  } else {
+    const { queryPublicCatalog } = await import('./cll-catalog.mjs');
+    const results = queryPublicCatalog(ast);
+    if (structuredOutput) checkResult(true, [], results);
+    else printCatalog(results);
+  }
+}
+let reportDocument;
+let structuredOutput =
+  process.argv.includes('--format=json') ||
+  process.argv.some((x, i) => x === '--format' && process.argv[i + 1] === 'json');
 try {
   const { command, path, values, help, semantic, topic } = options();
   structuredOutput =
     ['query', 'check', 'bind', 'show', 'explain'].includes(command) && values.format === 'json';
   if (help) console.log(help);
-  else if (command === 'init') {
+  else if (command === 'console') {
+    const { runConsole } = await import('./cll-console.mjs');
+    process.exitCode = await runConsole(values, { designCommand, queryCommand });
+  } else if (command === 'init') {
     writeFileSync(path, '-- Inspect the available scientific vocabulary.\nSHOW TYPES;\nSHOW OPERATIONS;\n', {
       flag: 'wx',
       mode: 0o600,
@@ -337,7 +421,7 @@ try {
         : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
             readFileSync(path === '-' ? 0 : path),
           );
-    if (semantic) await designCommand(command, source, values, topic);
+    if (semantic) process.exitCode = await designCommand(command, source, values, topic);
     else if (command === 'fmt') {
       const formatted = formatCll(source);
       if (values.write) replace(path, source, formatted);
@@ -349,38 +433,8 @@ try {
       } else process.stdout.write(formatted);
     } else {
       const ast = parseCll(source);
-      if (command === 'query' && values.fixture) {
-        const { fixture } = await import('./cll-fixture.mjs');
-        const { stateReader } = await import('../src/cll/state.ts');
-        const { publication } = await import('./cll-state-fixture.mjs');
-        const { results, complete } = readCll(ast, { ...fixture, state: stateReader(publication) });
-        const diagnostics = complete
-          ? []
-          : [{ code: 'CLL_UNKNOWN', message: 'Some predicates or evidence were unresolved.' }];
-        if (structuredOutput) checkResult(true, diagnostics, results, complete);
-        else {
-          for (const result of results) {
-            if (result.kind === 'inspection') {
-              console.log(result.topic, result.snapshot, result.complete ? 'complete' : 'incomplete');
-              for (const entry of result.entries) console.log(JSON.stringify(entry, null, 2));
-              if (result.gaps.length) console.log('Gaps', result.gaps.join(', '));
-              continue;
-            }
-            console.log('Snapshot', result.snapshot, result.asOf ?? 'current');
-            console.log(result.columns.map((c) => c.name ?? c.type).join('  '));
-            for (const row of result.rows)
-              console.log(
-                row.values.map((v) => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join('  '),
-              );
-          }
-          if (!complete) console.error(diagnostics[0].message);
-        }
-      } else if (command === 'query') {
-        const { queryPublicCatalog } = await import('./cll-catalog.mjs');
-        const results = queryPublicCatalog(ast);
-        if (structuredOutput) checkResult(true, [], results);
-        else printCatalog(results);
-      } else if (command === 'export') {
+      if (command === 'query') await queryCommand(ast, values);
+      else if (command === 'export') {
         if (values.format === 'yaml') process.stdout.write(stringify(ast));
         else console.log(JSON.stringify(ast, null, 2));
       } else if (structuredOutput) checkResult(true);
@@ -396,8 +450,12 @@ try {
     ? { code: error.code, message: error.message, span: error.span }
     : syntax
       ? error.diagnostic
-      : { code: invalidUtf8 ? 'CLL_UTF8' : 'CLL_IO', message: error.message };
-  if (structuredOutput) checkResult(false, [diagnostic]);
+      : {
+          code: error instanceof UsageError ? 'CLL_USAGE' : invalidUtf8 ? 'CLL_UTF8' : 'CLL_IO',
+          message: error.message,
+        };
+  if (reportDocument) diagnostic.revision = reportDocument.revision;
+  if (structuredOutput) checkResult(false, [diagnostic], [], false, reportDocument);
   else
     console.error(
       syntax

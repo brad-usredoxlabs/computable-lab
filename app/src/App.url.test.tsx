@@ -68,6 +68,7 @@ vi.mock('react-router-dom', async (original) => {
 })
 
 import { App } from './App'
+import { AiPanelProvider } from './shared/context/AiPanelContext'
 
 const STORAGE_KEY = 'cl-open-tabs'
 const STORED = {
@@ -88,7 +89,7 @@ const STORED = {
 function visit(url: string) {
   window.history.replaceState({}, '', url)
   ;(globalThis as unknown as { __START_URL__?: string }).__START_URL__ = url
-  return render(<App />)
+  return render(<AiPanelProvider><App /></AiPanelProvider>)
 }
 
 beforeEach(() => {
@@ -160,4 +161,10 @@ describe('App deep-link hydration (UCX-2)', () => {
     expect(banner.textContent).toContain('MALFORMED_WS_PARAM')
     expect(screen.getByRole('button', { name: /dismiss/i })).toBeTruthy()
   })
+})
+
+it('opens the CLL inspector directly without a workspace or report', async () => {
+  visit('/cll')
+  expect(await screen.findByRole('heading', { name: 'CLL inspector' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Open report')).toHaveAttribute('type', 'file')
 })

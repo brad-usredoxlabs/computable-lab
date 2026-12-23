@@ -571,3 +571,32 @@ The [preview declarations](../schema/language/resolution.yaml) currently cover a
 The CLI supplies synthetic records only with `--fixture`. A live host must provide lookup services, compiler revision and current authorization and revision checks. The review artifact links events to obligations. Keep its digest separately for `checkPreview` to detect edits. `diffPreviews` compares inputs and children across compilations while ignoring regenerated event IDs. Neither preview nor inspection applies changes or authorizes execution.
 
 [Bridge tests](../server/src/cll/bridge.test.ts) exercise the installed compiler and tampered results. [CLI tests](../server/scripts/cll.test.mjs) cover plan inspection, binding and blocked output.
+
+## Phase 8 integration evidence
+
+Run the [console](../server/scripts/cll-console.mjs) from the repository root.
+
+```sh
+./scripts/cll console --profile fixture --project STU-fixture
+```
+
+```text
+.load examples/cll/screening.cll
+SHOW UNRESOLVED FOR screening;
+BIND screening.target = @assay_plate;
+.diff
+.save revised.cll
+EXPLAIN PLAN screening;
+.quit
+```
+
+The default profile is offline. The fixture profile is synthetic and also accepts `--fixture`. Remote profiles are unavailable. Unknown profiles and mismatched projects stop the session. The console displays its local identity, supports tab completion and holds history only in memory. Use `.reset` to cancel partial input. `.load` parses and stages source without running statements. Declarations and bindings append to the draft. Inspections leave its revision unchanged. `.save` exclusively creates a new private file. `.quit` warns before losing edits and `.quit!` explicitly discards them. Headless navigation stays unapplied. The session retains the highest priority failure for its exit status.
+
+Open the [native inspector](../app/src/cll/CllInspector.tsx) at `/cll`. Choose a local JSON report from a semantic check, show or explain command. Source inclusion requires an explicit flag because the report contains the entire authored document. Treat the file as lab data.
+
+```sh
+./scripts/cll explain plan --fixture --format json --include-source examples/cll/read-preview.cll > read.json
+./scripts/cll explain plan --fixture --format json --include-source examples/cll/screening.cll > blocked.json
+```
+
+The second example deliberately exits 1 and retains its diagnostics. Selecting an obligation or diagnostic locates its UTF-8 span in the original text. Expand evidence to inspect the CLI result including event traces. Reports are read-only snapshots up to 16 MiB. The inspector checks revision consistency and verifies the source digest and revision with Web Crypto when available. It warns when the browser lacks that capability. These checks establish no provenance or current authority. Importing a report never submits its source or applies events.

@@ -1,3 +1,4 @@
+import { CllInspector } from "./cll/CllInspector"
 import { useEffect } from "react"
 import { resumeTransfers } from "./ingestion/documentTransfers"
 /**
@@ -148,6 +149,7 @@ export function App() {
               <RecordHistoryListener />
               <TabUrlSync />
               <Routes>
+              <Route path="/cll" element={<CllInspector />} />
               <Route path="/agent/inspect/:conversationId/:taskId/:actionId" element={<ComponentInspectionPage />} />
               {/* Phase 1: `/` redirects to `/projects` (WelcomePage subsumed
                   by the ProjectCollectionView). */}

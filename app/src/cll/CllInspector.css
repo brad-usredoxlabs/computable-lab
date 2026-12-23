@@ -1,0 +1,122 @@
+.cll-inspector {
+  height: 100dvh;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 44px);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  color: var(--text-primary, inherit);
+}
+.cll-inspector header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.cll-inspector h1 {
+  margin: 0.25rem 0;
+  font-size: 1.65rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.cll-inspector p {
+  margin: 0.5rem 0 1rem;
+}
+.cll-inspector header label {
+  background: #155b74;
+  color: white;
+  padding: 0.65rem 1rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+.cll-inspector header label:focus-within {
+  outline: 3px solid #76aec2;
+  outline-offset: 2px;
+}
+.cll-inspector input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.cll-inspector h3 {
+  margin: 1rem 0 0.5rem;
+  font-weight: 600;
+}
+.cll-inspector h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 0.85rem;
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+.cll-inspector small {
+  display: block;
+  opacity: 0.8;
+  letter-spacing: 0.04em;
+}
+.cll-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.cll-inspector section {
+  padding: 1rem;
+  border: 1px solid #8297a566;
+  border-radius: 10px;
+  min-width: 0;
+}
+.cll-columns section {
+  max-height: calc(100dvh - 225px);
+  min-height: 240px;
+  overflow: auto;
+}
+.cll-inspector pre {
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.7;
+  tab-size: 4;
+}
+.cll-inspector mark {
+  background: #ffe291;
+  color: #29200c;
+  outline: 2px solid #d79f29;
+}
+.cll-inspector button {
+  padding: 0.5rem;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.cll-inspector button:hover,
+.cll-inspector button:focus-visible {
+  background: #739cbc22;
+  border-color: #729bbb;
+}
+.cll-inspector .cll-issue {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  border-bottom: 1px solid #8297a544;
+}
+.cll-node {
+  margin-left: 8px;
+  border-left: 1px solid #8297a566;
+  padding-left: 6px;
+  font: 13px/1.6 monospace;
+}
+@media (max-width: 800px) {
+  .cll-columns {
+    grid-template-columns: 1fr;
+  }
+  .cll-columns section:first-child {
+    max-height: 32dvh;
+  }
+}

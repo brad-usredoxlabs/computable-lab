@@ -109,9 +109,13 @@ export function resolutionContext(
     ...(fixture ? { project: 'STU-fixture' } : {}),
   };
 }
-export function resolveSource(source, context) {
-  const ast = parseCll(source);
+export function identifySource(source, context, version = '0.1') {
   const sourceDigest = digest(source);
+  return { sourceDigest, revision: digest(JSON.stringify([version, sourceDigest, context.revision])) };
+}
+export function resolveSource(source, context, allowContextOnly = false) {
+  const ast = parseCll(source);
+  const { sourceDigest, revision } = identifySource(source, context, ast.version);
   const canonical = JSON.stringify(ast, (key, value) => {
     if (key === 'span' || key === 'comments') return undefined;
     if (value && typeof value === 'object' && !Array.isArray(value))
@@ -119,8 +123,7 @@ export function resolveSource(source, context) {
     return value;
   });
   const semanticDigest = digest(canonical);
-  const revision = digest(JSON.stringify([ast.version, sourceDigest, context.revision]));
-  const resolution = resolveCll(ast, context, revision);
+  const resolution = resolveCll(ast, context, revision, allowContextOnly);
   return { ...resolution, astVersion: ast.version, sourceDigest, semanticDigest };
 }
 
