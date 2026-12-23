@@ -1,3 +1,4 @@
+import { committedChat } from './warm/ChatWarmup.js';
 import type { PromptPart } from './promptInspection.js';
 import { projectUse } from '../agent-runtime/ScientificIntent.js';
 import { documentEvidence } from './DocumentEvidence.js';
@@ -691,12 +692,20 @@ export function deriveContextCacheKey(
   surface: AiSurface | undefined,
   context: EditorContext,
 ): string {
+  // The runtime owns the task identity. A pane change can keep a task,
+  // while a new request in the same pane must get a different scratchpad.
+  const owner=context[committedChat];
+  if(owner?.taskId) return 'task:'+JSON.stringify([owner.conversationId,owner.taskId]);
   const thread=context.journeyThread;
   if(surface==='analysis'&&thread?.scope&&thread.threadId){
     return 'analysis:'+JSON.stringify([thread.endpoint,thread.scope,thread.threadId]);
   }
   const scope = context.activeDeckScope;
   const scopeSuffix = scope ? `:${scope.platformId}:${scope.variantId}` : '';
+  if(thread?.threadId){
+    return 'thread:'+JSON.stringify([thread.endpoint,thread.scope,thread.threadId,surface,
+      context.runId,context.eventGraphId,scope?.platformId,scope?.variantId]);
+  }
   if (surface?.startsWith('run-workspace') && context.runId) {
     return `run:${context.runId}${scopeSuffix}`;
   }

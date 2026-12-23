@@ -5,6 +5,9 @@ import type { WarmPrefix } from './PromptWarmupManager.js';
 
 export const committedChat = Symbol('authorized committed chat');
 export interface ChatScope {
+  // Supplied only by the authorized task runtime, never from browser JSON.
+  taskId?: string;
+  questionIds?: string[];
   actor: string;
   conversationId: string;
   access: string;

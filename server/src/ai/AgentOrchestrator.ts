@@ -1599,6 +1599,14 @@ export function createAgentOrchestrator(
     buildPrefixRequest,
     async run(request: AgentRequest): Promise<AgentResult> {
       const decisions: SurfaceDecision[] = [];
+      const owner=request.context[committedChat];
+      if(owner?.taskId) {
+        const allowed=new Set(owner.questionIds);
+        const answers=request.clarificationAnswers?.filter(a=>allowed.has(a.requestId));
+        request={...request,history:owner.history};
+        if(answers?.length) request.clarificationAnswers=answers;
+        else delete request.clarificationAnswers;
+      }
       const result = await runTurn(request, d => { decisions.unshift(d); });
       return decisions.length ? {...result, surfaceDecisions: recentDecisions(decisions)} : result;
     },
@@ -2670,10 +2678,13 @@ export function createAgentOrchestrator(
         const reextractionBlock = heldForReextract
           ? `\n\n${heldReextractionContext(heldForReextract.yaml, clarificationAnswers ?? [])}`
           : '';
+        // A model-origin question may have no held document. In that case
+        // include the task-filtered answer IDs with the browser's generic text.
+        const requestText=chatScope?.taskId && !heldForReextract ? effectivePrompt : prompt;
         const userContent = (volatileParts.length > 0
-          ? `${volatileParts.join('\n\n')}\n\n[User request]\n${prompt}`
-          : prompt) + reextractionBlock;
-        userParts.push({source:'User request',text:(volatileParts.length?'[User request]\n':'')+prompt})
+          ? `${volatileParts.join('\n\n')}\n\n[User request]\n${requestText}`
+          : requestText) + reextractionBlock;
+        userParts.push({source:'User request',text:(volatileParts.length?'[User request]\n':'')+requestText})
         if(heldForReextract){
           userParts.push({source:'Clarification answers and preservation rule',text:reextractionBlock.slice(0,-heldForReextract.yaml.length)},
             {source:'Held draft',text:heldForReextract.yaml})

@@ -500,13 +500,25 @@ export class ChatTaskService {
      }
      delete effectiveContext[decisionHistoryKey];
      const priorDecisions = [];
-     // A new task repeating a pending project request is a fresh attempt.
-     // Keep the old transcript for display, outside inference and warmup.
-     const previousTask=state.tasks.at(-2);
-     const lastTurn=previousTask?.turns?.at(-1)??previousTask?.chatTurn;
-     const restart=project && current.prompt && previousTask?.prompt?.trim()===current.prompt.trim()
-       && lastTurn?.delivery?.result.clarificationRequests?.length;
-     const historyState=restart?{...state,tasks:[current]}:state;
+     // Keep ordinary dialogue continuity, but never import a different
+     // task's draft or interrupted exchange into inference or prefix warmup.
+     const boundary=state.tasks.reduce((index,task,i)=>{
+       if(task.taskId===current.taskId) return index;
+       const last=task.turns?.at(-1)??task.chatTurn;
+       return last && (last.phase!=='responded' || last.delivery?.result.clarificationRequests?.length
+         || last.delivery?.result.shorthand) ? i : index;
+     },-1);
+     const restart=current.context.surface==='event-editor' || boundary>=0;
+     const historyState=restart?{...state,tasks:current.context.surface==='event-editor'
+       ? [current] : state.tasks.slice(boundary+1)}:state;
+     const previous=[current.chatTurn,...(current.turns??[])].reverse()
+       .find(turn=>turn && turn.messageId!==currentTurn.messageId);
+     const delivered=previous?.delivery?.result;
+     delete effectiveContext.loopAskCounts;
+     if(delivered?.loopAskCounts) effectiveContext.loopAskCounts={...delivered.loopAskCounts};
+     if(!previous) delete effectiveContext.draftRevision;
+     const questionIds=(delivered?.clarificationRequests?.map(q=>q.id)
+       ?? (delivered?.clarification ? [delivered.clarification.id] : previous?.answers?.map(a=>a.requestId)??[])).filter((id):id is string=>!!id);
      const previousTurns=historyState.tasks.flatMap(t=>[t.chatTurn,...(t.turns??[])]).reverse();
      for (const prior of previousTurns) {
        if (!prior || prior.messageId===currentTurn.messageId) continue;
@@ -545,7 +557,7 @@ export class ChatTaskService {
      // The earlier task has committed turns. An empty filtered history must
      // remain authoritative even when the browser submits its transcript.
      if(restart)scope.hasCommittedTurns=true;
-     effectiveContext[committedChat]={...scope,workspace:contentHash([current.context.surface,object(context).route,currentTurn.sources.map(s=>[s.recordId,s.revision]),
+     effectiveContext[committedChat]={...scope,taskId:current.taskId,questionIds,workspace:contentHash([current.context.surface,object(context).route,currentTurn.sources.map(s=>[s.recordId,s.revision]),
        current.currentActionId, effectiveContext.nativeInteraction?.proposalBasis])};
      return {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract};
  }

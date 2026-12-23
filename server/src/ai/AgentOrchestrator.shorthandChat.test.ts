@@ -1452,3 +1452,26 @@ it.each(['project-details','deck'])('requests a tool-free graph review when expa
     expect(result.events).toEqual([])
   }finally{search.mockRestore();await f.close()}
 })
+
+it('keeps stale browser history and unrelated answers out of a task prompt', async () => {
+  const { committedChat } = await import('./warm/ChatWarmup.js');
+  const { deriveContextCacheKey } = await import('./systemPrompt.js');
+  const model = stubModel([{ toolCalls: [shorthandCall(ADD_DMEM_YAML)] }]);
+  const agent = createAgentOrchestrator(
+    model.client, { getToolDefinitions: () => [], executeTool: vi.fn() },
+    { model: 'test-model', temperature: 0.1, maxTokens: 512 }, { maxTurns: 1 }, orchestratorDeps(),
+  );
+  const owner = { actor: 'user', conversationId: 'chat', access: 'acl', taskId: 'current',
+    questionIds: ['width'], history: [] };
+  const context = { ...RUN_CHAT_REQUEST.context, [committedChat]: owner };
+  const key = deriveContextCacheKey('run-workspace', context);
+  expect(deriveContextCacheKey('event-editor', context)).toBe(key);
+  expect(deriveContextCacheKey('event-editor', { ...context, [committedChat]: { ...owner, taskId: 'old' } })).not.toBe(key);
+  await agent.run({ ...RUN_CHAT_REQUEST, context, prompt: 'Update this draft',
+    history: [{ role: 'user', content: 'stale-browser-transcript' }],
+    clarificationAnswers: [{ requestId: 'old', label: 'stale-answer' }, { requestId: 'width', label: 'current-answer' }],
+  });
+  const messages = JSON.stringify(model.captured[0].messages);
+  expect(messages).not.toMatch(/stale-browser-transcript|stale-answer/);
+  expect(messages).toContain('current-answer');
+});

@@ -6,7 +6,7 @@ import {CreationJourneyCheckpoint} from '../ai-threads/CreationJourneyCheckpoint
 import {decisionHistoryKey, type SurfaceDecision} from '../ai/surfaceDiscovery.js';
 import {committedChat} from '../ai/warm/ChatWarmup.js';
 import {deriveContextCacheKey} from '../ai/systemPrompt.js';
-import {holdShorthandIntent,clearHeldShorthandIntent,parseShorthandForChat,factRequestId} from '../ai/shorthandChat.js';
+import {holdShorthandIntent,peekHeldShorthandIntent,clearHeldShorthandIntent,parseShorthandForChat,factRequestId} from '../ai/shorthandChat.js';
 import {nounCreateJourneyForCandidate} from '../compiler/journey/journeyDeclarationDoors.js';
 import {ChatTaskService} from './ChatTaskService.js';
 import {AgentTaskRuntime} from './AgentTaskRuntime.js';
@@ -111,10 +111,24 @@ it('serializes duplicate input and refuses a reused identity with different inpu
 });
 it('keeps late output from superseding a newer request',async()=>{
  const f=await setup();let release:()=>void=()=>{};const gate=new Promise<void>(resolve=>{release=resolve});let started=false;
- const first=f.make().run(f.actor,'Old instruction','run-workspace',f.context,async()=>{started=true;await gate;return f.result},vi.fn());
+ const save=(context:EditorContext,id:string)=>{
+   const key=deriveContextCacheKey('run-workspace',context);
+   keys.push(key);
+   holdShorthandIntent(key,{yaml:id,doc:{intentId:id,actions:[]},clarifications:[]});
+   return key;
+ };
+ const first=f.make().run(f.actor,'Old instruction','run-workspace',f.context,async(_,__,ctx)=>{
+   started=true;await gate;save(ctx!,'old');return f.result;
+ },vi.fn());
  const rejected=expect(first).rejects.toThrow(/superseded/i);await vi.waitFor(()=>expect(started).toBe(true));
  const newer={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'request-two'}};
- await f.make().run(f.actor,'New instruction','run-workspace',newer,async()=>f.result,vi.fn());release();await rejected;
+ let newKey='';
+ await f.make().run(f.actor,'New instruction','run-workspace',{...newer,loopAskCounts:{old:4}},async(_,__,ctx)=>{
+   expect(ctx?.[committedChat]).toMatchObject({history:[],questionIds:[]});
+   expect(ctx?.loopAskCounts).toBeUndefined();
+   newKey=save(ctx!,'new');return f.result;
+ },vi.fn());release();await rejected;
+ expect(peekHeldShorthandIntent(newKey)?.yaml).toBe('new');
  const state=(await f.make().attach(f.actor,f.binding))!.state;expect(state.tasks).toHaveLength(2);expect(state.tasks[0]!.status).toBe('cancelled');expect(state.activeTaskId).toBe(state.tasks[1]!.taskId);
 });
 it('recovers a persisted response after publication failed without compiling again',async()=>{
@@ -297,6 +311,7 @@ it.each([
  const {state}= (await f.make().attach(f.actor,binding))!;
  const turn={...page(to,'answers'),agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
  const run=vi.fn(async (_emit:unknown,_instruction:unknown,effective?:import('../ai/types.js').EditorContext)=>{
+   expect(effective?.[committedChat]).toMatchObject({taskId:state.activeTaskId,questionIds:['Width','Height']});
    expect(effective?.recordFacets).toContainEqual(expect.objectContaining({facet:'projectReasoning',recordId:id}));
    expect(effective?.[projectUse]).toMatchObject({preview:true,current:{intendedUse:'design',source:'scientist'}});
    return {success:true,clarificationRequests:questions};
