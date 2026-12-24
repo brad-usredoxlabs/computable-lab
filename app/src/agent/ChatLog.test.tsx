@@ -30,10 +30,18 @@ function setup() {
 }
 
 describe('sequence conversation scrolling', () => {
-  it('keeps the final answer below the live trace and activity when streaming ends', () => {
+  it('keeps the final answer below the trace, activity and passage inspector when streaming ends', () => {
     const { rerender, log, grow } = setup()
     const reply: ChatMessage = {
       ...message('reply', 'assistant', 'Preparing response…'),
+      sourceCitations: [{
+        citationId: 'first', usage: 'retrieved-context', excerptHash: 'hash', meaning: 'document', sourceState: 'current',
+        locator: {
+          kind: 'record-commit', recordId: 'DOC-1', commit: 'abc', repositoryId: 'repo', path: 'docs/ferry.yaml',
+          schemaId: 'doc', blobHash: 'blob', fieldPath: '$.pages[6]', textHash: 'hash', adapter: { id: 'pdf', version: '1' },
+          anchor: { kind: 'page', pageNumber: 7, quality: 'observed' },
+        },
+      }],
       streamEvents: [{ type: 'status', message: 'Starting' }, { type: 'status', message: 'Checking' }],
     }
     appendLiveOutput(reply.id, 'Trace text')
@@ -44,7 +52,7 @@ describe('sequence conversation scrolling', () => {
       rerender(<ChatLog {...props} messages={[{ ...reply, isStreaming: false, content: 'Final answer' }]} />)
       const answer = screen.getByText('Final answer')
       expect(screen.getByText('Trace text')).toBe(trace)
-      for (const detail of [trace, screen.getByText('Activity details')]) {
+      for (const detail of [trace, screen.getByText('Activity details'), screen.getByText('Inspect passages (1)')]) {
         expect(detail.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       }
       expect(log.scrollTop).toBe(log.scrollHeight)

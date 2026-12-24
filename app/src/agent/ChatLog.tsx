@@ -692,6 +692,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
           {message.role === 'assistant' && <PromptInspector id={message.id} />}
           <ChatActivity events={message.streamEvents}/>
           {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.kind==='historical-capture'?message.sourceCitations[0]!.locator.sourceId:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
+          {!!message.sourceCitations?.length && <ChatPassages citations={message.sourceCitations} text={message.content}/>}
           {message.role === 'user' && promptActions?.(message)}
           {message.role === 'assistant' && !message.isStreaming && responseActions?.(message)}
           {message.cllDesign && (
@@ -752,7 +753,6 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
               bubble (loop escalation, a prose answer, a non-verbatim content)
               prints as-is. */}
           {!message.cllDesign && !bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
-          {!!message.sourceCitations?.length && <ChatPassages citations={message.sourceCitations} text={message.content}/>}
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}
           {/* L2-SUITE-A-uifix1 F1: exactly ONE clarification arm per message.
