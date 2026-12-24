@@ -174,7 +174,7 @@ it.each(['analysis','event-editor'] as const)('isolates project design on %s and
  for(const req of requests){
   expect(JSON.stringify([req.messages,req.tools])).not.toMatch(/event_shorthand|intentId|scientist-intent YAML/);
   expect(req.messages.at(-1)?.content).toContain('cell_count');
-  expect(req.messages.at(-1)?.content).toContain(surface==='analysis'?'Project Details':'deck is already open');
+  expect(req.messages.at(-1)?.content).toContain(surface==='analysis'?'project workspace':'deck is already open');
   expect(req.messages.at(-1)?.content).toContain('30,000');
   expect(req.tools?.[0]?.function.parameters.properties).toMatchObject({cll:{type:'string'}});
  }
@@ -203,7 +203,7 @@ it('includes the task design source on revision without copying the compiler rep
   expect(result.cllDesign?.statement.name).toBe('renamed');
 });
 
-it('delivers CLL decisions from Project Details through browser chat with no editor verbs', async () => {
+it.each(['project-details','ingestion'])('keeps project design decisions across browser turns from %s', async (page) => {
   const {recordHarness,create}=await import('../contracts/recordHarness.js');
   const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js');
   const {join}=await import('node:path');
@@ -217,13 +217,33 @@ it('delivers CLL decisions from Project Details through browser chat with no edi
     const {client}=intentClient({intent:'cll_proposal',cll:'DESIGN draft USING serial_dilution FROM column_of(library("Collection"), ?source_column) ON ?plate WITH factor=?factor, points=?points, targetFormat=?format;'});
     const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1});
     const prompt='do a serial dilution ?  \nThe compounds come from a column of the Collection library.';
-    const result=await chat.run(actor,prompt,'analysis',{
-      labwares:[],availableVerbs:[],eventSummary:'',vocabPackId:'general',studyId:id,recordId:id,activeTabKind:'project-details',
-      journeyThread:{...binding,messageId:'first',originRoute:'/project/'+id}
-    },async(forward,_,context)=>agent.run({prompt,context:context!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    const originRoute=page==='ingestion'?'/ingestion':'/project/'+id;
+    const context={
+      labwares:[],availableVerbs:[],eventSummary:'',vocabPackId:'general',
+      ...(page==='ingestion'?{route:originRoute,candidate:''}:{studyId:id,recordId:id,activeTabKind:page}),
+      journeyThread:{...binding,messageId:'first',originRoute}
+    };
+    const result=await chat.run(actor,prompt,'analysis',context,async(forward,_,context)=>agent.run({prompt,context:context!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
     expect(result.cllDesign?.applied,result.error).toBe(false);
     expect(result.clarificationRequests?.map(q=>q.cllDecision?.role)).toEqual(expect.arrayContaining(['source_column','factor','points','targetFormat']));
     expect(result.shorthand).toBeUndefined();
-    expect((await chat.attach(actor,binding)).projection.delivery?.payload.result.cllDesign).toEqual(result.cllDesign);
+    const view=await chat.attach(actor,binding);
+    expect(view.projection.delivery?.payload.result.cllDesign).toEqual(result.cllDesign);
+    const answers=['factor','points'].map((role,i)=>({
+      requestId:result.clarificationRequests!.find(q=>q.cllDecision?.role===role)!.id,value:i?'8':'10'
+    }));
+    const execute=vi.fn();
+    const revised=await chat.run(actor,'Use 10 for factor. Use 8 for points.','analysis',{
+      ...context,journeyThread:{...context.journeyThread,messageId:'second'},
+      agentTaskTurn:{conversationId:view.state.conversationId,taskId:view.state.activeTaskId!,purpose:'revise',expectedRevision:view.state.revision}
+    },execute,vi.fn(),answers);
+    expect(execute).not.toHaveBeenCalled();
+    expect(revised.cllDesign?.source).toContain('BIND draft.factor = 10;');
+    expect(revised.cllDesign?.source).toContain('BIND draft.points = 8;');
+    const roles=revised.clarificationRequests?.map(q=>q.cllDecision?.role);
+    expect(roles).toEqual(expect.arrayContaining(['source_column','targetFormat']));
+    expect(roles).not.toContain('factor');
+    expect(roles).not.toContain('points');
+    expect(revised.clarificationRequests?.some(q=>q.journey || q.allowCreateLocal)).toBe(false);
   } finally { await f.close(); }
-});
+},30000);

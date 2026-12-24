@@ -2643,8 +2643,9 @@ export function createAgentOrchestrator(
         !nativeDialogue && forceDraftTool && !deterministicOnly && !context.attachedProtocol &&
         (!previewScope.current || ['explore','design'].includes(previewScope.current.intendedUse)));
 
+      // Project-scoped chat follows the scientist across pages, including ingestion.
       const designPreview = newProjectPreview && (onDeck || (
-        surface === 'analysis' && context.activeTabKind === 'project-details' && !attachments?.length &&
+        surface === 'analysis' && !attachments?.length &&
         (!!previewScope?.priorDesign || (await import('../cll/chat.js')).mentionsLayoutOperation(prompt))
       ));
 

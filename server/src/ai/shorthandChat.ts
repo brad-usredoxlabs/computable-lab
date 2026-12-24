@@ -650,7 +650,24 @@ export function parseShorthandForChat(yamlText: string): ScientistIntent {
     );
   }
   const lifted = liftScientistIntent(raw ?? {});
-  return parseScientistIntent(JSON.stringify(lifted));
+  // Report placeholders alongside schema faults so a retry won't lock them
+  // as confirmed labware names when another field fails validation.
+  const placeholders = Array.isArray(lifted.actions) ? lifted.actions.flatMap((action, index) =>
+    ['source', 'target', 'labware'].filter(key => action?.[key] === 'UNRESOLVED').map(key => ({
+      path: '/actions/' + index + '/' + key,
+      message: 'Omit the UNRESOLVED placeholder and ask for the missing labware.',
+    }))) : [];
+  let doc: ScientistIntent;
+  try {
+    doc = parseScientistIntent(JSON.stringify(lifted));
+  } catch (error) {
+    if (placeholders.length && error instanceof ScientistIntentValidationError) {
+      throw new ScientistIntentValidationError(error.message, [...placeholders, ...error.errors]);
+    }
+    throw error;
+  }
+  if (placeholders.length) throw new ScientistIntentValidationError('Unresolved labware placeholder', placeholders);
+  return doc;
 }
 
 // ---------------------------------------------------------------------------
