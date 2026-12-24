@@ -1,3 +1,4 @@
+import { reviewedFamily } from '../../ingestion/resolveRunProcedure.js';
 import {readRunProtocolInspection} from '../../protocol/ProtocolInspection.js';
 import {protocolLibraryContext,listPublishedMethods,readPublishedMethod,libraryPolicy} from '../../protocol/ProtocolLibrary.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -27,8 +28,10 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
   const engine = drafting ? new ProtocolWorkbenchDrafting({
     store: ctx.store, sourceWorkbench: workbench, validate: ctx.validator.validate.bind(ctx.validator), ...drafting,
     visible: (actor, record) => ctx.authorizationService.canAccess(actor, 'read', record),
+    reviewedFamily: (actor, runId, id, revision) => reviewedFamily(ctx, actor, runId, id, revision),
     onCreated: async (actor, record) => { await ctx.authorizationService.ensureOwnerPolicy(record, actor); },
   }) : null;
+  if (engine) ctx.protocolAuthoring = { workbench, engine };
   async function authorize(request: FastifyRequest<{ Params: { runId: string } }>, reply: FastifyReply) {
     const actor = await ctx.localIdentityService.resolveRequestUser(request);
     if (!actor.userId) { reply.code(401).send({ error: 'UNAUTHENTICATED' }); return null; }

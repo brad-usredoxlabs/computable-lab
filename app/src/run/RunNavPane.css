@@ -37,3 +37,18 @@
   display: flex;
   flex-direction: column;
 }
+
+.run-procedure {
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--cl-border);
+}
+.run-procedure details, .run-procedure fieldset { margin: 10px 0; min-width: 0; }
+.run-procedure summary, .run-procedure button { cursor: pointer; }
+.run-procedure ol { padding-left: 22px; }
+.run-procedure li { padding: 4px 0; }
+.run-procedure__text { white-space: pre-wrap; max-height: 42vh; overflow: auto; }
+.run-procedure button { margin: 4px; }
+.run-procedure a { display: inline-block; margin-top: 10px; color: var(--cl-accent); }

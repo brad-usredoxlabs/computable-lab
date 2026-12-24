@@ -145,4 +145,71 @@ it('separates HTTP compile, accept and pinned attachment and retains the source 
   expect(attached.json().attached).toBe(true);
   expect((await h.ctx.store.get(view.authoring.familyDraftId))!.payload).toMatchObject({ status: 'pending_review' });
   expect(semantic).toHaveBeenCalledTimes(1);
+  // Reuse the reviewed family, never the other run's branch or attachment.
+  const run=await create(h.ctx,'run',{kind:'run',recordId:'RUN-TWO',title:'New run',status:'planned'})
+  await h.ctx.authorizationService.ensureOwnerPolicy(run,'USR-CONTRACT')
+  const {workbench,engine}=h.ctx.protocolAuthoring!
+  const actor='USR-CONTRACT',id='RUN-TWO'
+  const checkpoint=await workbench.acquire(actor,id,{method:'existing',existingId:'VPDF-ONE'},download as any)
+  await h.ctx.authorizationService.ensureOwnerPolicy((await h.ctx.store.get(checkpoint.recordId))!,actor)
+  let next=await engine.get(actor,id)
+  next=await engine.run(actor,id,requestFor(next,'extract') as any)
+  expect(next.choices).toEqual({})
+  next=await engine.run(actor,id,requestFor(next,'choose',{choices:{'cell-type':'suspension'}}) as any)
+  next=await engine.run(actor,id,requestFor(next,'draft') as any)
+  expect(next.authoring?.familyDraftId).toBe(view.authoring.familyDraftId)
+  expect(semantic).toHaveBeenCalledTimes(1)
+  expect((await h.ctx.store.get(id))?.payload).toEqual(run.payload)
 });
+
+it('uses a saved Markdown source in run chat, retains its draft and bypasses navigation and upload',async()=>{
+  const {ChatTaskService}=await import('../../agent-runtime/ChatTaskService.js')
+  const actor='USR-CONTRACT',runId='RUN-ONE',recordId='VPDF-ONE',title='examplelabs-sample-prep.md'
+  const source=await create(h.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId,title,state:'ingested',source:{engine:'upload',mediaKind:'text',originalFileName:title,url:'https://example.org/example.md',ingestedAt:'2026-11-18T00:00:00Z'},extractedText:pages})
+  await h.ctx.authorizationService.ensureOwnerPolicy(source,actor)
+  const docs=[{recordId,kind:'vendor-pdf',title},{recordId:'VPDF-TWO',kind:'vendor-pdf',title:'other.md'}]
+  h.ctx.sourceReads={view:async()=>({ids:new Set([recordId]),entries:new Map(docs.map(d=>[d.recordId,d]))})} as unknown as NonNullable<AppContext['sourceReads']>
+  const original=await h.ctx.store.get(runId)
+  const service=new ChatTaskService(h.ctx,h.root+'/var/ai-threads')
+  const execute=vi.fn(async()=>({success:true}))
+  const send=(messageId:string)=>service.run(actor,'Attach the Example Labs sample prep protocol','run-workspace',{
+    runId,labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{endpoint:'event-editor',scope:runId,threadId:'run-docs',messageId,originRoute:'/runs/'+runId}
+  },execute,vi.fn())
+  const result=await send('initial')
+  expect(result.procedureDraft).toMatchObject({sourceId:recordId,runId})
+  expect(result.notes?.[0]).toContain('conditions')
+  expect(execute).not.toHaveBeenCalled()
+  expect(download).not.toHaveBeenCalled()
+  const view=await h.ctx.protocolAuthoring!.engine.get(actor,runId)
+  expect(view.questions[0]?.axisId).toBe('cell-type')
+  await update(requestFor(view,'choose',{choices:{'cell-type':'suspension'}}))
+  expect((await send('second')).notes?.[0]).toContain('draft steps')
+  expect((await send('again')).notes?.[0]).toContain('draft steps')
+  expect(extract).toHaveBeenCalledTimes(1)
+  expect(semantic).toHaveBeenCalledTimes(1)
+  expect((await h.ctx.store.get(runId))?.payload).toEqual(original?.payload)
+})
+
+it('asks for an ambiguous source before starting work and accepts only a choice from the held question',async()=>{
+  const {ChatTaskService}=await import('../../agent-runtime/ChatTaskService.js')
+  const actor='USR-CONTRACT',runId='RUN-ONE'
+  const docs=[{recordId:'VPDF-ONE',title:'lab-sample-prep.md'},{recordId:'VPDF-TWO',title:'other-sample-prep.pdf'}].map(d=>({...d,kind:'vendor-pdf'}))
+  for(const d of docs) {
+    const source=await create(h.ctx,'vendor-pdf',{...d,state:'ingested',source:{engine:'exa',url:'https://example.org/a.pdf',ingestedAt:'2026-11-18T00:00:00Z'},extractedText:pages})
+    await h.ctx.authorizationService.ensureOwnerPolicy(source,actor)
+  }
+  h.ctx.sourceReads={view:async()=>({ids:new Set(docs.map(d=>d.recordId)),entries:new Map(docs.map(d=>[d.recordId,d]))})} as unknown as NonNullable<AppContext['sourceReads']>
+  const service=new ChatTaskService(h.ctx,h.root+'/var/ai-threads')
+  const binding={endpoint:'event-editor' as const,scope:runId,threadId:'pick-docs'}
+  const context={runId,labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{...binding,messageId:'one',originRoute:'/runs/'+runId}}
+  const execute=vi.fn(async()=>({success:true}))
+  const result=await service.run(actor,'Use the sample prep protocol','run-workspace',context,execute,vi.fn())
+  const q=result.clarificationRequests![0]!
+  expect(q.options).toHaveLength(2)
+  expect(await h.ctx.protocolAuthoring!.workbench.get(actor,runId)).toBeNull()
+  const {state}=(await service.attach(actor,binding))!
+  const selected=q.options![0]!
+  const next=await service.run(actor,'Use this source','run-workspace',{...context,journeyThread:{...context.journeyThread,messageId:'two'},agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise'}},execute,vi.fn(),[{requestId:q.id,optionId:selected.id,label:selected.label}])
+  expect(next.procedureDraft?.sourceId, JSON.stringify(next).slice(0,500)).toBe(selected.id)
+  expect(execute).not.toHaveBeenCalled()
+})

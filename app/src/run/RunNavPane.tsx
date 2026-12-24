@@ -1,3 +1,5 @@
+import { useProtocolSelection } from '../event-editor/protocol/ProtocolSelectionContext'
+import { RunProcedureDraft, useRunProcedure } from './RunProcedureDraft'
 import { usePlateTools } from '../shared/shell/PlateWorkspace'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -27,6 +29,15 @@ const TABS: { mode: NavTab; label: string }[] = [
 export function RunNavPane({ title, runId, studyId, protocolPanel, detailsPanel }: RunNavPaneProps) {
   const [localTab, setTab] = useState<NavTab>('protocol')
   const tools = usePlateTools()
+  const draft = useRunProcedure(runId)
+  const selection = useProtocolSelection()
+  const rail = protocolPanel ?? (
+    <ProtocolNavPanel
+      {...(title !== undefined ? { title } : {})}
+      {...(runId !== undefined ? { runId } : {})}
+      {...(studyId !== undefined ? { studyId } : {})}
+    />
+  )
   const tab = tools?.tab ?? localTab
   return (
     <div className="run-nav-pane" data-testid="run-nav-pane">
@@ -37,28 +48,30 @@ export function RunNavPane({ title, runId, studyId, protocolPanel, detailsPanel 
             type="button"
             role="tab"
             aria-selected={tab === mode}
-            className={
-              tab === mode
-                ? 'run-nav-pane__tab run-nav-pane__tab--active'
-                : 'run-nav-pane__tab'
-            }
+            className={tab === mode ? 'run-nav-pane__tab run-nav-pane__tab--active' : 'run-nav-pane__tab'}
             data-testid={`run-nav-tab-${mode}`}
-            onClick={() => tools ? tools.open(mode) : setTab(mode)}
+            onClick={() => (tools ? tools.open(mode) : setTab(mode))}
           >
             {label}
           </button>
         ))}
       </div>
       <div className="run-nav-pane__body">
-        {tab === 'protocol' ? protocolPanel ?? (
-          <ProtocolNavPanel
-            {...(title !== undefined ? { title } : {})}
-            {...(runId !== undefined ? { runId } : {})}
-            {...(studyId !== undefined ? { studyId } : {})}
-          />
-        ) : null}
+        {tab === 'protocol' && (
+          <>
+            {runId && <RunProcedureDraft runId={runId} state={draft} />}
+            {draft.view && !selection?.protocol && !protocolPanel ? (
+              <details className="run-procedure">
+                <summary>Other protocol options</summary>
+                {rail}
+              </details>
+            ) : (
+              rail
+            )}
+          </>
+        )}
         {tab === 'search' ? <SearchTabPanel /> : null}
-        {tab === 'details' ? detailsPanel ?? <DetailsTabPanel /> : null}
+        {tab === 'details' ? (detailsPanel ?? <DetailsTabPanel />) : null}
       </div>
     </div>
   )

@@ -29,7 +29,7 @@ export interface ProtocolAuthoringView {
   acceptance?: ProtocolAcceptanceView
   token: string
   sourceToken: string
-  source: { id: string; title: string }
+  source: { id: string; title: string; pages?: Array<{pageNumber:number; text:string}> }
   authoring?: ProtocolAuthoringState
   questions: ProtocolBranchQuestion[]
   sourceContext?: Array<{ page: number; text: string }>

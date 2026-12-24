@@ -1,3 +1,4 @@
+import {resolveRunProcedure,runProcedureContext} from '../ingestion/resolveRunProcedure.js';
 import {closingQuestions} from '../ai/closingQuestions.js';
 import {draftInspection} from './editorInspection.js';
 import { bindDecisions, clarificationForm, isDesignAnswer, taskFacts } from './TaskFacts.js';
@@ -266,7 +267,16 @@ export class ChatTaskService {
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     if(designAnswers?.length){
+     const procedure=surface==='run-workspace' && context.runId && !interaction && !current.currentActionId &&
+       currentTurn.mode!=='dialogue' && !waiting.length && !designAnswers?.length && !mapChoice &&
+       await resolveRunProcedure(this.ctx,actor,context.runId,prompt,currentTurn,previous,signal,
+         message=>emit({type:'status',message}));
+     if(procedure){
+       delete capture.model;
+       result=procedure;
+       streamedAnswer=procedure.notes?.join('\n')??'';
+       if(streamedAnswer && !loop && !library && !nativeContract && !facets.facets.length)emit({type:'text_delta',delta:streamedAnswer});
+     }else if(designAnswers?.length){
        const prior=taskFacts(current,currentTurn.messageId).draft?.delivery?.result.cllDesign;
        if(!prior)throw new AgentRuntimeError('The original design is unavailable.',409);
        emit({type:'status',message:'Recompiling CLL design…'});
@@ -448,7 +458,7 @@ export class ChatTaskService {
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
-     if(followup&&currentTurn.mode==='preview'&&!result.cllDesign&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
+     if(followup&&currentTurn.mode==='preview'&&!result.procedureDraft&&!result.cllDesign&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
      const reviewPolicy=effectivePolicy.nativeReview,proposal=reviewPolicy?object(result)[reviewPolicy.proposalField]:undefined;
      if(nativeContract&&result.success){
       await this.checkSources(actor,current,currentTurn);
@@ -544,7 +554,9 @@ export class ChatTaskService {
     }
    }
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
-   if(!currentTurn.delivery?.result.cllDesign&&!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
+   // A source decision or a prepared procedure already owns its continuation.
+   const procedureResult=currentTurn.delivery?.result.procedureDraft || currentTurn.delivery?.result.clarificationRequests?.some(q=>q.id==='procedure-source-'+currentTurn.messageId);
+   if(!procedureResult&&!currentTurn.delivery?.result.cllDesign&&!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);
    emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -639,6 +651,10 @@ export class ChatTaskService {
      if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
      if(contextSources.includes('protocolLibrary')&&policy.protocolLibraryContext&&context.runId){
       try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
+     }
+     if (!interaction && context.runId && effectiveContext.protocolLibrary && !effectiveContext.protocolLibrary.unavailable) {
+       const draft=await runProcedureContext(this.ctx,actor,context.runId).catch(()=>undefined);
+       if(draft) effectiveContext.protocolLibrary.provisionalProcedure=draft;
      }
      if(contextSources.includes('runExecution')&&context.runId){try{const {readRunExecution}=await import('../execution/RunExecution.js');const execution=await readRunExecution(this.ctx,actor,context.runId);effectiveContext.runExecution=execution as unknown as Record<string,unknown>}catch(error){effectiveContext.runExecution={unavailable:(error as Error).message}}}
      if(current.currentActionId||current.context.componentSourceActionId){try{const native=await controller.chatContext(state.conversationId);nativeSnapshot=native;if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){if(nativeContract||current.context.componentSourceActionId)throw error;effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}

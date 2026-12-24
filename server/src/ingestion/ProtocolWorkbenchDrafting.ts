@@ -20,6 +20,7 @@ export interface AuthoringRequest {
   draft?: ProtocolPreview;
 }
 interface DraftingDeps {
+  reviewedFamily?: (actor:string, runId:string, candidateId:string, candidateToken:string) => Promise<string|undefined>;
   extractionVersion: string;
   store: RecordStore;
   sourceWorkbench: ProtocolSourceWorkbench;
@@ -163,14 +164,16 @@ export class ProtocolWorkbenchDrafting {
         state.candidateToken = token(record)!;
         state.phase = 'choosing';
       } else {
-        const id = `XDR-workbench-${hash([actor, runId, state.candidateId, state.candidateToken])}`;
+        const reused = await this.deps.reviewedFamily?.(actor, runId, state.candidateId!, state.candidateToken!);
+        const id = reused ?? `XDR-workbench-${hash([actor, runId, state.candidateId, state.candidateToken])}`;
         let record = await this.deps.store.get(id);
+        if (reused && !record) throw new Error('Reviewed family is no longer available.');
         if (!record) {
           const savedId = await this.deps.semantic(state.candidateId!, id);
           if (savedId !== id) throw new Error('Family draft identity does not match the requested checkpoint');
           record = await this.deps.store.get(id);
         }
-        if (record) await this.deps.onCreated?.(actor, record);
+        if (record && !reused) await this.deps.onCreated?.(actor, record);
         if (!record || !(await this.deps.visible(actor, record))) throw new Error('Family draft was not saved');
         const family = (record.payload as { candidates: Array<{ draft: ProtocolPreview }> }).candidates[0]!.draft;
         const validation = this.deps.validate(family, PROTOCOL_SCHEMA);

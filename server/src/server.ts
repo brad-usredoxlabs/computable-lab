@@ -283,6 +283,10 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  protocolAuthoring?: {
+    workbench: import('./ingestion/ProtocolSourceWorkbench.js').ProtocolSourceWorkbench
+    engine: import('./ingestion/ProtocolWorkbenchDrafting.js').ProtocolWorkbenchDrafting
+  }
   chatWarmChanges?:{invalidate?:()=>void};
   paperProofs?: import('./knowledge/paper/PaperProofReader.js').PaperProofReader;
   paperClaimDrafts?: PaperClaimDrafts;

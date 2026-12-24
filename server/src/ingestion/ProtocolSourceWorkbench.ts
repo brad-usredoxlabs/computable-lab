@@ -77,7 +77,7 @@ export class ProtocolSourceWorkbench {
     return value;
   }
 
-  async acquire(actor: string, runId: string, request: SourceRequest, acquire: () => Promise<AcquisitionResult>): Promise<SourceWorkbench> {
+  async acquire(actor: string, runId: string, request: SourceRequest, acquire: () => Promise<AcquisitionResult>, options?: { onlyIfEmpty: boolean }): Promise<SourceWorkbench> {
 
     const { contentBase64, ...fields } = request;
     const selection: SourceSelection = {
@@ -94,7 +94,7 @@ export class ProtocolSourceWorkbench {
     }
     // Coalesce before opening a transaction so duplicate requests share the
     // same publication, including the commit acknowledgement.
-    const perform = () => this.perform(actor, runId, recordId, fingerprint, selection, acquire);
+    const perform = () => this.perform(actor, runId, recordId, fingerprint, selection, acquire, options?.onlyIfEmpty);
     const result = this.store.transactionRequest && !this.store.activeTransaction?.() && !this.store.preparingRecords?.()
       ? prepareRecordDecision(this.store, { input: {actor,runId,request,acquire}, message:'ProtocolSourceWorkbench.acquire', actorId:actor }, perform)
       : perform();
@@ -113,9 +113,10 @@ export class ProtocolSourceWorkbench {
     return value;
   }
 
-  private async perform(actor: string, runId: string, recordId: string, fingerprint: string, selection: SourceSelection, acquire: () => Promise<AcquisitionResult>) {
+  private async perform(actor: string, runId: string, recordId: string, fingerprint: string, selection: SourceSelection, acquire: () => Promise<AcquisitionResult>, onlyIfEmpty?: boolean) {
     const prior = await this.get(actor, runId);
     if (prior?.fingerprint === fingerprint && prior.status === 'ready') return prior;
+    if (onlyIfEmpty && prior) throw new Error('A source was selected in the meantime. Review the current draft first.');
     if (selection.method === 'existing') {
       const source = selection.existingId && await this.store.get(selection.existingId);
       if (!source || (source.payload as {kind?:string}).kind !== 'vendor-pdf' || !await this.visible(actor, source))
