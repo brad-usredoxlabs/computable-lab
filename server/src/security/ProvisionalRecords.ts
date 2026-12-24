@@ -5,7 +5,7 @@ import { CONSENT_SCHEMA, type OperationConsentPolicy } from '../policy/Operation
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
 
 // A temporary write pause is not a change in scientific provenance.
-export function provenancePolicy(policy: OperationConsentPolicy) {
+export function provenancePolicy(policy: OperationConsentPolicy): OperationConsentPolicy {
   if (!policy.provisionalRecords) return policy;
   const { writesPaused: _pause, ...rules } = policy.provisionalRecords;
   return { ...policy, provisionalRecords: rules };
