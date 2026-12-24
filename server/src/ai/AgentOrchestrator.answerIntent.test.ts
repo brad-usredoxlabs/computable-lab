@@ -151,3 +151,35 @@ it('offers CLL in ordinary editor chat and surfaces missing decisions without a 
   expect(client.completeStream).toHaveBeenCalledTimes(1);
   for(const call of [client.complete,executeTool,store.create,store.update,store.delete])expect(call).not.toHaveBeenCalled();
 });
+
+it('isolates project deck design from legacy instructions and retries a stale YAML reply in CLL only',async()=>{
+ const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../../../examples/cll/screening.cll',import.meta.url),'utf8').split('EXPLAIN')[0]!.split('OPEN plate_layout;')[1]!.trim();
+ const store=mutationTripwire();
+ const requests:CompletionRequest[]=[];
+ const client:InferenceClient={complete:vi.fn(),completeStream:async function*(request){
+   requests.push(structuredClone(request));
+   const args=requests.length===1?{intent:'event_shorthand',shorthand:'intentId: stale'}:{intent:'cll_proposal',cll:source};
+   yield* intentClient(args).client.completeStream(request);
+ }};
+ const executeTool=vi.fn();
+ const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool},
+   {model:'qwen-test',temperature:0,maxTokens:2048},{maxTurns:2,draftFlowMode:'preflight-llm'},{store:store as never});
+ const examples=vi.fn(async()=> 'Submit event_shorthand YAML.');
+ const result=await agent.run({context:{labwares:[],eventSummary:'',vocabPackId:'general',availableVerbs:['serial_dilution'],
+   [projectUse]:{projectId:'STU-DEMO',preview:true,onDeck:true,examples}},
+   surface:'event-editor',prompt:'Do a serial dilution left to right on the manual bench with an 8-channel pipette, RPMI and 30,000 HepG2 cells per well.',forceDraftTool:true});
+ expect(requests).toHaveLength(2);
+ for(const req of requests){
+  expect(JSON.stringify([req.messages,req.tools])).not.toMatch(/event_shorthand|intentId|scientist-intent YAML/);
+  expect(req.messages.at(-1)?.content).toContain('cell_count');
+  expect(req.messages.at(-1)?.content).toContain('30,000');
+  expect(req.tools?.[0]?.function.parameters.properties).toMatchObject({cll:{type:'string'}});
+ }
+ expect(requests[1]?.tools?.[0]?.function.parameters.properties).toMatchObject({intent:{enum:['cll_proposal']}});
+ expect(result.success,result.error).toBe(true);
+ expect(result.notes?.join(' ')).toContain('screening.source_column');
+ expect(result.notes?.join(' ')).toContain('30000');
+ for(const call of [examples,executeTool,store.create,store.update,store.delete])expect(call).not.toHaveBeenCalled();
+});

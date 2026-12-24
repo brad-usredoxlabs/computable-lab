@@ -10,7 +10,7 @@ export function withCllProposal(terminal: ToolDefinition): ToolDefinition {
     type: 'string',
     maxLength: 65536,
     description:
-      'cll_proposal only. Prefer for a design or plan with missing decisions. One CLL statement: DESIGN name USING operation FROM expression ON expression WITH field = expression, field = expression; Omit unused clauses. Use ?slot for unknowns and double quotes for text. For explicit registration only: INSERT INTO type (fields) VALUES (values); No execution or approval. Use event_shorthand for event previews.',
+      'cll_proposal only. Prefer for a design or plan with missing decisions. One CLL statement: DESIGN name USING operation FROM expression ON expression WITH field = expression, field = expression; Omit unused clauses. Use ?slot for unknowns and double quotes for text. For explicit registration only: INSERT INTO type (fields) VALUES (values); No execution or approval.',
   };
   return tool;
 }
@@ -23,4 +23,23 @@ export function offersCll(tools: ToolDefinition[]) {
         t.function.parameters.properties as { intent?: { enum?: string[] } } | undefined
       )?.intent?.enum?.includes('cll_proposal'),
   );
+}
+
+// A project design has no execution authority. Keep the accepted deck and
+// scientist facts, excluding previous output contracts and unrelated examples.
+export function designTool(terminal: ToolDefinition) {
+  const tool = offersCll([terminal]) ? structuredClone(terminal) : withCllProposal(terminal);
+  const fields = tool.function.parameters.properties as Record<string, unknown>;
+  const intents = (fields.intent as { enum: string[] }).enum.filter((id) =>
+    ['cll_proposal', 'answer', 'workspace_action', 'deck_layout'].includes(id),
+  );
+  fields.intent = { type: 'string', enum: intents };
+  for (const key of Object.keys(fields)) {
+    if (!['intent', 'cll', 'text', 'intendedUse', 'action', 'platformId', 'variantId'].includes(key))
+      delete fields[key];
+  }
+  delete tool.function.parameters.oneOf;
+  tool.function.description =
+    'Use cll_proposal for scientific designs, answer for discussion, workspace_action for navigation or deck_layout to change the deck.';
+  return tool;
 }

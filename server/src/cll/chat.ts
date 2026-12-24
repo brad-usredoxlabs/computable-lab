@@ -87,3 +87,22 @@ export async function modelProposal(args: Record<string, unknown>) {
     return { success: false, error: detail.slice(0, 500) };
   }
 }
+
+export function designContract() {
+  const context = installedContext(false);
+  const operations = Object.fromEntries(
+    [...context.operations].map(([id, op]) => [id, Object.fromEntries([...op.args, ...op.constraints])]),
+  );
+  return [
+    'The deck is already open. For a combined navigation and design request, only submit the design. For a scientific design call agent_intent with intent cll_proposal and cll containing one DESIGN statement. The compiler reports missing decisions. Use ?name for unknowns. Keep stated constraints. Never invent a plate, amount or binding.',
+    'DESIGN name USING operation FROM expression ON expression WITH field = expression, field = expression REQUIRE EACH item IN collection SATISFIES predicate AT milestone; End the statement with a semicolon. Omit unused clauses. For a column from a library use FROM column_of(library("name"), ?source_column). Use a bare identifier for the design name, as in DESIGN screening USING operation ON ?target WITH instrument = pipette(channels = ?channels); Double quote text literals only. A required state is a predicate, not an instruction to create it.',
+    'Example of a per-position constraint: REQUIRE EACH well IN wells(?target) SATISFIES cell_count(well, "cell label") = ?count AT ?milestone',
+    JSON.stringify({
+      operations,
+      functions: Object.fromEntries(
+        [...context.functions].map(([id, f]) => [id, { args: Object.fromEntries(f.args), result: f.result }]),
+      ),
+      symbols: Object.fromEntries(context.symbols),
+    }),
+  ].join('\n');
+}

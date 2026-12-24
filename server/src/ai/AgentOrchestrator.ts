@@ -2,7 +2,7 @@ import { reconcileProposal, type Derivation } from './compilerFeedback.js';
 import { revisionBudget, recoveryMessage } from './shorthandRepair.js';
 import { taskInferenceSignal } from './taskInference.js';
 import { retrieve, retrievalTools } from './discoveryReads.js';
-import { offersCll, withCllProposal } from '../cll/intent.js';
+import { designTool, offersCll, withCllProposal } from '../cll/intent.js';
 import { attempt, clarify, isolatedMessages, repairParts, restrictIntent, type JobKind } from './inferenceJob.js';
 import { systemMessage, jobMessages, permanentPrompt } from './universalPrompt.js';
 import { inspectRequest, type PromptPart } from './promptInspection.js';
@@ -2634,13 +2634,22 @@ export function createAgentOrchestrator(
       // buildToolDefs is shared with the prompt-warm prefix so warm and real
       // requests render identical tool blocks (prefix-relevant).
       let toolDefs = prefix.tools ?? [];
+      const previewScope=context[projectUse];
+      // An analysis request with existing labware can already use graph review.
+      // New deck designs have no event graph or held draft to revise.
+      const designPreview=!!(previewScope?.preview && previewScope.projectId && onDeck &&
+        (isDeckSurface(surface) || !context.labwares.length) &&
+        !previewScope.priorDraft && !chatScope?.job?.held && !navigation && !isDocDiscussionTurn &&
+        !nativeDialogue && forceDraftTool && !deterministicOnly && !context.attachedProtocol &&
+        (!previewScope.current || ['explore','design'].includes(previewScope.current.intendedUse)));
+
       const allowed = discoveryTools.map(t=>t.function.name).filter(name=>!toolFilter || toolFilter.includes(name));
       const capabilities = discovery && (allowed.includes(capabilityTool.function.name) || allowed.includes(describeTool.function.name))
         ? capabilityDiscovery({context, tools:toolDefs, allowed, limit:discoveryPolicy.batchSize,
             ...(deps.componentDiscovery ? {catalogue:deps.componentDiscovery} : {})})
         : undefined;
       // Keep request-specific recommendations out of the shared warm prefix.
-      if (capabilities && allowed.includes(capabilityTool.function.name) && context[projectUse] && !nativeDialogue && !isDocDiscussionTurn) {
+      if (!designPreview && capabilities && allowed.includes(capabilityTool.function.name) && context[projectUse] && !nativeDialogue && !isDocDiscussionTurn) {
         const hints=await capabilities.hints(prompt);
         const user=messages.at(-1);
         if (hints && user?.role==='user') {
@@ -2663,7 +2672,7 @@ export function createAgentOrchestrator(
             currentMessage.content+='\n\n'+objective
           }else onEvent?.({type:'status',message:'No usable plan returned. Continuing with the original request…'})
         }
-        const examples=await context[projectUse]?.examples?.()
+        const examples=designPreview ? undefined : await context[projectUse]?.examples?.()
         if(examples){
           userParts.unshift({source:'Corpus examples',text:examples})
           currentMessage.content=examples+currentMessage.content
@@ -2678,6 +2687,18 @@ export function createAgentOrchestrator(
         messages=isolatedMessages(evidence);
         toolDefs=[{type:'function',function:{name:AGENT_INTENT_TOOL_NAME,description:'Report the supported answer or ask for missing decisions.',
           parameters:{type:'object',additionalProperties:false,required:['intent'],properties:{intent:{enum:['answer']},text:{type:'string'},clarificationRequests:{type:'array',items:{type:'object',required:['id','kind','prompt']}}}}}}];
+      }
+      const cllDesign=designPreview && !explainObjective;
+      if (cllDesign) {
+        const {designContract}=await import('../cll/chat.js');
+        const contract={source:'CLL design contract',text:designContract()};
+        const evidence=userParts.filter(p=>['Accepted editor state','Objective','User request','Document library','Resolved context','Record facets','Run evidence','Original request','Scientist revisions','Paired answers'].includes(p.source));
+        userParts.splice(0,userParts.length,contract,...evidence);
+        messages=isolatedMessages(userParts);
+        toolDefs=[designTool(toolDefs[0]!)];
+        prefix={...prefix,tools:toolDefs};
+        facts.unshift(contract);
+        onEvent?.({type:'status',message:'Planning in CLL…'});
       }
       if(inspector){
         parts.set(0,systemParts)
@@ -2961,6 +2982,20 @@ export function createAgentOrchestrator(
         const nativeUsage={...totalUsage,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens,turns:turn+1,toolCalls:totalToolCalls};
         const finishNative=(result:AgentResult)=>{turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice?.finish_reason??'stop',promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});logAgentSummary(tid,{traceId:tid,surface:surfaceName,model,success:result.success,elapsedMs:Date.now()-t0,turns:turnStats,totals:{turns:turn+1,toolCalls:totalToolCalls,promptTokens:totalUsage.promptTokens,completionTokens:totalUsage.completionTokens,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens},resolvedMentions:resolvedMentionsCount,bypass:null,...(result.error?{error:result.error}:{})});return result;};
         const callsForJob=choice?.message.tool_calls??[];
+        if (cllDesign) {
+          const call=callsForJob[0];
+          let intent:unknown;
+          try {intent=JSON.parse(call?.function.arguments??'{}')?.intent} catch { /* malformed output */ }
+          const menu=(toolDefs[0]?.function.parameters.properties as {intent:{enum:string[]}}).intent.enum;
+          if(choice?.finish_reason==='length' || callsForJob.length!==1 || call?.function.name!==AGENT_INTENT_TOOL_NAME || typeof intent!=='string' || !menu.includes(intent)){
+            const reason='Return one agent_intent call with intent cll_proposal and one CLL DESIGN statement in cll.';
+            if(!requiredIntent && turn+1<effectiveMaxTurns && repair.budget.reserve(call?.function.arguments??'',[reason])){
+              startRepair(reason,'cll_proposal');
+              continue;
+            }
+            return finishNative({success:false,error:'No valid CLL proposal was returned. Nothing was applied.'});
+          }
+        }
         if (explainObjective && choice?.finish_reason==='length') return finishNative({success:false,error:'The explanation was incomplete.'});
         if (explainObjective && callsForJob.length===1 && callsForJob[0]!.function.name===AGENT_INTENT_TOOL_NAME) {
           // Older clients use the shorthand envelope for a question-only response.
