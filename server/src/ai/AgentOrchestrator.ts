@@ -1537,12 +1537,25 @@ export function createAgentOrchestrator(
     };
   }
 
-  function missingNavigationScope(surfaceId: unknown, context: EditorContext) {
+  function missingNavigationScope(surfaceId: unknown, context: EditorContext): AgentResult | undefined {
     const destination = typeof surfaceId === 'string' ? deps.surfaces?.get(surfaceId) : undefined;
     const field = destination?.navigationReview?.scopeField;
-    if (field && !context[field as keyof EditorContext])
-      return `Which ${destination.params?.[field] ?? 'saved record'} would you like to use for ${destination.label}?`;
-    return undefined;
+    if (!destination || !field || context[field as keyof EditorContext]) return undefined;
+    const entityType = destination.params?.[field] ?? 'saved record';
+    const prompt = `Which ${entityType} would you like to use for ${destination.label}?`;
+    return {
+      success: true,
+      clarificationNeeded: prompt,
+      clarificationRequests: [{
+        id: `navigation-${destination.id}-${field}`,
+        kind: 'general',
+        origin: 'harness',
+        entityType,
+        prompt,
+        menuProvider: 'choice',
+        options: [],
+      }],
+    };
   }
 
   async function runTurn(request: AgentRequest, remember:(d:SurfaceDecision)=>void): Promise<AgentResult> {
@@ -1645,7 +1658,7 @@ export function createAgentOrchestrator(
           return {success:true,notes:[question],proseDeliverable:true};
         }
         const question = missingNavigationScope(navigation.decision.ids[0], context);
-        if (question) return {success:true,clarificationNeeded:question};
+        if (question) return question;
         const destination=navigation.candidates[0]!;
         if (['id or label','alias','path'].includes(destination.reason) && (!toolFilter || toolFilter.includes(lookupTool.function.name))) {
           const compiler=workspaceCompilerDeps(request);
@@ -4773,16 +4786,13 @@ export function createAgentOrchestrator(
                 severity: 'error' as const,
                 message: d.message,
               }));
-              onEvent?.({ type: 'pipeline_diagnostics', outcome: 'gap', diagnostics });
-              onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: false, durationMs: 0 });
-              // A no-op with a visible reason is a SUCCESSFUL compile decision:
-              // success:false would ride the existing error surface and read as
-              // an endpoint failure. The corrective text rides the notes channel.
-              const question = compiled.diagnostics.some(d => d.code === 'MISSING_TARGET')
+              // Missing context is an answerable question. A diagnostic bubble
+              // after the question would also make it historical on reload.
+              const question = diagnostics.every(d => d.code === 'MISSING_TARGET')
                 ? missingNavigationScope(agentIntent.action?.surface, context) : undefined;
-              const wsResult: AgentResult = question
-                ? { success: true, clarificationNeeded: question }
-                : { success: true, notes: diagnostics.map((d) => d.message) };
+              if (!question) onEvent?.({ type: 'pipeline_diagnostics', outcome: 'gap', diagnostics });
+              onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: false, durationMs: 0 });
+              const wsResult: AgentResult = question ?? { success: true, notes: diagnostics.map(d => d.message) };
               const summary: AgentSummary = {
                 traceId: tid,
                 surface: surfaceName,

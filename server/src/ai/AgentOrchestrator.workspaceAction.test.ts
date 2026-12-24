@@ -195,6 +195,20 @@ describe('AgentOrchestrator — workspace_action intent (EMIT IS GATED BY COMPIL
     vi.restoreAllMocks();
   });
 
+  it('asks for a missing run in an answerable card without a trailing pipeline error', async () => {
+    const { result, events } = await runIntentTurn({
+      intent: 'workspace_action',
+      action: { action: 'open-surface', surface: 'protocol-workbench', contextNote: 'Find a saved procedure' },
+    }, { store: mutationTripwire(), spine: fakeSpine([]) });
+    expect(result.clarificationNeeded).toMatch(/^Which run/);
+    expect(result.clarificationRequests).toEqual([expect.objectContaining({
+      id: 'navigation-protocol-workbench-runId', kind: 'general', origin: 'harness',
+      entityType: 'run', prompt: result.clarificationNeeded, options: [],
+    })]);
+    expect(events.map(e => e.type)).not.toContain('pipeline_diagnostics');
+    expect(events.map(e => e.type)).not.toContain('agent_action');
+  });
+
   it('a resolvable term turn emits EXACTLY ONE agent_action with a resolved, Ajv-valid ref', async () => {
     const store = mutationTripwire({ 'MAT-000001': hepG2 });
     const spine = fakeSpine([
