@@ -1,3 +1,4 @@
+import { WorkspaceBell } from '../../workspace/WorkspaceBell'
 /**
  * GlobalNavbar — persistent top-level navigation bar with 4 primary
  * destinations (Projects, Runs, Claims, Lab), global search, and
@@ -98,6 +99,7 @@ export function GlobalNavbar({ controls }: { controls?: ReactNode } = {}) {
           <span className="global-navbar__brand-text">Computable Lab</span>
         </button>
         <span className="global-navbar__spacer" />
+        <WorkspaceBell />
         <button
           type="button"
           className="global-navbar__hamburger"
@@ -163,6 +165,7 @@ export function GlobalNavbar({ controls }: { controls?: ReactNode } = {}) {
       </div>
       <div className="global-navbar__trailing">
         {controls}
+        <WorkspaceBell />
         <UserSwitcher />
         <SettingsMenuButton />
       </div>

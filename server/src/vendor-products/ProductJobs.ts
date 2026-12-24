@@ -13,6 +13,10 @@ interface Job {
 // Short-lived transport only. The task, evidence and compiled review still
 // belong to the native services. Never accept a draft from a background job.
 export class ProductJobs {
+  constructor(private onChange?:(id:string,job:Readonly<Job>)=>void){}
+  private publish(id:string,job:Job){
+    try{this.onChange?.(id,job)}catch{console.warn('Product job history update unavailable')}
+  }
   private readonly jobs = new Map<string, Job>();
 
   start(actor:string,key:string,work:(stage:(value:string)=>void)=>Promise<unknown>) {
@@ -22,12 +26,12 @@ export class ProductJobs {
     if(running.length>=3 || this.jobs.size>=128) throw new Error('Intake is busy. Wait for a download to finish and try again.');
     const id=randomUUID();
     const job:Job={actor,key,stage:'Queued',started:Date.now()};
-    this.jobs.set(id,job);
-    void Promise.resolve().then(()=>work(stage=>{job.stage=stage})).then(
+    this.jobs.set(id,job);this.publish(id,job);
+    void Promise.resolve().then(()=>work(stage=>{job.stage=stage;this.publish(id,job)})).then(
       result=>{job.result=result},
       error=>{job.error=error instanceof Error?error.message:'Product intake failed'}
     ).finally(()=>{
-      job.finished=Date.now();
+      job.finished=Date.now();this.publish(id,job);
       setTimeout(()=>this.jobs.delete(id),20*60_000).unref();
     });
     return id;

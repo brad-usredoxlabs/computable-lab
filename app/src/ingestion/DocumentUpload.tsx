@@ -1,6 +1,7 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { enqueue, useTransfers, retry, dismiss } from './documentTransfers'
 export function DocumentUpload({ accept }: { accept: string }) {
+  const [policy, setPolicy] = useState('automatic')
   const input = useRef<HTMLInputElement>(null)
   const items = useTransfers()
   return (
@@ -11,7 +12,7 @@ export function DocumentUpload({ accept }: { accept: string }) {
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault()
-          enqueue(Array.from(event.dataTransfer.files))
+          enqueue(Array.from(event.dataTransfer.files), policy)
         }}
       >
         <button
@@ -33,11 +34,18 @@ export function DocumentUpload({ accept }: { accept: string }) {
           data-testid="vendor-pdf-upload-input"
           aria-label="Upload documents"
           onChange={(event) => {
-            enqueue(Array.from(event.currentTarget.files ?? []))
+            enqueue(Array.from(event.currentTarget.files ?? []), policy)
             event.currentTarget.value = ''
           }}
         />
       </div>
+      <label>
+        After upload{' '}
+        <select value={policy} onChange={(e) => setPolicy(e.target.value)}>
+          <option value="automatic">Discover scientific content when idle</option>
+          <option value="reference">Reference only · search without mining</option>
+        </select>
+      </label>
       {items.length > 0 && (
         <div className="document-queue" aria-live="polite">
           <strong>You can navigate away. Keep this tab open until transfers finish.</strong>

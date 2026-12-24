@@ -25,7 +25,7 @@ interface DraftingDeps {
   store: RecordStore;
   sourceWorkbench: ProtocolSourceWorkbench;
   validate: (data: unknown, schema: string) => ValidationResult;
-  extract: (source: SourceDocument) => Promise<ProtocolCandidate>;
+  extract: (source: SourceDocument, actor:string, revision:string) => Promise<ProtocolCandidate>;
   semantic: (candidateId: string, draftId: string) => Promise<string>;
   visible: (actor: string, record: RecordEnvelope) => Promise<boolean>;
   onCreated?: (actor: string, record: RecordEnvelope) => Promise<void>;
@@ -149,7 +149,7 @@ export class ProtocolWorkbenchDrafting {
         const id = `CAN-source-${hash([actor, view.source.id, view.sourceToken, this.deps.extractionVersion])}`;
         let record = await this.deps.store.get(id);
         if (!record) {
-          const candidate = await this.deps.extract(view.source);
+          const candidate = await this.deps.extract(view.source,actor,view.sourceToken);
           if (candidate.source.documentId !== view.source.id) throw new Error('Extraction refers to another source document');
           const valid = this.deps.validate(candidate, VPC_SCHEMA_ID);
           const evidence = validateSourceAnnotations(candidate, view.source.pages);

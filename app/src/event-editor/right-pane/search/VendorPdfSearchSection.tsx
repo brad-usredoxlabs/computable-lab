@@ -544,6 +544,7 @@ async function fileToBase64(file: File): Promise<string> {
 function LibrarySearchHit({hit,context}:{hit:DocumentHit;context:SearchContext}) {
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
+  const [reference,setReference]=useState(false)
   const job=context.jobs.find(item=>item.id===hit.libraryKey)
   const saved=job?.state==='saved' ? job.recordId : undefined
   async function save() {
@@ -552,7 +553,7 @@ function LibrarySearchHit({hit,context}:{hit:DocumentHit;context:SearchContext})
     setBusy(true)
     setError('')
     try {
-      await request('/documents/search-results/'+encodeURIComponent(hit.libraryKey),{method:'POST'})
+      await request('/documents/search-results/'+encodeURIComponent(hit.libraryKey),{method:'POST',...(reference?{headers:{'x-mining-policy':'reference'}}:{})})
       await context.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not queue this document. Please try again.')
@@ -566,6 +567,7 @@ function LibrarySearchHit({hit,context}:{hit:DocumentHit;context:SearchContext})
       {hit.snippet && <span className="vendor-pdf-search__result-snippet">{hit.snippet}</span>}
       <span className="vendor-pdf-search__result-cta">{saved?'Open saved document':job?.state==='failed'?'Download failed · See queue':busy||job?'Saving in background…':'Save document'}</span>
     </button>
+    {!job&&<label><input type="checkbox" checked={reference} onChange={e=>setReference(e.target.checked)}/> Reference only</label>}
     {error&&<p role="alert">{error}</p>}
   </>
 }

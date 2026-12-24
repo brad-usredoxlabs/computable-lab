@@ -15,7 +15,7 @@ const actors=new AsyncLocalStorage<ReadActor>();
 export const withReadActor=<T>(actor:ReadActor,work:()=>T):T=>actors.run(Object.freeze({...actor,...(actor.allowedRecordIds?{allowedRecordIds:Object.freeze([...actor.allowedRecordIds])}:{})}),work);
 export const currentReadActor=():ReadActor|undefined=>actors.getStore()??(currentAction()?{userId:currentAction()!.actor}:undefined);
 export class ReadAccessError extends Error {constructor(message='An authenticated read actor is required.',readonly status=401){super(message);}}
-export interface ReadView {actor:ReadActor;commit?:string; entries:Map<string,IndexEntry>; ids:Set<string>; records(ids:string[]):Promise<RecordEnvelope[]>; canRead(id:string):Promise<boolean>; store:RecordStore}
+export interface ReadView {ownedIds?:ReadonlySet<string>;actor:ReadActor;commit?:string; entries:Map<string,IndexEntry>; ids:Set<string>; records(ids:string[]):Promise<RecordEnvelope[]>; canRead(id:string):Promise<boolean>; store:RecordStore}
 export { retrievalPolicy, type RetrievalPolicy } from './RetrievalPolicy.js';
 
 /** A new ACL snapshot for each operation. Only metadata and ACL/group records
@@ -94,7 +94,9 @@ export class SourceReadService {
    if(key==='withCommittedSnapshot')return async(work:(s:RecordStore)=>Promise<unknown>)=>work(store);
    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
-  return {actor,...(headers?.commit?{commit:headers.commit}:{}),entries:byId,ids,records:async requested=>(await readMany(requested.filter(id=>ids.has(id)))).filter((record):record is RecordEnvelope=>record!==null),canRead:id=>canRead(id),store};
+  // Ownership is a display filter on already readable records. Shared access alone is insufficient.
+  const ownedIds=new Set([...ids].filter(id=>(snapshot.policyByResource.get(id)?.payload as {ownerUserId?:string}|undefined)?.ownerUserId===actor.userId));
+  return {actor,ownedIds,...(headers?.commit?{commit:headers.commit}:{}),entries:byId,ids,records:async requested=>(await readMany(requested.filter(id=>ids.has(id)))).filter((record):record is RecordEnvelope=>record!==null),canRead:id=>canRead(id),store};
  }
  /** A facade resolves context at call time, including native tools and MCP resources. */
  contextualStore(serviceActor:string|null=null,fixedActor?:string):RecordStore{

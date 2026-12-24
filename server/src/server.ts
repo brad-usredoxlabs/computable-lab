@@ -283,6 +283,7 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  scientificWorkspace?: import('./workspace/ScientificWorkspace.js').ScientificWorkspace;
   protocolAuthoring?: {
     workbench: import('./ingestion/ProtocolSourceWorkbench.js').ProtocolSourceWorkbench
     engine: import('./ingestion/ProtocolWorkbenchDrafting.js').ProtocolWorkbenchDrafting
@@ -1353,7 +1354,7 @@ export async function createServer(
       // wrapper serves all interactive paths so the warmer can defer while
       // real requests are in flight.
       const rawInferenceClient = createInferenceClient(inferenceConfig);
-      const activityTracker = createActivityTracker(()=>chatWarm?.interrupt());
+      const activityTracker = createActivityTracker(()=>{chatWarm?.interrupt();return ctx.scientificWorkspace?.jobs.foreground()});
       const inferenceClient = withActivityTracking(rawInferenceClient, activityTracker);
       ctx.graphQueryService?.planner.configureModel({client:inferenceClient,model:inferenceConfig.model});
       const toolBridge = createToolBridge(toolRegistry);
@@ -1375,7 +1376,7 @@ export async function createServer(
         const backend=await verifiedChatBackend(inferenceConfig);
         if(backend) {
           chatWarm=new ChatWarmup(rawInferenceClient,inferenceConfig.model,backend,warmupSettings.debounceMs,
-            ()=>activityTracker.inFlight()>0, async()=>await verifiedChatBackend(inferenceConfig)===backend);
+            ()=>activityTracker.inFlight()>0 || !!ctx.scientificWorkspace?.jobs.usingModel, async()=>await verifiedChatBackend(inferenceConfig)===backend);
           fastify.log.info({model:inferenceConfig.model},'Enabled memory-only next-turn chat warming');
         }
       }
@@ -1992,13 +1993,22 @@ export async function createServer(
       const { registerProtocolSourceWorkbenchRoutes } = await import('./api/routes/protocol-source-workbench.js');
       const { extractSourceFamily } = await import('./ingestion/SourceFamilyExtractor.js');
       const {registerDocumentLibrary} = await import('./api/routes/document-library.js');
-      await instance.register(async child=>{await registerDocumentLibrary(child,ctx,vendorSearchHandlers)});
+      const version=loadExtractionPrompt('protocol-source-family').metadata.version
+      const extract=async (source:import('./ingestion/SourceFamilyExtractor.js').SourceDocument)=>{
+        if (!ctx.appConfig?.ai) throw new Error('AI source extraction is not configured')
+        const inference=resolveAiProfile(ctx.appConfig.ai).inference
+        return extractSourceFamily({ client: createInferenceClient(inference), inference, schemas: ctx.schemaRegistry, validate: ctx.validator.validate.bind(ctx.validator) }, source)
+      }
+      const model=ctx.appConfig?.ai && resolveAiProfile(ctx.appConfig.ai).inference?.model
+      await instance.register(async child=>{await registerDocumentLibrary(child,ctx,vendorSearchHandlers,model?{model,version,extract}:undefined)})
       registerProtocolSourceWorkbenchRoutes(instance, ctx, vendorSearchHandlers, {
-        extractionVersion: loadExtractionPrompt('protocol-source-family').metadata.version,
-        extract: async source => {
-          if (!ctx.appConfig?.ai) throw new Error('AI source extraction is not configured');
-          const inference = resolveAiProfile(ctx.appConfig.ai).inference;
-          return extractSourceFamily({ client: createInferenceClient(inference), inference, schemas: ctx.schemaRegistry, validate: ctx.validator.validate.bind(ctx.validator) }, source);
+        extractionVersion: version,
+        extract: async (source,actor,revision) => {
+          const workspace=ctx.scientificWorkspace
+          const cached=workspace?.cached(actor,source.id,revision)
+          if(cached)return cached
+          const done=workspace?.jobs.foreground()
+          try{return await extract(source)}finally{done?.()}
         },
         semantic: async (candidateRecordId, draftRecordId) => {
           if (!semanticPassRunner) throw new Error('Protocol drafting is not configured');

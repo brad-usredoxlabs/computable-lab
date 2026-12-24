@@ -17,7 +17,7 @@ import {taskRoot} from '../../agent-runtime/WorkspaceTaskEntry.js';
 
 export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers, drafting?: {
   extractionVersion: string;
-  extract: (source: SourceDocument) => Promise<ProtocolCandidate>;
+  extract: (source: SourceDocument, actor:string, revision:string) => Promise<ProtocolCandidate>;
   semantic: (candidateId: string, draftId: string) => Promise<string>;
 }) {
   fastify.get('/protocol-library',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});return {methods:await listPublishedMethods(ctx,actor.userId)}});

@@ -13,7 +13,11 @@ import { FormDraftService } from '../drafts/FormDraftService.js';
 import { MaterialTaskService, agentTaskRoot } from '../agent-runtime/MaterialTaskService.js';
 
 export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: AppContext) {
-  const jobs=new ProductJobs();
+  const jobs=new ProductJobs((id,job)=>{
+    const output=object(job.result).extractionId
+    ctx.scientificWorkspace?.jobs.observe(job.actor,id,'Product intake',!job.finished?'running':job.error!==undefined?'failed':'completed',
+      !job.finished?job.stage:job.error!==undefined?'Intake failed':'Review ready',typeof output==='string'?output:undefined)
+  });
   app.get<{Params:{id:string}}>('/vendor-product-intake/jobs/:id',async(request,reply)=>{
     const {userId}=await ctx.localIdentityService.resolveRequestUser(request);
     const job=userId && jobs.status(userId,request.params.id);

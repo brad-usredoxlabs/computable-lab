@@ -2,7 +2,7 @@
  * "/" is not a destination — it is "resume my session". The active tab's route
  * wins; if that tab has no route (viewer tabs like project-details return null
  * from tabPath), fall back to the first tab that does; only an empty session
- * gets the /splash launcher.
+ * gets the personal workspace.
  *
  * This is only correct because OpenTabsProvider hydrates SYNCHRONOUSLY — do not
  * reintroduce a useEffect-based load (see OpenTabsContext.hydration.test.ts).
@@ -22,5 +22,5 @@ export function HomeRedirect() {
     .find((p): p is string => p !== null)
   if (fallback) return <Navigate to={fallback} replace />
 
-  return <Navigate to="/splash" replace />
+  return <Navigate to="/workspace" replace />
 }

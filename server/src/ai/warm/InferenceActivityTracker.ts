@@ -16,18 +16,19 @@ interface MutableTracker extends InferenceActivityTracker {
   begin(): () => void;
 }
 
-export function createActivityTracker(onInteractiveStart?: () => void): MutableTracker {
+export function createActivityTracker(onInteractiveStart?: () => void | (()=>void) | undefined): MutableTracker {
   let count = 0;
   return {
     inFlight: () => count,
     begin() {
       count += 1;
-      onInteractiveStart?.();
+      const release=onInteractiveStart?.();
       let done = false;
       return () => {
         if (!done) {
           done = true;
           count -= 1;
+          release?.();
         }
       };
     },

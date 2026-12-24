@@ -22,6 +22,7 @@ vi.mock('../shared/api/aiThreadClient', async importOriginal => ({
 vi.mock('../shared/api/client', () => ({
   request: (path: string, ...args: unknown[]) => {
     if (path === '/documents/library') return libraryMock()
+    if (path.startsWith('/documents/search-results/')) return ingestMock(path,...args)
     if (path === '/documents/uploads') return uploadMock(...args)
     return planMock(path, ...args)
   },
@@ -228,23 +229,19 @@ describe('Documents entry: manual file intake (/ingestion/vendor-pdf)', () => {
     searchMock
       .mockRejectedValueOnce(new Error('Exa search failed: HTTP 500'))
       .mockResolvedValueOnce({
-        items: [{ title: 'Cytocolumn CF-2100 manual', url: 'https://example.org/cf2100.pdf' }],
+        items: [{ libraryKey:'saved-query-key', title: 'Cytocolumn CF-2100 manual', url: 'https://example.org/cf2100.pdf' }],
       })
     fireEvent.click(screen.getByText('Search Exa (2)'))
     // Usable results from the successful query are still published and rendered.
     expect(await screen.findByText('Cytocolumn CF-2100 manual')).toBeTruthy()
     // Exact partial-failure warning in the status line.
     expect(screen.getByText(/1 of 2 searches failed\./)).toBeTruthy()
-    // Provenance still saves: the surviving hit carries its reviewed query.
+    // The server holds the reviewed query behind this opaque result key.
+    fireEvent.click(screen.getByLabelText('Reference only'))
     ingestMock.mockResolvedValue({ recordedArtifact: { recordId: 'VPDF-PF' } })
     fireEvent.click(screen.getByText('Save document'))
     await waitFor(() => expect(ingestMock).toHaveBeenCalledTimes(1))
-    expect(ingestMock.mock.calls[0]![0]).toEqual({
-      sourceOnly: true,
-      url: 'https://example.org/cf2100.pdf',
-      title: 'Cytocolumn CF-2100 manual',
-      query: 'cf-2100 flow rate',
-    })
+    expect(ingestMock).toHaveBeenCalledWith('/documents/search-results/saved-query-key', {method:'POST',headers:{'x-mining-policy':'reference'}})
   })
 
   it('characterization B — ranking unavailable publishes the raw hits with the fallback status', async () => {

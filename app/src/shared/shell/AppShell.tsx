@@ -1,3 +1,4 @@
+import { WorkspaceBell } from '../../workspace/WorkspaceBell'
 import { PlateWorkspace } from './PlateWorkspace'
 import {ProductJobNotice} from './ProductJobNotice'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -440,6 +441,7 @@ function DesktopTopBar({ brand, middle, right, tabs }: TopBarProps) {
         </>
       ) : null}
       <span className="topbar__spacer" />
+        <WorkspaceBell />
       {right}
     </>
   )
@@ -491,6 +493,7 @@ function MobileTopBar({ brand, middle, right, tabs }: TopBarProps) {
       <header className="topbar topbar--mobile">
         <BrandMenu brand={brand} />
         <span className="topbar__spacer" />
+        <WorkspaceBell />
         <button
           type="button"
           className="topbar__hamburger"

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { RunProcedureDraft, useRunProcedure } from './RunProcedureDraft'
 
@@ -77,7 +77,7 @@ it('restores a linked document, asks about branches and uses the fresh revision 
     </MemoryRouter>,
   )
   expect(await screen.findByText('Which method?')).toBeInTheDocument()
-  expect(m.open).toHaveBeenCalledWith('protocol')
+  await waitFor(()=>expect(m.open).toHaveBeenCalledWith('protocol'))
   expect(m.updateProtocolAuthoring).not.toHaveBeenCalled()
   expect(screen.getByText('Full original text')).toBeInTheDocument()
   fireEvent.click(screen.getByText('Method A'))

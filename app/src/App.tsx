@@ -71,6 +71,7 @@ const ProtocolWorkbenchPage = lazy(async () => import('./ingestion/ProtocolWorkb
 const ProtocolHandoffPage = lazy(async () => import('./ingestion/ProtocolHandoffPage').then((m) => ({ default: m.ProtocolHandoffPage })))
 const IntakeTreeListPage = lazy(async () => import('./intake/IntakeTreeListPage').then((m) => ({ default: m.IntakeTreeListPage })))
 const IntakeTreeDetailPage = lazy(async () => import('./intake/IntakeTreeDetailPage').then((m) => ({ default: m.IntakeTreeDetailPage })))
+const WorkspacePage = lazy(() => import('./workspace/WorkspacePage'))
 const SplashRoute = lazy(async () => import('./shared/shell/SplashRoute').then((m) => ({ default: m.SplashRoute })))
 const HomeRedirect = lazy(async () => import('./shared/shell/HomeRedirect').then((m) => ({ default: m.HomeRedirect })))
 // Phase 2a: standalone artifact viewer routes
@@ -184,6 +185,7 @@ export function App() {
                   ExtractionDraftsListPage. (Legacy LiteratureBody also uses these.) */}
               <Route path="/extraction" element={<DeferredRoute><ExtractionDraftsListPage /></DeferredRoute>} />
               <Route path="/extraction/review/:recordId" element={<DeferredRoute><ExtractionReviewPage /></DeferredRoute>} />
+              <Route path="/workspace" element={<DeferredRoute><WorkspacePage /></DeferredRoute>} />
               <Route path="/splash" element={<DeferredRoute><SplashRoute /></DeferredRoute>} />
 
               {/* Creation-entry-points spec §4.1: project creation needs a

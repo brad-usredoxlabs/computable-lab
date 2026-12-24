@@ -175,6 +175,7 @@ export function VendorPdfWorkflowTab() {
                   >
                     Open
                   </button>
+                  <button type="button" className="vendor-pdf-workflow__item-btn" onClick={()=>navigate('/workspace?view=Mine&source='+encodeURIComponent(r.recordId))}>Mine</button>
                 </div>
               </div>
             ))}

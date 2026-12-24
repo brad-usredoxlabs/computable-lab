@@ -4,12 +4,13 @@ import { request } from '../shared/api/client'
 
 type Transfer = {
   id: string
+  policy?: string
   file: File
   state: 'Queued' | 'Uploading' | 'Failed'
   issue?: string
   retry?: boolean
 }
-type Pending = { id: string; file: File; scope: string; created: number }
+type Pending = { policy?: string; id: string; file: File; scope: string; created: number }
 const listeners = new Set<() => void>()
 let rows: Transfer[] = []
 let running = false
@@ -79,7 +80,7 @@ export function resumeTransfers() {
       const item = c.value as Pending
       if (item.created < Date.now() - 86400000) c.delete()
       else if (current === identity() && item.scope === tabScope() && !rows.some((r) => r.id === item.id)) {
-        publish([...rows, { id: item.id, file: item.file, state: 'Queued' }])
+        publish([...rows, { id: item.id, file: item.file, policy: item.policy ?? 'automatic', state: 'Queued' }])
         void pump()
       }
       c.continue()
@@ -94,10 +95,10 @@ export function dismiss(id: string) {
   remove(id)
 }
 export function retry(id: string) {
-  publish(rows.map((r) => (r.id === id ? { file: r.file, id, state: 'Queued' } : r)))
+  publish(rows.map((r) => (r.id === id ? { ...r, state: 'Queued' } : r)))
   void pump()
 }
-export function enqueue(files: File[]) {
+export function enqueue(files: File[], policy = 'automatic') {
   resumeTransfers()
   const additions = files.map((file): Transfer => {
     const id = randomId()
@@ -106,8 +107,8 @@ export function enqueue(files: File[]) {
       : file.size > 128 * 1024 * 1024
         ? 'Choose a file up to 128 MiB.'
         : ''
-    if (issue) return { id, file, state: 'Failed', issue }
-    return { id, file, state: 'Queued' }
+    if (issue) return { id, file, policy, state: 'Failed', issue }
+    return { id, file, policy, state: 'Queued' }
   })
   publish([...rows, ...additions])
   const current = owner
@@ -115,7 +116,7 @@ export function enqueue(files: File[]) {
     if (current !== identity()) return
     for (const item of additions)
       if (item.state === 'Queued')
-        store.put({ id: item.id, file: item.file, scope: tabScope(), created: Date.now() })
+        store.put({ policy, id: item.id, file: item.file, scope: tabScope(), created: Date.now() })
   }).catch(() => {})
   void pump()
 }
@@ -137,6 +138,7 @@ async function pump() {
           headers: {
             'Content-Type': 'application/octet-stream',
             'x-upload-id': id,
+            'x-mining-policy': item.policy ?? 'automatic',
             'x-file-name': encodeURIComponent(file.name),
           },
         })

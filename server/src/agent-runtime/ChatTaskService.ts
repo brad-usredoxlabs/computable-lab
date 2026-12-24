@@ -53,7 +53,11 @@ export class ChatTaskService {
  }
  async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void,submitted?:AgentClarificationAnswer[]):Promise<AgentResult>{
   const provenance=this.ctx.actionProvenance,thread=context.journeyThread,reference=context.agentTaskTurn;
-  const work=()=>withReadActor({userId:actor},()=>this.runCaptured(actor,prompt,surface,context,execute,emit,submitted));
+  const work=async()=>{
+    const done=this.ctx.scientificWorkspace?.jobs.foreground()
+    try{return await withReadActor({userId:actor},()=>this.runCaptured(actor,prompt,surface,context,execute,emit,submitted))}
+    finally{done?.()}
+  };
   if(!provenance?.admits('chat-task')||!thread||context.materialReturn||context.journeyReturn)return work();
   return provenance.withRequest(actor,{key:thread.messageId,origin:{kind:'chat',endpoint:thread.endpoint,threadId:thread.threadId,messageId:thread.messageId,route:thread.originRoute,...(reference?{conversationId:reference.conversationId,taskId:reference.taskId}:{})},text:prompt,...(reference&&reference.purpose!=='new-task'?{binding:'task/'+reference.conversationId+'/'+reference.taskId,relation:reference.purpose==='revise'?'supersedes' as const:'continues' as const}:{})},work);
  }
@@ -171,6 +175,17 @@ export class ChatTaskService {
      let loop:ObjectiveLoop|undefined
      const scope=effectiveContext[projectUse]
      const reads:import('../ai/discoveryReads.js').DiscoveryReads={};
+     const personal=this.ctx.scientificWorkspace
+     if(personal)reads.inspect_workspace=async query=>{
+       const data=await personal.dashboard(actor)
+       switch(query.trim().toLowerCase()){
+         case 'jobs':return [...data.jobs,...data.observed].sort((a,b)=>b.updated-a.updated)
+         case 'records':return data.owned
+         case 'notifications':return data.notices
+         case 'intake':return data.intake
+         default:return data.jobs.filter(j=>j.id===query)
+       }
+     }
      reads.search_library=async query=>{
        signal.throwIfAborted();
        const found=await documentChat(this.ctx,actor,query,null,undefined,component);

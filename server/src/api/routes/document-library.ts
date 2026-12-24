@@ -1,3 +1,5 @@
+import { ScientificWorkspace, type Extraction } from '../../workspace/ScientificWorkspace.js'
+import { token } from '../../revisions/RecordRevisionService.js'
 import { documentInventory } from '../../retrieval/DocumentInventory.js'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { createHash, randomUUID } from 'node:crypto'
@@ -21,6 +23,7 @@ type Job = {
   recordId: string
   sha: string
   web: string | null
+  policy: string
 }
 const fail = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode })
 
@@ -28,6 +31,7 @@ export async function registerDocumentLibrary(
   app: FastifyInstance,
   ctx: AppContext,
   documents: VendorSearchHandlers,
+  extraction?: Extraction,
 ) {
   const root = join(ctx.workspaceRoot, 'var', 'document-intake')
   await mkdir(root, { recursive: true, mode: 0o700 })
@@ -39,6 +43,11 @@ export async function registerDocumentLibrary(
     PRIMARY KEY(actor,id))`)
   if (!db.prepare("SELECT 1 FROM pragma_table_info('jobs') WHERE name='web'").get())
     db.exec('ALTER TABLE jobs ADD COLUMN web TEXT')
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('jobs') WHERE name='policy'").get())
+    db.exec("ALTER TABLE jobs ADD COLUMN policy TEXT DEFAULT 'automatic'")
+  const workspace = new ScientificWorkspace(db, ctx, extraction)
+  ctx.scientificWorkspace = workspace
+  workspace.routes(app, user)
   // Only reclaim work from a process that has gone away.
   for (const { started } of db.prepare("SELECT DISTINCT started FROM jobs WHERE state='reading'").all() as {
     started: number
@@ -87,10 +96,7 @@ export async function registerDocumentLibrary(
         let issue: string | undefined
         if (existing) {
           const file = (existing.payload as { file?: { sha256?: string } }).file
-          if (
-            file?.sha256 !== job.sha ||
-            !(await ctx.authorizationService.canAccess(job.actor, 'read', existing))
-          )
+          if (file?.sha256 !== job.sha || !(await ctx.authorizationService.canAccess(job.actor, 'read', existing)))
             throw Error('Source unavailable')
         } else {
           const fileName = fetched?.fileName ?? job.name
@@ -127,10 +133,16 @@ export async function registerDocumentLibrary(
         const saved = await ctx.store.get(job.recordId)
         if (!saved || !(await ctx.authorizationService.canAccess(job.actor, 'read', saved)))
           throw Error('Source unavailable')
-        finish.run('saved', issue ?? null, job.actor, job.id)
+        db.transaction(() => {
+          finish.run('saved', issue ?? null, job.actor, job.id)
+          const revision = token(saved)
+          workspace.jobs.notify(job.actor, job.id, job.recordId, issue ? 'Saved with a warning' : 'Document saved')
+          if (revision && job.policy !== 'reference') workspace.scan(job.actor, job.recordId, revision, job.name)
+        })()
         await rm(path, { force: true }).catch(() => app.log.warn('Could not remove staged document'))
       } catch (err) {
         app.log.warn({ err, jobId: job.id }, 'Background document intake failed')
+        workspace.jobs.notify(job.actor, job.id, '', 'Document intake failed')
         finish.run(
           'failed',
           downloading
@@ -153,9 +165,11 @@ export async function registerDocumentLibrary(
   app.addHook('onClose', async () => {
     stopping = true
     await worker
+    await workspace.jobs.close()
     db.close()
   })
   app.addHook('onReady', async () => {
+    workspace.jobs.start()
     start()
   })
   async function user(request: FastifyRequest) {
@@ -170,9 +184,11 @@ export async function registerDocumentLibrary(
     const { id } = request.params
     const source = documents.libraryResult(id)
     if (!source) throw fail(410, 'Search result expired. Run the search again.')
+    const policy = request.headers['x-mining-policy'] ?? 'automatic'
+    if (policy !== 'automatic' && policy !== 'reference') throw fail(400, 'Invalid mining policy')
     db.prepare(
-      "INSERT OR IGNORE INTO jobs(actor,id,name,path,sha,recordId,state,web) VALUES(?,?,?,?,'','','waiting',?)",
-    ).run(actor, id, source.title, randomUUID(), JSON.stringify(source))
+      "INSERT OR IGNORE INTO jobs(actor,id,name,path,sha,recordId,state,web,policy) VALUES(?,?,?,?,'','','waiting',?,?)",
+    ).run(actor, id, source.title, randomUUID(), JSON.stringify(source), policy)
     setImmediate(start)
     return reply.code(202).send({ id })
   })
@@ -180,6 +196,8 @@ export async function registerDocumentLibrary(
   app.post<{ Body: Readable }>('/documents/uploads', { bodyLimit: maxBytes }, async (request, reply) => {
     const actor = await user(request)
     const id = String(request.headers['x-upload-id'] ?? '')
+    const policy = request.headers['x-mining-policy'] ?? 'automatic'
+    if (policy !== 'automatic' && policy !== 'reference') throw fail(400, 'Invalid mining policy')
     let name = ''
     try {
       name = decodeURIComponent(String(request.headers['x-file-name'] ?? ''))
@@ -190,8 +208,7 @@ export async function registerDocumentLibrary(
       throw fail(400, 'Invalid document name or upload ID.')
     if (!(await documentFormatFor(name))) throw fail(415, 'Unsupported document type.')
     if (!(request.body instanceof Readable)) throw fail(415, 'A binary upload is required.')
-    if (Number(request.headers['content-length']) > maxBytes)
-      throw fail(413, 'Choose a document up to 128 MiB.')
+    if (Number(request.headers['content-length']) > maxBytes) throw fail(413, 'Choose a document up to 128 MiB.')
     const path = randomUUID()
     const full = join(root, path)
     const hash = createHash('sha256')
@@ -217,14 +234,9 @@ export async function registerDocumentLibrary(
         | undefined
       if (prior && prior.sha !== sha) throw fail(409, 'Upload ID already used.')
       if (!prior) {
-        db.prepare("INSERT INTO jobs(actor,id,name,path,sha,recordId,state) VALUES(?,?,?,?,?,?,'waiting')").run(
-          actor,
-          id,
-          name,
-          path,
-          sha,
-          'VPDF-' + sha.slice(0, 12).toUpperCase(),
-        )
+        db.prepare(
+          "INSERT INTO jobs(actor,id,name,path,sha,recordId,state,policy) VALUES(?,?,?,?,?,?,'waiting',?)",
+        ).run(actor, id, name, path, sha, 'VPDF-' + sha.slice(0, 12).toUpperCase(), policy)
         keep = true
       }
       reply.code(202)

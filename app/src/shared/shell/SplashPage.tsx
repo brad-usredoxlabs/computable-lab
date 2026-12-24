@@ -66,6 +66,7 @@ export function SplashPage() {
       <div className="splash-page__hero">
         <h1 className="splash-page__title">What do you want to open?</h1>
         <SplashSearch />
+        <button className="splash-page__create-btn" onClick={() => navigate('/workspace')}>My workspace</button>
       </div>
 
       {/* Primary create actions — at the TOP of the splash page (new tab),
