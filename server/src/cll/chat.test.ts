@@ -166,3 +166,41 @@ it('distinguishes nested input roles and retains non-equality predicates without
   expect(q('time').prompt).toContain('cell_count(w,"Line Δ") >= 25');
   expect(q('time').cllDecision?.suggestions).toBeUndefined();
 });
+
+it.each(['labware(label = ?target_plate)', 'labware(?target_plate)'])(
+  'renders a nested destination and binds its label as text for %s',
+  async (target) => {
+    const { modelProposal, reviseDesign } = await import('./chat.js');
+    const draft = await modelProposal({
+      cll: `DESIGN hepg2_cayman_serial_dilution USING serial_dilution FROM column_of(library("Cayman Natural Compounds Library"), ?source_column) ON ${target} WITH factor = ?factor, points = ?points, replicates = ?replicates, volumeUl = ?volume, direction = left_to_right, environment = manual_bench, operator = biologist, instrument = pipette(channels = 8), medium = material(label = "RPMI") REQUIRE EACH well IN wells(${target}) SATISFIES cell_count(well, "HepG2") = 30000 AT ?milestone;`,
+    });
+    expect(draft.cllDesign?.form).toEqual({
+      title: 'Serial dilution · Cayman Natural Compounds Library',
+      details: ['manual bench', 'biologist', '8-channel pipette', 'RPMI', 'left-to-right'],
+    });
+    const questions = draft.clarificationRequests!;
+    expect(questions.map((q) => q.cllDecision?.label ?? q.prompt)).toEqual([
+      'Source column',
+      'Destination plate',
+      'Dilution factor',
+      'Dilution points',
+      'Replicates',
+      'Transfer volume (µL)',
+      'When should each well contain 30,000 HepG2 cells?',
+    ]);
+    expect(questions[1]?.cllDecision).toMatchObject({ expected: 'text', role: 'target', labwareLabel: true });
+    expect(questions[6]?.cllDecision?.group).toBe('cells');
+    const revised = await reviseDesign(draft.cllDesign!, [
+      { requestId: questions[1]!.id, value: 'Plate "A"' },
+      { requestId: questions[2]!.id, value: 'invalid' },
+    ]);
+    expect(revised.cllDesign?.source).toContain(
+      'BIND hepg2_cayman_serial_dilution.target_plate = ' + JSON.stringify('Plate "A"') + ';',
+    );
+    expect(revised.clarificationRequests?.some((q) => q.cllDecision?.field === 'target_plate')).toBe(false);
+    expect(
+      revised.clarificationRequests?.find((q) => q.cllDecision?.field === 'factor')?.cllDecision?.error,
+    ).toContain('greater than one');
+    expect(revised.cllDesign?.form).toEqual(draft.cllDesign?.form);
+  },
+);

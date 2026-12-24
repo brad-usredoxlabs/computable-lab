@@ -339,7 +339,9 @@ Every diagnostic has a stable code, severity, document revision, source span or 
 
 The [chat question renderer](../server/src/cll/questions.ts) follows each open variable to its argument or requirement and uses the current revision’s bound values. A destination question names the source library when known. A milestone question includes the state to be checked, preserving the original predicate when a paraphrase could change its meaning. Multiple requirements sharing a milestone receive one question. Rendering and answering these questions require no model call.
 
-The [design card](../app/src/agent/CllDecisionInput.tsx) offers editable suggestions. Deck names and matching labware definitions supply descriptive labels only. Suggested stages carry no evidence that the required state holds. No suggestion is preselected. Submission sends the edited value under the original revision-scoped request ID for compiler validation.
+The [design form](../app/src/agent/CllFields.tsx) summarizes the operation, known library and shared conditions once. It groups the remaining parameters and state requirements for display while preserving request IDs and submission order. Full questions remain available to clients that do not display the form.
+
+The [design card](../app/src/agent/CllDecisionInput.tsx) offers editable suggestions. Both `ON ?destination` and `ON labware(label = ?destination)` offer labware search. The former binds a labware expression and the latter binds the inner text exactly once. Deck names and matching labware definitions supply descriptive labels only. Suggested stages carry no evidence that the required state holds. No suggestion is preselected. Submission sends the edited value under the original revision-scoped request ID for compiler validation.
 
 Group independent decisions. Preserve the rest of the declaration when asking a question. Deduplicate by scientific subject, field, scope and time. A parser defect, unavailable implementation or invalid generated envelope belongs to the system. It must not become a request for the scientist to repair YAML.
 

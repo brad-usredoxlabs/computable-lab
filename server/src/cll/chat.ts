@@ -1,7 +1,7 @@
 import { author, AuthorError, installedContext } from './author.js';
 import { parseCll, CllSyntaxError } from './index.js';
 import { ResolutionError } from './resolve.js';
-import { designQuestions } from './questions.js';
+import { designForm } from './questions.js';
 import type { InquiryModel } from '../knowledge/InquiryRead.js';
 
 // Explicit chat commands only. Ordinary conversation never invokes this adapter.
@@ -53,7 +53,9 @@ function snapshot(report: Awaited<ReturnType<typeof author>>) {
   };
 }
 
-export type CllDesign = NonNullable<ReturnType<typeof snapshot>>;
+export type CllDesign = NonNullable<ReturnType<typeof snapshot>> & {
+  form?: { title: string; details: string[] };
+};
 
 function present(
   report: Awaited<ReturnType<typeof author>>,
@@ -91,15 +93,21 @@ function present(
   }
   const cllDesign = snapshot(report);
   if (!cllDesign) return { success: true, notes, proseDeliverable: true };
-  const requests = designQuestions(cllDesign, context);
+  const { summary, requests } = designForm(cllDesign, context);
   for (const request of requests) {
     const error = errors.get(request.cllDecision!.field);
     if (error) {
+      request.cllDecision!.error = error;
       request.prompt = error + ' ' + request.prompt;
       notes.push(request.prompt);
     }
   }
-  return { success: true, notes, cllDesign, ...(requests.length ? { clarificationRequests: requests } : {}) };
+  return {
+    success: true,
+    notes,
+    cllDesign: { ...cllDesign, form: summary },
+    ...(requests.length ? { clarificationRequests: requests } : {}),
+  };
 }
 
 // Answers are data. Only the compiler constructs statements and identifies the
@@ -149,7 +157,7 @@ export async function reviseDesign(
       errors.set(d.field, 'The compiler context changed. Please confirm again.');
     return present(report, context, errors);
   }
-  const requests = designQuestions(design, context);
+  const { requests } = designForm(design, context);
   const values = new Map(answers.map((a) => [a.requestId, a.value]));
   if (values.size !== answers.length || answers.some((a) => !requests.some((q) => q.id === a.requestId)))
     throw new AuthorError('Only current, distinct design decisions can be answered.');

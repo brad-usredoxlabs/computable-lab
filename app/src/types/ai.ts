@@ -312,7 +312,17 @@ export interface JourneyCheckpointRef {
 }
 
 export interface AiClarificationRequest {
-  cllDecision?: { revision: string; field: string; role?: string; expected?: string; suggestions?: string[] }
+  cllDecision?: {
+    revision: string
+    field: string
+    role?: string
+    expected?: string
+    suggestions?: string[]
+    labwareLabel?: boolean
+    label?: string
+    group?: 'cells' | 'requirements'
+    error?: string
+  }
   pendingCheckpoint?: JourneyCheckpointRef
   id: string
   kind: AiClarificationKind
@@ -1049,6 +1059,7 @@ export interface KnowledgeExtractionResult {
 
 /** Read-only compiler snapshot. Revisions are based on the server's turn log. */
 export interface CllDesign {
+  form?: { title: string; details: string[] }
   version: 1
   applied: false
   source: string

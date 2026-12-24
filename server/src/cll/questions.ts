@@ -15,7 +15,7 @@ const words = (name: string) =>
 const seriesQuestions = new Map([
   ['factor', 'What dilution factor should each step of {series} use?'],
   ['points', 'How many points should {series} contain?'],
-  ['replicates', 'How many copies of {series} should the design include?'],
+  ['replicates', 'How many replicates of {series} should the design include?'],
   ['volumeUl', 'What transfer volume in µL should each step of {series} use?'],
 ]);
 
@@ -24,7 +24,15 @@ function ungroup(e?: Expression | null): Expression | undefined {
   return e ?? undefined;
 }
 
-export function designQuestions(design: CllDesign, context: ResolutionContext): AgentClarificationRequest[] {
+const fieldLabels = new Map([
+  ['target', 'Destination plate'],
+  ['factor', 'Dilution factor'],
+  ['points', 'Dilution points'],
+  ['replicates', 'Replicates'],
+  ['volumeUl', 'Transfer volume (µL)'],
+]);
+
+export function designForm(design: CllDesign, context: ResolutionContext) {
   const s = design.statement;
   const op = context.operations.get(s.operation.name)!;
   const operation = words(s.operation.name);
@@ -46,9 +54,16 @@ export function designQuestions(design: CllDesign, context: ResolutionContext): 
   if (s.on) fields.set('target', s.on);
   for (const a of s.options) fields.set(a.name!, a.value);
   const roles = new Map<string, string>();
+  // A labware constructor gives the inner text slot a picker, without changing its BIND type.
+  const labwareLabels = new Set<string>();
   for (const [name, expr] of fields) {
     const value = resolve(expr);
     if (value?.kind === 'unknown') roles.set(value.value, name);
+    const nested = child(value, 'labware', 'label');
+    if (nested?.kind === 'unknown') {
+      roles.set(nested.value, name);
+      labwareLabels.add(nested.value);
+    }
   }
   const source = resolve(fields.get('source'));
   const column = child(source, 'column_of', 'column');
@@ -93,7 +108,23 @@ export function designQuestions(design: CllDesign, context: ResolutionContext): 
     states.push({ text: state, perWell });
     requirements.set(at.value, states);
   }
-  return design.decisions.map(({ field }) => {
+  const medium = child(resolve(fields.get('medium')), 'material', 'label');
+  const symbol = (field: string) => {
+    const value = resolve(fields.get(field));
+    return value?.kind === 'name' ? words(value.value) : '';
+  };
+  const title = operation.charAt(0).toUpperCase() + operation.slice(1);
+  const summary = {
+    title: [title, libraryName].filter(Boolean).join(' · '),
+    details: [
+      symbol('environment'),
+      symbol('operator'),
+      channels?.kind === 'decimal' ? channels.value + '-channel pipette' : '',
+      medium?.kind === 'string' ? medium.value : '',
+      symbol('direction').replaceAll(' ', '-'),
+    ].filter(Boolean),
+  };
+  const requests = design.decisions.map(({ field }): AgentClarificationRequest => {
     const role = roles.get(field) ?? field;
     const issue = design.diagnostics.find((d) => d.slot === field && d.code === 'CLL_DECISION');
     const expected =
@@ -104,6 +135,8 @@ export function designQuestions(design: CllDesign, context: ResolutionContext): 
     let prompt = 'For ' + operation + ', what should the design use for ' + label + '?';
     let suggestions: string[] = [];
     const states = requirements.get(field);
+    const labwareLabel = labwareLabels.has(field);
+    let shortLabel: string | undefined;
     if (states) {
       label = 'milestone';
       if (states.every((state) => state.perWell)) {
@@ -116,6 +149,7 @@ export function designQuestions(design: CllDesign, context: ResolutionContext): 
       }
     } else if (column?.kind === 'unknown' && column.value === field) {
       label = 'source column';
+      shortLabel = 'Source column';
       prompt =
         'Which column of ' +
         (libraryName || 'the source library') +
@@ -128,12 +162,14 @@ export function designQuestions(design: CllDesign, context: ResolutionContext): 
     } else if (channels?.kind === 'unknown' && channels.value === field) {
       label = 'pipette channels';
       prompt = 'How many channels does the pipette for ' + (serial ? series : 'this design') + ' have?';
-    } else if (serial && role === 'target') {
+    } else if (serial && role === 'target' && (expected === 'labware' || labwareLabel)) {
+      shortLabel = fieldLabels.get(role);
       label = 'target plate';
       prompt = 'Which plate should receive ' + series + '?';
     } else if (serial && seriesQuestions.has(role)) {
+      shortLabel = fieldLabels.get(role);
       prompt = seriesQuestions.get(role)!.replace('{series}', () => series);
-    } else if (expected === 'labware') {
+    } else if (expected === 'labware' || labwareLabel) {
       prompt =
         'Which labware should the ' +
         operation +
@@ -148,6 +184,9 @@ export function designQuestions(design: CllDesign, context: ResolutionContext): 
         field,
         role,
         ...(expected ? { expected } : {}),
+        ...(labwareLabel ? { labwareLabel: true } : {}),
+        ...(shortLabel ? { label: shortLabel } : {}),
+        ...(states ? { group: states.every((state) => state.perWell) ? 'cells' : 'requirements' } : {}),
         ...(suggestions.length ? { suggestions } : {}),
       },
       entityType: label,
@@ -158,4 +197,5 @@ export function designQuestions(design: CllDesign, context: ResolutionContext): 
       prompt,
     };
   });
+  return { summary, requests };
 }

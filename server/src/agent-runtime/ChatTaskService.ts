@@ -406,7 +406,7 @@ export class ChatTaskService {
            .filter((name):name is string=>typeof name==='string' && !!name.trim() && !name.trim().startsWith('@'))
            .map(name=>name.trim()))].slice(0,8);
          if(names.length)result={...result,clarificationRequests:result.clarificationRequests.map(q=>
-           q.cllDecision?.expected==='labware'?{...q,cllDecision:{...q.cllDecision,suggestions:names}}:q)};
+           (q.cllDecision?.expected==='labware'||q.cllDecision?.labwareLabel)?{...q,cllDecision:{...q.cllDecision,suggestions:names}}:q)};
        }
      }
      // Some answer drivers return only success after streaming their prose.

@@ -154,3 +154,28 @@ it('offers deck names, definition search and editable stages without auto-answer
     ])
   } finally { search.mockRestore() }
 })
+
+it('groups CLL decisions with one summary, searchable text labels and revision-scoped errors',async()=>{
+ const {apiClient}=await import('../shared/api/client')
+ const search=vi.spyOn(apiClient,'searchLabwareDefinitions').mockResolvedValue({hits:[{recordId:'def',kind:'labware-definition',label:'Study plate'}],total:1})
+ const submit=vi.fn()
+ const requests:AiClarificationRequest[]=[
+   {id:'when',kind:'parameter',menuProvider:'choice',options:[],prompt:'When should each well contain 30,000 HepG2 cells?',cllDecision:{revision:'r',field:'when',group:'cells',expected:'milestone',suggestions:['At review']}},
+   {id:'target',kind:'parameter',menuProvider:'choice',options:[],prompt:'Long contextual prompt',cllDecision:{revision:'r',field:'plate',expected:'text',labwareLabel:true,label:'Destination plate'}},
+   {id:'factor',kind:'parameter',menuProvider:'choice',options:[],prompt:'Long contextual factor',cllDecision:{revision:'r',field:'scale',expected:'factor',label:'Dilution factor',error:'Enter a valid ratio.'}},
+ ]
+ try {
+  render(<ChatLog {...props} onClarificationSubmit={submit} messages={[{id:'draft',role:'assistant',timestamp:1,content:'Report',clarificationRequests:requests,
+   cllDesign:{version:1,applied:false,source:'DESIGN demo',sourceDigest:'fixture',statement:{kind:'design',name:'demo',operation:{name:'serial_dilution'}},decisions:[],diagnostics:[],form:{title:'Serial dilution · Collection',details:['manual bench','RPMI']}}}]}/>)
+  expect(screen.getByText('Serial dilution · Collection')).toBeTruthy()
+  expect(screen.getByText('manual bench · RPMI')).toBeTruthy()
+  expect(screen.queryByText('Long contextual prompt')).toBeNull()
+  expect(screen.getByRole('group',{name:'Cell requirements'}).textContent).toContain('30,000 HepG2')
+  expect(screen.getByRole('alert').textContent).toContain('valid ratio')
+  fireEvent.change(screen.getByLabelText('Destination plate'),{target:{value:'Study'}})
+  fireEvent.click(await screen.findByText('Study plate'))
+  fireEvent.click(screen.getByText('At review'))
+  fireEvent.click(screen.getByText('Save answers and continue'))
+  expect(submit.mock.calls[0]?.[1]).toEqual([{requestId:'when',value:'At review',label:'At review'},{requestId:'target',value:'Study plate',label:'Study plate'}])
+ }finally{search.mockRestore()}
+})

@@ -691,7 +691,9 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
               {!rendersGroupedCard && message.cllDesign.decisions.length > 0 && (
                 <p>Open decisions · {message.cllDesign.decisions.map(d => d.field).join(', ')}</p>
               )}
-              <pre className="chat-log-intent-card__body">{message.cllDesign.source}</pre>
+              {designForm && rendersGroupedCard && message.cllDesign.form ? (
+                <details><summary>CLL source</summary><pre className="chat-log-intent-card__body">{message.cllDesign.source}</pre></details>
+              ) : <pre className="chat-log-intent-card__body">{message.cllDesign.source}</pre>}
               <details>
                 <summary>Compiler report ({message.cllDesign.diagnostics.length} diagnostics)</summary>
                 <pre className="chat-log-intent-card__body">{message.content}</pre>
@@ -780,6 +782,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
                 <ChatClarificationCard
                   key={`card-${message.id}`}
                   requests={message.clarificationRequests}
+                  designForm={designForm ? message.cllDesign?.form : undefined}
                   allowPartial={designForm}
                   disabled={designForm && Boolean(composerDisabled || isStreaming || (message.restored && !restoredAnswerable))}
                   review={message.streamEvents?.find(event => event.type === 'done')?.result.requirementsReview}

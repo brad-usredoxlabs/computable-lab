@@ -36,6 +36,7 @@ import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pan
 // card's existing `record(request, answer)` sink — no new state, no new
 // Submit, no change to `allAnswered`.
 import { ClarifyAssumedChip } from './ClarifyAssumedChip'
+import { CllFields } from './CllFields'
 import { CllDecisionInput } from './CllDecisionInput'
 import { ClarifyWellTargetSlot } from './ClarifyWellTargetSlot'
 import { labwareCreateHref } from './labwareCreation'
@@ -74,6 +75,7 @@ export interface ChatClarificationCardProps {
    */
   shownPrompts: Set<string>
   /** CLL collects outstanding answers on the server across turns. */
+  designForm?: NonNullable<AiAgentResult['cllDesign']>['form']
   allowPartial?: boolean
   disabled?: boolean
   /**
@@ -108,6 +110,7 @@ function QuestionGroup({
   turnKey,
   shownPrompts,
   disabled,
+  designForm,
   allowPartial = false,
   onClarificationSubmit,
   selectedWells,
@@ -169,7 +172,9 @@ function QuestionGroup({
       <p className="chat-clarification-card__title">
         {picks.size} of {requests.length} answered
       </p>
-      {requests.map((request, index) => {
+      {designForm && requests.every(request => request.cllDecision) ? (
+        <CllFields form={designForm} requests={requests} disabled={!!disabled} record={record} />
+      ) : requests.map((request, index) => {
         const location = request.unresolvedFact?.actionLocation
         const step = location?.actionIndex
         const contents =

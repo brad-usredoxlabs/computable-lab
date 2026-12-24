@@ -17,7 +17,7 @@ export function CllDecisionInput({
   const [value, setValue] = useState('')
   const [focused, setFocused] = useState(false)
   const [hits, setHits] = useState<string[]>([])
-  const labware = decision.expected === 'labware'
+  const labware = decision.expected === 'labware' || decision.labwareLabel
   const query = value.trim()
   useEffect(() => {
     if (!labware || !focused || disabled || query.length < 2 || query.startsWith('@')) return
@@ -73,6 +73,7 @@ export function CllDecisionInput({
       <input
         type="text"
         aria-label={label}
+        aria-invalid={decision.error ? true : undefined}
         className="message-log__clarification-search"
         data-testid="parameter-answer-input"
         autoComplete="off"
@@ -87,13 +88,15 @@ export function CllDecisionInput({
         placeholder={
           labware
             ? 'Type a name or search labware…'
-            : integer
-              ? 'Whole number'
-              : volume
-                ? 'Volume in µL'
-                : decision.expected === 'milestone'
-                  ? 'Type a stage or time…'
-                  : 'Type your answer…'
+            : decision.expected === 'factor'
+              ? 'Factor or ratio'
+              : integer
+                ? 'Whole number'
+                : volume
+                  ? 'Volume in µL'
+                  : decision.expected === 'milestone'
+                    ? 'Type a stage or time…'
+                    : 'Type your answer…'
         }
       />
       {choices(decision.suggestions ?? [], labware ? 'From this deck' : 'Suggested stages')}

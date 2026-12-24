@@ -1,0 +1,56 @@
+.cll-fields {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cll-fields > strong {
+  font-size: 15px;
+}
+.cll-fields > p {
+  margin: 4px 0;
+}
+.cll-fields fieldset {
+  min-width: 0;
+  margin: 12px 0 6px;
+  border: 0;
+  border-top: 1px solid var(--cl-border);
+  padding: 4px 0;
+}
+.cll-fields legend {
+  padding: 0 8px 0 0;
+  color: var(--cl-accent);
+  font-weight: 600;
+}
+.cll-fields__row,
+.cll-fields__question {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cll-fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.cll-fields small {
+  display: block;
+  margin-top: 4px;
+}
+.cll-fields [role='alert'] {
+  margin-top: 4px;
+  font-weight: 600;
+}
+.cll-fields .chat-clarification-card__option {
+  width: auto;
+}
+@container (min-width: 325px) {
+  .cll-fields__row {
+    grid-template-columns: 38% minmax(0, 1fr);
+    gap: 10px;
+  }
+  .cll-fields__row > span {
+    padding-top: 5px;
+  }
+}
