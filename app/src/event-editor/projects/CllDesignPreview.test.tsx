@@ -110,8 +110,32 @@ it('does not add a series for other operations', () => {
 })
 
 it('shows a proposed grid from a format binding while plate identity stays open', () => {
-  render(<CllDesignPreview design={snapshot(source + ' BIND draft.targetFormat = "96-well"; BIND draft.finalWellVolumeUl = 35[uL];')} />)
+  render(
+    <CllDesignPreview
+      design={snapshot(
+        source + ' BIND draft.targetFormat = "96-well"; BIND draft.finalWellVolumeUl = 35[uL];',
+      )}
+    />,
+  )
   expect(screen.getByText(/8 × 12 suggested/)).toBeTruthy()
   expect(screen.getByText('Final well volume (µL)')).toBeTruthy()
   expect(screen.getByText('35 uL')).toBeTruthy()
+})
+
+it('shows calculated transfer and retained-volume convention in place of the open slot', () => {
+  const design = snapshot('DESIGN d USING serial_dilution WITH volumeUl=?transfer;')
+  design.review = {
+    derivations: [
+      {
+        field: 'volumeUl',
+        formula: '100 µL ÷ (10 − 1)',
+        unit: 'uL',
+        result: { display: '100/9 (≈ 11.111)' },
+      },
+    ],
+  }
+  const { container } = render(<CllDesignPreview design={design} />)
+  expect(container.textContent).toContain('100 µL ÷ (10 − 1) = 100/9 (≈ 11.111) µL')
+  expect(container.textContent).toContain('remaining after the onward transfer')
+  expect(container.textContent).not.toContain('?transfer')
 })

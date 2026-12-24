@@ -136,7 +136,11 @@ export function parameterSemantics(raw: unknown, fields: ReadonlyMap<string, str
   for (const [field, value] of Object.entries(raw)) {
     const invalid = () => Error('Invalid CLL parameter semantics for ' + field);
     if (!fields.has(field) || !value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
-    if (Object.keys(value).some((k) => !['responsibility', 'unit', 'dependsOn', 'suggestions'].includes(k)))
+    if (
+      Object.keys(value).some(
+        (k) => !['responsibility', 'unit', 'dependsOn', 'suggestions', 'calculation'].includes(k),
+      )
+    )
       throw invalid();
     const { responsibility, unit, dependsOn, suggestions } = value;
     if (
@@ -148,6 +152,7 @@ export function parameterSemantics(raw: unknown, fields: ReadonlyMap<string, str
     )
       throw invalid();
     if (unit !== undefined && (unit !== 'uL' || fields.get(field) !== 'quantity')) throw invalid();
+    if (responsibility !== 'derived' && value.calculation !== undefined) throw invalid();
     switch (responsibility) {
       case 'derived':
       case 'provision-or-select':
@@ -177,6 +182,16 @@ export function parameterSemantics(raw: unknown, fields: ReadonlyMap<string, str
     visiting.add(field);
     const rule = result.get(field)!;
     if ('dependsOn' in rule) rule.dependsOn.forEach(visit);
+    if (
+      rule.responsibility === 'derived' &&
+      (rule.calculation !== 'retained-volume-transfer' ||
+        rule.unit !== 'uL' ||
+        rule.dependsOn.length !== 2 ||
+        result.get(rule.dependsOn[0]!)?.unit !== rule.unit ||
+        result.get(rule.dependsOn[0]!)?.responsibility !== 'scientist-decision' ||
+        fields.get(rule.dependsOn[1]!) !== 'factor')
+    )
+      throw Error('Invalid CLL parameter calculation for ' + field);
     visiting.delete(field);
     visited.add(field);
   }

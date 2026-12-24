@@ -16,7 +16,13 @@ export type ParameterSemantics = {
 } & (
   | { responsibility: 'scientist-decision' | 'deferred-decision' }
   | { responsibility: 'resource-requirement'; suggestions?: string[] }
-  | { responsibility: 'derived' | 'provision-or-select'; dependsOn: string[] }
+  | {
+      responsibility: 'derived';
+      calculation: 'retained-volume-transfer';
+      unit: 'uL';
+      dependsOn: [string, string];
+    }
+  | { responsibility: 'provision-or-select'; dependsOn: string[] }
 );
 type Contract = {
   parameters?: ReadonlyMap<string, ParameterSemantics>;
@@ -117,6 +123,116 @@ function compatible(expected: string, actual: string) {
     (expected === 'reference' && actual === 'labware')
   );
 }
+// Exact base-ten inputs and rational results. Display precision never becomes a BIND.
+type Ratio = { n: bigint; d: bigint };
+function decimalRatio(value: string): Ratio | undefined {
+  if (value.length > 256 || !/^\d+(?:\.\d+)?$/.test(value)) return;
+  return { n: BigInt(value.replace('.', '')), d: 10n ** BigInt(value.split('.')[1]?.length ?? 0) };
+}
+function describeRatio({ n, d }: Ratio) {
+  let a = n,
+    b = d;
+  while (b) [a, b] = [b, a % b];
+  n /= a;
+  d /= a;
+  const exact = d === 1n ? String(n) : n + '/' + d;
+  const scaled = (n * 1000n + d / 2n) / d;
+  const rounded = scaled / 1000n + '.' + String(scaled % 1000n).padStart(3, '0');
+  const display =
+    n * 1000n === scaled * d
+      ? rounded.replace(/\.?0+$/, '')
+      : scaled === 0n
+        ? exact
+        : exact + ' (≈ ' + rounded + ')';
+  return { numerator: String(n), denominator: String(d), display };
+}
+function ungroup(e?: Expression) {
+  while (e?.kind === 'group') e = e.value;
+  return e;
+}
+function volumeRatio(e: Expression, unit: string) {
+  if (e.kind === 'decimal' || (e.kind === 'quantity' && e.unit === unit)) return decimalRatio(e.value);
+  return undefined;
+}
+function calculateParameters(
+  contract: Contract,
+  supplied: Map<string, Expression>,
+  bindings: Map<string, Binding>,
+  slots: Map<string, Slot>,
+) {
+  const errors: Issue[] = [];
+  const derivations = [];
+  function input(field: string) {
+    const expr = ungroup(supplied.get(field));
+    const slot =
+      expr?.kind === 'unknown'
+        ? expr.value
+        : !expr && slots.get(field)?.origin === 'contract'
+          ? field
+          : undefined;
+    const value = slot ? ungroup(bindings.get(slot)?.value) : expr;
+    return { field, slot, value };
+  }
+  function reject(field: string, e: Expression, reason: string) {
+    errors.push({
+      slot: field,
+      span: e.span,
+      expected: contract.args.get(field) ?? contract.constraints.get(field) ?? 'quantity',
+      code: 'CLL_TYPE',
+      severity: 'error',
+      blocks: 'plan',
+      reason,
+      next: 'Correct the declaration or binding.',
+    });
+  }
+  for (const [field, rule] of contract.parameters ?? []) {
+    if (rule.responsibility !== 'derived') continue;
+    const volume = input(rule.dependsOn[0]);
+    const factor = input(rule.dependsOn[1]);
+    const retained = volume.value;
+    if (!retained || (retained.kind !== 'decimal' && retained.kind !== 'quantity')) continue;
+    const amount = volumeRatio(retained, rule.unit);
+    if (!amount || amount.n <= 0n) {
+      reject(volume.field, retained, 'Expected a positive volume in µL (up to 256 characters).');
+      continue;
+    }
+    const scale = factor.value;
+    if (scale?.kind !== 'decimal') continue;
+    const f = decimalRatio(scale.value);
+    if (!f) {
+      reject(factor.field, scale, 'Factor exceeds calculation precision (256 characters).');
+      continue;
+    }
+    if (f.n <= f.d) continue; // already reported by factor type checking
+    const output = input(field);
+    const result = { n: amount.n * f.d, d: amount.d * (f.n - f.d) };
+    if (output.value) {
+      const e = output.value;
+      const explicit = volumeRatio(e, rule.unit);
+      if (!explicit || explicit.n * result.d !== result.n * explicit.d)
+        reject(field, e, 'Transfer volume conflicts with final well volume ÷ (factor − 1) in µL.');
+      continue;
+    }
+    if (output.slot && slots.get(output.slot)!.uses.length > 1) {
+      reject(field, supplied.get(field)!, 'A calculated quantity requires its own slot.');
+      continue;
+    }
+    derivations.push({
+      field,
+      slot: output.slot,
+      calculation: rule.calculation,
+      unit: rule.unit,
+      inputs: [
+        { field: volume.field, slot: volume.slot, value: retained.value, unit: rule.unit },
+        { field: factor.field, slot: factor.slot, value: scale.value },
+      ],
+      formula: retained.value + ' µL ÷ (' + scale.value + ' − 1)',
+      result: describeRatio(result),
+    });
+  }
+  return { errors, derivations };
+}
+
 function objective(node: Design | Insert, statement: number, context: ResolutionContext, pins?: Pins) {
   const creation =
     node.kind !== 'design' ? (context.creations?.get(node.target.name) ?? unavailable(node.target)) : null;
@@ -408,10 +524,15 @@ function objective(node: Design | Insert, statement: number, context: Resolution
   function inspect() {
     inspectionCost += authoredBytes + facts.length * 100;
     if (inspectionCost > 8_000_000) invalid(design, 'Inspection budget exceeded.', 'CLL_LIMIT');
-    const unresolved: Issue[] = [...missing, ...conflicts];
+    const { errors, derivations } = calculateParameters(contract, supplied, bindings, slots);
+    const unresolved: Issue[] = [...missing, ...conflicts, ...errors];
     const invalidSlots = new Set(conflicts.map((c) => c.slot));
     for (const item of slots.values())
-      if (!bindings.has(item.name) && !invalidSlots.has(item.name))
+      if (
+        !bindings.has(item.name) &&
+        !invalidSlots.has(item.name) &&
+        !derivations.some((d) => d.slot === item.name)
+      )
         unresolved.push({
           slot: item.name,
           expected: item.expected,
@@ -471,7 +592,8 @@ function objective(node: Design | Insert, statement: number, context: Resolution
       bindings: [...bindings.values()],
       references,
       assumptions: [],
-      conflicts,
+      derivations,
+      conflicts: [...conflicts, ...errors],
       unresolved,
       complete: !unresolved.length,
     });
@@ -823,6 +945,18 @@ function logicalPlan(o: Objective) {
       );
     else action[field] = wire;
   }
+  for (const d of o.derivations) {
+    supplied.add(d.field);
+    const id = prefix + 'field.' + d.field;
+    const item = obligations.find((i) => i.id === id) ?? obligation(d.field, o.design.operation.span, id);
+    item.dependencies = d.inputs.map((i) => prefix + (i.slot ? 'answer.' + i.slot : 'field.' + i.field));
+    // The preview pipeline has no verified retained-volume or rounding contract.
+    block(
+      item,
+      'CLL_DERIVED_PREVIEW',
+      'Calculated for design only. Transfer and final volumes require verified event mapping.',
+    );
+  }
   for (const field of contract?.required ?? []) {
     if (!supplied.has(field) && !o.unresolved.some((u) => u.slot === field))
       block(
@@ -987,6 +1121,7 @@ export function planObjective(o: Objective) {
     ...('gates' in plan ? plan.gates : ['biologist-approval']),
   ];
   const review = {
+    derivations: o.derivations,
     dependencies,
     provisional,
     changes,

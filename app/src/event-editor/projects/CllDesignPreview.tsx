@@ -70,6 +70,7 @@ function describe(design: CllDesign) {
       fields.set(key, value)
       values.set(key, show(value))
     }
+  for (const d of design.review?.derivations ?? []) values.delete(d.field)
   const target = resolve(fields.get('target') ?? fields.get('labware'))
   const format =
     resolve(fields.get('targetFormat')) ??
@@ -148,6 +149,15 @@ export function CompilerChecks({ design }: { design: CllDesign }) {
   )
   return (
     <>
+      {design.review?.derivations?.map((d) => (
+        <p key={d.field}>
+          <strong>{d.field === 'volumeUl' ? 'Calculated transfer volume' : label(d.field)}</strong>
+          {' · '}
+          {d.formula} = {d.result.display} {d.unit === 'uL' ? 'µL' : d.unit}
+          <br />
+          Final well volume is the amount remaining after the onward transfer.
+        </p>
+      ))}
       {!!design.decisions.length && (
         <p>
           <strong>Open in chat</strong> · {design.decisions.map((d) => label(d.field)).join(', ')}

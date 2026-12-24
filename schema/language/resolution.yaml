@@ -9,7 +9,7 @@ operations:
       factor: { responsibility: scientist-decision }
       points: { responsibility: scientist-decision }
       finalWellVolumeUl: { responsibility: scientist-decision, unit: uL }
-      volumeUl: { responsibility: derived, unit: uL, dependsOn: [finalWellVolumeUl, factor] }
+      volumeUl: { responsibility: derived, calculation: retained-volume-transfer, unit: uL, dependsOn: [finalWellVolumeUl, factor] }
       targetFormat: { responsibility: resource-requirement, suggestions: [96-well, 384-well] }
       target: { responsibility: provision-or-select, dependsOn: [targetFormat] }
       replicates: { responsibility: deferred-decision }

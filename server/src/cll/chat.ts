@@ -77,6 +77,14 @@ function present(
     entries: { plan },
   } of report.results) {
     if ('gates' in plan) notes.push('Review required · ' + plan.gates.join(', '));
+    for (const d of plan.review.derivations)
+      notes.push(
+        'Calculated transfer volume · ' +
+          d.formula +
+          ' = ' +
+          d.result.display +
+          ' µL (final volume after onward transfer).',
+      );
     for (const c of plan.review.provisional)
       notes.push(
         [

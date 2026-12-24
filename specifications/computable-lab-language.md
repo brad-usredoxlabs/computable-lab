@@ -283,7 +283,11 @@ The optional `operations.<name>.parameters` map in [resolution.yaml](../schema/l
 | `target` | `provision-or-select` | Destination identity can come from selection or provisioning against the format |
 | `replicates` | `deferred-decision` | Keep unresolved until needed, without a default |
 
-Both volume fields use µL. Existing `volumeUl` statements retain their transfer meaning. The clarification form projects missing derived and provisioned inputs onto their declared dependencies. Deferred decisions stay in compiler diagnostics. Calculations, provisioning and preview readiness remain separate work. A format alone cannot identify a physical plate.
+Both volume fields use µL. Existing `volumeUl` statements retain their transfer meaning. The clarification form projects missing derived and provisioned inputs onto their declared dependencies. Deferred decisions stay in compiler diagnostics. A format alone cannot identify a physical plate.
+
+The installed `retained-volume-transfer` calculation treats final volume V as the amount left after transferring T onward. With equal retained volumes and no other volume changes, the mixed volume is V + T and the fold dilution F = (V + T) / T. Thus T = V / (F − 1). This convention excludes later additions and assumes equalization of the last well. A volume specified before the outgoing transfer has a different meaning.
+
+The resolver checks positive µL volumes (bare decimals use the declared unit) and F > 1. Calculation inputs are limited to 256 decimal characters. It recomputes from literals or bindings at inspection time. `review.derivations` records the rule, inputs, slots, formula, unit and reduced rational result. Display approximations are never bindings. An explicit transfer must agree exactly when both inputs are present. The calculation leaves event preview blocked pending verified volume handling and instrument precision.
 
 ## 6. Catalog and compiler
 

@@ -255,3 +255,50 @@ it('respects authored design input aliases and explicit transfer values without 
   expect(direct.success).toBe(true);
   expect(direct.clarificationRequests).toBeUndefined();
 });
+
+it('computes the retained-volume transfer from aliased answers without adding a BIND', async () => {
+  const { reviseDesign } = await import('./chat.js');
+  const draft = await cllChat(
+    `/cll source DESIGN d USING serial_dilution FROM column_of(library("cayman natural compounds"), ?source_column)
+      ON ?target_plate WITH direction=left_to_right, environment=manual_bench, operator=biologist,
+      instrument=pipette(channels=8), medium=material("RPMI"), factor=?dilution_factor, points=?num_points,
+      volumeUl=?volume_per_well, finalWellVolumeUl=?final_well_volume, targetFormat=?target_format
+      REQUIRE EACH well IN wells(?target_plate) SATISFIES cell_count(well,"HepG2")=30000 AT ?seeding_milestone;`,
+  );
+  const answers: Record<string, string> = {
+    source_column: '1',
+    dilution_factor: '10',
+    num_points: '8',
+    final_well_volume: '100',
+    target_format: '96-well',
+    seeding_milestone: 'At initial seeding',
+  };
+  const result = await reviseDesign(
+    draft.cllDesign!,
+    draft.clarificationRequests!.map((q) => ({
+      requestId: q.id,
+      value: answers[q.cllDecision!.field]!,
+    })),
+  );
+  const design = result.cllDesign!;
+  expect(design.decisions).toEqual([]);
+  expect(design.bindings).toHaveLength(6);
+  expect(design.review.derivations).toMatchObject([
+    {
+      field: 'volumeUl',
+      slot: 'volume_per_well',
+      unit: 'uL',
+      inputs: [{ slot: 'final_well_volume' }, { slot: 'dilution_factor' }],
+      result: { numerator: '100', denominator: '9', display: '100/9 (≈ 11.111)' },
+    },
+  ]);
+  expect(design.diagnostics.some((d) => d.slot === 'volume_per_well')).toBe(false);
+  expect(
+    design.review.changes
+      .slice(1)
+      .filter((c) => 'invalidates' in c && c.invalidates.includes('d.field.volumeUl'))
+      .map((c) => 'field' in c && c.field),
+  ).toEqual(['dilution_factor', 'final_well_volume']);
+  expect(design.review.readiness.simulation).toBe(false);
+  expect(result.notes.join(' ')).toContain('100 µL ÷ (10 − 1)');
+});
