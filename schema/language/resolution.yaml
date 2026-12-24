@@ -3,7 +3,16 @@ version: 1
 operations:
   serial_dilution:
     types: {source: source, target: labware, factor: factor, points: positive_integer, replicates: positive_integer}
-    constraints: {direction: direction, environment: environment, operator: operator, instrument: instrument, medium: material}
+    constraints: {direction: direction, environment: environment, operator: operator, instrument: instrument, medium: material, finalWellVolumeUl: quantity, targetFormat: text}
+    # Design constraints do not expand the verified preview contract.
+    parameters:
+      factor: { responsibility: scientist-decision }
+      points: { responsibility: scientist-decision }
+      finalWellVolumeUl: { responsibility: scientist-decision, unit: uL }
+      volumeUl: { responsibility: derived, unit: uL, dependsOn: [finalWellVolumeUl, factor] }
+      targetFormat: { responsibility: resource-requirement }
+      target: { responsibility: provision-or-select, dependsOn: [targetFormat] }
+      replicates: { responsibility: deferred-decision }
 functions:
   labware: {args: {label: text}, result: labware}
   milestone: {args: {label: text}, result: milestone}

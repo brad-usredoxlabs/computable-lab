@@ -188,6 +188,14 @@ Make the full stream available in an expandable view during generation and after
 
 Treat emitted reasoning as diagnostic evidence. It can be wrong and cannot establish a scientific fact or authorize an action. Keep it separate from the scientific record and routine chat exports. The lab controls access, retention and any sharing beyond its premises.
 
+## 16. A Missing Compiler Input Is Not Necessarily a Scientist Decision
+
+Operation schemas declare who supplies each value and when it matters. Ask scientists for choices that affect their design. Derive implementation quantities from declared dependencies, resolve resource requirements through selection or provisioning, and preserve deferred decisions without inventing defaults.
+
+For example, a scientist can specify a destination format before a physical plate exists. Final well volume and transfer volume have distinct meanings. A preview implementation that requires a replicate count may block that preview while the experimental design remains open.
+
+A declaration alone grants no authority to create inventory, claim evidence, or execute a design.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?
@@ -230,7 +238,7 @@ The conditioned medium **is** the context. You can't describe the material witho
 2. **Distinguish material provenance layers** (concept ≠ formulation ≠ instance ≠ aliquot)
 3. **Use ontology terms** over free text; suggest CURIE-style local terms
 4. **Follow the declarative/imperative split** — business logic in lint YAML
-5. **Stop and ask the user** when missing configuration — never fabricate
+5. **Classify missing inputs** before asking the scientist. Preserve unresolved values and never fabricate configuration.
 6. **Propose evidence** by referencing complete context: "supports assertion because context contains all necessary components for [role] and measurement shows [quantitative result]"
 7. **Liberate data from vendor lock-in** — ingest from proprietary formats, export to open YAML, keep the scientist in control
 8. **Invoke pages and workflows declaratively** from the user's request, including the context, controls, and operations needed across pages

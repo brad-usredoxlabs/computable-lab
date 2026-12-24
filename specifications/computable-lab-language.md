@@ -271,6 +271,20 @@ Imported documents are evidence. A convention becomes authoritative only through
 
 CL must reconcile claims according to their role and scope. Apply authorized corrections to the intended claim and retain its history. A policy conflict with an explicit goal must be explained. Never resolve conflicting evidence by choosing the most recent chat message indiscriminately.
 
+### 5.5 Parameter responsibility
+
+The optional `operations.<name>.parameters` map in [resolution.yaml](../schema/language/resolution.yaml) describes the origin of values independently of preview requirements. Keys refer to operation arguments or design constraints. Omitted entries remain unclassified. Dependencies must reference classified fields of the same operation and form an acyclic graph.
+
+| Serial dilution field | Responsibility | Meaning |
+| --- | --- | --- |
+| `factor`, `points`, `finalWellVolumeUl` | `scientist-decision` | Desired design values |
+| `volumeUl` | `derived` | Transfer volume depends on final well volume and factor |
+| `targetFormat` | `resource-requirement` | Requested plate format, expressed as text |
+| `target` | `provision-or-select` | Destination identity can come from selection or provisioning against the format |
+| `replicates` | `deferred-decision` | Keep unresolved until needed, without a default |
+
+Both volume fields use µL. Existing `volumeUl` statements retain their transfer meaning. Phase 1 validates these declarations and accepts the new design constraints. Clarification policy, calculations, provisioning and preview readiness remain separate work. A format alone cannot identify a physical plate.
+
 ## 6. Catalog and compiler
 
 ### 6.1 Ownership of existing contracts

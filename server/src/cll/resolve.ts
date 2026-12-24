@@ -11,7 +11,14 @@ export type PreviewContract = {
   limits?: Record<string, number>;
   horizontalLimits?: Record<string, number>;
 };
+export type ParameterSemantics = {
+  unit?: 'uL';
+} & (
+  | { responsibility: 'scientist-decision' | 'resource-requirement' | 'deferred-decision' }
+  | { responsibility: 'derived' | 'provision-or-select'; dependsOn: string[] }
+);
 type Contract = {
+  parameters?: ReadonlyMap<string, ParameterSemantics>;
   preview?: PreviewContract | null;
   args: Map<string, string>;
   required: string[];

@@ -122,12 +122,59 @@ export function creationContracts(
 type Names = Record<string, string>;
 type Rules = {
   dependencies: ResolutionContext['dependencies'];
-  operations: Record<string, { types?: Names; constraints?: Names }>;
+  operations: Record<string, { types?: Names; constraints?: Names; parameters?: unknown }>;
   functions: Record<string, { args: Names; result: string }>;
   previews: Record<string, Resolver.PreviewContract>;
   symbols: Names;
   elements: Names;
 };
+// Validate installed metadata before either CLI or server can use it.
+export function parameterSemantics(raw: unknown, fields: ReadonlyMap<string, string>) {
+  const result = new Map<string, Resolver.ParameterSemantics>();
+  if (raw === undefined) return result;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Invalid CLL parameters');
+  for (const [field, value] of Object.entries(raw)) {
+    const invalid = () => Error('Invalid CLL parameter semantics for ' + field);
+    if (!fields.has(field) || !value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
+    if (Object.keys(value).some((k) => !['responsibility', 'unit', 'dependsOn'].includes(k))) throw invalid();
+    const { responsibility, unit, dependsOn } = value;
+    if (unit !== undefined && (unit !== 'uL' || fields.get(field) !== 'quantity')) throw invalid();
+    switch (responsibility) {
+      case 'derived':
+      case 'provision-or-select':
+        if (
+          !Array.isArray(dependsOn) ||
+          !dependsOn.length ||
+          new Set(dependsOn).size !== dependsOn.length ||
+          dependsOn.some((key) => typeof key !== 'string' || !Object.hasOwn(raw, key))
+        )
+          throw invalid();
+        break;
+      case 'scientist-decision':
+      case 'resource-requirement':
+      case 'deferred-decision':
+        if (dependsOn !== undefined) throw invalid();
+        break;
+      default:
+        throw invalid();
+    }
+    result.set(field, value);
+  }
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  function visit(field: string) {
+    if (visited.has(field)) return;
+    if (visiting.has(field)) throw Error('Cyclic CLL parameter dependency at ' + field);
+    visiting.add(field);
+    const rule = result.get(field)!;
+    if ('dependsOn' in rule) rule.dependsOn.forEach(visit);
+    visiting.delete(field);
+    visited.add(field);
+  }
+  for (const field of result.keys()) visit(field);
+  return result;
+}
+
 type Options = { fixture?: boolean; ref?: string[]; bindings?: string };
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -171,11 +218,13 @@ export function sourceTools(
           preview.required.some((key) => !Object.hasOwn(preview.fields, key)))
       )
         throw new Error('Preview contract does not match the vocabulary.');
+      const constraints = map(extension.constraints ?? {});
       operations.set(name, {
+        parameters: parameterSemantics(extension.parameters, new Map([...args, ...constraints])),
         preview,
         args,
         required: verb.args.filter((a) => a.required).map((a) => a.name),
-        constraints: map(extension.constraints ?? {}),
+        constraints,
       });
     }
     const functions = new Map(
