@@ -185,6 +185,8 @@ export interface RecordStore {
   preparationDecision?<T>(work:()=>Promise<T>):Promise<T>;
   findTransaction?(request: TransactionRequest): Promise<TransactionResult|null>;
   prepareRecords?<T>(prepare:(store:RecordStore)=>Promise<T>):Promise<{value:T;apply:()=>Promise<void>}>;
+  /** Internal, host-authorized working data only. Never a record or tool API. */
+  stageProvisionalScope?(scopeHash:string, content:string, verify:()=>void):Promise<void>;
   stageTransactionValue?(request: TransactionRequest, value: unknown): Promise<void>;
   transactionValue?(request: TransactionRequest, receipt: import('../transactions/contract.js').PublishedTransactionReceipt): Promise<unknown>;
   activeTransaction?(): TransactionRequest | undefined;

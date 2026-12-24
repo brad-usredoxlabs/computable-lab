@@ -25,6 +25,7 @@ interface Context {
     raw: RecordStore;
     committed: RecordStore;
     store: RecordStore;
+    verifyProvisional?: () => void;
     phase: 'staging' | 'publishing' | 'closed';
     pending: Set<Promise<unknown>>;
     owners: Map<string, Promise<void>>;
@@ -159,6 +160,14 @@ export class RecordTransactions {
                 if(!result.success)throw new TransactionContractError('validation',result.error??'Could not save prepared records.');
             }
         }};
+    }
+    async stageProvisionalScope(scopeHash:string,content:string,verify:()=>void):Promise<void> {
+        const context=this.context.getStore();
+        if (!context || context.phase!=='staging' || context.verifyProvisional ||
+            !/^[a-f0-9]{64}$/.test(scopeHash) || !context.request.operationId.startsWith('provisional/'+scopeHash+'/'))
+            throw new TransactionContractError('forbidden','A scoped provisional decision is required.');
+        context.verifyProvisional=verify;
+        context.overlay.stageProvisionalScope(scopeHash,content);
     }
     async stageValue(request:TransactionRequest,value:unknown):Promise<void> {
         const context=this.context.getStore();
@@ -437,6 +446,7 @@ export class RecordTransactions {
                                     throw new TransactionContractError('forbidden', 'Committed authority denies ' + change.recordId);
                             }
                         }
+                        context.verifyProvisional?.();
                         for (const [path, hash] of context.seeds)
                             if (createHash('sha256').update(await readFile(path)).digest('hex') !== hash)
                                 throw new TransactionContractError('conflict', 'A seed source changed during staging.');

@@ -27,6 +27,16 @@ export class TransactionRepository implements RepoAdapter {
             deleteFile: options => { check(options.path); return checked(this.deleteFile(options)); },
         };
     }
+    /** Only the scoped host can replace the pinned working set. Never exposed by files(). */
+    stageProvisionalScope(scopeHash:string,content:string):void {
+        this.assertWritable();
+        const path='.computable/provisional/'+scopeHash+'.json';
+        if (!/^[a-f0-9]{64}$/.test(scopeHash) || !this.reads.has(path) || this.staged.has(path))
+            throw new TransactionContractError('conflict','Read the current provisional scope before staging.');
+        this.rawPaths.add(path);
+        this.staged.set(path,content);
+        this.onStage();
+    }
     async stageResult(path:string,content:string):Promise<void> {
         this.assertWritable();
         if (!/^\.computable\/operation-results\/TXN-[A-F0-9]+\.json$/.test(path) || await this.getFile(path))

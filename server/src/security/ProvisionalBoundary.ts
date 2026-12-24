@@ -10,8 +10,24 @@ export function marked(value: unknown): boolean {
   );
 }
 
+// Reserve only the exact working identity shape. A stripped envelope or a
+// bare reference must not turn a provisional input into an ordinary dependency.
+export const provisionalId = /^MAT-PROV-[A-F0-9]{64}$/;
+export function containsProvisionalId(value: unknown): boolean {
+  const seen = new Set<object>();
+  const pending = [value];
+  while (pending.length) {
+    const item = pending.pop();
+    if (typeof item === 'string' && provisionalId.test(item)) return true;
+    if (!item || typeof item !== 'object' || seen.has(item)) continue;
+    seen.add(item);
+    for (const child of Object.values(item)) pending.push(child);
+  }
+  return false;
+}
+
 export function restricted(record: RecordEnvelope): boolean {
-  return marked(record) || marked(record.payload);
+  return marked(record) || marked(record.payload) || provisionalId.test(record.recordId);
 }
 
 export function requireOrdinaryBatch(records: readonly RecordEnvelope[]): void {

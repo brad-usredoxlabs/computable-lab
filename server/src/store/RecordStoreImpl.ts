@@ -1,4 +1,4 @@
-import { designReadOnly, restricted } from '../security/ProvisionalBoundary.js';
+import { containsProvisionalId, designReadOnly, restricted } from '../security/ProvisionalBoundary.js';
 import { frozenKnowledgeRecord } from '../security/knowledgeDependencies.js';
 import type { RecordOperation } from '../transactions/recordOperation.js';
 import { RecordTransactions } from './RecordTransactions.js';
@@ -124,6 +124,10 @@ export class RecordStoreImpl implements RecordStore {
   prepareRecords<T>(prepare:(store:RecordStore)=>Promise<T>) {
     if (!this.transactions) throw new Error('Prepared record decisions require a Git repository.');
     return this.transactions.prepare(prepare);
+  }
+  stageProvisionalScope(scopeHash:string, content:string, verify:()=>void) {
+    if (!this.transactions || designReadOnly.getStore()) throw new Error('Provisional staging unavailable.');
+    return this.transactions.stageProvisionalScope(scopeHash,content,verify);
   }
   stageTransactionValue(request:TransactionRequest,value:unknown) {
     if (!this.transactions) throw new Error('Transaction results require a Git repository.');
@@ -689,6 +693,7 @@ export class RecordStoreImpl implements RecordStore {
   }
 
   async create(options: CreateRecordOptions): Promise<StoreResult> {
+    if (containsProvisionalId(options.envelope.payload)) return { success: false, error: 'Unresolved provisional dependency' };
     if (designReadOnly.getStore() || restricted(options.envelope)) return { success: false, error: 'Provisional writes are disabled' };
     if (this.transactions) {
       const scoped = this.transactions.current();
@@ -842,6 +847,7 @@ export class RecordStoreImpl implements RecordStore {
    * Update an existing record.
    */
   async update(options: UpdateRecordOptions): Promise<StoreResult> {
+    if (containsProvisionalId(options.envelope.payload)) return { success: false, error: 'Unresolved provisional dependency' };
     if (designReadOnly.getStore() || restricted(options.envelope)) return { success: false, error: 'Provisional writes are disabled' };
     if (this.transactions) {
       const scoped = this.transactions.current();

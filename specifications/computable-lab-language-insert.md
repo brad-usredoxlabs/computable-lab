@@ -1,6 +1,6 @@
 # CLL provisional records and record changes
 
-Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning is available. Later write and lifecycle operations are prospective. Existing CLL commands remain read-only with respect to laboratory records.
+Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning and a server-only provisional material writer are available. Permanent writes and later lifecycle operations are prospective. Existing CLL commands remain read-only with respect to laboratory records.
 
 ## Decision
 
@@ -49,7 +49,7 @@ Deny automatic creation of physical inventory, receipts, observations, grants, a
 
 **Exit test** — Exercise a permission matrix across authorized and unrelated users, designs, installations and record kinds. A forged payload or privileged initiating user cannot grant the agent permanent write access.
 
-**Phase 1 implementation** — `AuthorizationService.assessProvisional` checks a host-supplied grant against the installation, project, design, initiating user and generating agent. The shipped policy is disabled. Its configurable example limits are 25 material concepts per design and 168 hours of retention. Only `name` and `domain` are accepted. An eligible result contains an in-memory envelope with [versioned provenance](../schema/workflow/provisional-record.schema.yaml). Ordinary access, serialization and writes reject marked envelopes. [Permission tests](../server/src/security/ProvisionalRecords.test.ts) cover this boundary. Persistence awaits isolation and the scoped writer.
+**Phase 1 implementation** — `AuthorizationService.assessProvisional` checks a host-supplied grant against the installation, project, design, initiating user and generating agent. The shipped policy is disabled. Its configurable example limits are 25 material concepts per design and 168 hours of retention. Only `name` and `domain` are accepted. An eligible result contains an in-memory envelope with [versioned provenance](../schema/workflow/provisional-record.schema.yaml). Ordinary access, serialization and writes reject marked envelopes. [Permission tests](../server/src/security/ProvisionalRecords.test.ts) cover this boundary.
 
 ### 2. Enforce isolation before enabling writes
 
@@ -76,6 +76,15 @@ Implement the creation contract, grammar and read-only planning detailed below f
 Add a narrow host operation for an admitted provisional plan. Validate scope, allowed kind, fields, purpose, quota and referenced revisions at write time. Use the existing record transaction and provenance mechanisms. Deduplicate retries using a stable request key and payload digest scoped to the design. Return the original receipt on replay and reject key reuse with changed contents. Treat semantic similarity as a candidate for review. Never merge records by label alone. Support safe discard and expiry checks before enabling the first automatic write.
 
 **Exit test** — Concurrent retries create one provisional record, reload preserves it, the same label can represent two distinct origins, and all writes stay inside the authorized scope.
+
+**Phase 4 implementation** — [ProvisionalMaterialService](../server/src/cll/ProvisionalMaterialService.ts) is a trusted server operation. The shipped installation policy remains disabled. The host supplies the authenticated read actor, current design grant, permission revision, model and field sources, clock and a live check for design dependencies. Only a design session can write. The service does not register an HTTP route, CLI command or model tool.
+
+- `create` takes only a stable request key, CLL source and its checked offline revision. The service recomputes the plan and accepts exactly one complete provisional material objective. It verifies referenced record revisions and read access. A valid command cannot grant itself authority.
+- The transaction stores versioned material envelopes in `.computable/provisional/<scope digest>.json` under the same Git repository as ordinary records. The digest covers installation, project and design. Current user and agent restrictions apply within that design. The design file shares a commit with the operation result and transaction receipt. Ordinary record indexes receive no working rows. Nontransactional stores refuse the operation.
+- Retry with the same actor, design, key, source revision and claim provenance. Matching retries recover the original receipt. Reusing the key for changed content fails. A matching normalized label yields candidate IDs for review. Distinct requests retain separate identities.
+- `read` loads the working set through the Phase 2 design view. Expired entries are hidden and excluded from the quota. `discard` requires the exact record ID and revision, a fresh request key and no active design dependency. It removes the current entry while retaining Git history. A historical receipt does not establish current visibility or recreate a discarded record.
+
+[Embedded Git tests](../server/src/cll/ProvisionalMaterialService.test.ts) exercise concurrent writers, receipt recovery after reopening the store, grant revocation at publication, cross-design isolation, quota, expiry, protected dependencies and discard.
 
 ### 5. Connect DESIGN dependencies and Qwen
 
