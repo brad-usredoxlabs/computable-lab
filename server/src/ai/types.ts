@@ -407,6 +407,7 @@ export interface MaterialJourneyReturn {
 }
 
 export interface EditorContext {
+  activeTabKind?: string;
   draftDeck?: unknown;
   intendedUse?: string;
   [projectUse]?: { onDeck?:boolean; graphFallback?:import('./graphFallback.js').GraphFallback; planning?:import('../agent-runtime/ObjectiveLoop.js').ObjectivePrompt; examples?:()=>Promise<string>; projectId?:string; preview?:true; priorDesign?:import('../cll/chat.js').CllDesign; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };

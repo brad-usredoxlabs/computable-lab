@@ -381,3 +381,12 @@ it('keeps read labware as an input and refuses incorrect volume units in transfe
   const bad = await cllChat('/cll source DESIGN d USING transfer WITH volumeUl=5[mL];');
   expect(bad.cllDesign?.review.readiness.planning).toBe(false);
 });
+
+it('recognizes published layout operations without treating unrelated project edits as plate requests', async () => {
+  const { mentionsLayoutOperation } = await import('./chat.js');
+  expect(mentionsLayoutOperation('Do a serial dilution ?\nHere are the assumptions')).toBe(true);
+  expect(mentionsLayoutOperation('Design serial-dilutions')).toBe(true);
+  expect(mentionsLayoutOperation('Transfer between plates')).toBe(true);
+  expect(mentionsLayoutOperation('Transfer my project to another team')).toBe(false);
+  expect(mentionsLayoutOperation('Review our project hypothesis')).toBe(false);
+});

@@ -2637,11 +2637,16 @@ export function createAgentOrchestrator(
       const previewScope=context[projectUse];
       // An analysis request with existing labware can already use graph review.
       // New deck designs have no event graph or held draft to revise.
-      const designPreview=!!(previewScope?.preview && previewScope.projectId && onDeck &&
+      const newProjectPreview=!!(previewScope?.preview && previewScope.projectId &&
         (isDeckSurface(surface) || !context.labwares.length) &&
         !previewScope.priorDraft && !chatScope?.job?.held && !navigation && !isDocDiscussionTurn &&
         !nativeDialogue && forceDraftTool && !deterministicOnly && !context.attachedProtocol &&
         (!previewScope.current || ['explore','design'].includes(previewScope.current.intendedUse)));
+
+      const designPreview = newProjectPreview && (onDeck || (
+        surface === 'analysis' && context.activeTabKind === 'project-details' && !attachments?.length &&
+        (!!previewScope?.priorDesign || (await import('../cll/chat.js')).mentionsLayoutOperation(prompt))
+      ));
 
       const allowed = discoveryTools.map(t=>t.function.name).filter(name=>!toolFilter || toolFilter.includes(name));
       const capabilities = discovery && (allowed.includes(capabilityTool.function.name) || allowed.includes(describeTool.function.name))
@@ -2691,7 +2696,7 @@ export function createAgentOrchestrator(
       const cllDesign=designPreview && !explainObjective;
       if (cllDesign) {
         const {designContract}=await import('../cll/chat.js');
-        const contract={source:'CLL design contract',text:designContract()};
+        const contract={source:'CLL design contract',text:designContract(onDeck)};
         const evidence=userParts.filter(p=>['Accepted editor state','Objective','User request','Document library','Resolved context','Record facets','Run evidence','Original request','Scientist revisions','Paired answers'].includes(p.source));
         // Only the authorized task snapshot supplies prior CLL. Retain it on repair too.
         if (previewScope?.priorDesign) {

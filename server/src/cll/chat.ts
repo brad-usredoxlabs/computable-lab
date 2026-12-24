@@ -268,13 +268,29 @@ export async function modelProposal(args: Record<string, unknown>) {
   }
 }
 
-export function designContract() {
+// Project details also hosts discussion and record editing. Limit the design
+// contract to named layout operations, using the published operation IDs.
+export function mentionsLayoutOperation(prompt: string) {
+  const words = ' ' + prompt.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return [...installedContext(false).operations].some(([name, operation]) => {
+    if (!operation.layout) return false;
+    const phrase = name.replaceAll('_', ' ');
+    if (operation.layout === 'series' || name.includes('_')) {
+      return words.includes(' ' + phrase + ' ') || words.includes(' ' + phrase + 's ');
+    }
+    // A lone word like "transfer" can refer to an unrelated project task.
+    return words.includes(' ' + phrase + ' ') && /\b(?:wells?|plates?|labware)\b/.test(words);
+  });
+}
+
+export function designContract(onDeck = true) {
   const context = installedContext(false);
   const operations = Object.fromEntries(
     [...context.operations].map(([id, op]) => [id, Object.fromEntries([...op.args, ...op.constraints])]),
   );
   return [
-    'The deck is already open. For a combined navigation and design request, only submit the design. For a scientific design call agent_intent with intent cll_proposal and cll containing one DESIGN statement. The compiler reports missing decisions. Use ?name for unknowns. Keep stated constraints. Never invent a plate, amount or binding.',
+    onDeck ? 'The deck is already open.' : 'The project can display a proposed plate layout directly from Project Details.',
+    'For a combined navigation and design request, only submit the design. For a scientific design call agent_intent with intent cll_proposal and cll containing one DESIGN statement. The compiler reports missing decisions. Use ?name for unknowns. Keep stated constraints. Never invent a plate, amount or binding.',
     'DESIGN name USING operation FROM expression ON expression WITH field = expression, field = expression REQUIRE EACH item IN collection SATISFIES predicate AT milestone; End the statement with a semicolon. Omit unused clauses. For a column from a library use FROM column_of(library("name"), ?source_column). Use a bare identifier for the design name, as in DESIGN screening USING operation ON ?target WITH instrument = pipette(channels = ?channels); Double quote text literals only. A required state is a predicate, not an instruction to create it.',
     'Example of a per-position constraint: REQUIRE EACH well IN wells(?target) SATISFIES cell_count(well, "cell label") = ?count AT ?milestone',
     JSON.stringify({

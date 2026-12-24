@@ -152,7 +152,7 @@ it('offers CLL in ordinary editor chat and surfaces missing decisions without a 
   for(const call of [client.complete,executeTool,store.create,store.update,store.delete])expect(call).not.toHaveBeenCalled();
 });
 
-it('isolates project deck design from legacy instructions and retries a stale YAML reply in CLL only',async()=>{
+it.each(['analysis','event-editor'] as const)('isolates project design on %s and retries a stale YAML reply in CLL only',async(surface)=>{
  const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
  const {readFileSync}=await import('node:fs');
  const source=readFileSync(new URL('../../../examples/cll/screening.cll',import.meta.url),'utf8').split('EXPLAIN')[0]!.split('OPEN plate_layout;')[1]!.trim();
@@ -167,13 +167,14 @@ it('isolates project deck design from legacy instructions and retries a stale YA
  const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool},
    {model:'qwen-test',temperature:0,maxTokens:2048},{maxTurns:2,draftFlowMode:'preflight-llm'},{store:store as never});
  const examples=vi.fn(async()=> 'Submit event_shorthand YAML.');
- const result=await agent.run({context:{labwares:[],eventSummary:'',vocabPackId:'general',availableVerbs:['serial_dilution'],
-   [projectUse]:{projectId:'STU-DEMO',preview:true,onDeck:true,examples}},
-   surface:'event-editor',prompt:'Do a serial dilution left to right on the manual bench with an 8-channel pipette, RPMI and 30,000 HepG2 cells per well.',forceDraftTool:true});
+ const result=await agent.run({context:{labwares:[],eventSummary:'',vocabPackId:'general',availableVerbs:surface==='analysis'?[]:['serial_dilution'],
+   activeTabKind:surface==='analysis'?'project-details':'deck',[projectUse]:{projectId:'STU-DEMO',preview:true,onDeck:surface==='event-editor',examples}},
+   surface,prompt:'Do a serial dilution left to right on the manual bench with an 8-channel pipette, RPMI and 30,000 HepG2 cells per well.',forceDraftTool:true});
  expect(requests).toHaveLength(2);
  for(const req of requests){
   expect(JSON.stringify([req.messages,req.tools])).not.toMatch(/event_shorthand|intentId|scientist-intent YAML/);
   expect(req.messages.at(-1)?.content).toContain('cell_count');
+  expect(req.messages.at(-1)?.content).toContain(surface==='analysis'?'Project Details':'deck is already open');
   expect(req.messages.at(-1)?.content).toContain('30,000');
   expect(req.tools?.[0]?.function.parameters.properties).toMatchObject({cll:{type:'string'}});
  }
@@ -200,4 +201,29 @@ it('includes the task design source on revision without copying the compiler rep
   expect(message).toContain(source);
   expect(message).not.toContain('Permanent use blocked');
   expect(result.cllDesign?.statement.name).toBe('renamed');
+});
+
+it('delivers CLL decisions from Project Details through browser chat with no editor verbs', async () => {
+  const {recordHarness,create}=await import('../contracts/recordHarness.js');
+  const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js');
+  const {join}=await import('node:path');
+  const f=await recordHarness();
+  try {
+    const actor='USR-CONTRACT', id='STU-DETAILS';
+    const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'details',title:'Details'});
+    await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
+    const chat=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'));
+    const binding={endpoint:'browser' as const,scope:id,threadId:'details-design'};
+    const {client}=intentClient({intent:'cll_proposal',cll:'DESIGN draft USING serial_dilution FROM column_of(library("Collection"), ?source_column) ON ?plate WITH factor=?factor, points=?points, targetFormat=?format;'});
+    const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1});
+    const prompt='do a serial dilution ?  \nThe compounds come from a column of the Collection library.';
+    const result=await chat.run(actor,prompt,'analysis',{
+      labwares:[],availableVerbs:[],eventSummary:'',vocabPackId:'general',studyId:id,recordId:id,activeTabKind:'project-details',
+      journeyThread:{...binding,messageId:'first',originRoute:'/project/'+id}
+    },async(forward,_,context)=>agent.run({prompt,context:context!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    expect(result.cllDesign?.applied,result.error).toBe(false);
+    expect(result.clarificationRequests?.map(q=>q.cllDecision?.role)).toEqual(expect.arrayContaining(['source_column','factor','points','targetFormat']));
+    expect(result.shorthand).toBeUndefined();
+    expect((await chat.attach(actor,binding)).projection.delivery?.payload.result.cllDesign).toEqual(result.cllDesign);
+  } finally { await f.close(); }
 });
