@@ -55,6 +55,16 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'cll-record-change': {
+    async stage(ctx,_actor,intent,target){
+      if(!target)throw new Error('One reviewed record is required.');
+      const record=await ctx.store.get(target);
+      if(!record)throw new Error('Record unavailable.');
+      const result=await ctx.store.update({envelope:{...record,payload:{...record.payload as object,...intent.patch as object}},expectedSha:String(intent.expected)});
+      if(!result.success)throw new Error('Invalid or unavailable edit.');
+      return {recordId:target};
+    },project(projection){return projection}
+  },
   'sequence-library': {stage(ctx,actor,intent,_target,now){return stageSequenceLibrary(ctx,actor,intent,now)},project(projection){return projection}},
   'sequence-specificity':{stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
   'primer-design':{stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},

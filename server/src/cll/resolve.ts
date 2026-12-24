@@ -16,7 +16,7 @@ type Contract = {
   required: string[];
   constraints: Map<string, string>;
 };
-type Insert = Extract<Statement, { kind: 'insert' }>;
+type Insert = Extract<Statement, { kind: 'insert' | 'update' | 'retire' }>;
 export interface CreationContract {
   version: 1;
   owner: string;
@@ -35,6 +35,7 @@ export interface CreationContract {
   constraints: Record<string, { choices: string[] | null; minLength: number }>;
   contractRevision: string;
   adapterRevision: string;
+  changeRule?: { lifecycle: string; retireTo: string };
 }
 type Pins = { sourceDigest: string; semanticDigest: string };
 export interface ResolutionContext {
@@ -109,11 +110,12 @@ function compatible(expected: string, actual: string) {
 }
 function objective(node: Design | Insert, statement: number, context: ResolutionContext, pins?: Pins) {
   const creation =
-    node.kind === 'insert' ? (context.creations?.get(node.target.name) ?? unavailable(node.target)) : null;
-  if (node.kind === 'insert' && creation) {
+    node.kind !== 'design' ? (context.creations?.get(node.target.name) ?? unavailable(node.target)) : null;
+  if (node.kind !== 'design' && creation) {
+    if (node.kind !== 'insert' && !creation.changeRule) unavailable(node.target);
     if (node.provisional && !creation.provisional) unavailable(node.target);
     for (const field of node.columns)
-      if (!creation.fields.includes(field.name)) invalid(field, 'Undeclared or protected insert field.');
+      if (!creation.fields.includes(field.name)) invalid(field, 'Undeclared or protected record field.');
     for (const field of node.returning)
       if (!creation.returning.includes(field.name)) invalid(field, 'Field unavailable for RETURNING.');
   }
@@ -144,7 +146,12 @@ function objective(node: Design | Insert, statement: number, context: Resolution
   const contract: Contract = creation
     ? {
         args: new Map(creation.fields.map((key) => [key, 'text'])),
-        required: creation.required,
+        required:
+          node.kind === 'insert'
+            ? creation.required
+            : node.kind === 'design'
+              ? []
+              : node.columns.map((c) => c.name),
         constraints: new Map(),
       }
     : (context.operations.get(design.operation.name) ?? unavailable(design.operation));
@@ -461,8 +468,10 @@ export function resolveCll(
   pins?: Pins,
 ) {
   if (document.version !== '0.1') invalid(document, 'Unsupported CLL AST version.', 'CLL_UNSUPPORTED');
-  const declarations = document.statements.filter((s) => s.kind === 'design' || s.kind === 'insert');
-  if (declarations.length > 1 && declarations.some((s) => !s.name))
+  const declarations = document.statements.filter(
+    (s) => s.kind === 'design' || s.kind === 'insert' || s.kind === 'update' || s.kind === 'retire',
+  );
+  if (declarations.length > 1 && declarations.some((s) => !('name' in s) || !s.name))
     invalid(document, 'Use AS to name each insert in a multi-objective document.');
   const designs = new Map<string, ReturnType<typeof objective>>();
   let project: Reference | null = null;
@@ -489,6 +498,8 @@ export function resolveCll(
         navigation.push({ ...s, statement: i, applied: false });
         break;
       }
+      case 'update':
+      case 'retire':
       case 'insert':
       case 'design': {
         const key = s.name ?? String(i);
@@ -610,7 +621,7 @@ function planInsert(o: Objective, node: Insert) {
     const authored = inputs.get(field);
     const value =
       authored?.kind === 'unknown' ? answers.get(authored.value) : (authored ?? answers.get(field));
-    if (!authored && !contract.required.includes(field)) continue;
+    if (!authored && (node.kind !== 'insert' || !contract.required.includes(field))) continue;
     if (value?.kind === 'string') values.set(field, value.value);
     obligations.push({
       id: o.objective + '.field.' + field,
@@ -622,7 +633,7 @@ function planInsert(o: Objective, node: Insert) {
     });
   }
   const blockers = obligations.filter((item) => item.status === 'blocked');
-  const operation = node.provisional ? 'INSERT PROVISIONAL' : 'INSERT';
+  const operation = node.kind.toUpperCase() + (node.provisional ? ' PROVISIONAL' : '');
   return {
     version: 1,
     objective: o.objective,
@@ -635,8 +646,18 @@ function planInsert(o: Objective, node: Insert) {
     pins: { ...o.pins, contract: contract.contractRevision, adapter: contract.adapterRevision },
     supplied: Object.fromEntries(values),
     defaults: [],
-    generated: contract.generated,
-    projectedEffects: [{ kind: 'create', type: node.target.name, identity: 'pending-host' }],
+    change:
+      node.kind === 'insert'
+        ? null
+        : { record: node.record, expected: node.expected, rule: contract.changeRule! },
+    generated: node.kind === 'insert' ? contract.generated : [],
+    projectedEffects: [
+      {
+        kind: node.kind === 'insert' ? 'create' : node.kind,
+        type: node.target.name,
+        identity: node.kind === 'insert' ? 'pending-host' : node.record.value,
+      },
+    ],
     linkedWrites: 'requires-native-review',
     referenceChecks: [],
     actor: null,
@@ -654,11 +675,11 @@ function planInsert(o: Objective, node: Insert) {
     authorization: 'not-evaluated',
     gates: [
       node.provisional ? 'authenticated-design-grant' : 'biologist-approval',
-      'scoped-duplicate-check',
+      ...(node.kind === 'insert' ? ['scoped-duplicate-check'] : ['expected-revision', 'lifecycle-check']),
       'native-validation',
-      ...(contract.physical ? ['physical-attestation'] : []),
+      ...(contract.physical && node.kind === 'insert' ? ['physical-attestation'] : []),
     ],
-    adapter: contract.adapter,
+    adapter: node.kind === 'insert' ? contract.adapter : 'cll-record-change',
     owner: contract.owner,
     journey: contract.journey,
     lint: contract.lint,
@@ -684,7 +705,7 @@ function planInsert(o: Objective, node: Insert) {
 
 // A logical mapping is not evidence that an event actually carries the field.
 function logicalPlan(o: Objective) {
-  if (o.design.kind === 'insert') return planInsert(o, o.design);
+  if (o.design.kind !== 'design') return planInsert(o, o.design);
   const contract = o.previewContract;
   const operation = o.design.operation.name;
   const action: Record<string, string | number> = { action: operation };

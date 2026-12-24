@@ -346,6 +346,44 @@ function parse(source: string) {
   function statement(): Statement {
     const from = start();
     if (word('INSERT', true)) return insert(from);
+    const change = ['UPDATE', 'RETIRE'].find((t) => word(t, true));
+    if (change) {
+      const provisional = word('PROVISIONAL', true);
+      const type = take('name');
+      const target = { name: type.raw, span: type.span };
+      const record = reference();
+      word('EXPECT');
+      word('REVISION');
+      const expected = JSON.parse(take('string').raw);
+      if (!expected.trim() || !record.value.trim())
+        throw new CllSyntaxError(source, current(), [], 'A target and revision are required');
+      const columns: { name: string; span: Span }[] = [];
+      const values: Expression[] = [];
+      if (change === 'UPDATE') {
+        word('SET');
+        do {
+          const key = take('name');
+          if (columns.some((c) => c.name === key.raw))
+            throw new CllSyntaxError(source, key, [], 'Duplicate field', 'CLL_DUPLICATE');
+          columns.push({ name: key.raw, span: key.span });
+          take('=');
+          values.push(expression());
+        } while (eat(','));
+      }
+      const alias = eat('AS') ? name() : null;
+      return {
+        kind: change === 'UPDATE' ? 'update' : 'retire',
+        target,
+        record,
+        expected,
+        columns,
+        values,
+        name: alias,
+        provisional,
+        returning: [],
+        span: span(from),
+      };
+    }
     if (is('SELECT')) return select();
     if (is('DESIGN')) return design();
     if (eat('USE')) {
@@ -371,11 +409,14 @@ function parse(source: string) {
     if (is('SHOW')) {
       take('SHOW');
       const extra = ['PROVISIONAL', 'DEPENDENCIES', 'CHANGES'].find((t) => word(t, true));
-      const topic = extra ?? take('TYPES', 'OPERATIONS', ...declarationTopics, ...referenceTopics).kind;
+      const history = !extra && word('HISTORY', true);
+      const topic = history
+        ? 'HISTORY'
+        : (extra ?? take('TYPES', 'OPERATIONS', ...declarationTopics, ...referenceTopics).kind);
       const target =
         extra || declarationTopics.includes(topic)
           ? (take('FOR'), name())
-          : referenceTopics.includes(topic)
+          : history || referenceTopics.includes(topic)
             ? (take('OF'), reference())
             : null;
       return { kind: 'inspect', command: 'SHOW', topic, target, span: span(from) };

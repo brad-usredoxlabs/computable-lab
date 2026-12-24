@@ -57,6 +57,16 @@ adapters:
     chatTask:
       proposalField: protocolMethodProposal
       matchFields: [operation, runId, methodId]
+  cll-record-change:
+    domain: registry-records
+    operations: [UPDATE, RETIRE]
+    kinds:
+      equipment: { lifecycle: registry-ops, retireTo: archived }
+      material: { lifecycle: lab-vocabulary-control, retireTo: deprecated }
+    projection: {}
+    allowUpdates: true
+    captureRevisionsOnUpdate: true
+    humanReviewedCreate: true
   local-record-creation:
     domain: materials
     operations: [create-local-record]

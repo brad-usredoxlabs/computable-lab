@@ -138,3 +138,18 @@ it('requires attestation, then a separate approval of the displayed review', asy
   await screen.findByText('Record committed');
   expect(JSON.parse(String(api.mock.calls[2][1]?.body))).toEqual({ ...review, decision: 'approve' });
 });
+
+it('looks up authorized history without preparing a write and clears it on edit', async () => {
+  render(<CllAuthor />);
+  fireEvent.change(screen.getByLabelText(/Profile/), { target: { value: 'host' } });
+  const source = 'SHOW HISTORY OF @"EQP-X";';
+  const input = screen.getByLabelText('CLL source');
+  fireEvent.change(input, { target: { value: source } });
+  api.mockResolvedValueOnce({ revision: 'reader-revision', history: [] });
+  fireEvent.click(screen.getByText('Show record history'));
+  await screen.findByText(/reader-revision/);
+  expect(api.mock.calls.map((c) => c[0])).toEqual(['/cll/review/history']);
+  expect(JSON.parse(String(api.mock.calls[0][1]?.body))).toEqual({ source });
+  fireEvent.change(input, { target: { value: '' } });
+  expect(screen.queryByText(/reader-revision/)).toBeNull();
+});

@@ -5,6 +5,8 @@ import { request } from '../shared/api/client';
 type Candidate = { recordId: string; revision: string; compatible: boolean };
 type Review = {
   actor: string;
+  operation?: string;
+  diff?: { field: string; before: string | null; after: string }[];
   writes: { payload: Record<string, string> }[];
   installation: string;
   review: Record<string, unknown>;
@@ -64,28 +66,56 @@ export function InsertReview({ source, revision, physical, busy, revise }: Props
         <>
           <p>
             Reviewing as {review.actor} on installation {review.installation.slice(0, 12)}. Approval covers
-            only the listed record and ownership.
+            only the changes shown below.
           </p>
-          {review.writes.map((write, i) => (
-            <table key={i}>
-              <caption>Proposed record</caption>
+          {review.diff && (
+            <table>
+              <caption>{review.operation} · proposed changes</caption>
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>Before</th>
+                  <th>After</th>
+                </tr>
+              </thead>
               <tbody>
-                {Object.entries(write.payload).map(([field, value]) => (
-                  <tr key={field}>
-                    <th scope="row">{field}</th>
-                    <td>{String(value)}</td>
+                {review.diff.map((item) => (
+                  <tr key={item.field}>
+                    <th scope="row">{item.field}</th>
+                    <td>{item.before ?? 'Absent'}</td>
+                    <td>{item.after}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          ))}
+          )}
+          {!review.diff &&
+            review.writes.map((write, i) => (
+              <table key={i}>
+                <caption>Proposed record</caption>
+                <tbody>
+                  {Object.entries(write.payload).map(([field, value]) => (
+                    <tr key={field}>
+                      <th scope="row">{field}</th>
+                      <td>{String(value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
           <details>
             <summary>Full review, dependencies and ownership</summary>
             <pre>{JSON.stringify(review, null, 2)}</pre>
           </details>
           {review.canApprove ? (
             <button onClick={() => void submit('approve')}>
-              {review.status === 'accepted' ? 'Recover receipt' : 'Approve creation of one record'}
+              {review.status === 'accepted'
+                ? 'Recover receipt'
+                : review.operation === 'UPDATE'
+                  ? 'Approve update'
+                  : review.operation === 'RETIRE'
+                    ? 'Approve retirement'
+                    : 'Approve creation of one record'}
             </button>
           ) : (
             <p>Possible duplicate. Check the existing record before proceeding.</p>
@@ -103,7 +133,7 @@ export function InsertReview({ source, revision, physical, busy, revise }: Props
         </>
       ) : (
         <>
-          <p>Preparing a review saves a draft. A separate approval creates the permanent record.</p>
+          <p>Preparing a review saves a draft. A separate approval applies the change.</p>
           {physical && (
             <label>
               <input type="checkbox" checked={attested} onChange={(e) => setAttested(e.target.checked)} />I

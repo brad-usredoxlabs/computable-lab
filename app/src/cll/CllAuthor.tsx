@@ -39,6 +39,18 @@ export function CllAuthor() {
   const [name, setName] = useState('experiment');
   const [fields, setFields] = useState<Fields>({});
   const [requirements, setRequirements] = useState<Fields[]>([]);
+  const [history, setHistory] = useState<unknown>();
+  async function inspectHistory() {
+    clear();
+    setBusy(true);
+    try {
+      setHistory(await request('/cll/review/history', { method: 'POST', body: JSON.stringify({ source }) }));
+    } catch {
+      setError('Use SHOW HISTORY OF @"record-id"; for a readable material or equipment record.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -52,6 +64,7 @@ export function CllAuthor() {
   const decision = decisions[Number(choice)];
   function clear() {
     setDraft(undefined);
+    setHistory(undefined);
     setError('');
     setChoice('');
     setAnswer('');
@@ -360,6 +373,12 @@ export function CllAuthor() {
             {mode === 'model' ? 'Request AI draft' : 'Inspect plan'}
           </button>
         </section>
+        {profile === 'host' && mode === 'source' && (
+          <button disabled={!source.trim()} onClick={() => void inspectHistory()}>
+            Show record history
+          </button>
+        )}
+        {history !== undefined && <pre>{JSON.stringify(history, null, 2)}</pre>}
         {busy && <p role="status">Working…</p>}
         {error && <p role="alert">{error}</p>}
         {draft && (
@@ -370,12 +389,12 @@ export function CllAuthor() {
               draft.report.results.length === 1 &&
               draft.report.results.map((r) => {
                 const { plan } = r.entries as { plan: { operation: string; ready: boolean; target: string } };
-                return plan.operation === 'INSERT' && plan.ready ? (
+                return ['INSERT', 'UPDATE', 'RETIRE'].includes(plan.operation) && plan.ready ? (
                   <InsertReview
                     key={draft.report.revision}
                     source={draft.report.source}
                     revision={draft.report.revision}
-                    physical={plan.target === 'equipment'}
+                    physical={plan.operation === 'INSERT' && plan.target === 'equipment'}
                     busy={setBusy}
                     revise={() => {
                       setSource(draft.report.source);

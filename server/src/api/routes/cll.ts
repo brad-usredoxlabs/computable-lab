@@ -14,7 +14,7 @@ export function registerCllRoutes(
   host?: AppContext,
 ) {
   if (host)
-    for (const action of ['prepare', 'decide'] as const) {
+    for (const action of ['prepare', 'decide', 'history'] as const) {
       app.post('/cll/review/' + action, { bodyLimit: 256 * 1024 }, async (req, reply) => {
         reply.header('Cache-Control', 'no-store');
         const actor = await identity(req);
@@ -26,14 +26,12 @@ export function registerCllRoutes(
             return reply.code(403).send({ message: 'Review identity changed.' });
           return result;
         } catch {
-          return reply
-            .code(409)
-            .send({
-              message:
-                action === 'prepare'
-                  ? 'Review unavailable. Check the proposal, access and attestation.'
-                  : 'Unable to confirm this decision. Retry the same review to recover a saved result, or inspect the current proposal.',
-            });
+          return reply.code(409).send({
+            message:
+              action === 'prepare'
+                ? 'Review unavailable. Check the proposal, access and attestation.'
+                : 'Unable to confirm this decision. Retry the same review to recover a saved result, or inspect the current proposal.',
+          });
         }
       });
     }

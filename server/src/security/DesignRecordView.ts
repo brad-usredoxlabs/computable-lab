@@ -112,7 +112,9 @@ export class DesignRecordView {
           scopeKeys.some((k) => meta[k] !== access[k]) ||
           meta.policyRevision !== policyRevision ||
           !(Date.parse(meta.createdAt) <= now.getTime() && now.getTime() < Date.parse(meta.expiresAt)) ||
-          Date.parse(meta.expiresAt) - Date.parse(meta.createdAt) !==
+          Date.parse(meta.renewedAt ?? meta.createdAt) < Date.parse(meta.createdAt) ||
+          Date.parse(meta.renewedAt ?? meta.createdAt) > now.getTime() ||
+          Date.parse(meta.expiresAt) - Date.parse(meta.renewedAt ?? meta.createdAt) !==
             config.material.retentionHours * 3600000 ||
           record.schemaId !== 'https://computable-lab.com/schema/computable-lab/material.schema.yaml' ||
           payload.id !== id ||

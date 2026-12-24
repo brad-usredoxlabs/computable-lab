@@ -1,6 +1,6 @@
 # CLL provisional records and record changes
 
-Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning, scoped working material concepts and authenticated native review for permanent material and equipment creation are available. CLL text and console commands remain read-only with respect to laboratory records. UPDATE and later lifecycle operations are prospective.
+Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning, scoped working material concepts and authenticated native review for permanent material and equipment creation are available. CLL text and console commands remain read-only with respect to laboratory records. Single-record UPDATE, RETIRE and authorized history are available for material and equipment.
 
 ## Decision
 
@@ -134,6 +134,20 @@ Deliver `SHOW HISTORY OF @record` and single-target `UPDATE` with an expected re
 Make expiry a lab policy. Start with automatic exclusion of expired provisional records, then archive abandoned revisions under the applicable retention policy. Enforce expiry on access even when cleanup is delayed. Warn about dependencies, support authorized renewal and preserve pinned evidence and legal holds. Never cascade expiration into permanent records. Recheck expiry on promotion. Log cleanup decisions. Do not choose a universal lifetime before deployment policy is defined.
 
 **Exit test** — Use a controlled clock to test expiration, open designs, holds, renewal, lost access, stale edits and simultaneous promotion and cleanup. Historical evidence remains reproducible under authorization.
+
+**Phase 7 implementation** — In the authenticated source editor at `/cll/author`, enter the history statement and select **Show record history**. Use the returned revision as the expected revision for one change. Submit each statement separately. Refresh history after approval.
+
+```sql
+SHOW HISTORY OF @"EQP-X";
+UPDATE equipment @"EQP-X" EXPECT REVISION "current-token" SET name = "Reader B";
+RETIRE equipment @"EQP-X" EXPECT REVISION "new-token";
+```
+
+The CLI can inspect fixture history and stage proposals. For live changes use **Inspect plan**, **Prepare review** and the explicit approval control. The review displays the field diff. Another edit invalidates pending approval. History requires read access and covers the current payload and retained revision snapshots. The [adapter configuration](../config/drafting/adapters.yaml) selects the lifecycle and retirement destination. Equipment moves to archived and material to deprecated only where the lifecycle permits that transition. Retirement preserves the record.
+
+The trusted design host can submit `UPDATE PROVISIONAL material @"MAT-X" EXPECT REVISION "current-token" SET name = "Trial medium";` to [ProvisionalMaterialService](../server/src/cll/ProvisionalMaterialService.ts). A permanent source produces a scoped variation pinned to its original revision. Editing an existing scoped concept requires field provenance and host protection of prior answers. Scientist-confirmed fields stay protected. `RETIRE PROVISIONAL` uses guarded discard.
+
+Expiry applies on access. The installation supplies retention hours, renewal permission, dependency and hold information, and the delay before archival. The host invokes cleanup on its own schedule. Without retention information, automatic archival and renewal are unavailable. Renewal requires a still-active revision. Cleanup preserves records in use, open designs, pinned evidence and holds. Scoped history retains previous revisions and transaction IDs under authorization. No background job or default lifetime is enabled by this phase.
 
 ### 8. Qualify and expand
 

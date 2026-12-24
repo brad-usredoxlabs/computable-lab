@@ -20,6 +20,8 @@ export interface ProvisionalMetadata extends Scope {
   modelRevision: string;
   policyRevision: string;
   createdAt: string;
+  variationOf?: { recordId: string; revision: string };
+  renewedAt?: string;
   expiresAt: string;
   claims: Record<Field, Source & { standing: 'unverified' }>;
 }

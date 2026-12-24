@@ -234,7 +234,7 @@ export class FormDraftService {
     // commit SHAs and the capture stamp re-mints per compile, so neither is a
     // scientific review input (source content is pinned by `reads`).
     const reviewRecord=(record:RecordEnvelope)=>{const copy=structuredClone(record);delete copy.meta;if(object(copy.payload).kind==='record-revision')delete (copy.payload as Record<string,unknown>).createdAt;return copy;};
-    const reviewIdentity={...stable,writes:stable.writes.map(reviewRecord),...(stable.updates?{updates:stable.updates.map(reviewRecord)}:{})};
+    const reviewIdentity={...stable,...(draft.input.adapter==='cll-record-change'?{evidence:draft.input.userRequest}:{}),writes:stable.writes.map(reviewRecord),...(stable.updates?{updates:stable.updates.map(reviewRecord)}:{})};
     return {...compilation!,draftId:draft.id,revision:draft.revision,reviewHash:contentHash(reviewIdentity),canAccept,projection,writes:stable.writes,reads:stable.reads,result,trace:pipeline.pass_statuses,...updates};
   }
   async accept(raw: unknown): Promise<Record<string,unknown>> {
@@ -334,7 +334,7 @@ export class FormDraftService {
       const compiled=await this.evaluate(draft,adapter,new Set(draft.compiled.writes.filter(w=>!baselines.has(w.recordId)).map(w=>w.recordId)),baselines);
       const semantic=(value:CompiledDraft)=>{const clean=(record:RecordEnvelope)=>{const copy=structuredClone(record);delete copy.meta;if(object(copy.payload).kind==='record-revision')delete (copy.payload as Record<string,unknown>).createdAt;return copy;};return contentHash({intent:value.normalizedIntent?.payload,projection:value.projection,writes:value.writes.map(clean),reads:value.reads,policy:value.policy,result:value.result,diagnostics:value.diagnostics,...(value.updates?{updates:value.updates.map(clean)}:{})});};
       if(!compiled.canAccept || compiled.reviewHash!==body.reviewHash && !(draft.status==='incomplete'&&semantic(compiled)===semantic(draft.compiled))) throw new DraftError('Draft or policy changed. Recompile and review before accepting.',409);
-      const insert = draft.input.adapter==='local-record-creation' && String(draft.input.intent.requestId).startsWith('cll-insert/');
+      const insert = draft.input.adapter==='cll-record-change' || draft.input.adapter==='local-record-creation' && String(draft.input.intent.requestId).startsWith('cll-insert/');
       if (insert) {
         if (!this.insertGuard) throw new DraftError('Use the authenticated CLL review to approve this insert.',403);
         await this.insertGuard(draft.input,compiled);

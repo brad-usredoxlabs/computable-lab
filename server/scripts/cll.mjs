@@ -29,7 +29,7 @@ const usage = `CLL 0.1 — offline authoring
 
 Use - for stdin. Query supports SHOW TYPES, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
 Use query --fixture for SELECT, DEFINE VIEW, SHOW FACTS or ASSUMPTIONS FOR name,
-and SHOW LINEAGE, COMPOSITION or PROVENANCE OF @alias on synthetic data. No records are resolved or changed.`;
+and SHOW HISTORY, LINEAGE, COMPOSITION or PROVENANCE OF @alias on synthetic data. No records are resolved or changed.`;
 
 class UsageError extends Error {}
 function options() {
@@ -245,7 +245,14 @@ function printInspection(result, source) {
   if (topic === 'PLAN') {
     const { plan, artifact } = entries;
     if (plan.purpose === 'record-proposal') {
-      console.log(plan.operation, 'INTO', plan.target, '· plan only · no record created');
+      console.log(
+        plan.operation,
+        plan.change ? '' : 'INTO',
+        plan.target,
+        plan.change ? '· plan only · no changes applied' : '· plan only · no record created',
+      );
+      if (plan.change)
+        console.log('Target', plan.change.record.value, 'expected revision', plan.change.expected);
       for (const item of plan.obligations)
         console.log(item.field, item.status, JSON.stringify(plan.supplied[item.field]) ?? item.reason);
       for (const field of plan.returning) console.log('RETURNING', field.name, field.status);

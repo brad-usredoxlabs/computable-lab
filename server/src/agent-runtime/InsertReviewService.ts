@@ -1,3 +1,6 @@
+import { checkLifecycleTransition } from '../lifecycle/lifecycleMiddleware.js';
+import { parseCll } from '../cll/index.js';
+import { RecordRevisionReader } from '../revisions/RecordRevisionService.js';
 import { z } from 'zod';
 import type { AppContext } from '../server.js';
 import { contentHash, object, token } from '../revisions/RecordRevisionService.js';
@@ -53,7 +56,8 @@ async function planFor(request: Request) {
   if (
     !plan ||
     !('supplied' in plan) ||
-    plan.operation !== 'INSERT' ||
+    !['INSERT', 'UPDATE', 'RETIRE'].includes(plan.operation) ||
+    (plan.change && plan.change.record.form !== 'key') ||
     !plan.ready ||
     report.results.length !== 1 ||
     report.document.revision !== request.revision ||
@@ -61,7 +65,7 @@ async function planFor(request: Request) {
     report.results[0]!.projectBinding ||
     report.diagnostics.length ||
     !['equipment', 'material'].includes(plan.target) ||
-    plan.adapter !== 'local-record-creation'
+    plan.adapter !== (plan.change ? 'cll-record-change' : 'local-record-creation')
   )
     refuse();
   if (request.attested !== plan.gates.includes('physical-attestation'))
@@ -115,7 +119,106 @@ export class InsertReviewService {
         refuse();
     }
   }
+  async history(raw: unknown) {
+    const { source } = z
+      .object({ source: z.string().max(65536) })
+      .strict()
+      .parse(raw);
+    const statements = parseCll(source).statements;
+    const stmt = statements[0];
+    if (
+      statements.length !== 1 ||
+      stmt?.kind !== 'inspect' ||
+      stmt.topic !== 'HISTORY' ||
+      !stmt.target ||
+      typeof stmt.target === 'string' ||
+      stmt.target.form !== 'key'
+    )
+      refuse();
+    const id = stmt.target.value;
+    const read = async () => {
+      const record = await this.ctx.store.get(id);
+      if (
+        !record ||
+        !['material', 'equipment'].includes(String(object(record.payload).kind)) ||
+        !(await this.ctx.authorizationService.canAccess(this.actor, 'read', record)) ||
+        (await this.currentActor()) !== this.actor
+      )
+        refuse();
+      return record;
+    };
+    const current = await read();
+    const reader = new RecordRevisionReader(this.ctx.store);
+    const history = [];
+    for (const r of await reader.list(id)) {
+      const { payload: p } = await reader.read({ id: r.recordId }, id);
+      if (p.sourceSchemaId !== current.schemaId) refuse();
+      history.push({
+        revision: p.sourceToken ?? p.contentHash,
+        hash: p.contentHash,
+        actor: p.createdBy,
+        at: p.createdAt,
+        reason: p.purpose,
+        snapshot: p.snapshot,
+      });
+    }
+    if (token(await read()) !== token(current)) refuse();
+    return {
+      recordId: id,
+      revision: token(current),
+      current: current.payload,
+      history: history.sort((a, b) => a.at.localeCompare(b.at)),
+    };
+  }
+  private async edit(plan: Plan) {
+    const change = plan.change ?? refuse();
+    const record = await this.ctx.store.get(change.record.value);
+    if (
+      !record ||
+      record.schemaId !== plan.schemaId ||
+      token(record) !== change.expected ||
+      !(await this.ctx.authorizationService.canAccess(this.actor, 'read', record)) ||
+      !(await this.ctx.authorizationService.canAccess(this.actor, 'write', record))
+    )
+      refuse();
+    const before = object(record.payload);
+    const lifecycleId = change.rule.lifecycle;
+    const engine = this.ctx.lifecycleEngine;
+    const state = String(
+      before.state ?? engine?.specFor(lifecycleId)?.states.find((s) => s.initial)?.id ?? '',
+    );
+    if (
+      (before.lifecycleId && before.lifecycleId !== lifecycleId) ||
+      ((before.state || before.lifecycleId) && !engine?.isLoaded(lifecycleId)) ||
+      engine?.terminalStates(lifecycleId)?.has(state) ||
+      engine?.contentLockedStates(lifecycleId)?.has(state)
+    )
+      refuse();
+    const patch: Record<string, string> = { ...plan.supplied };
+    if (plan.operation === 'RETIRE') {
+      if (!engine?.isLoaded(lifecycleId) || !state) refuse();
+      patch.lifecycleId = lifecycleId;
+      patch.state = change.rule.retireTo;
+      const settings = this.ctx.policyBundleService.resolveSettings(
+        this.ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX',
+      );
+      const check = checkLifecycleTransition(engine, {
+        actorId: this.actor,
+        actorRoles: await new RoleResolver(this.ctx.store).rolesFor(this.actor, lifecycleId),
+        enforceTransitionRoles: settings.enforceTransitionRoles === 'deny',
+        previousPayload: { ...before, lifecycleId, state },
+        nextPayload: { ...before, ...patch },
+      });
+      if (!check.allowed || !check.transition) refuse();
+    }
+    const diff = Object.entries(patch)
+      .filter(([field, value]) => before[field] !== value)
+      .map(([field, value]) => ({ field, before: before[field] ?? null, after: value }));
+    if (!diff.length) refuse();
+    return { patch, diff, record };
+  }
   private async duplicates(plan: Plan) {
+    if (plan.change) return [];
     const keys = plan.duplicates.keys.every((k) => plan.supplied[k]) ? plan.duplicates.keys : ['name'];
     const norm = (x: unknown) =>
       String(x ?? '')
@@ -143,7 +246,8 @@ export class InsertReviewService {
     const origin = await this.promotion?.();
     if (
       origin &&
-      (plan.target !== 'material' ||
+      (plan.change ||
+        plan.target !== 'material' ||
         origin.name !== plan.supplied.name ||
         origin.domain !== plan.supplied.domain)
     )
@@ -158,6 +262,22 @@ export class InsertReviewService {
   }
   private verify(plan: Plan, compiled: CompiledDraft) {
     const w = compiled.writes[0];
+    if (plan.change) {
+      const baseline = compiled.updates?.[0];
+      if (
+        !compiled.canAccept ||
+        !baseline ||
+        compiled.updates?.length !== 1 ||
+        compiled.writes.length !== 1 ||
+        !w ||
+        w.recordId !== plan.change.record.value ||
+        w.schemaId !== plan.schemaId ||
+        baseline.recordId !== w.recordId ||
+        token(baseline) !== plan.change.expected
+      )
+        refuse();
+      return w;
+    }
     if (
       !compiled.canAccept ||
       compiled.updates?.length ||
@@ -179,13 +299,30 @@ export class InsertReviewService {
       plan.target === 'equipment'
         ? new EquipmentCreationTaskService(this.ctx, this.ctx.workspaceRoot, this.actor)
         : new LocalCreationTaskService(this.ctx, this.ctx.workspaceRoot, this.actor);
-    const compiled = await owner.prepareInsert(
-      plan.target,
-      plan.supplied,
-      request.attested,
-      evidence,
-      'cll/' + request.requestKey,
-    );
+    const edit = plan.change ? await this.edit(plan) : null;
+    const compiled =
+      edit && plan.change
+        ? await new FormDraftService(this.ctx, this.actor).compile(
+            {
+              adapter: 'cll-record-change',
+              userRequest: evidence,
+              target: { recordId: edit.record.recordId, expectedSha: plan.change.expected },
+              intent: {
+                operation: plan.operation,
+                patch: edit.patch,
+                expected: plan.change.expected,
+                requestId: 'cll-insert/' + contentHash(evidence),
+              },
+            },
+            'cll/' + request.requestKey,
+          )
+        : await owner.prepareInsert(
+            plan.target,
+            plan.supplied,
+            request.attested,
+            evidence,
+            'cll/' + request.requestKey,
+          );
     const prior = await new FormDraftService(this.ctx, this.actor).get(compiled.draftId);
     if (prior.input.userRequest !== evidence || prior.status === 'rejected') refuse();
     const write = this.verify(plan, compiled);
@@ -196,8 +333,11 @@ export class InsertReviewService {
       installation,
       origin,
       source: request.source,
+      operation: plan.operation,
+      diff: edit?.diff,
       graph: {
-        creates: [write.recordId],
+        creates: edit ? [] : [write.recordId],
+        updates: edit ? [write.recordId] : [],
         references: Object.entries(compiled.reads).map(([id, revision]) => ({ id, revision })),
         rebind: origin
           ? [
@@ -220,7 +360,7 @@ export class InsertReviewService {
       },
       writes: [write],
       dependencies: compiled.reads,
-      ownership: { recordId: write.recordId, owner: this.actor },
+      ownership: edit ? 'unchanged' : { recordId: write.recordId, owner: this.actor },
       duplicates,
       physicalAttestation: request.attested,
       returning: plan.returning,
@@ -266,11 +406,18 @@ export class InsertReviewService {
     const guarded = new FormDraftService(this.ctx, this.actor, undefined, async (input, compiled) => {
       const live = await planFor(request);
       await this.authority(live);
+      const edit = live.change ? await this.edit(live) : null;
+      if (
+        edit &&
+        (input.adapter !== 'cll-record-change' ||
+          contentHash({ ...object(edit.record.payload), ...edit.patch }) !== contentHash(write.payload))
+      )
+        refuse();
       if (
         input.userRequest !== evidence ||
         (await this.evidence(request, live)) !== evidence ||
         this.verify(live, compiled).recordId !== write.recordId ||
-        (await this.ctx.store.get(write.recordId)) ||
+        (!edit && (await this.ctx.store.get(write.recordId))) ||
         (await this.duplicates(live)).length
       )
         refuse();

@@ -1208,3 +1208,14 @@ test('console hands a complete insert to the native review as a private file onl
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('single-target edits pin revisions, reject protected fields and keep history read-only', () => {
+  const change = 'UPDATE material @"MAT-X" EXPECT REVISION "v1" SET name = "Medium", domain = "media";';
+  roundtrip(change);
+  roundtrip('RETIRE equipment @"EQP-X" EXPECT REVISION "v2";');
+  assert.equal(resolve(change).objectives[0].design.expected, 'v1');
+  assert.throws(() => resolve(change.replace('name =', 'id =')));
+  assert.throws(() => resolve(change.replace('name =', 'domain =')));
+  assert.throws(() => resolve(change.replace('EXPECT REVISION "v1"', '')));
+  assert.match(run(['query', '--fixture', 'SHOW HISTORY OF @material;']).stdout, /derived-1/);
+});

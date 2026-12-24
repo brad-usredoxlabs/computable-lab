@@ -85,8 +85,20 @@ export function creationContracts(
         policy?.[type]?.promotionAdapter === rule.owner &&
         policy[type].scope === 'design' &&
         rule.fields.every((key) => policy[type].fields.includes(key));
+      const edits = adapters['cll-record-change'];
+      const kind = edits?.kinds?.[type];
+      const changeRule =
+        edits?.allowUpdates === true &&
+        edits.captureRevisionsOnUpdate === true &&
+        edits.humanReviewedCreate === true &&
+        ['UPDATE', 'RETIRE'].every((op) => edits.operations?.includes(op)) &&
+        typeof kind?.lifecycle === 'string' &&
+        typeof kind.retireTo === 'string'
+          ? { lifecycle: kind.lifecycle, retireTo: kind.retireTo }
+          : undefined;
       result.set(type, {
         ...rule,
+        ...(changeRule ? { changeRule } : {}),
         provisional,
         required,
         schemaId: schema.$id,
@@ -98,7 +110,7 @@ export function creationContracts(
           ]),
         ),
         contractRevision: digest(JSON.stringify([rule, schema, lint, policy?.[type]])),
-        adapterRevision: digest(JSON.stringify([owner, adapter, component])),
+        adapterRevision: digest(JSON.stringify([owner, adapter, component, edits])),
       });
     } catch {
       continue;

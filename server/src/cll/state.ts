@@ -334,7 +334,10 @@ export function stateReader(publication: StatePublication): StateReader {
           };
         });
       }
-      if (topic === 'LINEAGE' || topic === 'PROVENANCE') {
+      if (topic === 'HISTORY') {
+        charge();
+        entries.push({ ...identity(root), current: true });
+      } else if (topic === 'LINEAGE' || topic === 'PROVENANCE') {
         if (root.kind === 'material-instance' || root.kind === 'material-derivation' || topic === 'LINEAGE')
           entries.push(lineage(root, 0));
         else entries.push(identity(root));

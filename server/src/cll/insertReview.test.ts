@@ -82,9 +82,9 @@ it('allows one competing approval and explicit reuse of an unchanged readable ma
   expect(
     (await service.decide({ ...duplicate.review, decision: 'reuse', reuse: { recordId, revision } })).status,
   ).toBe('reused');
-  const saved=await new FormDraftService(h.ctx,actor).get(duplicate.review.draftId);
-  expect(saved.input.reuse).toEqual({recordId,revision});
-  await expect(service.decide({...duplicate.review,decision:'discard'})).rejects.toThrow();
+  const saved = await new FormDraftService(h.ctx, actor).get(duplicate.review.draftId);
+  expect(saved.input.reuse).toEqual({ recordId, revision });
+  await expect(service.decide({ ...duplicate.review, decision: 'discard' })).rejects.toThrow();
   expect(await h.ctx.store.list({ kind: 'material' })).toHaveLength(1);
 });
 
@@ -116,4 +116,46 @@ it('requires a host identity and explicit review, then recovers the same receipt
   expect(accepted.json().status).toBe('committed');
   expect((await post('decide', decision)).json()).toEqual(accepted.json());
   await app.close();
+});
+
+it('reviews one exact revision, captures history, rejects stale approvals and retires equipment', async () => {
+  const { LifecycleEngine } = await import('../lifecycle/LifecycleEngine.js');
+  const { loadLifecyclesFromDir } = await import('../lifecycle/LifecycleLoader.js');
+  h = await recordHarness();
+  const engine = new LifecycleEngine();
+  loadLifecyclesFromDir(h.ctx.schemaDir + '/core/lifecycles', engine);
+  h.ctx.lifecycleEngine = engine;
+  const service = new InsertReviewService(h.ctx, actor, async () => actor);
+  const approve = async (r: Awaited<ReturnType<typeof service.prepare>>) =>
+    service.decide({ ...r.review, decision: 'approve' });
+  const initial = await service.prepare(await input(true));
+  await approve(initial);
+  const id = initial.writes[0]!.recordId;
+  const history = () => service.history({ source: 'SHOW HISTORY OF @"' + id + '";' });
+  const before = await history();
+  const change = async (source: string) => {
+    const report = await author({ kind: 'source', source }, installedContext(false), () => undefined);
+    return service.prepare({
+      source,
+      requestKey: randomUUID(),
+      revision: report.document.revision,
+      attested: false,
+    });
+  };
+  const target = 'equipment @"' + id + '" EXPECT REVISION "' + before.revision + '"';
+  const first = await change('UPDATE ' + target + ' SET name = "Reader B";');
+  expect(first.diff).toEqual([{ field: 'name', before: 'Reader 1', after: 'Reader B' }]);
+  const stale = await change('UPDATE ' + target + ' SET name = "Reader C";');
+  expect((await history()).revision).toBe(before.revision);
+  const saved = await approve(first);
+  expect(await approve(first)).toEqual(saved);
+  await expect(approve(stale)).rejects.toThrow();
+  const after = await history();
+  expect(after.history.map((r) => r.snapshot.name)).toEqual(expect.arrayContaining(['Reader 1', 'Reader B']));
+  await approve(await change('RETIRE equipment @"' + id + '" EXPECT REVISION "' + after.revision + '";'));
+  const retired = await history();
+  expect(retired.current).toMatchObject({ name: 'Reader B', state: 'archived' });
+  await expect(
+    change('UPDATE equipment @"' + id + '" EXPECT REVISION "' + retired.revision + '" SET name = "X";'),
+  ).rejects.toThrow();
 });

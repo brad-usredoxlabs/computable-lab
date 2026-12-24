@@ -41,6 +41,17 @@ export type Select = Located<{
 export type Statement =
   | Select
   | Located<{
+      kind: 'update' | 'retire';
+      provisional: boolean;
+      target: Located<{ name: string }>;
+      record: Reference;
+      expected: string;
+      columns: Located<{ name: string }>[];
+      values: Expression[];
+      name: string | null;
+      returning: Located<{ name: string }>[];
+    }>
+  | Located<{
       kind: 'insert';
       provisional: boolean;
       target: Located<{ name: string }>;

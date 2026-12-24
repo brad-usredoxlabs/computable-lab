@@ -289,9 +289,9 @@ function compile(e: Expression, scope: Scope, snapshot: Snapshot, depth = 0): Ex
 export function checkReadDocument(document: Document) {
   if (document.version !== '0.1')
     throw new ReadError('CLL_UNSUPPORTED', 'Unsupported CLL AST version.', document.span);
-  const insert = document.statements.find((s) => s.kind === 'insert');
+  const insert = document.statements.find((s) => ['insert', 'update', 'retire'].includes(s.kind));
   if (insert)
-    throw new ReadError('CLL_UNSUPPORTED', 'Use check or explain plan for INSERT proposals.', insert.span);
+    throw new ReadError('CLL_UNSUPPORTED', `Use check or explain plan for ${insert.kind.toUpperCase()} proposals.`, insert.span);
 }
 
 export function readCll(document: Document, snapshot: Snapshot) {
@@ -461,7 +461,7 @@ export function readCll(document: Document, snapshot: Snapshot) {
       s.kind === 'inspect' &&
       s.command === 'SHOW' &&
       s.target !== null &&
-      ['FACTS', 'ASSUMPTIONS', 'PROVENANCE', 'LINEAGE', 'COMPOSITION'].includes(s.topic)
+      ['FACTS', 'ASSUMPTIONS', 'PROVENANCE', 'LINEAGE', 'HISTORY', 'COMPOSITION'].includes(s.topic)
     ) {
       const state = snapshot.state;
       if (!state || state.project !== snapshot.project || state.snapshot !== snapshot.id) unavailable(s);

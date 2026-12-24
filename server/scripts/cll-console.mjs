@@ -33,7 +33,7 @@ export function completion() {
   const words = [
     ...new Set([
       ...names,
-      ...'INSERT PROVISIONAL INTO VALUES RETURNING SHOW TYPES OPERATIONS DESCRIBE TYPE OPERATION EXPLAIN INTENT PLAN DESIGN USING BIND SELECT FROM WHERE OPEN USE PROJECT UNRESOLVED ASSUMPTIONS FACTS REQUIREMENTS DEPENDENCIES CHANGES CONFLICTS FOR .load .save .review .quit .diff .reset .help'.split(
+      ...'INSERT UPDATE SET RETIRE HISTORY EXPECT REVISION PROVISIONAL INTO VALUES RETURNING SHOW TYPES OPERATIONS DESCRIBE TYPE OPERATION EXPLAIN INTENT PLAN DESIGN USING BIND SELECT FROM WHERE OPEN USE PROJECT UNRESOLVED ASSUMPTIONS FACTS REQUIREMENTS DEPENDENCIES CHANGES CONFLICTS FOR .load .save .review .quit .diff .reset .help'.split(
         ' ',
       ),
     ]),
@@ -89,7 +89,7 @@ export async function runConsole(values, { designCommand, queryCommand }) {
     const fixtureFacts =
       values.fixture &&
       ['FACTS', 'ASSUMPTIONS'].includes(s.topic) &&
-      (!source || !parseCll(source).statements.some((x) => x.kind === 'design' || x.kind === 'insert'));
+      (!source || !parseCll(source).statements.some((x) => ['design', 'insert', 'update', 'retire'].includes(x.kind)));
     if (designInspection && !fixtureFacts) {
       if (!source) throw new Error('Load or declare a design first.');
       record(
@@ -128,8 +128,12 @@ export async function runConsole(values, { designCommand, queryCommand }) {
     }
     source = edit?.source ?? next;
     console.log('Draft revision', result.revision);
-    if (s.kind === 'insert')
-      console.log(s.provisional ? 'INSERT PROVISIONAL' : 'INSERT', s.target.name, '· staged only');
+    if (['insert', 'update', 'retire'].includes(s.kind))
+      console.log(
+        s.kind.toUpperCase() + (s.provisional ? ' PROVISIONAL' : ''),
+        s.target.name,
+        '· staged only',
+      );
     if (s.kind === 'open') console.log(JSON.stringify(result.navigation.at(-1)));
     for (const d of result.diagnostics) console.log(d.code, d.objective + '.' + d.slot, d.reason);
   }
@@ -167,18 +171,18 @@ export async function runConsole(values, { designCommand, queryCommand }) {
           );
         } else if (cmd === '.review' && path) {
           if (values.fixture || pending() || !source || !path.endsWith('.cll'))
-            throw new Error('Finish one non-fixture INSERT and supply a new .cll file.');
+            throw new Error('Finish one non-fixture change and supply a new .cll file.');
           const result = resolveSource(source, context);
           const node = result.objectives[0]?.design;
           if (
             !result.complete ||
             result.objectives.length !== 1 ||
-            node?.kind !== 'insert' ||
+            !(node && ['insert', 'update', 'retire'].includes(node.kind)) ||
             node.provisional ||
             result.project ||
             result.navigation.length
           )
-            throw new Error('Review requires one complete permanent INSERT.');
+            throw new Error('Review requires one complete permanent change.');
           writeFileSync(path, source, { flag: 'wx', mode: 0o600 });
           baseline = source;
           console.log('Open /cll/author, select Authenticated review and load', path, '· no draft submitted');

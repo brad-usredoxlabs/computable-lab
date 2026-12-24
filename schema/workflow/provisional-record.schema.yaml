@@ -14,6 +14,14 @@ properties:
   modelRevision: {$ref: '#/$defs/text'}
   policyRevision: {type: string, pattern: '^[a-f0-9]{64}$'}
   createdAt: {type: string, format: date-time}
+  variationOf:
+    type: object
+    additionalProperties: false
+    required: [recordId, revision]
+    properties:
+      recordId: {$ref: '#/$defs/text'}
+      revision: {$ref: '#/$defs/text'}
+  renewedAt: {type: string, format: date-time}
   expiresAt: {type: string, format: date-time}
   claims:
     type: object

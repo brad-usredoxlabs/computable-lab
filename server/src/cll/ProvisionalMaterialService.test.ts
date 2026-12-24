@@ -244,6 +244,16 @@ it(
         citations: [],
       };
       await service.create(await proposal('reference'));
+      const variation =
+        'UPDATE PROVISIONAL material @"MAT-REF" EXPECT REVISION "' +
+        host.sources.name.sourceRevision +
+        '" SET domain = "other";';
+      const variant = await service.change(await proposal('variant', '', variation));
+      expect(variant.recordId).not.toBe('MAT-REF');
+      expect(
+        (await service.history(variant.recordId)).current?.record.provisional.variationOf?.recordId,
+      ).toBe('MAT-REF');
+      expect((await store.get('MAT-REF'))!.payload).toMatchObject({ domain: 'media' });
       const before = await head();
       host.sources.name.sourceRevision = 'stale';
       await expect(service.create(await proposal('stale'))).rejects.toThrow();
@@ -379,5 +389,90 @@ it('promotes only a current scoped dependency and preserves the historical desig
       recordId: pending.writes[0]!.recordId,
     });
     expect(await rows()).toHaveLength(1);
+    design = original.replace('RPMI', 'DMEM');
+    const second = await service.bindDependency(sources, () => design, {
+      revision: (await author({ kind: 'source', source: design }, context, () => undefined)).document
+        .revision,
+      objective: 'screen',
+      field: 'medium.label',
+    });
+    const another = new InsertReviewService(
+      ctx,
+      scope.userId,
+      async () => scope.userId,
+      () => service.promotionOrigin(sources, () => design, second),
+    );
+    const expired = await another.preparePromotion(randomUUID());
+    host.now = new Date(second.expiresAt);
+    host.retention = () => ({
+      open: false,
+      pinned: false,
+      held: false,
+      mayRenew: false,
+      archiveAfterHours: 0,
+    });
+    const [promotion, cleanup] = await Promise.allSettled([
+      another.decide({ ...expired.review, decision: 'approve' }),
+      service.cleanup(),
+    ]);
+    expect(promotion.status).toBe('rejected');
+    expect(cleanup.status).toBe('fulfilled');
     expect(await store.list({ kind: 'material' })).toHaveLength(1);
+    expect((await service.history(second.recordId)).history.at(-1)?.operation).toBe('archive');
+  }));
+
+it('protects answers, pins edits, renews under policy and archives only abandoned revisions', () =>
+  asUser(async () => {
+    const { service, rows } = await reopen();
+    const created = await service.create(await proposal('make'));
+    const { recordId } = created;
+    const change = async (key: string, field: string, value: string) => {
+      const source =
+        'UPDATE PROVISIONAL material @"' +
+        recordId +
+        '" EXPECT REVISION "' +
+        created.revision +
+        '" SET ' +
+        field +
+        ' = "' +
+        value +
+        '";';
+      return service.change(await proposal(key, '', source));
+    };
+    await expect(change('name', 'name', 'Replaced')).rejects.toThrow();
+    host.protectedFields = () => ['domain'];
+    await expect(change('held', 'domain', 'other')).rejects.toThrow();
+    host.protectedFields = () => [];
+    const edited = await change('edit', 'domain', 'other');
+    expect(edited.revision).not.toBe(created.revision);
+    expect(await change('edit', 'domain', 'other')).toEqual(edited);
+    await expect(change('stale', 'domain', 'cell_line')).rejects.toThrow();
+    const r = { mayRenew: false, held: false, open: false, pinned: false, archiveAfterHours: 1 };
+    host.retention = () => r;
+    host.now = new Date('2026-12-02T00:00:00Z');
+    const renewal = { recordId, revision: edited.revision, requestKey: 'renew' };
+    await expect(service.renew(renewal)).rejects.toThrow();
+    r.mayRenew = true;
+    const renewed = await service.renew(renewal);
+    host.now = new Date('2026-12-08T01:00:00Z');
+    expect(await rows()).toHaveLength(1);
+    host.now = new Date('2026-12-09T00:00:00Z');
+    expect(await rows()).toHaveLength(0);
+    expect((await service.cleanup()).preserved).toEqual([recordId]);
+    host.now = new Date('2026-12-10T00:00:00Z');
+    for (const key of ['held', 'open', 'pinned'] as const) {
+      r[key] = true;
+      expect((await service.cleanup()).preserved).toEqual([recordId]);
+      r[key] = false;
+    }
+    host.inUse = () => true;
+    expect((await service.cleanup()).preserved).toEqual([recordId]);
+    host.inUse = () => false;
+    expect((await service.cleanup()).archived[0]).toMatchObject({ recordId, revision: renewed.revision });
+    expect((await service.cleanup()).archived).toEqual([]);
+    const audit = await service.history(recordId);
+    expect(audit.history.map((h) => h.operation)).toEqual(['edit', 'renew', 'archive']);
+    expect(audit.history[0]!.record.payload.domain).toBe('media');
+    delete host.grant;
+    await expect(service.history(recordId)).rejects.toThrow();
   }));
