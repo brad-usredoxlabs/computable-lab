@@ -1,3 +1,4 @@
+import {closingQuestions} from '../ai/closingQuestions.js';
 import {draftInspection} from './editorInspection.js';
 import { bindDecisions, clarificationForm, isDesignAnswer, taskFacts } from './TaskFacts.js';
 import { withTaskInference } from '../ai/taskInference.js';
@@ -336,6 +337,12 @@ export class ChatTaskService {
        result=await execute(forward,currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute)
        signal.throwIfAborted();
        streamedAnswer=answer
+       if(intent==='answer' && currentTurn.mode!=='dialogue' && result.success && !result.error &&
+          !result.refusal && !result.clarificationRequests?.length && !result.clarification && !result.clarificationNeeded &&
+          !hasNativeTaskProposal(result) && !result.cllDesign && !result.shorthand){
+         const questions=closingQuestions(answer, currentTurn.messageId)
+         if(questions)result={...result,...questions,notes:result.notes?.length?result.notes:[answer]}
+       }
        if(!loop)break
        await this.checkSources(actor,current,currentTurn)
        await facets.verifyCurrent()

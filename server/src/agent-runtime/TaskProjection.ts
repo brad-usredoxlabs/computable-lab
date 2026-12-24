@@ -1,3 +1,4 @@
+import { savedAnswerQuestions } from '../ai/closingQuestions.js';
 import { taskFacts } from './TaskFacts.js';
 import {journeyDestination,projectJourneyScope} from './JourneyDestination.js';
 import {independentAfterIntake} from './compositionTypes.js';
@@ -81,7 +82,8 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
   return payload?{...payload,...(sources?{originRecordRevisions:sources.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))}:{})}:undefined;
  };
  const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal),journeyDefinition=taskJourneyDefinition(task);
- const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).cllDesign||(proposal.result as AgentResult).requirementsReview||(proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
+ const recoveredQuestions=proposal && proposal === proposalTurn?.delivery && savedAnswerQuestions(proposalTurn);
+ const awaiting=proposal&&(recoveredQuestions || hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).cllDesign||(proposal.result as AgentResult).requirementsReview||(proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
  const nextIntake=independentAfterIntake(task.composition,task.actions,action);
  return {state,projection:{...(nextIntake?{nextAfterIntake:nextIntake.query}:{}),route:url.pathname+url.search+url.hash,originRoute,binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};

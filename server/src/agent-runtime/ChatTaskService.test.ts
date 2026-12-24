@@ -650,3 +650,24 @@ it('links a hypothetical CLL plate on a restored project task without reserving 
  expect(execute).not.toHaveBeenCalled();
  expect(await f.ctx.store.get(plate.recordId)).toEqual(before);
 });
+
+it('keeps closing questions from a final answer attached to the same task, including older deliveries', async()=>{
+ const f=await setup()
+ const text='I found the document.\n\nTo proceed, tell me:\n- Which run should this protocol be attached to? (Select one first.)\n- A run is required.'
+ const result=await f.make().run(f.actor,'Attach the document','run-workspace',f.context,async emit=>{
+   emit?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',text}})
+   emit?.({type:'text_delta',delta:text})
+   return {success:true}
+ },vi.fn())
+ const prompt='Which run should this protocol be attached to?'
+ const id='answer-question-request-one-1'
+ expect(result.clarificationRequests).toMatchObject([{id,prompt}])
+ expect(result.notes).toEqual([text])
+ const view=(await f.make().attach(f.actor,f.binding))!
+ expect(view.projection.turnPurpose).toBe('revise')
+ const task=view.state.tasks[0]!
+ task.chatTurn!.delivery!.result={success:true,notes:[text]}
+ const {bindDecisions}=await import('./TaskFacts.js')
+ expect(bindDecisions(task,2,[{requestId:id,value:'Example'}]).answers).toEqual([{requestId:id,value:'Example',question:prompt}])
+ expect(bindDecisions(task,2,[{requestId:id+'x',value:'Example'}]).answers).toEqual([])
+})

@@ -1,3 +1,4 @@
+import { savedAnswerQuestions } from '../../../server/src/ai/closingQuestions'
 import {ChatCorpus} from './ChatCorpus'
 import { savedSourceMap } from '../event-editor/projects/DraftMixture'
 import { DraftLayout, useConversationDeck } from '../event-editor/projects/DraftLayout'
@@ -574,6 +575,14 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           </details>
         </>}
         messages={compositionMessages(chat.messages,task?.view,chat.threadId).map(message=>{
+          // Older assistant turns have only the final prose and its tool trace.
+          if (!selection?.through && !chat.isStreaming && activeTask && !activeTask.currentActionId &&
+              task?.view?.state.binding.threadId === chat.threadId && message.role === 'assistant' &&
+              message.id === chat.messages.at(-1)?.id && message.id === settledTurn?.delivery?.deliveryId &&
+              !message.clarificationRequests?.length && !message.clarification) {
+            const recovered = savedAnswerQuestions(settledTurn)
+            if (recovered) return {...message, content: recovered.clarificationNeeded, clarificationRequests: recovered.clarificationRequests}
+          }
           // A missing capability cannot be answered through a clarification field.
           if(!message.clarificationRequests?.some(q=>q.unresolvedFact?.reason==='unrealized-declared-argument') ||
              !plan?.steps.some(s=>s.messageId+'-reply'===message.id))return message

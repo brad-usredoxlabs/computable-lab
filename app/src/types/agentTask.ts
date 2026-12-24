@@ -11,7 +11,7 @@ export interface TaskOwner {conversationId:string;taskId:string}
 export interface TaskInteraction extends TaskOwner {actionId:string}
 export interface TaskTurn extends TaskOwner {actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
 export interface TaskChatTurn {
-  capture?:{workPlan?:string[];examples?:Array<{id:string;title:string;revision:number;category:string}>}
+  capture?:{tools?:Array<{type:string;toolName:string;intent?:string}>;workPlan?:string[];examples?:Array<{id:string;title:string;revision:number;category:string}>}
   scientificIntent?: {intendedUse:keyof typeof import('../../../server/src/agent-runtime/scientificUses.json');source:'model'|'scientist';originMessageId:string}
   answers?:Array<{requestId:string;question:string;value:string}>;messageId:string;phase:'compiling'|'responded'|'failed';mode?:'dialogue'|'preview';actionId?:string;sources?:Array<{recordId:string;revision:string;placementSnapshot?:Record<string,unknown>}>;delivery?:TaskDelivery}
 export interface DnaAlignmentSelection {studyId:string;alignmentRunId:string;alignmentArtifactId:string;collection:{recordId:string;label:string;revisionRef:{id:string}};url:string}
