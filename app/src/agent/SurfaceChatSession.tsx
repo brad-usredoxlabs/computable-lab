@@ -301,7 +301,14 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
       ...(intendedUse ? {intendedUse} : {}),
     })
     if (decision.kind === 'editor') {
-      navigate(decision.path, { state: { openChatDeck: Date.now().toString(36) } })
+      if (target.pathname === pathname && target.search) {
+        // Switching editor mode on this tab preserves the conversation, the
+        // selected protocol revision and the other open workspace tabs.
+        target.searchParams.forEach((value, key) => query.set(key, value))
+        navigate({ pathname, search: query.toString() })
+      } else {
+        navigate(decision.path, { state: { openChatDeck: Date.now().toString(36) } })
+      }
     } else {
       navigate(decision.path)
     }

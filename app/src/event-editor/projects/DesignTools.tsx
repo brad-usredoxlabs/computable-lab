@@ -1,3 +1,4 @@
+import { usePlateTools } from '../../shared/shell/PlateWorkspace'
 import { inspectionPlates } from '../../graph/lib/plateInspection'
 import { DraftMixture, SourcePlatePicker } from './DraftMixture'
 import { CllDesignPreview } from './CllDesignPreview'
@@ -33,6 +34,8 @@ export const ObserveDesign = createContext<(value?: Observation) => void>(() => 
 export function DesignToolbar({ plan }: { plan: Deck }) {
   const { state, actions } = useEventEditor()
   const ws = useWorkspace()
+  const tools = usePlateTools()
+  const openTool = tools?.open ?? ws.setRightPaneMode
   const protocol = useProtocolSelection()
   const publish = useContext(ObserveDesign)
   const { review, preview, identity } = plan
@@ -97,12 +100,12 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
     <div className="event-editor viewer-toolbar viewer-toolbar--deck design-deck-status">
       <strong>CLL design · Read only</strong>
       {plate && <button onClick={() => actions.setFocus(focusPlacementId ? null : plate)}>{focusPlacementId ? 'Show deck' : 'Inspect plate'}</button>}
-      <button onClick={() => ws.setRightPaneMode('details')}>Design details</button>
+      <button onClick={() => openTool('details')}>Design details</button>
       {plan.mixture && plan.mixture.plates.length > 1 && (
         <SourcePlatePicker model={plan.mixture} label="Preview source plate" />
       )}
-      {plan.mixture?.status && <button onClick={() => ws.setRightPaneMode('details')}>{plan.mixture.status}</button>}
-      <button onClick={() => ws.setRightPaneMode('ai')}>Chat</button>
+      {plan.mixture?.status && <button onClick={() => openTool('details')}>{plan.mixture.status}</button>}
+      {!tools && <button onClick={() => openTool('ai')}>Chat</button>}
       <button onClick={plan.dismiss}>Close draft</button>
     </div>
   )
@@ -127,8 +130,8 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
           </option>
         ))}
       </select>
-      <button onClick={() => ws.setRightPaneMode('details')}>Review requirements</button>
-      <button onClick={() => ws.setRightPaneMode('protocol')}>Draft steps</button>
+      <button onClick={() => openTool('details')}>Review requirements</button>
+      <button onClick={() => openTool('protocol')}>Draft steps</button>
       {step && <button onClick={() => protocol?.setFocusedStep(null)}>Step {step} · Show all</button>}
       <button onClick={plan.dismiss}>Close draft</button>
     </div>

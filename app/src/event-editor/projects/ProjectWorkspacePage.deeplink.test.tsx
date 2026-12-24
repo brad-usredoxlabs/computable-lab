@@ -98,6 +98,8 @@ vi.mock('../execution/ExecutionTabShell', () => ({ ExecutionTabShell: () => <div
 vi.mock('../../collections/ProjectCollectionView', () => ({ ProjectCollectionView: () => <div data-testid="project-collection" /> }))
 vi.mock('../../collections/RunCollectionView', () => ({ RunCollectionView: () => <div data-testid="run-collection" /> }))
 vi.mock('../../collections/LabCollectionView', () => ({ LabCollectionView: () => <div data-testid="lab-collection" /> }))
+vi.mock('../../agent/HarnessChatPane', () => ({ HarnessChatPane: () => <div data-testid="chat" /> }))
+vi.mock('../../run/RunNavPane', () => ({ RunNavPane: () => <div data-testid="nav" /> }))
 vi.mock('../right-pane/RightPane', () => ({ RightPane: () => <div data-testid="right-pane" /> }))
 
 vi.mock('../workspace/reducer', async (importOriginal) => {

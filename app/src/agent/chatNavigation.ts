@@ -73,11 +73,13 @@ export function resolveChatNavigation(
     return ids
   }
 
-  const matches = registry.flatMap(candidate => {
+  const candidates = registry.flatMap(candidate => {
     let spec = candidate
     const nav = spec.chatNavigation
     if (!nav) return []
-    const editor = !!name && nav.editorNames?.some(n => normalize(n) === name)
+    const local = !!name && !!matchPath(candidate.path, pathname) &&
+      nav.localEditorNames?.some(n => normalize(n) === name)
+    const editor = local || (!!name && nav.editorNames?.some(n => normalize(n) === name))
     const named = name && [spec.id,spec.label,spec.path,...spec.aliases ?? [],...nav.names ?? []]
       .some(n => normalize(n) === name)
     if (!editor && !named && !nav.commands?.some(n => normalize(n) === command)) return []
@@ -91,8 +93,10 @@ export function resolveChatNavigation(
     const query = spec.chatNavigation?.contextQuery
     if (suffix && !Object.values(spec.params ?? {}).includes(suffix[1]!) &&
         !query?.[suffix[1] === 'run' ? 'runId' : 'studyId']) return []
-    return [{spec,editor}]
+    return [{spec,editor,local}]
   })
+  const local = candidates.filter(item => item.local)
+  const matches = local.length ? local : candidates
   if (!matches.length) return
   if (matches.length > 1) {
     return {kind:'question',message:'Which workspace did you mean? ' + matches.map(m=>m.spec.label).join(' / ')}

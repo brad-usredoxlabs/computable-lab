@@ -18,6 +18,7 @@ export interface SurfaceSpec {
     names?: string[]
     commands?: string[]
     editorNames?: string[]
+    localEditorNames?: string[]
     workPrefixes?: string[]
     editorWorkPrefixes?: string[]
     recordPrefix?: string

@@ -244,6 +244,7 @@ export function RunWorkspacePage() {
               <RunDeckPersistence />
               <SurfaceChatBridge host="run-workspace" base={{ context: aiContext, scope: runId }} />
               <RunWorkspaceShell
+                plateWorkspaceId={openTabs?.state.activeTabId ?? runTabId(runId)}
                 navPane={<RunNavPane title={title} runId={runId} studyId={resolvedStudyId} />}
                 rightPaneHasChat rightPane={<HarnessChatPane />}
                 primaryControls={

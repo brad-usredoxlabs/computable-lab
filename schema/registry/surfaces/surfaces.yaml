@@ -69,7 +69,7 @@ surfaces:
     selectableKinds: [event, well, material, protocol-step]
     aiRole: "protocol localization & planning"
   - id: run-design
-    chatNavigation: {"names": ["design mode", "run design"], "query": "mode=plan", "contextQuery": {"protocolId": "protocol"}}
+    chatNavigation: {"names": ["design mode", "run design"], "localEditorNames": ["plate layout", "plate layout view", "event editor"], "query": "mode=plan", "contextQuery": {"protocolId": "protocol"}}
     label: "Run · Design"
     path: "/runs/:runId"
     params:

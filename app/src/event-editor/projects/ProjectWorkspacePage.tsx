@@ -1,3 +1,6 @@
+import { RunNavPane } from '../../run/RunNavPane'
+import { HarnessChatPane } from '../../agent/HarnessChatPane'
+import { ProtocolTabPanel } from '../right-pane/protocol/ProtocolTabPanel'
 import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
 /**
  * ProjectWorkspacePage — route component for `/project/:studyId` and
@@ -26,7 +29,7 @@ import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { chatDeckPrefix, ProjectEditorNavigation } from './ProjectEditorNavigation'
 import { designTabId, useConversationDeck } from './DraftLayout'
-import { DesignToolbar, DesignView, ObserveDesign, type Observation } from './DesignTools'
+import { DesignDetails, DesignProtocol, DesignToolbar, DesignView, ObserveDesign, type Observation } from './DesignTools'
 import { useParams } from 'react-router-dom'
 import { AppShell } from '../../shared/shell'
 import {
@@ -256,33 +259,6 @@ function WorkspaceShellHost({
     ws.openTab({ id, kind: 'project-details', title: 'Project' }, true)
   }, [studyId, ws.ready, autoOpenEventGraphId, ws.openTab])
 
-  // When the active tab becomes a deck tab with a runId, auto-switch the
-  // right pane to Protocol mode so the user immediately sees protocol steps
-  // alongside the event graph canvas. Only fire once per tab activation so
-  // that the user can still manually switch the right pane (AI / Find etc.)
-  // and their choice is respected.
-  const deckWithRunRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!ws.ready) return
-    const tab = findActiveTab(ws.state.tabs, ws.state.activeTabId)
-    if (tab?.kind === 'deck' && tab.runId) {
-      // Only auto-switch if this tab is newly active (not already handled).
-      // When the user manually switches away from Protocol and back to
-      // another tab, we still remember we auto-switched for this deck
-      // tab — their manual choice wins until they switch to a different
-      // left-pane tab.
-      if (deckWithRunRef.current !== tab.id) {
-        deckWithRunRef.current = tab.id
-        ws.setRightPaneMode('protocol')
-      }
-    } else {
-      // Reset when the active tab is no longer a deck+runId combo.
-      if (tab) {
-        deckWithRunRef.current = null
-      }
-    }
-  }, [ws.ready, ws.state.activeTabId, ws.state.tabs, ws.setRightPaneMode])
-
   const activeTab = findActiveTab(ws.state.tabs, ws.state.activeTabId)
 
   const plan = activeTab?.id === designTabId ? design : null
@@ -296,7 +272,14 @@ function WorkspaceShellHost({
           panelAutoSaveId={`project:${studyId}`}
           viewerToolbar={plan ? <DesignToolbar plan={plan} /> : <ViewerToolbar tab={activeTab} />}
           leftPane={plan ? <DesignView plan={plan}>{pane}</DesignView> : pane}
-          rightPaneHasChat rightPane={<RightPane />}
+          {...(activeTab?.kind === 'deck' ? {
+            plateWorkspaceId: openTabs?.state.activeTabId ?? activeTab.id,
+            navPane: <RunNavPane studyId={studyId}
+              protocolPanel={plan ? <DesignProtocol plan={plan} /> : <ProtocolTabPanel runId={activeTab.runId ?? null} studyId={studyId} />}
+              detailsPanel={plan ? <DesignDetails plan={plan} /> : undefined} />,
+            rightPane: <HarnessChatPane />,
+          } : { rightPane: <RightPane /> })}
+          rightPaneHasChat
         />
     </ProtocolSelectionProvider>
   )

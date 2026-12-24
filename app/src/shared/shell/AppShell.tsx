@@ -1,7 +1,8 @@
+import { PlateWorkspace } from './PlateWorkspace'
 import {ProductJobNotice} from './ProductJobNotice'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { type ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { useTheme } from './useTheme'
 import { useViewport } from './useViewport'
 import { BrandMenu } from './BrandMenu'
@@ -79,6 +80,7 @@ export interface AppShellProps {
    * instead of the default two-pane (left | right). Absent/missing keeps the
    * two-pane path byte-identical for existing endpoints.
    */
+  plateWorkspaceId?: string
   navPane?: ReactNode
   dock?: ReactNode
   fixItLauncher?: ReactNode
@@ -109,6 +111,7 @@ export function AppShell({
   topbarTabs,
   viewerToolbar,
   workspaceControls,
+  plateWorkspaceId,
   navPane,
   leftPane,
   journeyMap,
@@ -190,6 +193,7 @@ export function AppShell({
         <WorkspaceMain
           {...(mainPaneDefaultSize !== undefined ? { mainPaneDefaultSize } : {})}
           viewerToolbar={viewerToolbar}
+          {...(plateWorkspaceId ? {plateWorkspaceId} : {})}
           navPane={navPane}
           leftPane={content}
           rightPane={chatPane}
@@ -208,6 +212,7 @@ interface WorkspaceMainProps {
   /** Default width (percent) of the main pane; defaults to 60. */
   mainPaneDefaultSize?: number
   viewerToolbar?: ReactNode
+  plateWorkspaceId?: string
   navPane?: ReactNode
   leftPane?: ReactNode
   rightPane?: ReactNode
@@ -226,6 +231,7 @@ interface WorkspaceMainProps {
  */
 function WorkspaceMain({
   viewerToolbar,
+  plateWorkspaceId,
   navPane,
   leftPane,
   rightPane,
@@ -233,12 +239,9 @@ function WorkspaceMain({
   mainPaneDefaultSize = 60,
 }: WorkspaceMainProps) {
   const hasRight = rightPane !== undefined && rightPane !== null
-  const chatPanel = useRef<ImperativePanelHandle>(null)
-  const [chatClosed, setChatClosed] = useState(false)
   const hasNav = navPane !== undefined && navPane !== null
   const { isMobile } = useViewport()
   const location = useLocation()
-  const runDesign = /^\/runs\/[^/]+\/?$/.test(location.pathname) && !isMobile && hasNav
   const entryParams = new URLSearchParams(location.search)
   const materialReturn = entryParams.get('materialReturn')
   const task = useAgentTask()?.view
@@ -264,9 +267,10 @@ function WorkspaceMain({
     if (isMobile && reply) setDrawerOpen(true)
   }, [isMobile, reply, entryAction])
 
-  useEffect(() => {
-    if (runDesign && reply) chatPanel.current?.expand()
-  }, [reply, runDesign])
+  if (plateWorkspaceId && hasNav && hasRight) {
+    return <PlateWorkspace key={plateWorkspaceId} workspaceId={plateWorkspaceId} mobile={isMobile}
+      navPane={navPane} leftPane={leftPane} rightPane={rightPane} viewerToolbar={viewerToolbar} />
+  }
 
   const topBar = viewerToolbar ? (
     <div className="cl-workspace__toolbar">{viewerToolbar}</div>
@@ -339,7 +343,7 @@ function WorkspaceMain({
           {...(panelAutoSaveId ? { autoSaveId: panelAutoSaveId } : {})}
         >
           <Panel
-            defaultSize={runDesign ? 22 : 18}
+            defaultSize={18}
             minSize={12}
             collapsible
             collapsedSize={0}
@@ -349,25 +353,17 @@ function WorkspaceMain({
           </Panel>
           <PanelResizeHandle className="cl-workspace__handle" />
           <Panel
-            defaultSize={runDesign ? (reply ? 48 : 78) : 52}
+            defaultSize={52}
             minSize={24}
             collapsible
             collapsedSize={0}
             className="cl-workspace__pane cl-workspace__pane--action"
           >
-            {runDesign && <button type="button" className="run-chat-toggle"
-              aria-expanded={!chatClosed}
-              onClick={() => chatPanel.current?.isCollapsed() ? chatPanel.current.expand() : chatPanel.current?.collapse()}>
-              {chatClosed ? 'Ask AI' : 'Hide chat'}
-            </button>}
             {leftPane}
           </Panel>
           <PanelResizeHandle className="cl-workspace__handle" />
           <Panel
-            ref={chatPanel}
-            onCollapse={() => setChatClosed(true)}
-            onExpand={() => setChatClosed(false)}
-            defaultSize={runDesign && !reply ? 0 : 30}
+            defaultSize={30}
             minSize={16}
             collapsible
             collapsedSize={0}

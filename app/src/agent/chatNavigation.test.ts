@@ -143,3 +143,13 @@ it('uses registered navigation parameters from the current route only', () => {
   expect(routeNavigationScope(registry, '/runs/RUN-two/unknown')).toEqual({})
   expect(routeNavigationScope(registry, '/runs/invalid%2Fid')).toEqual({})
 })
+
+it('keeps plate shortcuts on the current run without borrowing an unrelated open run', () => {
+  const prompt = 'Take me to the plate layout view'
+  const target = { kind: 'editor', path: '/runs/RUN-B?mode=plan' }
+  expect(resolve(prompt, {}, '/runs/RUN-B')).toEqual(target)
+  expect(resolveChatRequest('Review the plate layout', registry, '/runs/RUN-B', {workspace})?.decision).toEqual(target)
+  expect(resolve(prompt, {workspace}, '/project/STU-A')).toEqual({kind:'editor',path:'/project/STU-A'})
+  expect(resolve('Open project deck', {workspace}, '/runs/RUN-B')).toEqual({kind:'editor',path:'/project/STU-A'})
+  expect(resolve(prompt, {runId:'RUN-other'}, '/runs/RUN-B')?.kind).toBe('question')
+})

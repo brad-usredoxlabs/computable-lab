@@ -1,3 +1,5 @@
+import { usePlateTools } from '../shared/shell/PlateWorkspace'
+import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { ProtocolNavPanel } from '../event-editor/right-pane/protocol/ProtocolNavPanel'
 import { SearchTabPanel } from '../event-editor/right-pane/search/SearchTabPanel'
@@ -5,6 +7,8 @@ import { DetailsTabPanel } from '../event-editor/right-pane/details/DetailsTabPa
 import './RunNavPane.css'
 
 export interface RunNavPaneProps {
+  protocolPanel?: ReactNode
+  detailsPanel?: ReactNode
   title?: string
   /** The run this harness is open on — the Protocol tab needs it to attach one. */
   runId?: string
@@ -20,8 +24,10 @@ const TABS: { mode: NavTab; label: string }[] = [
   { mode: 'details', label: 'Details' },
 ]
 
-export function RunNavPane({ title, runId, studyId }: RunNavPaneProps) {
-  const [tab, setTab] = useState<NavTab>('protocol')
+export function RunNavPane({ title, runId, studyId, protocolPanel, detailsPanel }: RunNavPaneProps) {
+  const [localTab, setTab] = useState<NavTab>('protocol')
+  const tools = usePlateTools()
+  const tab = tools?.tab ?? localTab
   return (
     <div className="run-nav-pane" data-testid="run-nav-pane">
       <div className="run-nav-pane__tabs" role="tablist">
@@ -37,14 +43,14 @@ export function RunNavPane({ title, runId, studyId }: RunNavPaneProps) {
                 : 'run-nav-pane__tab'
             }
             data-testid={`run-nav-tab-${mode}`}
-            onClick={() => setTab(mode)}
+            onClick={() => tools ? tools.open(mode) : setTab(mode)}
           >
             {label}
           </button>
         ))}
       </div>
       <div className="run-nav-pane__body">
-        {tab === 'protocol' ? (
+        {tab === 'protocol' ? protocolPanel ?? (
           <ProtocolNavPanel
             {...(title !== undefined ? { title } : {})}
             {...(runId !== undefined ? { runId } : {})}
@@ -52,7 +58,7 @@ export function RunNavPane({ title, runId, studyId }: RunNavPaneProps) {
           />
         ) : null}
         {tab === 'search' ? <SearchTabPanel /> : null}
-        {tab === 'details' ? <DetailsTabPanel /> : null}
+        {tab === 'details' ? detailsPanel ?? <DetailsTabPanel /> : null}
       </div>
     </div>
   )

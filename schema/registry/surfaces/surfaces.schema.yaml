@@ -72,6 +72,8 @@ properties:
               items: {type: string, minLength: 1}
             commands: *chatNames
             editorNames: *chatNames
+            # These editor shortcuts take precedence only on this route.
+            localEditorNames: *chatNames
             # Literal leading requests that retain the full instruction.
             workPrefixes: *chatNames
             editorWorkPrefixes: *chatNames

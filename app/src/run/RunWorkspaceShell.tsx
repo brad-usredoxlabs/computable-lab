@@ -10,6 +10,7 @@ import { WorkspaceControlsMenu } from '../shared/shell/WorkspaceControlsMenu'
 import './RunWorkspaceShell.css'
 
 export interface RunWorkspaceShellProps {
+  plateWorkspaceId?: string
   children: ReactNode
   navPane?: ReactNode
   rightPane?: ReactNode
@@ -21,7 +22,7 @@ export interface RunWorkspaceShellProps {
   primaryControls?: ReactNode
 }
 
-export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasChat, controls, primaryControls }: RunWorkspaceShellProps) {
+export function RunWorkspaceShell({ plateWorkspaceId, children, navPane, rightPane, rightPaneHasChat, controls, primaryControls }: RunWorkspaceShellProps) {
   const workspaceControls = primaryControls || controls ? (
     <>
       {primaryControls ? <div className="run-workspace-primary-controls">{primaryControls}</div> : null}
@@ -34,6 +35,7 @@ export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasCh
       layout="workspace"
       topbarTabs={<WorkspaceTabStrip />}
       leftPane={children}
+      {...(plateWorkspaceId ? {plateWorkspaceId} : {})}
       {...(rightPaneHasChat ? { rightPaneHasChat } : {})}
       {...(navPane ? { navPane } : {})}
       {...(rightPane ? { rightPane } : {})}
