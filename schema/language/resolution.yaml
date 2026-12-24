@@ -29,14 +29,14 @@ previews:
     required: [labware]
     fields: {labware: reference, mode: text}
   serial_dilution:
-    revision: 1
+    revision: 2
     verifier: serial-pattern
     required: [target, factor, points, replicates, volumeUl]
-    fields: {target: reference, factor: number, points: integer, replicates: integer, volumeUl: microliters}
+    fields: {direction: horizontal, target: reference, factor: number, points: integer, replicates: integer, volumeUl: microliters}
     limits: {points: 8, replicates: 12}
+    horizontalLimits: {points: 12, replicates: 8}
     unsupported:
       source: A library selection has no verified mapping to a physical source and its events.
-      direction: The installed expander advances down rows and cannot enforce a requested direction.
       medium: The pattern has no verified formulation or medium binding.
       instrument: The pattern cannot enforce a channel count.
       environment: The pattern cannot enforce a bench assignment.

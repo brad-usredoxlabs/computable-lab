@@ -215,13 +215,22 @@ function expandSerialDilutionByFactor(pattern: ProtocolPatternIntent): PlateEven
   const mix = pattern.params?.mix as Record<string, unknown> | undefined;
   const mixCycles = numberParam(mix, ['cycles']);
   const mixVolumeUl = numberParam(mix, ['volumeUl']);
-  const rows = DEFAULT_ROWS.slice(0, points); // A.. up to points entries, one per dilution depth
+  const direction = pattern.params?.direction;
+  const horizontal = direction === 'left_to_right' || direction === 'right_to_left';
+  if (direction !== undefined && !horizontal) return [];
+  if (horizontal && (!Number.isSafeInteger(points) || points < 1 ||
+    !Number.isSafeInteger(replicates) || replicates < 1 || replicates > DEFAULT_ROWS.length ||
+    !Number.isSafeInteger(baseColumn) || baseColumn < 1 || baseColumn + points - 1 > DEFAULT_COLUMNS.length)) return [];
+  const depthCount = horizontal ? points : Math.min(points, DEFAULT_ROWS.length);
   const events: PlateEventPrimitive[] = [];
 
   for (let replicate = 0; replicate < replicates; replicate++) {
-    const column = baseColumn + replicate;
-    rows.forEach((row, index) => {
-      const currentWell = well(row, column);
+    const positions = Array.from({ length: depthCount }, (_, depth) => {
+      if (!horizontal) return well(DEFAULT_ROWS[depth]!, baseColumn + replicate);
+      const offset = direction === 'right_to_left' ? points - 1 - depth : depth;
+      return well(DEFAULT_ROWS[replicate]!, baseColumn + offset);
+    });
+    positions.forEach((currentWell, index) => {
       const depth = index; // 0 = stock (1x), 1 = stock/factor, ...
       events.push(mixEvent({
         pattern,
@@ -238,8 +247,8 @@ function expandSerialDilutionByFactor(pattern: ProtocolPatternIntent): PlateEven
         },
       }));
 
-      const nextRow = rows[index + 1];
-      if (nextRow) {
+      const nextWell = positions[index + 1];
+      if (nextWell) {
         events.push(transferEvent({
           pattern,
           index: events.length,
@@ -247,7 +256,7 @@ function expandSerialDilutionByFactor(pattern: ProtocolPatternIntent): PlateEven
           sourceLabware: targetLabware,
           destinationLabware: targetLabware,
           sourceWell: currentWell,
-          destinationWell: well(nextRow, column),
+          destinationWell: nextWell,
           volumeUl: transferVolumeUl,
           extra: {
             serialDilutionFactor: factor,

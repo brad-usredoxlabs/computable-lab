@@ -657,6 +657,8 @@ function toPattern(
 
 function serialDilutionPattern(action: Record<string, unknown>, index: number): ProtocolPatternIntent {
   const params: Record<string, unknown> = {};
+  const direction = (action.params as Record<string, unknown> | undefined)?.serialDirection;
+  if (direction !== undefined) params['direction'] = direction;
   if (typeof action.factor === 'number') params['factor'] = action.factor;
   if (typeof action.points === 'number') params['points'] = action.points;
   if (typeof action.replicates === 'number') params['replicates'] = action.replicates;

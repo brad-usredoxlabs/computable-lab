@@ -121,7 +121,7 @@ async function capabilities(sources, context, examples) {
   const probes = {
     read: examples['read-preview.cll'],
     serial_dilution:
-      'DESIGN sample USING serial_dilution ON @assay_plate WITH factor=2, points=3, replicates=1, volumeUl=50 [uL];',
+      'DESIGN sample USING serial_dilution ON @assay_plate WITH direction=left_to_right, factor=2, points=3, replicates=1, volumeUl=50 [uL];',
   };
   const rows = [];
   for (const name of [
@@ -181,7 +181,8 @@ function checkRevisionFlow(context, source) {
       reopened.revision === edit.result.revision &&
       formatted.semanticDigest === reopened.semanticDigest,
     isolated: isDeepStrictEqual(before, isolated) && before.revision !== reopened.revision,
-    blocked: !plan.ready && !plan.action && plan.blockers.some((b) => b.field === 'direction'),
+    blocked: !plan.ready && !plan.action && plan.blockers.some((b) => b.field === 'source') &&
+      plan.obligations.some((b) => b.field === 'direction' && b.status === 'mapped'),
   };
 }
 

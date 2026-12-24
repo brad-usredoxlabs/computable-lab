@@ -805,7 +805,7 @@ test('plan inspection preserves unsupported fields and reports each pending deci
   assert.deepEqual(entry.plan.steps[0].inputs, resolve(cases[0]).objectives[0].facts);
   const fields = entry.plan.blockers.map((b) => b.field);
   assert.equal(new Set(fields).size, fields.length);
-  assert.ok(fields.includes('direction'));
+  assert.ok(!fields.includes('direction'));
   assert.ok(fields.includes('requirement.0'));
   const missing = JSON.parse(run(args, 'DESIGN a USING serial_dilution ON ?plate;', 3).stdout);
   assert.equal(missing.results[0].entries.code, 'CLL_INCOMPLETE');
@@ -1016,6 +1016,10 @@ test('qualification replays the pinned suite twice, separates drift from isolati
     report.matrix.filter((r) => r.preview).map((r) => r.name),
     ['read', 'serial_dilution'],
   );
+  const serial = report.matrix.find((r) => r.name === 'serial_dilution');
+  assert.equal(serial.mapping, 2);
+  assert.match(serial.probe, /direction=left_to_right/);
+  assert.ok(serial.fields.includes('direction'));
   assert.ok(report.matrix.every((r) => !r.execution));
   assert.match(markdown(report), /Capability matrix/);
 });

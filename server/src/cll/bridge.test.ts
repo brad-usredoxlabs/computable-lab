@@ -31,7 +31,6 @@ it('retains the whole screening objective and bars every unsupported constraint 
   const fields = r.plan.blockers.map((i) => i.field);
   expect(fields).toEqual(
     expect.arrayContaining([
-      'direction',
       'environment',
       'instrument',
       'operator',
@@ -45,6 +44,7 @@ it('retains the whole screening objective and bars every unsupported constraint 
       'target',
     ]),
   );
+  expect(fields).not.toContain('direction');
   expect(fields.filter((f) => f === 'target')).toHaveLength(1);
   expect(r.plan.steps[0]!.inputs).toHaveLength(8);
   expect(r.plan.action).toBeNull();
@@ -136,4 +136,48 @@ it('keeps insert plans out of graph reads and event compilation', async () => {
     ),
   ).rejects.toMatchObject({ code: 'CLL_UNSUPPORTED' });
   expect(execute).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['left_to_right', ['A1', 'A2', 'A3', 'B1', 'B2', 'B3']],
+  ['right_to_left', ['A3', 'A2', 'A1', 'B3', 'B2', 'B1']],
+] as const)('checks every child for %s across independent rows', async (direction, expected) => {
+  const r = await preview(
+    pattern.replace('replicates=1', 'replicates=2, direction=?way') + ' BIND sample.way=' + direction + ';',
+  );
+  if (!r.complete) throw new Error(JSON.stringify(r.plan.blockers) + r.code);
+  expect(r.artifact.events.filter((e) => e.event_type === 'mix').map((e) => e.details.well)).toEqual(
+    expected,
+  );
+  expect(r.artifact.action.direction).toBe(direction);
+  expect(r.applied).toBe(false);
+});
+
+it('checks horizontal dimensions even for trailing direction and never truncates a preview', async () => {
+  const full = pattern.replace('points=3, replicates=1', 'points=12, replicates=8, direction=left_to_right');
+  const r = await preview(full);
+  if (!r.complete) throw new Error(r.code);
+  expect(r.artifact.events).toHaveLength(192);
+  expect(r.artifact.events.at(-2)?.details.well).toBe('H12');
+  for (const source of [full.replace('12', '13'), full.replace('replicates=8', 'replicates=9')]) {
+    const blocked = await preview(source);
+    expect(blocked.complete).toBe(false);
+    expect(blocked.plan.blockers[0]?.code).toBe('CLL_UNSUPPORTED_VALUE');
+  }
+});
+
+it('rejects a connected graph with the wrong traversal even if the compiler claims the right direction', async () => {
+  vi.spyOn(pipeline, 'compileScientistIntent').mockImplementationOnce(async (...args) => {
+    const result = await original(...args);
+    for (const e of result.terminalArtifacts.events) {
+      for (const key of ['well', 'source_well']) {
+        if (e.details[key] === 'A1') e.details[key] = 'B1';
+      }
+    }
+    return result;
+  });
+  expect(await preview(pattern.replace('WITH', 'WITH direction=left_to_right,'))).toMatchObject({
+    complete: false,
+    code: 'CLL_FIELD_LOSS',
+  });
 });

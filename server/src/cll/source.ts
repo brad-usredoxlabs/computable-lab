@@ -161,7 +161,13 @@ export function sourceTools(
       const preview = Object.hasOwn(declaration.previews, name) ? declaration.previews[name]! : null;
       if (
         preview &&
-        (Object.keys(preview.fields).some((key) => !args.has(key)) ||
+        (Object.keys(preview.fields).some((key) =>
+          preview.fields[key] === 'horizontal'
+            ? key !== 'direction' ||
+              extension.constraints?.[key] !== 'direction' ||
+              preview.verifier !== 'serial-pattern'
+            : !args.has(key),
+        ) ||
           preview.required.some((key) => !Object.hasOwn(preview.fields, key)))
       )
         throw new Error('Preview contract does not match the vocabulary.');

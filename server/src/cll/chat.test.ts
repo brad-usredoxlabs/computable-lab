@@ -21,7 +21,7 @@ it('keeps speculative discussion outside the adapter and restricts model proposa
   expect(report.cllDesign?.decisions.map((d) => d.field)).toEqual(
     expect.arrayContaining(['source_column', 'target', 'replicates']),
   );
-  expect(report.cllDesign?.diagnostics.some((d) => d.slot === 'direction')).toBe(true);
+  expect(report.cllDesign?.diagnostics.some((d) => d.slot === 'direction')).toBe(false);
   expect(report.notes?.join(' ')).toContain('screening · medium.label · RPMI');
   expect(report.notes?.join(' ')).toContain('symbolic-requirement');
   expect(complete.mock.calls[0][0].tools).toBeUndefined();

@@ -7,8 +7,9 @@ export type PreviewContract = {
   verifier: string;
   required: string[];
   unsupported?: Record<string, string>;
-  fields: Record<string, 'reference' | 'text' | 'number' | 'integer' | 'microliters'>;
+  fields: Record<string, 'reference' | 'text' | 'number' | 'integer' | 'microliters' | 'horizontal'>;
   limits?: Record<string, number>;
+  horizontalLimits?: Record<string, number>;
 };
 type Contract = {
   preview?: PreviewContract | null;
@@ -726,6 +727,11 @@ function logicalPlan(o: Objective) {
   if (!contract) block(root, 'CLL_NO_IMPLEMENTATION', 'No verified event mapping is registered.');
   const supplied = new Set<string>();
   if (o.facts.length * o.slots.length > 1000000) invalid(o.design, 'Planning budget exceeded.', 'CLL_LIMIT');
+  // Select dimensions before mapping any fields so option and BIND order cannot affect capacity.
+  const horizontal =
+    contract?.fields.direction === 'horizontal' &&
+    o.facts.some((f) => f.field === 'direction' && f.basis === 'statement');
+  const limits = horizontal ? contract?.horizontalLimits : contract?.limits;
   for (const fact of o.facts) {
     const { field, span } = fact;
     const answer = fact.basis === 'answer';
@@ -775,7 +781,13 @@ function logicalPlan(o: Objective) {
         o.references.find(
           (r) => r.reference.form === form && r.reference.value === key && r.type === 'labware',
         )?.id ?? null;
-    } else if (mapping === 'text' && value.kind === 'string' && value.value.trim()) wire = value.value;
+    } else if (
+      mapping === 'horizontal' &&
+      value.kind === 'name' &&
+      (value.value === 'left_to_right' || value.value === 'right_to_left')
+    )
+      wire = value.value;
+    else if (mapping === 'text' && value.kind === 'string' && value.value.trim()) wire = value.value;
     else if (
       (mapping === 'number' || mapping === 'integer' || mapping === 'microliters') &&
       (value.kind === 'decimal' ||
@@ -784,7 +796,7 @@ function logicalPlan(o: Objective) {
       wire = numeric(value.value);
       if (mapping === 'integer' && !Number.isSafeInteger(wire)) wire = null;
     }
-    const max = contract?.limits?.[field];
+    const max = limits?.[field];
     if (wire === null || (typeof wire === 'number' && max !== undefined && wire > max))
       block(
         item,

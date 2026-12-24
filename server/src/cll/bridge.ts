@@ -56,7 +56,7 @@ function verify(plan: Plan, result: ScientistIntentCompileResult): string | null
   }
   if (plan.implementation?.verifier !== 'serial-pattern' || action.action !== 'serial_dilution')
     return 'CLL_NO_IMPLEMENTATION';
-  const { points, replicates, factor, volumeUl } = action;
+  const { points, replicates, factor, volumeUl, direction } = action;
   const patterns = result.normalized.protocolIntent?.patterns;
   const pattern = patterns?.[0];
   if (
@@ -68,9 +68,11 @@ function verify(plan: Plan, result: ScientistIntentCompileResult): string | null
     typeof replicates !== 'number' ||
     events.length !== 2 * points * replicates ||
     Object.keys(action).some(
-      (k) => !['action', 'target', 'points', 'replicates', 'factor', 'volumeUl'].includes(k),
+      (k) => !['action', 'target', 'points', 'replicates', 'factor', 'volumeUl', 'direction'].includes(k),
     ) ||
-    Object.entries({ points, replicates, factor, volumeUl }).some(([k, v]) => pattern.params?.[k] !== v)
+    Object.entries({ points, replicates, factor, volumeUl, direction }).some(
+      ([k, v]) => pattern.params?.[k] !== v,
+    )
   )
     return lost;
   // Check coverage, order, connectivity and identity; never synthesize a missing child.
@@ -78,12 +80,16 @@ function verify(plan: Plan, result: ScientistIntentCompileResult): string | null
   for (const [i, e] of events.entries()) {
     const d = e.details;
     const point = Math.floor(i / 2) % points;
+    const replicate = Math.floor(i / (2 * points));
+    const row = direction ? replicate : point;
+    const column = !direction ? replicate + 1 : direction === 'right_to_left' ? points - point : point + 1;
+    const expectedWell = String.fromCharCode(65 + row) + column;
     const discard = i % 2 === 1 && point === points - 1;
     if (
       d.protocolIntentPatternId !== pattern.id ||
       d.protocolIntentPatternKind !== pattern.kind ||
       d.serialDilutionPoint !== point ||
-      d.serialDilutionReplicate !== Math.floor(i / (2 * points)) ||
+      d.serialDilutionReplicate !== replicate ||
       d.serialDilutionFactor !== factor ||
       (discard ? d.phase !== 'final_discard' : d.serialDilutionRatio !== '1:' + factor)
     )
@@ -92,8 +98,7 @@ function verify(plan: Plan, result: ScientistIntentCompileResult): string | null
       if (
         e.event_type !== 'mix' ||
         e.labwareId !== labware ||
-        typeof d.well !== 'string' ||
-        !d.well ||
+        d.well !== expectedWell ||
         positions.has(d.well)
       )
         return lost;
@@ -145,7 +150,9 @@ export async function compilePreview(resolution: Resolution, name: string, host:
     return blocked('CLL_INCOMPLETE');
   if (!pin.compiler || !pin.revision || !pin.context || !(await host.current(pin)))
     return blocked('CLL_STALE');
-  const envelope = { intentId: 'cll-' + name, actions: [plan.action] };
+  const { direction, ...fields } = plan.action;
+  const wire = direction === undefined ? fields : { ...fields, params: { serialDirection: direction } };
+  const envelope = { intentId: 'cll-' + name, actions: [wire] };
   let result: ScientistIntentCompileResult;
   try {
     const parsed = parseScientistIntent(JSON.stringify(envelope));
