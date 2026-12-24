@@ -1063,6 +1063,9 @@ export interface KnowledgeExtractionResult {
 export interface CllDesign {
   inventory?: { resourceId: string; requestId: string; unavailable?: boolean; plates: Array<{ recordId: string; label: string }> }
   review?: {
+    layout?: import('../../../server/src/cll/resolve').DraftSeries | null
+    readiness?: { planning: boolean; layout?: boolean; simulation: boolean; execution: boolean }
+    stageBlockers?: { layout: string[]; simulation: string[]; execution: string[] }
     resources?: import('../../../server/src/cll/resolve').DesignResource[]
     derivations?: Array<{ field: string; formula: string; unit: string; result: { display: string } }>
   }

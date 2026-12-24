@@ -283,6 +283,24 @@ it('computes the retained-volume transfer from aliased answers without adding a 
   const design = result.cllDesign!;
   expect(design.decisions).toEqual([]);
   expect(design.bindings).toHaveLength(6);
+  expect(design.review.readiness).toEqual({
+    planning: true,
+    layout: true,
+    simulation: false,
+    execution: false,
+  });
+  expect(design.review.layout).toEqual({
+    rows: 8,
+    columns: 12,
+    points: 8,
+    lanes: 8,
+    direction: 'left_to_right',
+    sourceColumn: '1',
+    replicates: null,
+    pointColumns: [1, 2, 3, 4, 5, 6, 7, 8],
+  });
+  expect(design.review.stageBlockers.layout).toEqual([]);
+  expect(design.review.stageBlockers.execution).toContain('biologist-approval');
   expect(design.review.derivations).toMatchObject([
     {
       field: 'volumeUl',

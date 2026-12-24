@@ -1194,7 +1194,7 @@ test('dependency inspections preserve contextual keywords and invalidate affecte
   const [proposals, changes, review] = resolve(source).inspections.map((i) => i.entries);
   assert.equal(proposals[0].field, 'medium.label');
   assert.ok(changes[1].invalidates.includes('changes.field.factor'));
-  assert.deepEqual(review.readiness, { planning: true, simulation: false, execution: false });
+  assert.deepEqual(review.readiness, { planning: true, layout: false, simulation: false, execution: false });
   for (const [topic, expected] of [
     ['dependencies', review],
     ['changes', changes],

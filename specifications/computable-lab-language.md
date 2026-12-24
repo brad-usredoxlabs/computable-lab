@@ -293,6 +293,14 @@ The installed `retained-volume-transfer` calculation treats final volume V as th
 
 The resolver checks positive µL volumes (bare decimals use the declared unit) and F > 1. Calculation inputs are limited to 256 decimal characters. It recomputes from literals or bindings at inspection time. `review.derivations` records the rule, inputs, slots, formula, unit and reduced rational result. Display approximations are never bindings. An explicit transfer must agree exactly when both inputs are present. The calculation leaves event preview blocked pending verified volume handling and instrument precision.
 
+### 5.6 Progressive compilation
+
+Each revision reports separate flags in `review.readiness`. Planning reports resolution errors. Layout reports whether the compiler can draw a bounded draft. Simulation requires an existing verified event mapping with a ready action. Execution remains disabled for proposals and requires separate host checks and approval. The corresponding `review.stageBlockers` lists explain unavailable outputs. An operation such as a read may support event preview without a layout.
+
+For horizontal serial dilution, `review.layout` needs a known destination grid, direction and point count. A column source with a known pipette channel count projects one illustrative lane per channel. Otherwise the draft shows a single example lane per group. A deferred replicate count stays null and displays one illustrative group. An explicit replicate count repeats the group. The first group starts at row A. Point columns are one-based and occupy the first N columns, reversed within that range for right-to-left designs. This matches the horizontal event verifier's ordering.
+
+The compiler recomputes the projection after each change. Missing dimensions, direction or point count and capacity conflicts leave the layout null. Inventory, transfer calculations, material verification and milestone evidence can remain pending while the layout is visible. The projection creates no placements, events or assertions about plate contents.
+
 ## 6. Catalog and compiler
 
 ### 6.1 Ownership of existing contracts

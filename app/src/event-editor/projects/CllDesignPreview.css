@@ -84,3 +84,11 @@
   font-weight: 600;
   border-radius: 2rem;
 }
+.cll-grid .cll-point {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-weight: 600;
+  background: color-mix(in srgb, teal 22%, transparent);
+  border-color: teal;
+}

@@ -79,6 +79,15 @@ function present(
     entries: { plan },
   } of report.results) {
     if ('gates' in plan) notes.push('Review required · ' + plan.gates.join(', '));
+    if (plan.operation === 'serial_dilution') {
+      const { layout, readiness, stageBlockers } = plan.review;
+      notes.push(
+        layout
+          ? 'Draft layout ready · ' + layout.rows + ' × ' + layout.columns + ' · ' + layout.points + ' points'
+          : 'Layout pending · ' + stageBlockers.layout.join(' '),
+      );
+      notes.push('Simulation ' + (readiness.simulation ? 'ready' : 'blocked') + ' · Execution blocked');
+    }
     for (const r of plan.review.resources)
       notes.push(
         r.status === 'bound'

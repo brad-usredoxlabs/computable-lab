@@ -689,6 +689,8 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
                   {message.cllDesign.decisions.length === 1 ? '1 decision' : message.cllDesign.decisions.length + ' decisions'} open
                 </p>
               )}
+              {message.cllDesign.statement.operation.name==='serial_dilution' && message.cllDesign.review?.readiness?.layout !== undefined &&
+                <p>Layout {message.cllDesign.review.readiness.layout?'ready':'pending'} · Simulation {message.cllDesign.review.readiness.simulation?'ready':'blocked'} · Execution {message.cllDesign.review.readiness.execution?'ready':'blocked'}</p>}
               {message.cllDesign.review?.resources?.map(r=><p key={r.id}>
                 {r.status==='bound' ? 'Linked destination · '+r.inventory.label+' ('+r.inventory.recordId+')' : 'Hypothetical destination'} · {r.format}
               </p>)}

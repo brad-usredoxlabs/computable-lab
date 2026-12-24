@@ -139,3 +139,36 @@ it('shows calculated transfer and retained-volume convention in place of the ope
   expect(container.textContent).toContain('remaining after the onward transfer')
   expect(container.textContent).not.toContain('?transfer')
 })
+
+it('shows projected point positions while simulation and execution stay blocked', () => {
+  const design = snapshot(source)
+  design.review = {
+    readiness: { planning: true, layout: true, simulation: false, execution: false },
+    layout: {
+      rows: 8,
+      columns: 12,
+      points: 8,
+      lanes: 8,
+      direction: 'left_to_right',
+      replicates: null,
+      sourceColumn: '1',
+      pointColumns: [1, 2, 3, 4, 5, 6, 7, 8],
+    },
+    stageBlockers: { layout: [], simulation: ['Unverified source'], execution: ['biologist-approval'] },
+  }
+  const { rerender } = render(<CllDesignPreview design={design} />)
+  expect(screen.getByText('Layout ready')).toBeTruthy()
+  expect(screen.getByText('Simulation blocked (1)')).toBeTruthy()
+  expect(screen.getByText('Execution blocked (1)')).toBeTruthy()
+  const grid = screen.getByRole('img', { name: '8 by 12 draft with 8 points per lane' })
+  expect(grid.querySelectorAll('i')).toHaveLength(96)
+  expect(grid.querySelectorAll('.cll-point')).toHaveLength(64)
+  expect(screen.getByTitle('H8 · Point 8')).toBeTruthy()
+  expect(screen.getByText(/Replicates undecided/)).toBeTruthy()
+  design.review.readiness!.layout = false
+  design.review.layout = null
+  design.review.stageBlockers!.layout = ['Too many points.']
+  rerender(<CllDesignPreview design={design} />)
+  expect(screen.getByText('Too many points.')).toBeTruthy()
+  expect(screen.queryByTitle('H8 · Point 8')).toBeNull()
+})

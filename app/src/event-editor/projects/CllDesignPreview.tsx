@@ -1,3 +1,4 @@
+import type { DraftSeries } from '../../../../server/src/cll/resolve'
 import type { Expression } from '../../../../server/src/cll/ast'
 import type { CllDesign } from '../../types/ai'
 import { alphaRowLabels } from '../../types/labware'
@@ -92,19 +93,43 @@ function describe(design: CllDesign) {
   return { values, requirements, grid, count: points?.kind === 'decimal' ? Number(points.value) : undefined }
 }
 
-function TargetGrid({ grid }: { grid: string }) {
+function TargetGrid({ grid, layout }: { grid: string; layout?: DraftSeries }) {
+  const occupiedRows = layout ? layout.lanes * (layout.replicates ?? 1) : 0
   const [rows, columns] = grid.split('x').map(Number)
   if (!(rows > 0 && rows <= 32 && columns > 0 && columns <= 48))
     return <p className="cll-pending">Target geometry unknown</p>
   return (
     <figure>
       <figcaption>
-        {rows} × {columns} suggested by plate format or target label · No wells assigned
+        {layout ? (
+          <>
+            <strong>
+              {rows} × {columns} draft ·{' '}
+              {layout.direction === 'left_to_right' ? 'Left to right →' : '← Right to left'}
+            </strong>
+            <br />
+            {layout.sourceColumn && <>Source column {layout.sourceColumn} · </>}
+            {layout.lanes === 1 ? 'One illustrative lane' : layout.lanes + ' illustrative source lanes'}
+            {' · '}
+            {layout.replicates === null ? 'Replicates undecided' : 'Replicates ' + layout.replicates}
+            <br />
+            Numbers show point order. Empty positions are unassigned.
+          </>
+        ) : (
+          <>
+            {rows} × {columns} suggested by plate format or target label · No wells assigned
+          </>
+        )}
       </figcaption>
       <div
         className="cll-grid"
         role="img"
-        aria-label={rows + ' by ' + columns + ' empty positions'}
+        aria-label={
+          rows +
+          ' by ' +
+          columns +
+          (layout ? ' draft with ' + layout.points + ' points per lane' : ' empty positions')
+        }
         style={{
           gridTemplateColumns: 'repeat(' + (columns + 1) + ', minmax(1.35rem, 1fr))',
           maxWidth: (columns + 1) * 2.6 + 'rem',
@@ -114,12 +139,19 @@ function TargetGrid({ grid }: { grid: string }) {
         {Array.from({ length: columns }, (_, i) => (
           <span key={i}>{i + 1}</span>
         ))}
-        {alphaRowLabels(rows).map((row) => (
+        {alphaRowLabels(rows).map((row, rowIndex) => (
           <div key={row} style={{ display: 'contents' }}>
             <span>{row}</span>
-            {Array.from({ length: columns }, (_, i) => (
-              <i key={i} />
-            ))}
+            {Array.from({ length: columns }, (_, i) => {
+              const point = layout && rowIndex < occupiedRows ? layout.pointColumns.indexOf(i + 1) + 1 : 0
+              return point ? (
+                <i key={i} className="cll-point" title={row + (i + 1) + ' · Point ' + point}>
+                  {point}
+                </i>
+              ) : (
+                <i key={i} />
+              )
+            })}
           </div>
         ))}
       </div>
@@ -154,6 +186,7 @@ function Series({ count, direction }: { count?: number; direction?: string }) {
 }
 
 export function CompilerChecks({ design }: { design: CllDesign }) {
+  const { readiness, stageBlockers } = design.review ?? {}
   const checks = design.diagnostics.filter(
     (d) =>
       (d.code !== 'CLL_DECISION' && d.code !== 'CLL_PRECONDITION') ||
@@ -161,6 +194,30 @@ export function CompilerChecks({ design }: { design: CllDesign }) {
   )
   return (
     <>
+      {readiness?.layout !== undefined && design.statement.operation.name === 'serial_dilution' && (
+        <div aria-label="Compilation stages">
+          <strong>Layout {readiness.layout ? 'ready' : 'pending'}</strong>
+          {!readiness.layout && <p>{stageBlockers?.layout.join(' ')}</p>}
+          {(['simulation', 'execution'] as const).map((stage) => {
+            const title = stage === 'simulation' ? 'Simulation' : 'Execution'
+            const reasons = stageBlockers?.[stage] ?? []
+            return readiness[stage] ? (
+              <div key={stage}>{title} ready</div>
+            ) : (
+              <details key={stage}>
+                <summary>
+                  {title} blocked ({reasons.length})
+                </summary>
+                <ul>
+                  {reasons.map((reason, i) => (
+                    <li key={i}>{label(reason)}</li>
+                  ))}
+                </ul>
+              </details>
+            )
+          })}
+        </div>
+      )}
       {design.review?.resources?.map((r) => (
         <p key={r.id}>
           <strong>{r.status === 'hypothetical' ? 'Hypothetical destination' : 'Linked destination'}</strong> ·{' '}
@@ -208,6 +265,7 @@ export function CompilerChecks({ design }: { design: CllDesign }) {
 export function CllDesignPreview({ design }: { design: CllDesign }) {
   const { values, requirements, grid, count } = describe(design)
   const { name, operation } = design.statement
+  const layout = design.review?.readiness?.layout && design.review.layout
   const serial = operation.name === 'serial_dilution'
   return (
     <section aria-label="Draft design layout" className="cll-layout">
@@ -217,7 +275,8 @@ export function CllDesignPreview({ design }: { design: CllDesign }) {
         Requested layout only. No records, placements or events created.
       </header>
       <CompilerChecks design={design} />
-      {serial && <Series count={count} direction={values.get('direction')} />}
+      {layout && <TargetGrid grid={layout.rows + 'x' + layout.columns} layout={layout} />}
+      {serial && !layout && <Series count={count} direction={values.get('direction')} />}
       <dl>
         {[...values].map(([key, value]) => (
           <div key={key}>
@@ -231,7 +290,9 @@ export function CllDesignPreview({ design }: { design: CllDesign }) {
           <strong>Required state</strong> · {r}
         </p>
       ))}
-      {(serial || grid || values.has('target') || values.has('labware')) && <TargetGrid grid={grid} />}
+      {!layout && (serial || grid || values.has('target') || values.has('labware')) && (
+        <TargetGrid grid={grid} />
+      )}
     </section>
   )
 }

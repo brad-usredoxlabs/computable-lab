@@ -77,6 +77,11 @@ describe('CLL authoring', () => {
         expect(report.results[0].entries.normalized).toEqual(expected);
         expect(report.authoring.applied).toBe(false);
         expect(report.results[0].entries.plan.ready).toBe(file === 'read-preview');
+        if (file === 'read-preview') {
+          const { readiness, stageBlockers } = report.results[0].entries.plan.review;
+          expect(readiness).toMatchObject({ layout: false, simulation: true, execution: false });
+          expect(stageBlockers.simulation).toEqual([]);
+        }
       }
     });
   }

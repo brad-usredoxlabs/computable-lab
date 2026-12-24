@@ -76,3 +76,40 @@ it('derives exact design volumes and rejects invalid or contradictory inputs', (
   expect(check('factor=3, finalWellVolumeUl=100, volumeUl=50[uL]').review.readiness.planning).toBe(true);
   expect(check('factor=?scale, finalWellVolumeUl=100').review.derivations).toEqual([]);
 });
+
+it('projects a bounded layout independently of inventory, calculations and event limits', () => {
+  const context = installedContext(false);
+  const check = (options: string) => {
+    const o = sourceTools(parser, resolver).resolveSource(
+      'DESIGN d USING serial_dilution FROM column_of(library("L"),?column) ON ?plate WITH factor=?ratio, instrument=pipette(channels=8), ' +
+        options +
+        ';',
+      context,
+    ).objectives[0]!;
+    return resolver.planObjective(o);
+  };
+  const reverse = check('targetFormat="384-well", direction=right_to_left, points=14, replicates=2');
+  expect(reverse.review.layout).toMatchObject({
+    rows: 16,
+    columns: 24,
+    lanes: 8,
+    replicates: 2,
+    sourceColumn: null,
+    pointColumns: [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+  });
+  expect(reverse.review.readiness).toMatchObject({ layout: true, simulation: false, execution: false });
+  expect(reverse.action).toBeNull();
+  for (const [options, reason] of [
+    ['targetFormat="96-well", points=8', 'direction'],
+    ['targetFormat="custom", direction=left_to_right, points=8', 'dimensions'],
+    ['targetFormat="96-well", direction=left_to_right, points=?n', 'points'],
+    ['targetFormat="96-well", direction=left_to_right, points=99999999', 'columns'],
+    ['targetFormat="96-well", direction=left_to_right, points=8, replicates=2', 'rows'],
+    ['targetFormat="96-well", direction=left_to_right, points=8, replicates=0', 'invalid'],
+  ] as const) {
+    const { review } = check(options);
+    expect(review.layout).toBeNull();
+    expect(review.readiness.layout).toBe(false);
+    expect(review.stageBlockers.layout.join(' ')).toContain(reason);
+  }
+});

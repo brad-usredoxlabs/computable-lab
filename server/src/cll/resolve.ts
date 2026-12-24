@@ -1131,6 +1131,92 @@ export function planDiagnostics(plan: ReturnType<typeof planObjective>, revision
     }));
 }
 
+// A bounded geometry projection. No events, physical coordinates or stock are inferred.
+export type DraftSeries = {
+  rows: number;
+  columns: number;
+  direction: 'left_to_right' | 'right_to_left';
+  points: number;
+  lanes: number;
+  replicates: number | null;
+  sourceColumn: string | null;
+  pointColumns: number[];
+};
+
+function projectLayout(o: Objective): { layout: DraftSeries | null; blockers: string[] } {
+  if (o.design.kind !== 'design' || o.design.operation.name !== 'serial_dilution')
+    return { layout: null, blockers: ['No layout projection for this operation.'] };
+  const bindings = new Map(o.bindings.map((b) => [b.slot, b.value]));
+  const resolve = (e?: Expression) => {
+    const v = ungroup(e);
+    return v?.kind === 'unknown' ? ungroup(bindings.get(v.value)) : v;
+  };
+  const field = (key: string) => {
+    const fact = o.facts.find((f) => f.basis === 'statement' && f.field === key);
+    return fact
+      ? resolve(fact.value)
+      : o.slots.some((s) => s.origin === 'contract' && s.name === key)
+        ? resolve(bindings.get(key))
+        : undefined;
+  };
+  const format = field('targetFormat');
+  const grid =
+    o.resources.find((r) => r.field === 'target')?.grid ??
+    (format?.kind === 'string' ? plateGrid(format.value.trim()) : undefined);
+  const dir = field('direction');
+  const direction = dir?.kind === 'name' ? dir.value : undefined;
+  const n = field('points');
+  const points = n?.kind === 'decimal' ? Number(n.value) : 0;
+  const copies = field('replicates');
+  const replicates = copies?.kind === 'decimal' ? Number(copies.value) : null;
+  const source = field('source');
+  const column =
+    source?.kind === 'call' && source.name === 'column_of'
+      ? resolve((source.args.find((a) => a.name === 'column') ?? source.args[1])?.value)
+      : undefined;
+  const instrument = field('instrument');
+  const channels =
+    instrument?.kind === 'call' && instrument.name === 'pipette'
+      ? resolve(instrument.args[0]?.value)
+      : undefined;
+  // One illustrative group. Independent source lanes do not count as replicates.
+  const lanes =
+    source?.kind === 'call' && source.name === 'column_of' && channels?.kind === 'decimal'
+      ? Number(channels.value)
+      : 1;
+  const blockers: string[] = [];
+  if (!grid) blockers.push('Choose a destination format with known dimensions.');
+  if (direction !== 'left_to_right' && direction !== 'right_to_left')
+    blockers.push('Specify a horizontal direction.');
+  if (!Number.isSafeInteger(points) || points < 1) blockers.push('Specify the number of points.');
+  else if (grid && points > grid.columns) blockers.push('The series exceeds the available columns.');
+  if (
+    !Number.isSafeInteger(lanes) ||
+    lanes < 1 ||
+    (replicates !== null && (!Number.isSafeInteger(replicates) || replicates < 1)) ||
+    o.conflicts.some((i) => /^(points|direction|replicates|instrument|targetFormat)(\.|$)/.test(i.slot))
+  )
+    blockers.push('Correct the invalid layout inputs.');
+  else if (grid && lanes * (replicates ?? 1) > grid.rows)
+    blockers.push('Source lanes and replicates exceed the available rows.');
+  if (blockers.length || !grid || (direction !== 'left_to_right' && direction !== 'right_to_left'))
+    return { layout: null, blockers };
+  return {
+    layout: {
+      ...grid,
+      direction,
+      points,
+      lanes,
+      replicates,
+      sourceColumn: column?.kind === 'decimal' ? column.value : null,
+      pointColumns: Array.from({ length: points }, (_, i) =>
+        direction === 'right_to_left' ? points - i : i + 1,
+      ),
+    },
+    blockers,
+  };
+}
+
 // Planning is pure. A candidate is a relationship that could use a scoped
 // identity. Neither its label nor this report confers access to storage.
 export function planObjective(o: Objective) {
@@ -1261,7 +1347,19 @@ export function planObjective(o: Objective) {
     ...new Set(dependencies.filter((d) => d.classification !== 'existing-binding').map((d) => d.field)),
     ...('gates' in plan ? plan.gates : ['biologist-approval']),
   ];
+  const projection = projectLayout(o);
+  const simulation = plan.action !== null && plan.ready;
   const review = {
+    layout: projection.layout,
+    stageBlockers: {
+      layout: projection.blockers,
+      simulation: simulation
+        ? []
+        : plan.blockers.length
+          ? plan.blockers.map((b) => b.reason ?? b.field)
+          : ['No event preview for this operation.'],
+      execution: permanentBlockers,
+    },
     resources: o.resources,
     derivations: o.derivations,
     dependencies,
@@ -1270,7 +1368,8 @@ export function planObjective(o: Objective) {
     permanentBlockers,
     readiness: {
       planning: !o.unresolved.some((i) => i.severity === 'error'),
-      simulation: plan.action !== null && plan.ready,
+      layout: projection.layout !== null,
+      simulation,
       execution: false,
     },
   };
