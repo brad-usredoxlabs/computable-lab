@@ -1,6 +1,7 @@
 import { author, installedContext } from './author.js';
 import { parseCll, CllSyntaxError } from './index.js';
 import { ResolutionError } from './resolve.js';
+import type { AgentClarificationRequest } from '../ai/types.js';
 import type { InquiryModel } from '../knowledge/InquiryRead.js';
 
 // Explicit chat commands only. Ordinary conversation never invokes this adapter.
@@ -34,9 +35,10 @@ function snapshot(report: Awaited<ReturnType<typeof author>>) {
   const statement = statements[0];
   if (statements.length !== 1 || statement?.kind !== 'design') return;
   const review = report.results[0]!.entries.plan.review;
-  const decisions = review.dependencies.flatMap(d =>
-    d.classification === 'scientist-decision' && 'reason' in d
-      ? [{ objective: d.objective, field: d.field, reason: d.reason, span: d.span }]
+  // Reference failures, unsupported features and evidence checks stay in the report.
+  const decisions = report.diagnostics.flatMap(d =>
+    d.code === 'CLL_DECISION' || d.code === 'CLL_PRECONDITION'
+      ? [{ objective: d.objective, field: d.slot, reason: d.reason, span: d.span }]
       : []);
   return {
     version: 1 as const,
@@ -50,6 +52,35 @@ function snapshot(report: Awaited<ReturnType<typeof author>>) {
 }
 
 export type CllDesign = NonNullable<ReturnType<typeof snapshot>>;
+
+// Labels describe the decision. The compiler alone determines which fields are open.
+const questions = new Map([
+  ['source_column', 'Which source column should the design use?'],
+  ['target', 'Which target should receive the series?'],
+  ['factor', 'What dilution factor should each step use?'],
+  ['points', 'How many dilution points should the series contain?'],
+  ['volumeUl', 'What volume should the series use, in µL?'],
+  ['replicates', 'How many replicates should the design include?'],
+  ['milestone', 'At what stage must the required well state hold?'],
+]);
+
+function designQuestions(design: CllDesign): AgentClarificationRequest[] {
+  const serial = design.statement.operation.name === 'serial_dilution';
+  return design.decisions.map(({field}) => {
+    const label = field === 'volumeUl' ? 'volume (µL)' :
+      field.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').toLowerCase();
+    return {
+      id: 'cll-' + design.revision + '-' + field,
+      cllDecision: {revision: design.revision, field},
+      entityType: label,
+      kind: 'parameter',
+      origin: 'harness',
+      menuProvider: 'choice',
+      options: [],
+      prompt: (serial && questions.get(field)) || 'What should the design use for ' + label + '?',
+    };
+  });
+}
 
 function present(report: Awaited<ReturnType<typeof author>>) {
   const notes = ['CLL proposal only. No records or events were created.', report.document.source];
@@ -82,7 +113,9 @@ function present(report: Awaited<ReturnType<typeof author>>) {
     notes.push('Permanent use blocked · ' + plan.review.permanentBlockers.join(', '));
   }
   const cllDesign = snapshot(report);
-  return cllDesign ? { success: true, notes, cllDesign } : { success: true, notes, proseDeliverable: true };
+  if (!cllDesign) return { success: true, notes, proseDeliverable: true };
+  const requests = designQuestions(cllDesign);
+  return { success: true, notes, cllDesign, ...(requests.length ? { clarificationRequests: requests } : {}) };
 }
 
 // Model-authored source has no authority to navigate, bind, approve or combine statements.

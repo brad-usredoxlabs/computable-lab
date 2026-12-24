@@ -96,9 +96,18 @@ export function bindDecisions(task: RuntimeTask, revision: number, submitted: Ag
   const conflicts: AgentClarificationRequest[] = [];
   const consumed = new Set<string>();
   const questions = new Map(state.pending.map((q) => [q.id, q]));
+  const design = state.draft?.delivery?.result.cllDesign;
+  const designForm = !!design && state.pending.length > 0 &&
+    state.pending.every(q => q.cllDecision?.revision === design.revision);
   for (const input of submitted) {
     if (!input || typeof input.requestId !== 'string')
       throw new AgentRuntimeError('Invalid clarification answer.', 400);
+    if (designForm || /^cll-[a-f0-9]{64}-/.test(input.requestId)) {
+      if (!designForm || !questions.has(input.requestId))
+        throw new AgentRuntimeError('This decision is no longer open on the current design.');
+      if (typeof input.value !== 'string' || !input.value.trim())
+        throw new AgentRuntimeError('Enter a value for each submitted design decision.', 400);
+    }
     const prior = state.confirmed.get(input.requestId);
 
     // A correction carries an explicit pointer to the value being replaced.
@@ -148,7 +157,7 @@ export function bindDecisions(task: RuntimeTask, revision: number, submitted: Ag
   const remaining = state.pending.filter((q) => !consumed.has(q.id) && !conflicts.some((c) => c.id === q.id));
   const partial =
     answers.length > 0 &&
-    state.pending.every((q) => q.origin !== 'harness' && !q.pendingCheckpoint && !q.unresolvedFact);
+    (designForm || state.pending.every((q) => q.origin !== 'harness' && !q.pendingCheckpoint && !q.unresolvedFact));
   return { answers, answerBases, waiting: conflicts.length || partial ? [...conflicts, ...remaining] : [] };
 }
 

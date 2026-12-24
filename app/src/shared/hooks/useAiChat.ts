@@ -799,7 +799,10 @@ export function unionClarificationAnswers(
     }
     return out
   }
-  const persistedDeduped = dedupeById(persisted)
+  // The task ledger owns CLL answers. Replaying a closed slot would submit
+  // an obsolete decision against the current design revision.
+  const designAnswer = (answer: AiClarificationAnswer) => /^cll-[a-f0-9]{64}-/.test(answer.requestId)
+  const persistedDeduped = fresh.some(designAnswer) ? [] : dedupeById(persisted.filter(a => !designAnswer(a)))
   const freshDeduped = dedupeById(fresh)
 
   // A fresh answer with a requestId supersedes the persisted answer for that

@@ -568,3 +568,43 @@ it('restores a CLL draft and revises it on the same task without creating events
  expect(restored.projection.delivery?.payload.result.events).toBeUndefined();
  expect(restored.state.tasks[0]?.chatTurn?.delivery?.result.cllDesign?.statement.name).toBe('original');
 });
+
+it('collects partial CLL answers across reloads before sending the paired decisions to the revision job', async () => {
+ const f=await setup(), id='STU-DECISIONS';
+ const {projectUse}=await import('./ScientificIntent.js');
+ const {modelProposal}=await import('../cll/chat.js');
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'decisions',title:'Decisions'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const binding={endpoint:'browser' as const,scope:id,threadId:'cll-questions'};
+ const page={labwares:[],availableVerbs:[],eventSummary:'',studyId:id,recordId:id,
+   journeyThread:{...binding,messageId:'original',originRoute:'/project/'+id}};
+ const draft=await modelProposal({cll:'DESIGN sample USING read(labware=?plate, mode=?mode);'});
+ const questions=draft.clarificationRequests!;
+ expect(questions.map(q=>q.cllDecision?.field)).toEqual(['plate','mode']);
+ await f.make().run(f.actor,'Draft a read','event-editor',page,async()=>draft,vi.fn());
+ const next=async(messageId:string)=>{
+   const view=(await f.make().attach(f.actor,binding))!;
+   expect(view.projection.turnPurpose).toBe('revise');
+   return {...page,journeyThread:{...page.journeyThread,messageId},
+     agentTaskTurn:{conversationId:view.state.conversationId,taskId:view.state.activeTaskId!,purpose:'revise' as const,expectedRevision:view.state.revision}};
+ };
+ const execute=vi.fn();
+ const partial=await f.make().run(f.actor,'Use alpha for mode','event-editor',await next('partial'),execute,vi.fn(),[{requestId:questions[1]!.id,value:'alpha'}]);
+ expect(execute).not.toHaveBeenCalled();
+ expect(partial.clarificationRequests).toEqual([questions[0]]);
+ const thread=await new AiThreadStore({rootDir:f.root}).getThread(f.actor,'browser',id,binding.threadId);
+ expect(thread.messages[1]?.content).toContain('DESIGN sample');
+ expect(thread.messages[2]?.metadata?.clarificationAnswers).toEqual([{requestId:questions[1]!.id,value:'alpha',label:'alpha'}]);
+ expect(thread.messages[3]?.metadata?.clarificationRequests).toEqual([questions[0]]);
+ await expect(f.make().run(f.actor,'Stale','event-editor',await next('stale'),execute,vi.fn(),[{requestId:questions[1]!.id,value:'beta'}])).rejects.toThrow(/no longer open/);
+ const result=await f.make().run(f.actor,'Use assay plate','event-editor',await next('last'),async(_,__,ctx)=>{
+   expect(ctx?.[projectUse]?.priorDesign).toEqual(draft.cllDesign);
+   expect(ctx?.[committedChat]?.job?.confirmed).toMatchObject([
+     {requestId:questions[1]!.id,value:'alpha',question:questions[1]!.prompt},
+     {requestId:questions[0]!.id,value:'assay',question:questions[0]!.prompt}
+   ]);
+   return modelProposal({cll:'DESIGN sample USING read(labware=@assay_plate, mode="alpha");'});
+ },vi.fn(),[{requestId:questions[0]!.id,value:'assay'}]);
+ expect(result.cllDesign?.applied).toBe(false);
+ expect(result.clarificationRequests).toBeUndefined();
+});

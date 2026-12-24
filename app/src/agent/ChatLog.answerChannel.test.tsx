@@ -95,3 +95,25 @@ it('renders a restored CLL draft and retains the compiler report without offerin
   expect(screen.getByText('Compiler details').closest('details')).toBeTruthy()
   expect(screen.queryByRole('button',{name:'Apply'})).toBeNull()
 })
+
+it('allows partial CLL answers and shows one remaining decision after reload', () => {
+  const submit = vi.fn()
+  const questions: AiClarificationRequest[] = ['plate','mode'].map(field=>({
+    id:'cll-revision-'+field, kind:'parameter', menuProvider:'choice', options:[],
+    cllDecision:{revision:'revision',field}, entityType:field, prompt:'Choose '+field,
+  }))
+  const message: ChatMessage = {id:'draft',role:'assistant',timestamp:1,content:'Report',clarificationRequests:questions}
+  const log=(messages:ChatMessage[]) => <ChatLog {...props} messages={messages} onClarificationSubmit={submit} />
+  const {rerender}=render(log([message]))
+  const button=screen.getByTestId('chat-clarification-submit') as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Choose mode'),{target:{value:'alpha'}})
+  fireEvent.click(button)
+  expect(submit).toHaveBeenCalledWith('Use alpha for mode.',[{requestId:'cll-revision-mode',value:'alpha',label:'alpha'}],questions)
+  rerender(log([message,{id:'reply',role:'user',timestamp:2,content:'Use alpha for mode.'},
+    {...message,id:'remaining',restored:true,timestamp:3,content:'Choose plate',clarificationRequests:questions.slice(0,1)}]))
+  expect(screen.getAllByRole('textbox').filter(el=>el.hasAttribute('aria-label') && el.getAttribute('aria-label')?.startsWith('Choose'))).toHaveLength(1)
+  fireEvent.change(screen.getByLabelText('Choose plate'),{target:{value:'assay'}})
+  fireEvent.click(screen.getByRole('button',{name:'Submit answers'}))
+  expect(submit.mock.calls[1]?.[1]).toEqual([{requestId:'cll-revision-plate',value:'assay',label:'assay'}])
+})

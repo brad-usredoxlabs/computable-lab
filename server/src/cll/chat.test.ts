@@ -30,3 +30,18 @@ it('keeps speculative discussion outside the adapter and restricts model proposa
   expect((await cllChat('/cll insert register RPMI', ai)).success).toBe(false);
   expect(complete).toHaveBeenCalledTimes(4);
 });
+
+it('asks only actionable decisions, including implicit preview requirements, with stable revision IDs', async () => {
+  const src = readFileSync(new URL('../../../examples/cll/screening.cll', import.meta.url), 'utf8');
+  const command = '/cll source ' + src.slice(src.indexOf('DESIGN'), src.indexOf('EXPLAIN'));
+  const draft = await cllChat(command);
+  const requests = draft.clarificationRequests!;
+  expect(requests.map(q=>q.cllDecision?.field).sort()).toEqual(
+    ['factor','milestone','points','replicates','source_column','target','volumeUl']);
+  expect(new Set(requests.map(q=>q.id)).size).toBe(requests.length);
+  expect(requests.every(q=>q.origin==='harness' && q.cllDecision?.revision===draft.cllDesign?.revision)).toBe(true);
+  expect((await cllChat(command)).clarificationRequests).toEqual(requests);
+  const revised = await cllChat(command.replace('DESIGN screening','DESIGN changed'));
+  expect(revised.clarificationRequests?.[0]?.id).not.toBe(requests[0]?.id);
+  expect(await cllChat('/cll source DESIGN sample USING read(labware=@assay_plate, mode="alpha");')).not.toHaveProperty('clarificationRequests');
+});

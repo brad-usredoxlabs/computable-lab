@@ -248,3 +248,12 @@ describe('L2-CLARIFY-CARD-1 defect 6 (ruling l2t1951 Q2 units 2-3) — persist c
     expect(sa.mock.calls[0][7]).toEqual([])
   })
 })
+
+it('sends only fresh answers for CLL revisions and keeps previous CLL decisions off unrelated turns', () => {
+  const draftId = 'cll-' + 'a'.repeat(64) + '-'
+  const prior = {requestId:draftId+'mode', value:'alpha'}
+  const next = {requestId:draftId+'plate', value:'assay'}
+  const other = {requestId:'previous',value:'value'}
+  expect(unionClarificationAnswers([other,prior],[next])).toEqual([next])
+  expect(unionClarificationAnswers([prior],[other])).toEqual([other])
+})

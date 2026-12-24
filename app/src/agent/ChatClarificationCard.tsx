@@ -72,6 +72,8 @@ export interface ChatClarificationCardProps {
    * mount effect's re-render — the BLOCKER.)
    */
   shownPrompts: Set<string>
+  /** CLL collects outstanding answers on the server across turns. */
+  allowPartial?: boolean
   disabled?: boolean
   /**
    * Answer the WHOLE sentence in one turn: the batch answer sentence (the
@@ -105,6 +107,7 @@ function QuestionGroup({
   turnKey,
   shownPrompts,
   disabled,
+  allowPartial = false,
   onClarificationSubmit,
   selectedWells,
 }: ChatClarificationCardProps) {
@@ -148,14 +151,12 @@ function QuestionGroup({
     })
   }
 
-  // Submit is enabled only when EVERY slot has a pick (the
-  // ProtocolLocalizationThread.tsx:765-772 rule: disabled until every slot is
-  // answered). Nothing auto-answers, so an unanswered slot keeps it disabled.
-  const allAnswered = requests.every((r) => picks.has(r.id))
-  const answers: AiClarificationAnswer[] = allAnswered ? requests.map((r) => picks.get(r.id)!) : []
-
+  // CLL can retain a partial set on the task. Other cards require all answers.
+  const answered = requests.filter(request => picks.has(request.id))
+  const canSubmit = answered.length > 0 && (allowPartial || answered.length === requests.length)
   const submit = () => {
-    if (!allAnswered || !onClarificationSubmit || disabled) return
+    if (!canSubmit || !onClarificationSubmit || disabled) return
+    const answers = answered.map(request => picks.get(request.id)!)
     // The batch sentence is the ALREADY-exported, currently-unused builder
     // (clarificationAnswerPrompt.ts:28-41) — one source, slot-ordered. The wire
     // field is already an array; the server folds the batch in one turn.
@@ -373,10 +374,10 @@ function QuestionGroup({
           type="button"
           className="chat-clarification-card__submit"
           data-testid="chat-clarification-submit"
-          disabled={disabled || !allAnswered}
+          disabled={disabled || !canSubmit}
           onClick={submit}
         >
-          Submit answers
+          {allowPartial && answered.length < requests.length ? 'Save answers and continue' : 'Submit answers'}
         </button>
       ) : null}
     </div>

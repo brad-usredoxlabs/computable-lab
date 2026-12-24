@@ -655,7 +655,8 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
           // renderable prompt — exactly once each. The legacy block arm (no
           // clarificationRequests) keeps its own promptDiffers dedupe and is
           // never suppressed here.
-          const rendersGroupedCard = (message.clarificationRequests?.length ?? 0) > 1
+          const designForm = Boolean(message.clarificationRequests?.length && message.clarificationRequests.every(r => r.cllDecision))
+          const rendersGroupedCard = (designForm || (message.clarificationRequests?.length ?? 0) > 1)
             && onClarificationSubmit !== undefined
           const typedCardRendersOwnedPrompt = !answered
             && (message.clarificationRequests ?? []).some(
@@ -681,7 +682,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
             <section className="chat-log-intent-card" aria-label="CLL design draft">
               <strong>Design draft · {message.cllDesign.statement.name}</strong>
               <p>No records or events were created.</p>
-              {message.cllDesign.decisions.length > 0 && (
+              {!rendersGroupedCard && message.cllDesign.decisions.length > 0 && (
                 <p>Open decisions · {message.cllDesign.decisions.map(d => d.field).join(', ')}</p>
               )}
               <pre className="chat-log-intent-card__body">{message.cllDesign.source}</pre>
@@ -741,7 +742,9 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
               ABSENT from the DOM, not hidden). */}
           {answered ? (
             <div className="chat-log-clarification-answered" data-testid="chat-log-clarification-answered">
-              Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}
+              {designForm
+                ? (answerMessage?.clarificationAnswers?.length ? 'Submitted design answers' : 'Earlier design questions')
+                : <>Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}</>}
               {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'material' && (request.absence || request.journey)).map(request => {
                 const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
                 return original ? <MaterialResumeButton key={request.id} request={request} disabled={composerDisabled || isStreaming}
@@ -761,7 +764,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
                 return original ? <MaterialResumeButton key={request.id} request={request} autoResume={Boolean(new URLSearchParams(window.location.search).get('materialReturnRequest')) || message.clarificationRequests?.filter(fact => fact.kind === 'material' && (fact.absence || fact.journey)).length === 1} disabled={composerDisabled || isStreaming}
                   onPick={(answer, binding) => onClarificationPick(original, answer, request, binding)} /> : null
               })}
-              {message.clarificationRequests && message.clarificationRequests.length > 1 && onClarificationSubmit ? (
+              {message.clarificationRequests && rendersGroupedCard && onClarificationSubmit ? (
                 // L2-CLARIFY-CARD-1 (P4): ONE card per sentence (one slot per
                 // fact, one Submit, one answered row). The single-request and
                 // legacy arms below keep the immediate one-click path
@@ -771,6 +774,8 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
                 <ChatClarificationCard
                   key={`card-${message.id}`}
                   requests={message.clarificationRequests}
+                  allowPartial={designForm}
+                  disabled={designForm && Boolean(composerDisabled || isStreaming || (message.restored && !restoredAnswerable))}
                   review={message.streamEvents?.find(event => event.type === 'done')?.result.requirementsReview}
                   turnKey={`${message.id}:${message.clarificationRequests.map((r) => r.id).join('|')}`}
                   shownPrompts={groupedShownPrompts}
