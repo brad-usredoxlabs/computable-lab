@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import {parse} from 'yaml'
 import hostsYaml from '../../../config/chat/chat-hosts.yaml?raw'
 const nativeHosts=(parse(hostsYaml).hosts as Array<{route:string;ghost_mount?:boolean}>).filter(host=>host.ghost_mount).map(host=>host.route.split(/\s+/)[0])
-import { resolveChatRequest } from './chatNavigation'
+import { resolveChatRequest, routeNavigationScope } from './chatNavigation'
 import { reviewPending, useNavigationContinuation } from './useNavigationContinuation'
 import { useSurfaceRegistry } from '../shared/surfaces/registry'
 import { requestsProjectEditor } from './projectEditorRequest'
@@ -61,14 +61,15 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   const routeRef=useRef(location.pathname)
   routeRef.current=location.pathname
   const runtime = useRef<SurfaceChat | null>(null)
+  const registry = useSurfaceRegistry()
   const fallback = useMemo<UseAiChatOptions['aiContext']>(() => ({
     surface: 'analysis',
     summary: location.pathname === '/ingestion/materials' ? 'Choose a material' : `Workspace · ${location.pathname}`,
-    surfaceContext: { route: location.pathname, candidate: new URLSearchParams(location.search).get('prefillName') ?? '' },
-  }), [location.pathname, location.search])
+    surfaceContext: { ...routeNavigationScope(registry ?? [], location.pathname), route: location.pathname, candidate: new URLSearchParams(location.search).get('prefillName') ?? '' },
+  }), [registry, location.pathname, location.search])
   const fallbackRef = useRef(fallback)
   fallbackRef.current = fallback
-  const active = useRef<{ owner: symbol; options: UseAiChatOptions; route:string; readOnly?: boolean; focus?: FocusProtocolStep } | null>(null)
+  const active = useRef<{ owner: symbol; options: UseAiChatOptions; route:string; usesFallback: boolean; readOnly?: boolean; focus?: FocusProtocolStep } | null>(null)
   const publishers = useRef(new Map<symbol, { options: UseAiChatOptions; focus?: FocusProtocolStep; priority: number }>())
   const [options, setOptions] = useState<UseAiChatOptions>(() => {
     const checkpoint = materialJourneyCheckpoint(new URLSearchParams(location.search))
@@ -152,7 +153,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     const readOnly = foreign && !chatBinding && !next.scope && selected.endpoint === next.endpoint &&
       (destination.current === routeRef.current || (!routeChanged && active.current?.owner === owner &&
         active.current.readOnly === true && previous.scope === selected.scope))
-    active.current = { owner, options: next, route:routeRef.current, readOnly, ...(focus ? { focus } : {}) }
+    active.current = { owner, options: next, route:routeRef.current, usesFallback: foreign && !readOnly, readOnly, ...(focus ? { focus } : {}) }
     const resolved = foreign ? {
       aiContext: readOnly ? next.aiContext : fallbackRef.current, endpoint: selected.endpoint, scope: selected.scope,
       ...(next.scopeStatus === 'provisional' ? {scopeStatus: next.scopeStatus} : {}),
@@ -185,7 +186,10 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     updateOptions({ aiContext: fallbackRef.current, ...(previous.endpoint ? { endpoint: previous.endpoint } : {}), ...(previous.scope !== undefined ? { scope: previous.scope } : {}) })
   }, [publish, updateOptions])
   useLayoutEffect(() => {
-    if (!active.current && optionsRef.current.aiContext !== fallback) updateOptions({ ...optionsRef.current, aiContext: fallback })
+    // The registry may finish loading after a foreign editor has mounted.
+    if ((!active.current || active.current.usesFallback) && optionsRef.current.aiContext !== fallback) {
+      updateOptions({ ...optionsRef.current, aiContext: fallback })
+    }
   }, [fallback, updateOptions])
   useLayoutEffect(() => {
     if (options.scopeStatus === 'provisional') return

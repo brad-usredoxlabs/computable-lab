@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { parse } from 'yaml'
 import yaml from '../../../schema/registry/surfaces/surfaces.yaml?raw'
 import type { SurfaceSpec } from '../shared/surfaces'
-import { resolveChatNavigation, resolveChatRequest } from './chatNavigation'
+import { resolveChatNavigation, resolveChatRequest, routeNavigationScope } from './chatNavigation'
 
 const registry: SurfaceSpec[] = parse(yaml).surfaces
 const resolve = (prompt: string, context = {}, path = '/', scope?: string) =>
@@ -134,4 +134,12 @@ it('preserves the workspace and review checks for inferred work', () => {
     'Review the plate layout for STU-other', 'Review the plate layout without leaving this pane']) {
     expect(resolveChatRequest(prompt, registry, '/', {workspace})).toBeUndefined()
   }
+})
+
+it('uses registered navigation parameters from the current route only', () => {
+  expect(routeNavigationScope(registry, '/runs/RUN-2026-12-24-run-qlk1')).toEqual({runId:'RUN-2026-12-24-run-qlk1'})
+  expect(routeNavigationScope(registry, '/runs/RUN-two/protocol')).toEqual({runId:'RUN-two'})
+  expect(routeNavigationScope(registry, '/splash')).toEqual({})
+  expect(routeNavigationScope(registry, '/runs/RUN-two/unknown')).toEqual({})
+  expect(routeNavigationScope(registry, '/runs/invalid%2Fid')).toEqual({})
 })

@@ -1,3 +1,6 @@
+import { parse } from 'yaml'
+import surfacesYaml from '../../../schema/registry/surfaces/surfaces.yaml?raw'
+import * as registry from '../shared/surfaces/registry'
 import { StrictMode, useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Link, Route, Routes } from 'react-router-dom'
@@ -108,4 +111,23 @@ it('keeps project chat when a settings publisher has no conversation of its own'
  expect(probe.mounts).toBe(mounts)
  expect(screen.getByRole('textbox',{name:'Draft'})).toHaveProperty('value','unfinished')
  expect(screen.getByText('add 100 ul of DMEM')).toBeDefined()
+})
+
+it('adds the registered run to fallback chat when route metadata arrives after mount', () => {
+  const surfaces = vi.spyOn(registry, 'useSurfaceRegistry').mockReturnValue(null)
+  try {
+    const tree = () => <AiPanelProvider><MemoryRouter initialEntries={['/runs/RUN-open']}>
+      <SurfaceChatSessionProvider><Conversation/><Link to="/splash">Leave run</Link></SurfaceChatSessionProvider>
+    </MemoryRouter></AiPanelProvider>
+    const {rerender} = render(tree())
+    expect(probe.options.aiContext.surfaceContext.runId).toBeUndefined()
+    surfaces.mockReturnValue(parse(surfacesYaml).surfaces)
+    rerender(tree())
+    expect(probe.options.aiContext.surfaceContext.runId).toBe('RUN-open')
+    expect(probe.options.onAcceptEvent).toBeUndefined()
+    fireEvent.click(screen.getByText('Leave run'))
+    expect(probe.options.aiContext.surfaceContext.runId).toBeUndefined()
+  } finally {
+    surfaces.mockRestore()
+  }
 })

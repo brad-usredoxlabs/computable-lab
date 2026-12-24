@@ -11,6 +11,23 @@ const normalize = (text: string) => text.trim().toLowerCase().replace(/[\s·-]+/
 const prefix = /^(?:take me to|navigate to|go to|open|show(?: me)?|return to|switch to) (?:the |a |an )?/
 const safeId = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
+// A tab can retain its own conversation without inheriting the editor's
+// callbacks. Supply only navigation scope declared by the current route.
+export function routeNavigationScope(registry: SurfaceSpec[], pathname: string): Record<string, string> {
+  const fields = new Set(registry.map(surface => surface.navigationReview?.scopeField))
+  const scope: Record<string, string> = {}
+  for (const surface of registry) {
+    if (!surface.params) continue
+    const match = matchPath(surface.path, pathname)
+    if (!match) continue
+    for (const field of Object.keys(surface.params)) {
+      const id = match.params[field]
+      if (fields.has(field) && id && safeId.test(id)) scope[field] = id
+    }
+  }
+  return scope
+}
+
 function commandText(prompt: string) {
   return normalize(prompt).replace(/[.!?]+$/, '').trim().replace(/’/g, "'")
     .replace(/^(?:(?:can|could|would) you |let's )?(?:please )?/, '')
