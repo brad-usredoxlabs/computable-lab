@@ -192,6 +192,14 @@ export function parameterSemantics(raw: unknown, fields: ReadonlyMap<string, str
         fields.get(rule.dependsOn[1]!) !== 'factor')
     )
       throw Error('Invalid CLL parameter calculation for ' + field);
+    if (
+      rule.responsibility === 'provision-or-select' &&
+      (fields.get(field) !== 'labware' ||
+        rule.dependsOn.length !== 1 ||
+        result.get(rule.dependsOn[0]!)?.responsibility !== 'resource-requirement' ||
+        fields.get(rule.dependsOn[0]!) !== 'text')
+    )
+      throw Error('Invalid CLL parameter resource for ' + field);
     visiting.delete(field);
     visited.add(field);
   }

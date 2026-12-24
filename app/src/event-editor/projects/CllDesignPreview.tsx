@@ -17,6 +17,7 @@ const label = (key: string) =>
 function describe(design: CllDesign) {
   const { statement: s } = design
   const answers = new Map(design.bindings?.map((b) => [b.slot, b.value]))
+  const resources = design.review?.resources ?? []
   const used = new Set<string>()
   function resolve(e?: Expression): Expression | undefined {
     if (e?.kind === 'group') return resolve(e.value)
@@ -27,6 +28,9 @@ function describe(design: CllDesign) {
   function show(e: Expression): string {
     switch (e.kind) {
       case 'unknown': {
+        const resource = resources.find((r) => r.slot === e.value)
+        if (resource)
+          return resource.status === 'bound' ? resource.inventory.recordId : resource.format + ' destination'
         const answer = resolve(e)
         return answer && answer !== e ? show(answer) : '?' + e.value
       }
@@ -71,11 +75,19 @@ function describe(design: CllDesign) {
       values.set(key, show(value))
     }
   for (const d of design.review?.derivations ?? []) values.delete(d.field)
+  for (const r of resources) values.delete(r.field)
   const target = resolve(fields.get('target') ?? fields.get('labware'))
   const format =
     resolve(fields.get('targetFormat')) ??
     (target?.kind === 'call' && target.name === 'labware' ? resolve(target.args[0]?.value) : target)
-  const grid = format?.kind === 'string' ? proposedGrid(format.value) : ''
+  const plate = resources.find((r) => r.field === 'target')
+  const grid = plate
+    ? plate.grid
+      ? plate.grid.rows + 'x' + plate.grid.columns
+      : ''
+    : format?.kind === 'string'
+      ? proposedGrid(format.value)
+      : ''
   const points = resolve(fields.get('points'))
   return { values, requirements, grid, count: points?.kind === 'decimal' ? Number(points.value) : undefined }
 }
@@ -149,6 +161,20 @@ export function CompilerChecks({ design }: { design: CllDesign }) {
   )
   return (
     <>
+      {design.review?.resources?.map((r) => (
+        <p key={r.id}>
+          <strong>{r.status === 'hypothetical' ? 'Hypothetical destination' : 'Linked destination'}</strong> ·{' '}
+          {r.format}
+          {r.status === 'bound' ? (
+            <>
+              {' '}
+              · {r.inventory.label} ({r.inventory.recordId}) · No reservation made
+            </>
+          ) : (
+            ' · No physical plate assigned'
+          )}
+        </p>
+      ))}
       {design.review?.derivations?.map((d) => (
         <p key={d.field}>
           <strong>{d.field === 'volumeUl' ? 'Calculated transfer volume' : label(d.field)}</strong>

@@ -263,7 +263,16 @@ export class ChatTaskService {
        emit({type:'status',message:'Recompiling CLL design…'});
        delete capture.model;
        const {reviseDesign}=await import('../cll/chat.js');
-       result=await reviseDesign(prior,designAnswers);
+       if(prior.inventory && designAnswers[0]?.requestId===prior.inventory.requestId+'-refresh'){
+         result=await reviseDesign(prior,[]);
+       }else if(prior.inventory && designAnswers[0]?.requestId===prior.inventory.requestId){
+         const {selectedPlate}=await import('./DesignInventory.js');
+         const plate=project && await selectedPlate(this.ctx,actor,project.recordId,prior,designAnswers[0].value);
+         if(!plate)throw new AgentRuntimeError('The plate is unavailable or changed. Refresh the design before linking inventory.',409);
+         const {bindInventory}=await import('../cll/chat.js');
+         result=await bindInventory(prior,plate);
+         currentTurn.sources.push({recordId:plate.recordId,revision:plate.revision},{recordId:plate.designId,revision:plate.designRevision});
+       }else result=await reviseDesign(prior,designAnswers);
      }else if(waiting.length){
        result=clarificationForm(waiting);
        if(previous?.capture?.workPlan) {
@@ -398,6 +407,11 @@ export class ChatTaskService {
       }
      }
      if(nativeSnapshot?.readOnly===true&&(result.nativeProposal||result.gcReviewProposal||result.sequenceProposal||hasNativeTaskProposal(result)))throw new AgentRuntimeError('This saved producer is read-only. Choose a declared next step or explicitly reopen its native review.',422);
+     if(project && result.cllDesign?.review.resources?.some(r=>r.status==='hypothetical')){
+       const {inventoryOffer}=await import('./DesignInventory.js');
+       const inventory=await inventoryOffer(this.ctx,actor,project.recordId,result.cllDesign,currentTurn.messageId);
+       if(inventory)result={...result,cllDesign:{...result.cllDesign,inventory}};
+     }
      // Only suggest names from this task's captured deck. A label is never a record binding.
      if(result.cllDesign && result.clarificationRequests?.length){
        const deck=object(current.context.editorContext).labwares;

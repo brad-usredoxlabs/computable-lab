@@ -1,6 +1,7 @@
 import { author, AuthorError, installedContext } from './author.js';
 import { parseCll, CllSyntaxError } from './index.js';
-import { ResolutionError } from './resolve.js';
+import { contentHash } from '../revisions/RecordRevisionService.js';
+import { ResolutionError, type PlateBinding } from './resolve.js';
 import { designForm } from './questions.js';
 import type { InquiryModel } from '../knowledge/InquiryRead.js';
 
@@ -54,6 +55,7 @@ function snapshot(report: Awaited<ReturnType<typeof author>>) {
 }
 
 export type CllDesign = NonNullable<ReturnType<typeof snapshot>> & {
+  inventory?: { resourceId: string; requestId: string; plates: PlateBinding[]; unavailable?: boolean };
   form?: { title: string; details: string[] };
 };
 
@@ -77,6 +79,12 @@ function present(
     entries: { plan },
   } of report.results) {
     if ('gates' in plan) notes.push('Review required · ' + plan.gates.join(', '));
+    for (const r of plan.review.resources)
+      notes.push(
+        r.status === 'bound'
+          ? 'Destination linked · ' + r.inventory.recordId + ' · ' + r.format + ' · No reservation made.'
+          : 'Hypothetical destination · ' + r.format + ' · No inventory assigned.',
+      );
     for (const d of plan.review.derivations)
       notes.push(
         'Calculated transfer volume · ' +
@@ -148,6 +156,21 @@ function answerExpression(raw: string, expected: string, field: string) {
   if (['labware', 'milestone', 'material', 'library'].includes(expected))
     return expected + '(' + JSON.stringify(value) + ')';
   return value;
+}
+
+// Only the host can supply a checked instance. Recompile the unchanged source under a new pinned context.
+export async function bindInventory(prior: CllDesign, plate: PlateBinding) {
+  const context = installedContext(false);
+  const input = { kind: 'source', source: prior.source };
+  const draft = snapshot(await author(input, context, () => undefined));
+  const resource = draft?.review.resources.find(
+    (r) => r.id === prior.inventory?.resourceId && r.status === 'hypothetical',
+  );
+  if (!draft || draft.revision !== prior.revision || !resource || !resource.grid)
+    throw new AuthorError('The resource is no longer open.');
+  context.plateBindings = new Map([[resource.id, plate]]);
+  context.revision = contentHash([context.revision, resource.id, plate]);
+  return present(await author(input, context, () => undefined), context);
 }
 
 export async function reviseDesign(

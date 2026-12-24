@@ -1,3 +1,4 @@
+import { InventoryLink } from './InventoryLink'
 import {PromptInspector} from '../shared/ai/PromptInspector'
 import {HistoryAndSources,CitedText} from '../shared/provenance/HistoryAndSources';
 import {ChatPassages} from '../shared/provenance/ChatPassages';
@@ -688,6 +689,11 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
                   {message.cllDesign.decisions.length === 1 ? '1 decision' : message.cllDesign.decisions.length + ' decisions'} open
                 </p>
               )}
+              {message.cllDesign.review?.resources?.map(r=><p key={r.id}>
+                {r.status==='bound' ? 'Linked destination · '+r.inventory.label+' ('+r.inventory.recordId+')' : 'Hypothetical destination'} · {r.format}
+              </p>)}
+              {index===messages.length-1 && message.cllDesign.inventory && onClarificationSubmit &&
+                <InventoryLink key={message.cllDesign.inventory.requestId} offer={message.cllDesign.inventory} submit={onClarificationSubmit} disabled={Boolean(composerDisabled || isStreaming)} />}
               {!rendersGroupedCard && message.cllDesign.decisions.length > 0 && (
                 <p>Open decisions · {message.cllDesign.decisions.map(d => d.field).join(', ')}</p>
               )}

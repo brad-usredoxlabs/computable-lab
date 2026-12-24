@@ -224,7 +224,7 @@ it('keeps format and final volume independent from identity, transfer and deferr
   expect(partial.cllDesign?.decisions.map((d) => d.field)).toEqual(['scale', 'n', 'finalWellVolumeUl']);
   expect(partial.clarificationRequests?.at(-1)?.cllDecision?.error).toContain('positive volume');
   expect(partial.cllDesign?.diagnostics.map((d) => d.slot)).toEqual(
-    expect.arrayContaining(['plate', 'transfer', 'copies']),
+    expect.arrayContaining(['target', 'transfer', 'copies']),
   );
   const existing = await reviseDesign(draft.cllDesign!, [
     answer('targetFormat', 'Existing plate: Study plate'),
@@ -302,3 +302,23 @@ it('computes the retained-volume transfer from aliased answers without adding a 
   expect(design.review.readiness.simulation).toBe(false);
   expect(result.notes.join(' ')).toContain('100 µL ÷ (10 − 1)');
 });
+
+it.each(['ON ?dest', 'ON labware(?label)', ''])(
+  'provisions a local destination for %s without an inventory record',
+  async (target) => {
+    const draft = await cllChat(
+      '/cll source DESIGN d USING serial_dilution ' +
+        target +
+        ' WITH points=8, factor=10, finalWellVolumeUl=100[uL], targetFormat="96-well";',
+    );
+    expect(draft.cllDesign?.review.resources).toMatchObject([
+      { id: 'd.target', status: 'hypothetical', format: '96-well', grid: { rows: 8, columns: 12 } },
+    ]);
+    expect(draft.cllDesign?.diagnostics.filter((d) => d.code === 'CLL_DECISION')).toEqual([]);
+    expect(draft.cllDesign?.review.dependencies).toContainEqual(
+      expect.objectContaining({ classification: 'hypothetical-resource', field: 'target' }),
+    );
+    expect(draft.cllDesign?.review.readiness.simulation).toBe(false);
+    expect(draft.cllDesign?.bindings).toEqual([]);
+  },
+);

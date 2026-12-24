@@ -611,3 +611,42 @@ it('recompiles partial CLL answers across reloads without a model call', async (
  expect(result.clarificationRequests).toBeUndefined();
  expect(result.events).toBeUndefined();
 });
+
+it('links a hypothetical CLL plate on a restored project task without reserving stock',async()=>{
+ const f=await setup(), id='STU-PLATES';
+ const {modelProposal}=await import('../cll/chat.js');
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'plates',title:'Plates'});
+ const spec=await create(f.ctx,'labware',{kind:'labware',recordId:'LBW-PLATE',name:'Plate',labwareType:'plate',format:{rows:8,cols:12}});
+ const plate=await create(f.ctx,'labware-instance',{kind:'labware-instance',recordId:'LWI-PLATE',labwareId:spec.recordId,label:'Plate A',state:'available'});
+ for(const r of [study,spec,plate])await f.ctx.authorizationService.ensureOwnerPolicy(r,f.actor);
+ const before=await f.ctx.store.get(plate.recordId);
+ const binding={endpoint:'browser' as const,scope:id,threadId:'cll-plates'};
+ const page={labwares:[],availableVerbs:[],eventSummary:'',studyId:id,recordId:id,journeyThread:{...binding,messageId:'original',originRoute:'/project/'+id}};
+ const draft=await modelProposal({cll:'DESIGN sample USING serial_dilution ON ?dest WITH factor=10, points=8, finalWellVolumeUl=100[uL], targetFormat="96-well";'});
+ const result=await f.make().run(f.actor,'Draft a dilution','event-editor',page,async()=>draft,vi.fn());
+ expect(result.cllDesign?.review.resources[0]).toMatchObject({status:'hypothetical',slot:'dest',format:'96-well'});
+ expect(result.clarificationRequests).toBeUndefined();
+ const initial=result.cllDesign?.inventory!;
+ expect(initial?.plates.map(p=>p.recordId)).toEqual([plate.recordId]);
+ const next=async(messageId:string)=>{
+   const view=(await f.make().attach(f.actor,binding))!;
+   return {...page,journeyThread:{...page.journeyThread,messageId},
+     agentTaskTurn:{conversationId:view.state.conversationId,taskId:view.state.activeTaskId!,purpose:'revise' as const,expectedRevision:view.state.revision}};
+ };
+ const execute=vi.fn();
+ const refresh=await f.make().run(f.actor,'Refresh available plates','event-editor',await next('refresh'),execute,vi.fn(),[{requestId:initial.requestId+'-refresh',value:'refresh'}]);
+ const offer=refresh.cllDesign?.inventory!;
+ expect(offer?.plates).toEqual(initial.plates);
+ expect(offer.requestId).not.toBe(initial.requestId);
+ const link=async(messageId:string,value:string)=>f.make().run(f.actor,'Link plate','event-editor',await next(messageId),execute,vi.fn(),[{requestId:offer.requestId,value}]);
+ await expect(link('invalid','OTHER')).rejects.toThrow(/no longer open/);
+ const linked=await link('link',plate.recordId);
+ expect(linked.cllDesign?.review.resources[0],linked.error).toMatchObject({status:'bound',inventory:{recordId:plate.recordId,designId:spec.recordId}});
+ expect(linked.cllDesign?.revision).not.toBe(result.cllDesign?.revision);
+ expect(linked.cllDesign?.review.derivations).toEqual(result.cllDesign?.review.derivations);
+ expect(linked.cllDesign?.review.readiness.simulation).toBe(false);
+ expect(linked.cllDesign?.inventory).toBeUndefined();
+ await expect(link('stale',plate.recordId)).rejects.toThrow(/no longer open/);
+ expect(execute).not.toHaveBeenCalled();
+ expect(await f.ctx.store.get(plate.recordId)).toEqual(before);
+});

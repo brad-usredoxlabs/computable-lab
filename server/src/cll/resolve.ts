@@ -53,7 +53,46 @@ export interface CreationContract {
   changeRule?: { lifecycle: string; retireTo: string };
 }
 type Pins = { sourceDigest: string; semanticDigest: string };
+export type PlateBinding = {
+  recordId: string;
+  revision: string;
+  designId: string;
+  designRevision: string;
+  rows: number;
+  columns: number;
+  label: string;
+};
+export type DesignResource = {
+  id: string;
+  field: string;
+  slot?: string;
+  format: string;
+  requirement: string;
+  grid?: { rows: number; columns: number };
+  kind: 'labware';
+} & ({ status: 'hypothetical' } | { status: 'bound'; inventory: PlateBinding });
+
+function plateGrid(format: string) {
+  const count = /^(\d+)[ -]?wells?$/i.exec(format);
+  const dims = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(format);
+  const shape = count
+    ? [
+        [2, 3],
+        [3, 4],
+        [4, 6],
+        [6, 8],
+        [8, 12],
+        [16, 24],
+        [32, 48],
+      ].find(([r, c]) => Number(r) * Number(c) === Number(count[1]))
+    : dims?.slice(1).map(Number);
+  if (shape && shape[0]! > 0 && shape[0]! <= 32 && shape[1]! > 0 && shape[1]! <= 48)
+    return { rows: shape[0]!, columns: shape[1]! };
+  return undefined;
+}
+
 export interface ResolutionContext {
+  plateBindings?: ReadonlyMap<string, PlateBinding>;
   dependencies?:
     | Record<string, { argument: string; relationship?: string; domain?: string; reason: string }>
     | undefined;
@@ -525,12 +564,62 @@ function objective(node: Design | Insert, statement: number, context: Resolution
     inspectionCost += authoredBytes + facts.length * 100;
     if (inspectionCost > 8_000_000) invalid(design, 'Inspection budget exceeded.', 'CLL_LIMIT');
     const { errors, derivations } = calculateParameters(contract, supplied, bindings, slots);
+    const resources: DesignResource[] = [];
+    for (const [field, rule] of contract.parameters ?? []) {
+      if (rule.responsibility !== 'provision-or-select') continue;
+      const read = (key: string) => {
+        const expr = ungroup(supplied.get(key));
+        if (!expr && slots.get(key)?.origin === 'contract') return ungroup(bindings.get(key)?.value);
+        return expr?.kind === 'unknown' ? (ungroup(bindings.get(expr.value)?.value) ?? expr) : expr;
+      };
+      const format = read(rule.dependsOn[0]!);
+      if (format?.kind !== 'string' || !format.value.trim()) continue;
+      const target = read(field);
+      const label =
+        target?.kind === 'call' && target.name === 'labware' ? ungroup(target.args[0]?.value) : target;
+      if (target && label?.kind !== 'unknown') continue;
+      const slot =
+        label?.kind === 'unknown' ? label.value : slots.get(field)?.origin === 'contract' ? field : undefined;
+      if (slot && bindings.has(slot)) continue;
+      // Never resolve an unrelated use of a shared unknown as a plate.
+      if (
+        slot &&
+        slots.get(slot)?.origin === 'authored' &&
+        slots
+          .get(slot)!
+          .uses.some(
+            (use) =>
+              ![target, ...design.requirements.map((r) => r.each?.collection)].some(
+                (e) => e && e.span.start <= use.start && e.span.end >= use.end,
+              ),
+          )
+      )
+        continue;
+      const id = design.name + '.' + field;
+      const grid = plateGrid(format.value.trim());
+      const base = {
+        id,
+        field,
+        requirement: rule.dependsOn[0]!,
+        kind: 'labware' as const,
+        format: format.value.trim(),
+        ...(grid ? { grid } : {}),
+        ...(slot ? { slot } : {}),
+      };
+      const inventory = context.plateBindings?.get(id);
+      if (inventory) {
+        if (!grid || grid.rows !== inventory.rows || grid.columns !== inventory.columns)
+          invalid(format, 'Inventory plate does not match the destination format.', 'CLL_TYPE');
+        resources.push({ ...base, status: 'bound', inventory });
+      } else resources.push({ ...base, status: 'hypothetical' });
+    }
     const unresolved: Issue[] = [...missing, ...conflicts, ...errors];
     const invalidSlots = new Set(conflicts.map((c) => c.slot));
     for (const item of slots.values())
       if (
         !bindings.has(item.name) &&
         !invalidSlots.has(item.name) &&
+        !resources.some((r) => r.slot === item.name) &&
         !derivations.some((d) => d.slot === item.name)
       )
         unresolved.push({
@@ -553,17 +642,19 @@ function objective(node: Design | Insert, statement: number, context: Resolution
         });
     const obligations = [...contract.required].map((field) => {
       const suppliedValue = supplied.get(field);
-      const satisfied = suppliedValue
-        ? !unresolved.some(
-            (u) =>
-              (u.span.start >= suppliedValue.span.start && u.span.end <= suppliedValue.span.end) ||
-              slots
-                .get(u.slot)
-                ?.uses.some(
-                  (use) => use.start >= suppliedValue.span.start && use.end <= suppliedValue.span.end,
-                ),
-          )
-        : bindings.has(field);
+      const satisfied =
+        resources.some((r) => r.field === field) ||
+        (suppliedValue
+          ? !unresolved.some(
+              (u) =>
+                (u.span.start >= suppliedValue.span.start && u.span.end <= suppliedValue.span.end) ||
+                slots
+                  .get(u.slot)
+                  ?.uses.some(
+                    (use) => use.start >= suppliedValue.span.start && use.end <= suppliedValue.span.end,
+                  ),
+            )
+          : bindings.has(field));
       return { field, purpose: creation ? 'record' : 'operation', satisfied };
     });
     const requirements = [
@@ -583,7 +674,7 @@ function objective(node: Design | Insert, statement: number, context: Resolution
           : [];
       }),
       previewContract: contract.preview ?? null,
-      revision: bindings.size + 1,
+      revision: bindings.size + 1 + resources.filter((r) => r.status === 'bound').length,
       design: node,
       ...(creation ? { creation, pins: { ...pins, context: context.revision } } : {}),
       facts,
@@ -592,6 +683,7 @@ function objective(node: Design | Insert, statement: number, context: Resolution
       bindings: [...bindings.values()],
       references,
       assumptions: [],
+      resources,
       derivations,
       conflicts: [...conflicts, ...errors],
       unresolved,
@@ -889,6 +981,7 @@ function logicalPlan(o: Objective) {
       continue;
     }
     supplied.add(field);
+    if (o.resources.some((r) => r.field === field)) continue;
     if (fact.role === 'required') {
       block(item, 'CLL_STATE_UNVERIFIED', 'This state requires evidence at the declared milestone.');
       continue;
@@ -944,6 +1037,23 @@ function logicalPlan(o: Objective) {
         'Value cannot be represented within the verified contract for ' + field + '.',
       );
     else action[field] = wire;
+  }
+  for (const resource of o.resources) {
+    supplied.add(resource.field);
+    const id = prefix + 'field.' + resource.field;
+    const item =
+      obligations.find((i) => i.id === id) ?? obligation(resource.field, o.design.operation.span, id);
+    item.dependencies = [prefix + 'field.' + resource.requirement];
+    if (resource.status === 'hypothetical')
+      block(
+        item,
+        'CLL_RESOURCE_UNBOUND',
+        'Hypothetical plate for design only. Physical inventory is unbound.',
+      );
+    else {
+      item.status = 'bound';
+      action[resource.field] = resource.inventory.recordId;
+    }
   }
   for (const d of o.derivations) {
     supplied.add(d.field);
@@ -1062,6 +1172,19 @@ export function planObjective(o: Objective) {
     });
   const openFields = new Set(o.unresolved.map((u) => u.slot));
   const dependencies = [
+    ...o.resources.flatMap((r) =>
+      r.status === 'bound'
+        ? [
+            {
+              ...link(r.field),
+              classification: 'existing-binding',
+              recordId: r.inventory.recordId,
+              revision: r.inventory.revision,
+              span: o.design.span,
+            },
+          ]
+        : [],
+    ),
     ...o.references.map((r) => ({
       ...link(
         o.facts.find((f) => f.span.start <= r.reference.span.start && f.span.end >= r.reference.span.end)
@@ -1088,11 +1211,13 @@ export function planObjective(o: Objective) {
       .map((b) => ({
         ...link(b.field),
         classification:
-          b.code === 'CLL_STATE_UNVERIFIED'
-            ? 'symbolic-requirement'
-            : b.code === 'CLL_PRECONDITION'
-              ? 'scientist-decision'
-              : 'unsupported-operation',
+          b.code === 'CLL_RESOURCE_UNBOUND'
+            ? 'hypothetical-resource'
+            : b.code === 'CLL_STATE_UNVERIFIED'
+              ? 'symbolic-requirement'
+              : b.code === 'CLL_PRECONDITION'
+                ? 'scientist-decision'
+                : 'unsupported-operation',
         reason: b.reason,
         span: b.span,
       })),
@@ -1115,12 +1240,29 @@ export function planObjective(o: Objective) {
         ),
       ],
     })),
+    ...o.resources.flatMap((r, i) =>
+      r.status === 'bound'
+        ? [
+            {
+              operation: 'LINK',
+              revision: o.bindings.length + 2 + i,
+              ...link(r.field),
+              recordId: r.inventory.recordId,
+              recordRevision: r.inventory.revision,
+              designId: r.inventory.designId,
+              designRevision: r.inventory.designRevision,
+              invalidates: [o.objective + '.field.' + r.field],
+            },
+          ]
+        : [],
+    ),
   ];
   const permanentBlockers = [
     ...new Set(dependencies.filter((d) => d.classification !== 'existing-binding').map((d) => d.field)),
     ...('gates' in plan ? plan.gates : ['biologist-approval']),
   ];
   const review = {
+    resources: o.resources,
     derivations: o.derivations,
     dependencies,
     provisional,

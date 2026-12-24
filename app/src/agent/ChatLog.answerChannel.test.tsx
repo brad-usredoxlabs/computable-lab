@@ -199,3 +199,20 @@ it('keeps new plate formats separate from existing plate labels and clears stale
  fireEvent.change(screen.getByLabelText('Destination plate format'),{target:{value:'Custom format'}})
  expect(change).toHaveBeenLastCalledWith('Custom format')
 })
+
+it('offers a separate optional inventory action only on the current design',()=>{
+ const submit=vi.fn()
+ const message:ChatMessage={id:'plate',role:'assistant',content:'Draft',timestamp:1,restored:true,
+  cllDesign:{version:1,applied:false,source:'DESIGN d',sourceDigest:'fixture',statement:{kind:'design',name:'d',operation:{name:'serial_dilution'}},decisions:[],diagnostics:[],
+    review:{resources:[{id:'d.target',field:'target',requirement:'targetFormat',kind:'labware',status:'hypothetical',format:'96-well'}]},
+    inventory:{requestId:'inventory-request',resourceId:'d.target',plates:[{recordId:'LWI-1',label:'Plate A'}]}}}
+ const view=render(<ChatLog {...props} messages={[message]} onClarificationSubmit={submit}/>)
+ expect(screen.getByText(/Hypothetical destination/)).toBeTruthy()
+ fireEvent.click(screen.getByText(/Link physical plate/))
+ fireEvent.change(screen.getByLabelText('Destination inventory'),{target:{value:'LWI-1'}})
+ expect(submit).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByText('Link plate'))
+ expect(submit).toHaveBeenCalledWith('Link destination plate LWI-1.',[{requestId:'inventory-request',value:'LWI-1',label:'Plate A'}],[])
+ view.rerender(<ChatLog {...props} messages={[message,{id:'later',role:'user',content:'Next',timestamp:2}]} onClarificationSubmit={submit}/>)
+ expect(screen.queryByLabelText('Destination inventory')).toBeNull()
+})

@@ -106,7 +106,18 @@ export function bindDecisions(task: RuntimeTask, revision: number, submitted: Ag
   const consumed = new Set<string>();
   const questions = new Map(state.pending.map((q) => [q.id, q]));
   const design = state.draft?.delivery?.result.cllDesign;
-  const designForm = !!design && state.pending.length > 0 &&
+  // An optional inventory action is never a pending scientific question.
+  const offer=design?.inventory;
+  const pick = submitted[0];
+  if (offer && !state.pending.length && state.issuer===state.draft && submitted.length===1 && pick) {
+    const refresh = pick.requestId===offer.requestId+'-refresh' && pick.value==='refresh';
+    const link = pick.requestId===offer.requestId && offer.plates.some(p=>p.recordId===pick.value);
+    if (refresh || link) questions.set(pick.requestId,{
+      id:pick.requestId,prompt:refresh?'Refresh available plates':'Link destination plate',
+      kind:'parameter',menuProvider:'choice',options:[],
+    });
+  }
+  const designForm = !!design && questions.size > 0 &&
     state.pending.every(q => q.cllDecision?.revision === design.revision);
   for (const input of submitted) {
     if (!input || typeof input.requestId !== 'string')

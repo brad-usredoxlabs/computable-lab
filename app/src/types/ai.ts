@@ -1061,7 +1061,11 @@ export interface KnowledgeExtractionResult {
 
 /** Read-only compiler snapshot. Revisions are based on the server's turn log. */
 export interface CllDesign {
-  review?: { derivations?: Array<{ field: string; formula: string; unit: string; result: { display: string } }> }
+  inventory?: { resourceId: string; requestId: string; unavailable?: boolean; plates: Array<{ recordId: string; label: string }> }
+  review?: {
+    resources?: import('../../../server/src/cll/resolve').DesignResource[]
+    derivations?: Array<{ field: string; formula: string; unit: string; result: { display: string } }>
+  }
   form?: { title: string; details: string[] }
   version: 1
   applied: false
