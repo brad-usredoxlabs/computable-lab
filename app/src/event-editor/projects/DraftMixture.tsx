@@ -1,12 +1,35 @@
 import examples from '../../../../config/drafting/series-preview-examples.json'
 import { useEffect, useMemo, useState } from 'react'
+import type { TaskChatTurn } from '../../types/agentTask'
 import type { CllDesign } from '../../types/ai'
 import { alphaRowLabels } from '../../types/labware'
 import { seriesInputs } from './cllPlate'
 import { sourcePlates, type SourcePlate } from './draftSources'
 import { seriesVolumes, type Recipe } from './draftComposition'
 
-export function useDraftMixture(design: CllDesign | undefined, proposedGrid: (label: string) => string) {
+// Recover only an explicit answer to an editor-issued choice on this layout.
+// Earlier deliveries stored the option label, so require a unique match in the
+// original options and then use its stable ID against the current library.
+export function savedSourceMap(turns: (TaskChatTurn | undefined)[], layout: TaskChatTurn) {
+  const options = new Map<string, { id: string; label: string }[]>()
+  let selected: string | undefined
+  let active = false
+  for (const turn of turns) {
+    if (!turn || turn.phase !== 'responded' || !turn.delivery?.result.success) continue
+    if (turn.messageId === layout.messageId) active = true
+    if (active) {
+      for (const answer of turn.answers ?? []) {
+        const matches = options.get(answer.requestId)?.filter(o => o.label === answer.value)
+        if (matches) selected = matches.length === 1 ? matches[0].id : undefined
+      }
+    }
+    for (const q of turn.delivery.result.clarificationRequests ?? [])
+      if (q.inspectionChoice === 'sourceMap') options.set(q.id, q.options ?? [])
+  }
+  return selected
+}
+
+export function useDraftMixture(design: CllDesign | undefined, proposedGrid: (label: string) => string, savedMapId?: string) {
   const inputs = useMemo(() => design && seriesInputs(design, proposedGrid), [design, proposedGrid])
   const [loaded, setLoaded] = useState<{ inputs: typeof inputs; plates: SourcePlate[]; error?: string }>()
   const [edits, setEdits] = useState<{
@@ -34,9 +57,9 @@ export function useDraftMixture(design: CllDesign | undefined, proposedGrid: (la
     if (!inputs?.library) return
     const result = loaded?.inputs === inputs ? loaded : undefined
     const plates = result?.plates ?? []
-    const current = edits?.inputs === inputs ? edits : { inputs }
+    const current = edits?.inputs === inputs ? edits : { inputs, plateId: savedMapId }
     const plate =
-      plates.find((p) => p.id === current.plateId) ?? (plates.length === 1 ? plates[0] : undefined)
+      plates.find((p) => p.id === current.plateId) ?? (!current.plateId && plates.length === 1 ? plates[0] : undefined)
     const column = current.column ?? inputs.column
     const recipe = current.recipe ?? inputs.recipe
     const rows = alphaRowLabels(Math.min(32, inputs.lanes))
@@ -65,7 +88,7 @@ export function useDraftMixture(design: CllDesign | undefined, proposedGrid: (la
       inputs,
       update: (patch: Partial<typeof edits>) => setEdits({ ...current, ...patch, inputs }),
     }
-  }, [inputs, loaded, edits])
+  }, [inputs, loaded, edits, savedMapId])
 }
 
 type Model = NonNullable<ReturnType<typeof useDraftMixture>>

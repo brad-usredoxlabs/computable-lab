@@ -1,4 +1,5 @@
 import {ChatCorpus} from './ChatCorpus'
+import { savedSourceMap } from '../event-editor/projects/DraftMixture'
 import { DraftLayout, useConversationDeck } from '../event-editor/projects/DraftLayout'
 import { useNextChatWarm } from './useNextChatWarm'
 import {AgentPlanCard} from './AgentPlanCard'
@@ -411,6 +412,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           {chat.projectConversation && activeTask && !composition && !activeTask.currentActionId &&
             design?.version === 1 && design.applied === false && (
               <DraftLayout cllDesign={design}
+                savedMapId={layoutTurn && savedSourceMap([activeTask.chatTurn, ...(activeTask.turns ?? [])], layoutTurn)}
                 identity={JSON.stringify(['cll', task?.view?.state.conversationId, chat.threadId, activeTask.taskId, layoutTurn?.messageId, design.sourceDigest])}
                 messageId={layoutTurn?.messageId} study={task?.view?.state.binding.scope}
                 conversationId={task?.view?.state.conversationId} taskId={activeTask.taskId} />

@@ -11,6 +11,8 @@ import { apiClient } from '../../shared/api/client'
 import { DesignToolbar, DesignView, DesignDetails, ObserveDesign, type Observation } from './DesignTools'
 import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceContext'
 import { defaultWorkspaceState } from '../workspace/types'
+import { savedSourceMap } from './DraftMixture'
+import type { TaskChatTurn } from '../../types/agentTask'
 import { CllDesignPreview } from './CllDesignPreview'
 
 afterEach(() => {
@@ -190,6 +192,29 @@ it('renders a plate projection with no invented dilution series', () => {
   expect(screen.queryByText(/Requested series/)).toBeNull()
 })
 
+it('recovers a source choice from the issuing card only for the associated draft', () => {
+  const turn = (messageId: string): TaskChatTurn => ({
+    messageId, phase: 'responded',
+    delivery: { deliveryId: messageId, prompt: '', result: { success: true, events: [], notes: [] } },
+  })
+  const draft = turn('draft')
+  const card = turn('question')
+  const options = [{ id: 'doc#1', label: 'First' }, { id: 'doc#2', label: 'Second' }]
+  card.delivery!.result.clarificationRequests = [{
+    id: 'map', kind: 'parameter', prompt: 'Select a source', menuProvider: 'choice', inspectionChoice: 'sourceMap', options,
+  }]
+  const pick = turn('picked')
+  pick.answers = [{ requestId: 'map', question: 'Select a source', value: 'Second' }]
+  const later = turn('later')
+  const turns = [draft, card, pick, later]
+  expect(savedSourceMap(turns, draft)).toBe('doc#2')
+  expect(savedSourceMap(turns, pick)).toBe('doc#2')
+  expect(savedSourceMap(turns, later)).toBeUndefined()
+  expect(savedSourceMap([draft, pick], draft)).toBeUndefined()
+  options.push({ id: 'doc#3', label: 'Second' })
+  expect(savedSourceMap(turns, draft)).toBeUndefined()
+})
+
 function Editor() {
   const plan = useConversationDeck(study)
   const { state } = useEventEditor()
@@ -286,7 +311,7 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
               <ObserveDesign.Provider value={publish}><Editor /></ObserveDesign.Provider>
             </FocusModalsProvider>
           </EventEditorProvider>
-          <DraftLayout messageId="turn" identity={d.source} study={study} conversationId="chat" taskId="task" cllDesign={d} />
+          <DraftLayout savedMapId="doc#1" messageId="turn" identity={d.source} study={study} conversationId="chat" taskId="task" cllDesign={d} />
         </WorkspaceProvider>
       </ConversationDraftHost>
     </MemoryRouter>
@@ -297,7 +322,7 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
   expect(grid.querySelectorAll('[data-preview="true"]')).toHaveLength(64)
   await screen.findAllByText(/Column 1 is unused/)
   const picker = screen.getByLabelText('Preview source plate')
-  fireEvent.change(picker, { target: { value: 'doc#1' } })
+  expect(picker).toHaveValue('doc#1')
   fireEvent.change(screen.getByLabelText('Source column'), { target: { value: '2' } })
   fireEvent.change(picker, { target: { value: '' } })
   fireEvent.mouseEnter(screen.getByLabelText('Inspect A1'))

@@ -149,6 +149,7 @@ function ContainerCard({
 type Owner = { study: string | undefined; conversationId?: string; taskId?: string }
 const emptyContainers: Container[] = []
 type Projection = Owner & {
+  savedMapId?: string
   cllDesign?: AiAgentResult['cllDesign']
   messageId?: string
   requirements?: AiAgentResult['requirementsReview']
@@ -261,7 +262,7 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
   const attach = useCallback<Controls['attach']>((value) => {
     setReview((old) =>
       old?.identity === value.identity
-        ? old
+        ? old.savedMapId === value.savedMapId ? old : { ...old, savedMapId: value.savedMapId }
         : { ...value, past: [], future: [], drafts: value.containers.map(initial) },
     )
     setAttached(true)
@@ -334,7 +335,7 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
     if (path.startsWith('/project/') && path.split('/')[2] !== review.study) return
     show(review)
   }, [attached, review, path, dismiss, show])
-  const mixture = useDraftMixture(attached && open ? review?.cllDesign : undefined, proposedGrid)
+  const mixture = useDraftMixture(attached && open ? review?.cllDesign : undefined, proposedGrid, review?.savedMapId)
   const deck = useMemo(
     () =>
       attached && open && review?.study && path === '/project/' + review.study
@@ -363,6 +364,7 @@ export function DraftLayout({
   identity,
   containers = emptyContainers,
   cllDesign,
+  savedMapId,
   requirements,
   messageId,
   study,
@@ -375,8 +377,8 @@ export function DraftLayout({
   const deck = useConversationDeck(study)
   useLayoutEffect(() => {
     if (!attach || !study || !/^STU-[A-Za-z0-9_-]+$/.test(study)) return
-    return attach({ identity, containers, cllDesign, requirements, messageId, study, conversationId, taskId })
-  }, [attach, identity, study, containers, cllDesign, requirements, messageId, conversationId, taskId])
+    return attach({ identity, containers, cllDesign, savedMapId, requirements, messageId, study, conversationId, taskId })
+  }, [attach, identity, study, containers, cllDesign, savedMapId, requirements, messageId, conversationId, taskId])
   if (!controls || !study || controls.review?.identity !== identity) return null
   const drafts = controls.review.drafts
   const corrections = containers.flatMap((container, i) => {
