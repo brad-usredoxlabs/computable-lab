@@ -123,8 +123,26 @@
 
 .document-reader { overflow-wrap: anywhere; }
 .document-reader__controls { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem; }
-.document-reader__controls button:last-child { margin-left:auto; }
 .document-reader canvas { display:block; max-width:100%; height:auto; margin:1rem auto; }
 .document-reader pre { white-space:pre-wrap; font:inherit; }
 .document-reader button, .document-queue button { border:1px solid var(--cl-border,#ddd); border-radius:6px; color:inherit; background:transparent; padding:.4rem .7rem; cursor:pointer; }
 .document-reader button:disabled { opacity:.5; cursor:default; }
+.document-reader h2 { margin: 1.2rem 0; font-size: 1.3rem; font-weight: 600; }
+.document-scan {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:1rem; padding:1.25rem; border-radius:12px;
+  background:color-mix(in srgb,#448aff 8%,var(--cl-bg));
+  border:1px solid color-mix(in srgb,#448aff 24%,var(--cl-border));
+}
+.document-scan h3 { font-size:1.1rem; font-weight:600; margin:0 0 .85rem; }
+.document-scan__options { display:flex; flex-wrap:wrap; gap:.65rem 1.15rem; }
+.document-scan label { display:flex; align-items:center; gap:.4rem; cursor:pointer; }
+.document-scan input { width:1rem; height:1rem; accent-color:#2563cf; }
+.document-reader .document-scan button { color:white; background:#205fc7; padding:.7rem 1.1rem; border:0; font-weight:600; }
+.document-scan button:hover:enabled { background:#184b9d; }
+.document-scan p { flex-basis:100%; margin:0; }
+.document-scan a, .document-reader__links a { text-decoration:underline; text-underline-offset:3px; }
+.document-reader__links { margin:1rem 0; }
+.document-reader__links button { margin-inline-start:.8rem; font-size:.9em; }
+.document-reader summary { font-weight:600; cursor:pointer; }
+.document-reader pre { line-height:1.55; margin:1rem 0; }

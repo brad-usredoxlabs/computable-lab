@@ -1,3 +1,5 @@
+import { DocumentScan } from './DocumentScan'
+import { recordRevision } from '../types/kernel'
 import { SourceChat } from './sourceDiscovery'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../shared/api/client'
@@ -11,6 +13,7 @@ type Source = {
   extractionDiagnostics?: { code?: string; message: string; severity: string }[]
 }
 export function DocumentReader({ id, close, draft }: { id: string; close: () => void; draft: () => void }) {
+  const [revision, setRevision] = useState<string>()
   const [record, setRecord] = useState<Source>()
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
@@ -20,7 +23,10 @@ export function DocumentReader({ id, close, draft }: { id: string; close: () => 
     void apiClient
       .getRecord(id)
       .then((result) => {
-        if (live) setRecord(result.payload as Source)
+        if (live) {
+          setRevision(recordRevision(result))
+          setRecord(result.payload as Source)
+        }
       })
       .catch(() => {
         if (live) setError('Could not load this document. Check access and try again.')
@@ -53,6 +59,7 @@ export function DocumentReader({ id, close, draft }: { id: string; close: () => 
       ) : (
         <>
           <h2>{record.title}</h2>
+          <DocumentScan source={id} revision={revision} />
           {record.extractionDiagnostics
             ?.filter((d) => d.severity !== 'info')
             .map((d, i) => (
@@ -100,20 +107,22 @@ export function DocumentReader({ id, close, draft }: { id: string; close: () => 
                 )}
               </>
             )}
-            <button onClick={draft}>Draft protocol</button>
           </div>
-          {pdf ? (
-            <SourcePdfPage url={url} title={record.title} onPageCount={setOriginalPages} page={page} />
-          ) : url ? (
-            <a href={url} target="_blank" rel="noreferrer">
-              {excerptOnly ? 'Open saved excerpt' : 'Open original file'}
-            </a>
-          ) : null}
-          {record.source?.url && /^https?:\/\//i.test(record.source.url) ? (
-            <a href={record.source.url} target="_blank" rel="noreferrer">
-              Visit publisher
-            </a>
-          ) : null}
+          <div className="document-reader__links">
+            {pdf ? (
+              <SourcePdfPage url={url} title={record.title} onPageCount={setOriginalPages} page={page} />
+            ) : url ? (
+              <a href={url} target="_blank" rel="noreferrer">
+                {excerptOnly ? 'Open saved excerpt' : 'Open original file'}
+              </a>
+            ) : null}
+            {record.source?.url && /^https?:\/\//i.test(record.source.url) ? (
+              <a href={record.source.url} target="_blank" rel="noreferrer">
+                Visit publisher
+              </a>
+            ) : null}
+            <button onClick={draft}>Advanced protocol review</button>
+          </div>
           {text?.trim() ? (
             <details open={!pdf}>
               <summary>Extracted text</summary>

@@ -17,6 +17,7 @@ vi.mock('../shared/api/aiThreadClient', async importOriginal => ({
 }))
 vi.mock('../shared/api/client', () => ({
   request:async(path:string,...args:unknown[])=>{
+ if(path==='/workspace') return {jobs:[]}
  if(path.startsWith('/documents/search-results/')) return queueMock(path,...args)
  if(path==='/documents/library'){
  const {records}=await listKindMock(path)
@@ -110,7 +111,8 @@ describe('VendorPdfWorkflowTab', () => {
     fireEvent.click(screen.getByTestId('recent-extract-VPDF-ABC123'))
     expect(await screen.findByText(/Step 1/)).toBeTruthy()
     expect(screen.queryByTestId('review-surface')).toBeNull()
-    fireEvent.click(screen.getByText('Draft protocol'))
+    expect(screen.getByText('Scan document')).toBeTruthy()
+    fireEvent.click(screen.getByText('Advanced protocol review'))
     expect(screen.getByTestId('review-surface')).toBeDefined()
   })
 
