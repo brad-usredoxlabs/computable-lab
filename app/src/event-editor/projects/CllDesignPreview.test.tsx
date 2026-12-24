@@ -4,12 +4,20 @@ import { afterEach, it, expect, vi } from 'vitest'
 import { parseCll } from '../../../../server/src/cll/index'
 import type { CllDesign } from '../../types/ai'
 import { ConversationDraftHost, DraftLayout, designTabId, useConversationDeck } from './DraftLayout'
-import { DesignView } from './DesignTools'
+import { EventEditorProvider, useEventEditor } from '../EventEditorContext'
+import { FocusModalsProvider } from '../focus/FocusModalsProvider'
+import { DeckViewer } from '../viewer/deck/DeckViewer'
+import { apiClient } from '../../shared/api/client'
+import { DesignToolbar, DesignView } from './DesignTools'
 import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceContext'
 import { defaultWorkspaceState } from '../workspace/types'
 import { CllDesignPreview } from './CllDesignPreview'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 const study = 'STU-demo'
 const source = `DESIGN draft USING serial_dilution FROM column_of(library("Collection"), ?source_column)
  ON ?target WITH direction = left_to_right, points = ?size, instrument = pipette(channels = 8)
@@ -78,7 +86,7 @@ it('opens a temporary project layout and progressively displays compiler answers
   expect(screen.getByText('replicates').nextSibling?.textContent).toBe('2')
   expect(screen.getByText('Target geometry unknown')).toBeTruthy()
   rerender(view(partial + ' BIND draft.target = labware("96-well plate"); BIND draft.source_column = 3;'))
-  expect(screen.getByRole('img', { name: '8 by 12 empty positions' }).querySelectorAll('i')).toHaveLength(96)
+  expect(screen.getByText(/8 × 12 suggested/)).toBeTruthy()
   expect(screen.getByText('column_of(library("Collection"), 3)')).toBeTruthy()
   expect(screen.getByText(/30000 at \?milestone/).textContent).toContain('wells(labware("96-well plate"))')
   expect(screen.getByText('[]')).toBeTruthy()
@@ -160,17 +168,13 @@ it('shows projected point positions while simulation and execution stay blocked'
   expect(screen.getByText('Layout ready')).toBeTruthy()
   expect(screen.getByText('Simulation blocked (1)')).toBeTruthy()
   expect(screen.getByText('Execution blocked (1)')).toBeTruthy()
-  const grid = screen.getByRole('img', { name: '8 by 12 draft with 8 points per lane' })
-  expect(grid.querySelectorAll('i')).toHaveLength(96)
-  expect(grid.querySelectorAll('.cll-point')).toHaveLength(64)
-  expect(screen.getByTitle('H8 · Point 8')).toBeTruthy()
   expect(screen.getByText(/Replicates undecided/)).toBeTruthy()
   design.review.readiness!.layout = false
   design.review.layout = null
   design.review.stageBlockers!.layout = ['Too many points.']
   rerender(<CllDesignPreview design={design} />)
   expect(screen.getByText('Too many points.')).toBeTruthy()
-  expect(screen.queryByTitle('H8 · Point 8')).toBeNull()
+  expect(screen.queryByText(/Replicates undecided/)).toBeNull()
 })
 
 it('renders a plate projection with no invented dilution series', () => {
@@ -182,8 +186,114 @@ it('renders a plate projection with no invented dilution series', () => {
   }
   render(<CllDesignPreview design={design} />)
   expect(screen.getByText('Layout ready')).toBeTruthy()
-  expect(
-    screen.getByRole('img', { name: '8 by 12 empty positions' }).querySelectorAll('.cll-point'),
-  ).toHaveLength(0)
+  expect(screen.getByText(/No wells assigned/)).toBeTruthy()
   expect(screen.queryByText(/Requested series/)).toBeNull()
+})
+
+function Editor() {
+  const plan = useConversationDeck(study)
+  const { state } = useEventEditor()
+  return (
+    plan && (
+      <>
+        <output data-testid="underlying">
+          {JSON.stringify([state.events, state.placements, state.preview])}
+        </output>
+        <DesignToolbar plan={plan} />
+        <DesignView plan={plan}>
+          <DeckViewer />
+        </DesignView>
+      </>
+    )
+  )
+}
+it('opens restored designs in the editor with inspectable draft wells and no accepted state', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(apiClient, 'getPlatforms').mockResolvedValue([
+    {
+      id: 'manual',
+      label: 'Manual',
+      allowedVocabIds: ['liquid-handling/v1'],
+      defaultVariant: 'manual_freeform',
+      toolTypeIds: [],
+      modules: [],
+      variants: [
+        {
+          id: 'manual_freeform',
+          title: 'Bench',
+          slots: [],
+          surface: { kind: 'lawn', widthMm: 1200, heightMm: 800 },
+        },
+      ],
+    },
+  ] as Awaited<ReturnType<typeof apiClient.getPlatforms>>)
+  const design = snapshot(
+    source.replace('points = ?size', 'points = ?size, medium = material("RPMI"), factor = ?factor') +
+      ' BIND draft.factor=10; BIND draft.finalWellVolumeUl=100[uL]; BIND draft.source_column=1; BIND draft.size=8; BIND draft.milestone=milestone("Initial");',
+  )
+  design.review = {
+    readiness: { planning: true, layout: true, simulation: false, execution: false },
+    layout: {
+      rows: 8,
+      columns: 12,
+      points: 8,
+      lanes: 8,
+      replicates: null,
+      sourceColumn: '1',
+      direction: 'left_to_right',
+      pointColumns: [1, 2, 3, 4, 5, 6, 7, 8],
+    },
+  }
+  const save = vi.fn(async () => ({ state: defaultWorkspaceState(study) }))
+  const load = async () => ({ state: defaultWorkspaceState(study) })
+  const view = (d: CllDesign) => (
+    <MemoryRouter initialEntries={['/project/' + study]}>
+      <ConversationDraftHost>
+        <WorkspaceProvider studyId={study} loadFn={load} saveFn={save} saveDebounceMs={0}>
+          <EventEditorProvider>
+            <FocusModalsProvider>
+              <Editor />
+            </FocusModalsProvider>
+          </EventEditorProvider>
+          <DraftLayout identity={d.source} study={study} conversationId="chat" taskId="task" cllDesign={d} />
+        </WorkspaceProvider>
+      </ConversationDraftHost>
+    </MemoryRouter>
+  )
+  const { rerender } = render(view(design))
+  const grid = await screen.findByLabelText('Labware focus')
+  expect(grid.querySelectorAll('[data-well-id]')).toHaveLength(96)
+  expect(grid.querySelectorAll('[data-preview="true"]')).toHaveLength(64)
+  const h8 = screen.getByLabelText('Inspect H8')
+  fireEvent.mouseEnter(h8)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('100.0 µL')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('0.00001%')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Collection')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('RPMI')
+  expect(screen.getByRole('tooltip')).not.toHaveTextContent('30000')
+  fireEvent.mouseEnter(screen.getByLabelText('Inspect A2'))
+  const table = screen.getByRole('table')
+  expect(table).toHaveTextContent('10.0 µL')
+  expect(table).toHaveTextContent('90.0 µL')
+  expect(screen.getByRole('tooltip')).not.toHaveTextContent('Empty')
+  fireEvent.click(h8)
+  expect(h8).toHaveAttribute('data-selected', 'true')
+  fireEvent.focus(screen.getByLabelText('Inspect H12'))
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Empty')
+  expect(screen.queryByTestId('focus-actions')).toBeNull()
+  fireEvent.click(screen.getByText('Show deck'))
+  expect(screen.getByLabelText('Deck stage')).toBeTruthy()
+  fireEvent.click(screen.getByText('Inspect plate'))
+  expect(screen.getByLabelText('Labware focus')).toBeTruthy()
+  expect(screen.getByTestId('underlying').textContent).toBe('[[],[],null]')
+  rerender(view(snapshot(source)))
+  expect(screen.queryByLabelText('Labware focus')).toBeNull()
+  expect(screen.getByText('Point count pending')).toBeTruthy()
+  expect(save).not.toHaveBeenCalled()
 })

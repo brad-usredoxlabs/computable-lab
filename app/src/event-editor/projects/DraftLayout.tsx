@@ -12,6 +12,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { alphaRowLabels } from '../../types/labware'
 import type { AiAgentResult } from '../../types/ai'
 import type { EventEditorPreview } from '../EventEditorContext'
+import { draftPlate } from './cllPlate'
 import './DraftLayout.css'
 
 type Container = NonNullable<NonNullable<AiAgentResult['requirementsReview']>['containers']>[number]
@@ -153,10 +154,11 @@ type Projection = Owner & {
   identity: string
   containers: Container[]
 }
-type LayoutProps = Omit<Projection, 'cllDesign' | 'containers'> & (
-  | { containers: Container[]; onRevise: (text: string) => void; cllDesign?: never }
-  | { cllDesign: NonNullable<Projection['cllDesign']>; containers?: never; onRevise?: never }
-)
+type LayoutProps = Omit<Projection, 'cllDesign' | 'containers'> &
+  (
+    | { containers: Container[]; onRevise: (text: string) => void; cllDesign?: never }
+    | { cllDesign: NonNullable<Projection['cllDesign']>; containers?: never; onRevise?: never }
+  )
 type Review = Projection & { past: Draft[][]; future: Draft[][]; drafts: Draft[] }
 export const designTabId = 'conversation-design'
 export type Deck = {
@@ -176,29 +178,23 @@ export function useConversationDeck(study?: string) {
 
 // This projection is visible only inside the design viewer. It never enters
 // editor history, adoption, the graph serializer or the execution surface.
-function designPreview({ containers, drafts }: Pick<Review, 'containers' | 'drafts'>): EventEditorPreview {
+function designPreview({
+  containers,
+  drafts,
+  cllDesign,
+}: Pick<Review, 'containers' | 'drafts' | 'cllDesign'>): EventEditorPreview {
   const preview: EventEditorPreview = {
     previewLabwares: {},
     previewPlacements: [],
     previewEvents: [],
     designReferences: {},
   }
-  drafts.forEach((draft, i) => {
-    if (!validGrid(draft)) return
-    const labwareId = 'design-' + i
-    const rows = Number(draft.rows),
-      columns = Number(draft.columns)
+  function addPlate(labwareId: string, name: string, rows: number, columns: number) {
     const rowLabels = alphaRowLabels(rows),
       columnLabels = Array.from({ length: columns }, (_, n) => String(n + 1))
-    const positions = new Set(rowLabels.flatMap((r) => columnLabels.map((c) => r + c)))
-    const container = containers[i]!
-    preview.designReferences![labwareId] = {
-      wells: new Set(container.mentions.flatMap((m) => m.positions).filter((p) => positions.has(p))),
-      contents: [...new Set(draft.contents.map((s) => s.trim()).filter(Boolean))],
-    }
     preview.previewLabwares[labwareId] = {
       labwareId,
-      name: draft.name.trim() || container.label,
+      name,
       labwareType: 'definition',
       addressing: { type: 'grid', rows, columns, rowLabels, columnLabels },
       geometry: {},
@@ -215,6 +211,30 @@ function designPreview({ containers, drafts }: Pick<Review, 'containers' | 'draf
         yMm: 32 + Math.floor(n / 4) * 200,
       },
     })
+    return new Set(rowLabels.flatMap((r) => columnLabels.map((c) => r + c)))
+  }
+  if (cllDesign) {
+    const plate = draftPlate(cllDesign, proposedGrid)
+    if (plate) {
+      addPlate('design-cll', plate.name, plate.rows, plate.columns)
+      preview.designReferences!['design-cll'] = plate.reference
+    }
+    return preview
+  }
+  drafts.forEach((draft, i) => {
+    if (!validGrid(draft)) return
+    const labwareId = 'design-' + i
+    const container = containers[i]!
+    const positions = addPlate(
+      labwareId,
+      draft.name.trim() || container.label,
+      Number(draft.rows),
+      Number(draft.columns),
+    )
+    preview.designReferences![labwareId] = {
+      wells: new Set(container.mentions.flatMap((m) => m.positions).filter((p) => positions.has(p))),
+      contents: [...new Set(draft.contents.map((s) => s.trim()).filter(Boolean))],
+    }
   })
   return preview
 }

@@ -64,7 +64,14 @@ export interface EventEditorGraphLemurSource {
 
 export interface EventEditorPreview {
   /** Viewer-only references from the project compiler. These are never events. */
-  designReferences?: Record<string, {wells: ReadonlySet<string>; contents: string[]}>
+  designReferences?: Record<string, {
+    wells: ReadonlySet<string>
+    contents: string[]
+    inspection?: {
+      points: ReadonlyMap<string, number>
+      mixtures: ReadonlyMap<string, Pick<import('../graph/lib/eventGraph').WellComputedState, 'volume_uL' | 'materials'>>
+    }
+  }>
   previewLabwares: Record<string, Labware>
   /** First-class bench equipment proposed by a draft — ghosted as instrument
    *  silhouettes on the lawn, never labware geometry. OPTIONAL: most previews

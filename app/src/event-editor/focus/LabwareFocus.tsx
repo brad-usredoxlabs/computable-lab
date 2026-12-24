@@ -170,11 +170,20 @@ export function LabwareFocus() {
 
   const labwareStates = useMemo(() => {
     if (!labware) return null
-    return computeLabwareStates(
+    const states = computeLabwareStates(
       eventsWithPreviewState(state.events, state.preview,state.inspection),
       labwareMapWithPreviewState(state.labwares, state.preview,state.inspection),
     )
-  }, [labware, state.labwares, state.events, state.preview,state.inspection])
+    const mixtures = design?.[labware.labwareId]?.inspection?.mixtures
+    if (mixtures?.size && !state.inspection && !state.preview?.previewEvents.length) {
+      const wells = new Map(states.get(labware.labwareId))
+      for (const [id, mixture] of mixtures) {
+        if (!wells.has(id)) wells.set(id, { ...getWellState(states, labware.labwareId, id), ...mixture })
+      }
+      states.set(labware.labwareId, wells)
+    }
+    return states
+  }, [labware, state.labwares, state.events, state.preview,state.inspection, design])
 
   const afterStates=useMemo(()=>state.inspection&&!state.inspection.diagnostics.length?computeLabwareStates(state.inspection.afterEvents,new Map(Object.entries(state.labwares))):null,[state.inspection,state.labwares])
   const previewIndex = useMemo(() => buildPreviewWellIndex(state.preview, [...new Set(state.placements.map((p) => p.labwareId))]), [state.preview, state.placements])
@@ -407,6 +416,7 @@ export function LabwareFocus() {
     )
   }
 
+  const draftInspection = labware && design?.[labware.labwareId]?.inspection
   const wellState = hover && labwareStates && labware
     ? getWellState(labwareStates, labware.labwareId, hover.wellId)
     : null
@@ -541,6 +551,7 @@ export function LabwareFocus() {
             hoveredWellId={hover?.wellId ?? null}
             selectedWellIds={selectedSet}
             previewWellIds={previewWells}
+            draftPoints={draftInspection?.points}
             protocolStepStatus={protocolStepStatus}
             occupiedWellIds={occupiedWellIds}
             tubeWellIds={tubeWellIds}
@@ -555,7 +566,7 @@ export function LabwareFocus() {
               }
               setHover({ wellId, clientX: event.clientX, clientY: event.clientY })
             }}
-            onWellInspect={state.inspection?(wellId,position)=>setHover({wellId,...position,pinned:true}):undefined}
+            onWellInspect={state.inspection || draftInspection ?(wellId,position)=>setHover({wellId,...position,pinned:true}):undefined}
             onWellClick={handleWellClick}
             onWellRangeSelect={handleWellRangeSelect}
             onWellContextMenu={(wellId, event) => {

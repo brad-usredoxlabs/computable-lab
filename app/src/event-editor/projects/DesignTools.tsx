@@ -1,4 +1,4 @@
-import { CllDesignPreview, CompilerChecks } from './CllDesignPreview'
+import { CllDesignPreview } from './CllDesignPreview'
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { QualityFocus } from '../../agent/QualityFocus'
 import { useEventEditor, DesignDeckProjection } from '../EventEditorContext'
@@ -34,6 +34,10 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
   const publish = useContext(ObserveDesign)
   const { review, preview, identity } = plan
   const { focusPlacementId, selection } = state
+  const plate = review.cllDesign && preview.previewPlacements[0]?.placementId
+  useLayoutEffect(() => {
+    if (plate && state.loadState === 'ready') actions.setFocus(plate)
+  }, [plate, identity, state.loadState, actions.setFocus])
   const step = protocol?.focusedStep?.ordinal
   useLayoutEffect(() => {
     if (!review.messageId || review.cllDesign) return
@@ -61,6 +65,8 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
   if (review.cllDesign) return (
     <div className="event-editor viewer-toolbar viewer-toolbar--deck design-deck-status">
       <strong>CLL design · Read only</strong>
+      {plate && <button onClick={() => actions.setFocus(focusPlacementId ? null : plate)}>{focusPlacementId ? 'Show deck' : 'Inspect plate'}</button>}
+      <button onClick={() => ws.setRightPaneMode('details')}>Design details</button>
       <button onClick={() => ws.setRightPaneMode('ai')}>Chat</button>
       <button onClick={plan.dismiss}>Close draft</button>
     </div>
@@ -113,7 +119,7 @@ export function DesignView({ plan, children }: { plan: Deck; children: ReactNode
     })
     return { ...plan.preview, designReferences }
   }, [step, plan])
-  if (plan.review.cllDesign) return <CllDesignPreview design={plan.review.cllDesign} />
+  if (plan.review.cllDesign && !preview.previewPlacements.length) return <CllDesignPreview design={plan.review.cllDesign} />
   return <DesignDeckProjection preview={preview}>{children}</DesignDeckProjection>
 }
 
@@ -167,7 +173,7 @@ export function DesignProtocol({ plan }: { plan: Deck }) {
 }
 
 export function DesignDetails({ plan }: { plan: Deck }) {
-  if (plan.review.cllDesign) return <CompilerChecks design={plan.review.cllDesign} />
+  if (plan.review.cllDesign) return <CllDesignPreview design={plan.review.cllDesign} />
   const { requirements: report, drafts } = plan.review
   return (
     <section className="draft-layout design-tools">

@@ -56,20 +56,9 @@
   padding: 1rem;
   text-align: center;
 }
-.cll-grid {
-  display: grid;
-  align-items: center;
-  text-align: center;
-  font-size: 0.75rem;
-}
-.cll-grid i,
 .cll-series span {
   border-radius: 50%;
   border: 1px solid var(--line);
-}
-.cll-grid i {
-  aspect-ratio: 1;
-  margin: 10%;
 }
 .cll-series {
   display: flex;
@@ -83,12 +72,4 @@
   text-align: center;
   font-weight: 600;
   border-radius: 2rem;
-}
-.cll-grid .cll-point {
-  display: grid;
-  place-items: center;
-  font-style: normal;
-  font-weight: 600;
-  background: color-mix(in srgb, teal 22%, transparent);
-  border-color: teal;
 }

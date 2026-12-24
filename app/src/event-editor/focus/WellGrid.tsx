@@ -29,6 +29,7 @@ type GridSubject = Labware | {
 }
 
 interface WellGridProps {
+  draftPoints?: ReadonlyMap<WellId,number> | undefined
   labware: GridSubject
   orientation: LabwareOrientation
   size: number // long-edge size in CSS pixels
@@ -82,6 +83,7 @@ const EMPTY_WELLS: ReadonlySet<WellId> = new Set()
 const EMPTY_TUBES: ReadonlyMap<WellId, { sizeLabel: string; maxVolume_uL: number }> = new Map()
 
 export function WellGrid({
+  draftPoints,
   labware,
   orientation,
   size,
@@ -352,6 +354,12 @@ export function WellGrid({
           />
         )
       })}
+      {draftPoints?.size ? <g pointerEvents="none" aria-hidden="true" fill="var(--cl-text)" textAnchor="middle" dominantBaseline="middle">
+        {layout.wells.map(well => {
+          const point = draftPoints.get(well.wellId)
+          return point ? <text key={well.wellId} x={well.cx} y={well.cy} fontSize={Math.min(well.rx, well.ry)}>{point}</text> : null
+        })}
+      </g> : null}
     </svg>
   )
 }
