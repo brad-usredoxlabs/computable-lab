@@ -80,6 +80,10 @@ function reader(view: PlateInspection, kind: 'draft' | 'deck') {
     computed: p.wells.length,
   }));
   const entries = new Map(selected?.entries.map((e) => [e.well, e]));
+  // A source coordinate identifies a position, not the map containing it.
+  const sourceChoice = !selected && library && library.maps.length > 1
+    ? { requiresChoice: 'choose_source_map' as const }
+    : {};
   const available = library ? tools : tools.slice(0, 3);
   function read(name: string, args: unknown) {
     const invalid = { status: 'invalid_arguments' };
@@ -126,7 +130,11 @@ function reader(view: PlateInspection, kind: 'draft' | 'deck') {
     const info = { kind, plateId: p.id, library: summary };
     if ('offset' in q.data) {
       const result = page(assignments, q.data.offset);
-      return { ...info, rows: p.rows, columns: p.columns, ...result, items: result.items.map(describe) };
+      return {
+        ...info,
+        ...(result.items.some(a => a.sourceWell) ? sourceChoice : {}),
+        rows: p.rows, columns: p.columns, ...result, items: result.items.map(describe),
+      };
     }
     const well = q.data.well;
     const letters = well.match(/^[A-Z]+/)![0];
@@ -136,6 +144,7 @@ function reader(view: PlateInspection, kind: 'draft' | 'deck') {
     const state = p.wells.find((w) => w.well === well);
     return {
       ...info,
+      ...(assignment?.sourceWell ? sourceChoice : {}),
       ...(assignment ? describe(assignment) : {}),
       ...state,
       well,
@@ -154,7 +163,7 @@ function reader(view: PlateInspection, kind: 'draft' | 'deck') {
     selected && library?.column ? read('inspect_library', { column: Number(library.column) }) : undefined;
   // Derive choices from the validated editor snapshot, never from answer text.
   function choice(status: string) {
-    if (status === 'choose_source_map' && library?.maps.length)
+    if (status === 'choose_source_map' && !selected && library?.maps.length)
       return {
         inspectionChoice: 'sourceMap' as const,
         entityType: 'source map',

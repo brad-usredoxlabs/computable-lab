@@ -294,21 +294,36 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     const maps=[...draftDeck.inspection.library.maps,{id:'second',title:'Another plate',entries:[]}];
     const ambiguous={...draftDeck,inspection:{...draftDeck.inspection,
       library:{...draftDeck.inspection.library,maps,selectedId:null}}};
-    const reads=['{"column":2}','{}'];
     const ask='Which map should supply the names?';
-    const lookup:InferenceClient={complete:vi.fn(),completeStream:async function*(req){
-      const args=reads.shift();
-      if(args) yield {id:'inspection',choices:[{index:0,delta:{role:'assistant',tool_calls:[{
-        index:0,id:'read'+reads.length,type:'function',function:{name:'inspect_library',arguments:args}
-      }]},finish_reason:'tool_calls'}]};
-      else yield* intentClient({intent:'answer',text:ask}).client.completeStream(req);
-    }};
-    const resolve=createAgentOrchestrator(lookup,{getToolDefinitions:()=>[],executeTool:execute},{model:'test-model'},{maxTurns:1});
-    const names='Add names';
-    const pending=await chat.run(actor,names,'analysis',{...await next('fifth'),draftDeck:ambiguous},
-      async(forward,_,ctx)=>resolve.run({prompt:names,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
-    expect(pending.clarificationRequests,pending.error).toMatchObject([{prompt:ask,inspectionChoice:'sourceMap',
-      options:[{id:'map',label:'Library plate 1'},{id:'second',label:'Another plate'}]}]);
+    async function inspectMaps(turn:string, reads:[string,string][], answer:Record<string,string>) {
+      const lookup:InferenceClient={complete:vi.fn(),completeStream:async function*(req){
+        const call=reads.shift();
+        if(call) yield {id:'inspection',choices:[{index:0,delta:{role:'assistant',tool_calls:[{
+          index:0,id:'read'+reads.length,type:'function',function:{name:call[0],arguments:call[1]}
+        }]},finish_reason:'tool_calls'}]};
+        else yield* intentClient({intent:'answer',...answer}).client.completeStream(req);
+      }};
+      const resolve=createAgentOrchestrator(lookup,{getToolDefinitions:()=>[],executeTool:execute},{model:'test-model'},{maxTurns:1});
+      const names='Review sources';
+      return chat.run(actor,names,'analysis',{...await next(turn),draftDeck:ambiguous},
+        async(forward,_,ctx)=>resolve.run({prompt:names,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    }
+    const ordinary=await inspectMaps('catalogue',[['inspect_library','{}']],{text:'There are two maps.'});
+    expect(ordinary.clarificationRequests).toBeUndefined();
+    const expected=[{prompt:ask,inspectionChoice:'sourceMap',
+      options:[{id:'map',label:'Library plate 1'},{id:'second',label:'Another plate'}]}];
+    const explicit=await inspectMaps('explicit',[['inspect_library','{}']],{text:ask,inspectionChoice:'sourceMap'});
+    expect(explicit.clarificationRequests).toMatchObject(expected);
+    const direct=await inspectMaps('direct',[
+      ['inspect_library','{"column":2}'],['inspect_library','{}'],['inspect_library','{"mapId":"map"}']
+    ],{text:ask});
+    expect(direct.clarificationRequests).toMatchObject(expected);
+    // Browsing a candidate and paging through the plate never binds the draft.
+    const pending=await inspectMaps('fifth',[
+      ['inspect_library','{}'],['inspect_library','{"mapId":"map","column":2}'],
+      ['inspect_plate','{"plateId":"draft"}'],['inspect_plate','{"plateId":"draft","offset":32}']
+    ],{text:ask});
+    expect(pending.clarificationRequests,pending.error).toMatchObject(expected);
     const choose='Use Library plate 1';
     const selected=await chat.run(actor,choose,'analysis',{...await next('sixth'),draftDeck,
       clarificationAnswers:[{requestId:pending.clarificationRequests![0]!.id,optionId:'map',label:'Library plate 1'}]},
