@@ -45,10 +45,13 @@ export function useDraftMixture(design: CllDesign | undefined, proposedGrid: (la
     else if (result.error) status = result.error
     else if (!plates.length) status = 'No matching plate map found.'
     else if (column && plates.every((p) => rows.every((row) => p.wells.get(row + column)?.name === ''))) {
-      status = 'Column ' + column + ' is unused on ' + (plates.length === 1 ? 'this plate.' : 'all ' + plates.length + ' plates.')
-    } else if (!plate) status = 'Choose a source plate.'
-    else if (!column) status = 'Choose a source column.'
-    else {
+      status =
+        'Column ' +
+        column +
+        ' is unused on ' +
+        (plates.length === 1 ? 'this plate.' : 'all ' + plates.length + ' plates.')
+    } else if (plate && !column) status = 'Choose a source column.'
+    else if (plate) {
       const missing = rows.map((row) => row + column).filter((well) => !plate.wells.get(well)?.name)
       if (missing.length) status = 'Missing or unused wells · ' + missing.join(', ')
     }
@@ -66,6 +69,20 @@ export function useDraftMixture(design: CllDesign | undefined, proposedGrid: (la
 }
 
 type Model = NonNullable<ReturnType<typeof useDraftMixture>>
+export function SourcePlatePicker({ model, label }: { model: Model; label: string }) {
+  const { plate, plates, update } = model
+  return (
+    <select aria-label={label} value={plate?.id ?? ''} onChange={(e) => update({ plateId: e.target.value })}>
+      <option value="">Choose source plate</option>
+      {plates.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.title.replace(/^(.+) · (Plate [0-9]+)$/, '$2 · $1')}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 const fields: Record<keyof Recipe, string> = {
   medium: 'Base medium',
   supplement: 'Supplement',
@@ -90,14 +107,7 @@ export function DraftMixture({ model }: { model: Model }) {
       <p>Local assumptions only. The compiled design below stays unchanged.</p>
       <label>
         Source plate
-        <select value={plate?.id ?? ''} onChange={(e) => update({ plateId: e.target.value })}>
-          <option value="">Select a plate</option>
-          {model.plates.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.title}
-            </option>
-          ))}
-        </select>
+        <SourcePlatePicker model={model} label="Source plate" />
       </label>
       {plate && (
         <label>
@@ -114,6 +124,7 @@ export function DraftMixture({ model }: { model: Model }) {
         </label>
       )}
       {model.status && <p role="status">{model.status}</p>}
+      {!plate && model.plates.length > 1 && <p>Choose a source plate to see compound names.</p>}
       {plate && column && (
         <details open>
           <summary>

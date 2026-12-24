@@ -1,4 +1,4 @@
-import { DraftMixture } from './DraftMixture'
+import { DraftMixture, SourcePlatePicker } from './DraftMixture'
 import { CllDesignPreview } from './CllDesignPreview'
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { QualityFocus } from '../../agent/QualityFocus'
@@ -68,6 +68,9 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
       <strong>CLL design · Read only</strong>
       {plate && <button onClick={() => actions.setFocus(focusPlacementId ? null : plate)}>{focusPlacementId ? 'Show deck' : 'Inspect plate'}</button>}
       <button onClick={() => ws.setRightPaneMode('details')}>Design details</button>
+      {plan.mixture && plan.mixture.plates.length > 1 && (
+        <SourcePlatePicker model={plan.mixture} label="Preview source plate" />
+      )}
       {plan.mixture?.status && <button onClick={() => ws.setRightPaneMode('details')}>{plan.mixture.status}</button>}
       <button onClick={() => ws.setRightPaneMode('ai')}>Chat</button>
       <button onClick={plan.dismiss}>Close draft</button>

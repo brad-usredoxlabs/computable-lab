@@ -249,7 +249,7 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
           text:
             'Natural Products Screening Library\nPlate Well Contents Item Number\n' +
             ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
-              .map((row) => '1 ' + row + '1 Unused\n1 ' + row + '2 Example ' + row + ' 10072')
+              .map((row) => '1 ' + row + '1 Unused\n1 ' + row + '2 Example ' + row + ' 10072\n2 ' + row + '1 Unused\n2 ' + row + '2 Other ' + row + ' 10073')
               .join('\n'),
         },
       ],
@@ -295,7 +295,18 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
   expect(grid.querySelectorAll('[data-well-id]')).toHaveLength(96)
   expect(grid.querySelectorAll('[data-preview="true"]')).toHaveLength(64)
   await screen.findAllByText(/Column 1 is unused/)
+  const picker = screen.getByLabelText('Preview source plate')
+  fireEvent.change(picker, { target: { value: 'doc#1' } })
   fireEvent.change(screen.getByLabelText('Source column'), { target: { value: '2' } })
+  fireEvent.change(picker, { target: { value: '' } })
+  fireEvent.mouseEnter(screen.getByLabelText('Inspect A1'))
+  expect(screen.getByRole('tooltip')).toHaveTextContent('RPMI')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Stock A2 (plate pending)')
+  expect(screen.getByRole('tooltip')).not.toHaveTextContent('Example A')
+  fireEvent.change(picker, { target: { value: 'doc#2' } })
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Other A')
+  fireEvent.change(picker, { target: { value: 'doc#1' } })
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Example A')
   fireEvent.click(screen.getByText(/DMEM with 10% FBS/))
   const h8 = screen.getByLabelText('Inspect H8')
   fireEvent.mouseEnter(h8)

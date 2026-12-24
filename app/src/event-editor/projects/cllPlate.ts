@@ -145,7 +145,7 @@ export function seriesInputs(design: CllDesign, proposedGrid: (label: string) =>
   }
 }
 
-export type DraftSource = { plate?: SourcePlate; column: string; recipe: Recipe }
+export type DraftSource = { plates: SourcePlate[]; plate?: SourcePlate; column: string; recipe: Recipe }
 // Viewer metadata only. Never synthesize events or measured well contents.
 export function draftPlate(design: CllDesign, selection?: DraftSource) {
   const layout = design.review?.readiness?.layout && design.review.layout
@@ -175,7 +175,13 @@ export function draftPlate(design: CllDesign, selection?: DraftSource) {
       return
     alphaRowLabels(lanes * (replicates ?? 1)).forEach((row, i) => {
       const sourceWell = alphaRowLabels(lanes)[i % lanes] + (selection?.column ?? '')
-      const source = selection?.plate?.wells.get(sourceWell)
+      // A mapped column can be previewed before choosing between plates.
+      // Never borrow an identity or concentration from an arbitrary plate.
+      const source = selection?.plate
+        ? selection.plate.wells.get(sourceWell)
+        : selection?.column && selection.plates.some((p) => p.wells.get(sourceWell)?.name)
+          ? { name: 'Stock ' + sourceWell + ' (plate pending)' }
+          : undefined
       const states = source && selection ? calculateSeries(selection.recipe, source, series.points) : []
       pointColumns.forEach((col, j) => {
         points.set(row + col, j + 1)
@@ -189,7 +195,7 @@ export function draftPlate(design: CllDesign, selection?: DraftSource) {
     contents.push(
       mixtures.size
         ? 'Calculated draft · retained volumes · ' +
-            selection?.plate?.title +
+            (selection?.plate?.title ?? 'Source plate pending') +
             ' · column ' +
             selection?.column
         : 'Composition pending · Check source and mixture in Design details',
