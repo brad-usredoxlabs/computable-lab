@@ -178,7 +178,11 @@ export class ChatTaskService {
      };
      effectiveContext[committedChat]!.reads=reads;
      const designAnswers=currentTurn.answers?.filter(isDesignAnswer);
-     if(!designAnswers?.length && !waiting.length && !navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
+     const pick = submitted?.length === 1 ? submitted[0] : undefined;
+     const mapChoice = pick?.optionId && answers.some(a => a.requestId === pick.requestId) &&
+       taskFacts(current, currentTurn.messageId).pending.some(q =>
+         q.id === pick.requestId && q.inspectionChoice === 'sourceMap') ? pick.optionId : undefined;
+     if(!mapChoice && !designAnswers?.length && !waiting.length && !navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
        reads.search_corpus=async query=>{
          signal.throwIfAborted();
          const found=await new ChatCorpus(this.ctx,this.root,actor).retrieve({
@@ -283,6 +287,11 @@ export class ChatTaskService {
          capture.workPlan=previous.capture.workPlan;
          if(previous.capture.objectives) capture.objectives=previous.capture.objectives;
        }
+     }else if(mapChoice){
+       delete capture.model;
+       streamedAnswer = scope?.inspection?.selectionSummary(mapChoice) ?? '';
+       if (!streamedAnswer) throw new AgentRuntimeError('The draft source selection has changed. Reopen the plate and select the map again.', 409);
+       result = {success:true, notes:[streamedAnswer]};
      }else if(library?.inventoryAnswer){
        streamedAnswer=library.inventoryAnswer;
        result={success:true,notes:[streamedAnswer]};
@@ -498,7 +507,7 @@ export class ChatTaskService {
      signal.throwIfAborted();
      if (currentTurn.purpose==='revise' && !interaction)
        await this.checkSources(actor,current,{...currentTurn,sources:[...currentTurn.sources,...taskFacts(current,currentTurn.messageId).sources]});
-     if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((loop||library||nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
+     if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((mapChoice||loop||library||nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;

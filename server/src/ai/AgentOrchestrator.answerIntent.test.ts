@@ -325,11 +325,14 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     ],{text:ask});
     expect(pending.clarificationRequests,pending.error).toMatchObject(expected);
     const choose='Use Library plate 1';
-    const selected=await chat.run(actor,choose,'analysis',{...await next('sixth'),draftDeck,
-      clarificationAnswers:[{requestId:pending.clarificationRequests![0]!.id,optionId:'map',label:'Library plate 1'}]},
-      async(forward,_,ctx)=>inspect.run({prompt:choose,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    const emit=vi.fn();
+    const selected=await chat.run(actor,choose,'analysis',{...await next('sixth'),draftDeck},execute,emit,
+      [{requestId:pending.clarificationRequests![0]!.id,optionId:'map',label:'Library plate 1'}]);
     expect(selected.success,selected.error).toBe(true);
-    expect(requests.at(-1)?.messages.at(-1)?.content).toContain('Example C');
+    expect(selected.notes).toEqual(['Draft source map · Library plate 1\nC2 · Example C']);
+    expect(emit).toHaveBeenCalledWith({type:'text_delta',delta:selected.notes![0]});
+    expect(selected.cllDesign).toBeUndefined();
+    expect(inspectDraft.selectionSummary('second')).toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
   } finally { await f.close(); }
 },30000);

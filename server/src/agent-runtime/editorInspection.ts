@@ -177,7 +177,19 @@ function reader(view: PlateInspection, kind: 'draft' | 'deck') {
       };
     return undefined;
   }
-  return { tools: available, read, choice, catalogue: { ...read('list_plates', {}), selection } };
+  // A selection already made in the viewer needs a receipt, not a new design.
+  function selectionSummary(mapId: string) {
+    if (!selected || selected.id !== mapId) return;
+    const wells = new Set<string>();
+    for (const plate of plates)
+      for (const assignment of plate.assignments ?? [])
+        if (assignment.sourceWell) wells.add(assignment.sourceWell);
+    const positions = [...wells].slice(0, 32).map(well =>
+      well + ' · ' + (entries.get(well)?.name || 'No mapped name'));
+    if (wells.size > positions.length) positions.push('… and ' + (wells.size - positions.length) + ' more positions.');
+    return ['Draft source map · ' + selected.title, ...positions].join('\n');
+  }
+  return { tools: available, read, choice, selectionSummary, catalogue: { ...read('list_plates', {}), selection } };
 }
 
 export function draftInspection(raw: unknown, messageId: string, design?: CllDesign) {
