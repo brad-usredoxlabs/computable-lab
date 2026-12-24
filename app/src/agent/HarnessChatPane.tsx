@@ -38,6 +38,8 @@ import { getThreadTabId } from '../shared/api/threadTabIds'
 import { ReasoningCard } from '../knowledge/inquiry/ReasoningCard'
 import { InquiryConversation } from '../knowledge/inquiry/InquiryConversation'
 import { useInquiryConversation } from '../knowledge/inquiry/InquiryConversationContext'
+import { Link } from 'react-router-dom'
+import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { ChatLog } from './ChatLog'
 import { ChatSessionExport } from './ChatSessionExport'
 import { ChatNotice } from './ChatNotice'
@@ -243,6 +245,8 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
     ? [activeTask.chatTurn, ...(activeTask.turns ?? [])].reverse().find(turn => turn?.phase === 'responded' && turn.mode !== 'dialogue'
       && !turn.delivery?.result.clarificationRequests?.some(q => q.inspectionChoice))
     : undefined
+  const openTab = useOptionalOpenTabs()?.openTab
+  const procedure = layoutTurn && layoutTurn === settledTurn ? layoutTurn.delivery?.result.procedureDraft : undefined
   const deck = useConversationDeck(task?.view?.state.binding.scope)
   const mixture = layoutTurn && deck?.review.messageId === layoutTurn.messageId ? deck?.mixture : undefined
   const design = layoutTurn?.delivery?.result.cllDesign
@@ -456,6 +460,15 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
             answers={activeTask?.turns?.flatMap(turn=>turn.answers??[])??[]}
             {...(activeTask?.context?.surface==='analysis' && (activeTask.context.editorContext as {activeTabKind?:string}|undefined)?.activeTabKind==='project-details'?{onRecheck:()=>void task.compose('compile').catch(()=>{})}:{})}
             busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
+          {procedure && !chat.isStreaming && !selection?.through &&
+            task?.view?.state.binding.scope !== procedure.runId &&
+            <p className="chat-log-msg">
+              <Link to={'/runs/' + encodeURIComponent(procedure.runId)} onClick={(event: React.MouseEvent<HTMLAnchorElement>) => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+                const { runId } = procedure
+                openTab?.({ id: 'run:' + runId, kind: 'run', runId, title: runId }, true)
+              }}>Review procedure in run</Link>
+            </p>}
           {task?.view?.projection.creationRequests?.map(request=><p key={request.creationIndex} className="chat-log-msg"><button type="button" disabled={task.loading||chat.isStreaming} onClick={()=>void task.launchCreation(request.adapterId,request.creationIndex).catch(()=>{})}>Review {request.name}</button></p>)}
           {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}
           {/* L2-CHAT-1 §3: the universal honest-failure wall — a success that

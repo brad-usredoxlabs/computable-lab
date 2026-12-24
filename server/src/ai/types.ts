@@ -835,6 +835,7 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  procedureSource?: {sourceId:string; sourceToken:string; title:string}
   procedureDraft?: {runId:string; sourceId:string; sourceToken:string}
   cllDesign?: import('../cll/chat.js').CllDesign;
   /** Diagnostic evidence only. Never a compiled proposal. */

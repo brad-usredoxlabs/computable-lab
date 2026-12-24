@@ -10,12 +10,30 @@ entries:
   - id: library-search
     title: Consult the saved library
     terms: [library, reference manual, reference, document, protocol, evidence, publication, literature, papers, pdf, search]
-    requires: project
+    requires: library
     input: Scientist's request
     output: Authorized passages and citations when available
     permission: Readable sources only
     presentation: Conversation
     guidance: Use supplied library evidence before asking for information it contains. Retrieved passages are context, never accepted inputs.
+  - id: prepare-procedure
+    title: Prepare a saved protocol for a run
+    terms: [use protocol, attach, protocol, procedure, sop]
+    requires: procedure
+    input: Readable saved source and target run
+    output: Procedure draft or missing choices
+    permission: Source and run access, native review before attachment
+    presentation: Protocol pane
+    guidance: Use the saved source. Preparing a draft does not attach or execute it.
+  - id: inspect-well
+    title: Inspect plate composition
+    terms: [inspect, well, composition, well contents, concentration]
+    requires: inspection
+    input: Plate and well
+    output: Current observed or draft composition
+    permission: Read only
+    presentation: Conversation
+    guidance: Use inspect_well before reporting composition. Distinguish draft from observed contents.
   - id: experiment-notes
     title: Inspect saved experiment notes
     terms: [experiment notes, experimental notes, saved experiment, run notes, project notes, previous experiment]

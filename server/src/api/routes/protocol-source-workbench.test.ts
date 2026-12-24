@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs'
+import {parse} from 'yaml'
 import Fastify from 'fastify';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { recordHarness, create } from '../../contracts/recordHarness.js';
@@ -162,7 +164,8 @@ it('separates HTTP compile, accept and pinned attachment and retains the source 
   expect((await h.ctx.store.get(id))?.payload).toEqual(run.payload)
 });
 
-it.each(['analysis','ingestion','run-workspace'] as const)('uses a saved Markdown source from %s without navigation or upload',async(surface)=>{
+const hosts = parse(readFileSync(new URL('../../../../config/chat/chat-hosts.yaml',import.meta.url),'utf8')).hosts as Array<{id:string,route:string,surface:import('../../ai/systemPrompt.js').AiSurface}>
+it.each([...hosts,{id:'restored-workbench',surface:'analysis' as const,route:'/runs/:runId/protocol?prefillName=&agentConversation=prior'}])('uses a saved Markdown source from $id without navigation or upload',async({id,surface,route})=>{
   const {ChatTaskService}=await import('../../agent-runtime/ChatTaskService.js')
   const actor='USR-CONTRACT',runId='RUN-ONE',recordId='VPDF-ONE',title='examplelabs-sample-prep.md'
   const source=await create(h.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId,title,state:'ingested',source:{engine:'upload',mediaKind:'text',originalFileName:title,url:'https://example.org/example.md',ingestedAt:'2026-11-18T00:00:00Z'},extractedText:pages})
@@ -172,9 +175,9 @@ it.each(['analysis','ingestion','run-workspace'] as const)('uses a saved Markdow
   const original=await h.ctx.store.get(runId)
   const service=new ChatTaskService(h.ctx,h.root+'/var/ai-threads')
   const execute=vi.fn(async()=>({success:true}))
-  const originRoute='/runs/'+runId+(surface==='run-workspace'?'':'/protocol?prefillName=&agentConversation=prior')
+  const originRoute=route.split(' ')[0]!.replace(':runId',runId).replace(/:[a-zA-Z]+/g,'fixture')
   const send=(messageId:string)=>service.run(actor,'attach the example labs sample prep protocol\n\n',surface,{
-    runId,labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{endpoint:'event-editor',scope:runId,threadId:'run-docs',messageId,originRoute}
+    ...(id==='restored-workbench'?{}:{runId}),labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{...(route.includes(':runId')?{endpoint:'event-editor' as const,scope:runId}:{endpoint:'browser' as const}),threadId:'run-docs',messageId,originRoute}
   },execute,vi.fn())
   const result=await send('initial')
   expect(result.procedureDraft).toMatchObject({sourceId:recordId,runId})
@@ -213,4 +216,52 @@ it('asks for an ambiguous source before starting work and accepts only a choice 
   const next=await service.run(actor,'Use this source','run-workspace',{...context,journeyThread:{...context.journeyThread,messageId:'two'},agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise'}},execute,vi.fn(),[{requestId:q.id,optionId:selected.id,label:selected.label}])
   expect(next.procedureDraft?.sourceId, JSON.stringify(next).slice(0,500)).toBe(selected.id)
   expect(execute).not.toHaveBeenCalled()
+})
+
+it('holds a saved document through run selection and restores the choice on another surface',async()=>{
+  const {ChatTaskService}=await import('../../agent-runtime/ChatTaskService.js')
+  const actor='USR-CONTRACT', recordId='VPDF-ONE', title='examplelabs-sample-prep.md'
+  const source=await create(h.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId,title,state:'ingested',source:{engine:'upload',mediaKind:'text',originalFileName:title,url:'https://example.org/example.md',ingestedAt:'2026-11-18T00:00:00Z'},extractedText:pages})
+  await h.ctx.authorizationService.ensureOwnerPolicy(source,actor)
+  h.ctx.sourceReads={view:async()=>({ids:new Set([recordId]),entries:new Map([[recordId,{recordId,kind:'vendor-pdf',title}]])})} as unknown as NonNullable<AppContext['sourceReads']>
+  const service=new ChatTaskService(h.ctx,h.root+'/var/ai-threads')
+  const binding={endpoint:'browser' as const,threadId:'pick-run'}
+  const context={labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{...binding,messageId:'one',originRoute:'/splash'}}
+  const execute=vi.fn(async()=>({success:true}))
+  const result=await service.run(actor,'Use the sample prep protocol','analysis',context,execute,vi.fn())
+  expect(result.clarificationNeeded).toContain(title)
+  const q=result.clarificationRequests![0]!
+  expect(q.options?.map(o=>o.id)).toEqual(['RUN-ONE'])
+  expect(extract).not.toHaveBeenCalled()
+  const {state}=(await service.attach(actor,binding))!
+  expect(state.tasks[0]?.chatTurn?.sources.map(s=>s.recordId)).toContain(recordId)
+  const selected=q.options![0]!
+  const next=await new ChatTaskService(h.ctx,h.root+'/var/ai-threads').run(actor,'Use this run','ingestion',{...context,journeyThread:{...context.journeyThread,messageId:'two',originRoute:'/ingestion'},agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise'}},execute,vi.fn(),[{requestId:q.id,optionId:selected.id,label:selected.label}])
+  expect(next.procedureDraft, JSON.stringify(next).slice(0,500)).toMatchObject({sourceId:recordId,runId:selected.id})
+  expect(execute).not.toHaveBeenCalled()
+})
+
+it('offers the same discovery, inspection and draft capabilities across chat hosts without granting project authority',async()=>{
+  const {ChatTaskService}=await import('../../agent-runtime/ChatTaskService.js')
+  const {committedChat}=await import('../../ai/warm/ChatWarmup.js')
+  const {projectUse}=await import('../../agent-runtime/ScientificIntent.js')
+  const service=new ChatTaskService(h.ctx,h.root+'/var/ai-threads')
+  h.ctx.sourceReads={view:async()=>({ids:new Set(),entries:new Map()})} as unknown as NonNullable<AppContext['sourceReads']>
+  h.ctx.sourceRetrieval={} as NonNullable<AppContext['sourceRetrieval']>
+  const plate={id:'sample',name:'Plate',rows:8,columns:12,wells:[{well:'C3',volume_uL:80,materials:[]}]}
+  for(const {id,surface,route} of hosts){
+    const result=await service.run('USR-CONTRACT','What is in C3?',surface,{
+      labwares:[{...plate,labwareId:plate.id,labwareType:'plate'}],availableVerbs:[],eventSummary:'',
+      deckInspection:{plates:[plate]},
+      journeyThread:{endpoint:'browser',threadId:'inspect-'+id,messageId:'inspect',originRoute:route.split(' ')[0]!}
+    },async(_,__,effective)=>{
+      const scope=effective![committedChat]!
+      expect(effective![projectUse]?.projectId).toBeUndefined()
+      expect((await scope.reads!.search_library!('How many documents are in my library?')).evidence.inventoryAnswer).toContain('0 saved documents')
+      expect(scope.controller?.capabilities).toMatchObject({library:'ready',inspection:'ready',design:'ready',procedure:'needs-run'})
+      expect(scope.controller?.inspection?.read('inspect_well',{well:'C3'})).toMatchObject({well:'C3',volume_uL:80})
+      return {success:true,notes:['Inspected.']}
+    },vi.fn())
+    expect(result.notes,id).toContain('Inspected.')
+  }
 })

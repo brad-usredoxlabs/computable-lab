@@ -1,3 +1,4 @@
+import {committedChat} from './warm/ChatWarmup.js';
 import { readFileSync } from 'node:fs';
 import { hash } from '../agent-runtime/ComponentProjection.js';
 import { parse } from 'yaml';
@@ -17,7 +18,7 @@ const definition = z.strictObject({
   permission: text,
   presentation: text,
   guidance: text,
-  requires: z.enum(['project', 'preview', 'intent', 'components', 'notes']),
+  requires: z.enum(['library','procedure','inspection','project', 'preview', 'intent', 'components', 'notes']),
   goals: z.array(text.refine(isIntendedUse)).min(1).optional(),
   secondary: z.boolean().optional(),
   intent: text.optional(),
@@ -56,6 +57,7 @@ type Options = {
 // suggested. The model supplies a search string or IDs, never permissions.
 export function capabilityDiscovery({ context, tools, allowed, catalogue, limit }: Options) {
   const project = context[projectUse];
+  const capabilities=context[committedChat]?.controller?.capabilities;
   const properties = tools.find((t) => t.function.name === 'agent_intent')?.function.parameters.properties;
   const intents = (properties as { intent?: { enum?: string[] } } | undefined)?.intent?.enum ?? [];
   const componentsAllowed = !!catalogue && allowed.includes('component_catalogue');
@@ -65,10 +67,15 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
       if (entry.tool && !allowed.includes(entry.tool)) return false;
       if (entry.goals && project?.current && !entry.goals.includes(project.current.intendedUse)) return false;
       switch (entry.requires) {
+        case 'library':
+          return capabilities ? capabilities.library==='ready' : !!project?.projectId;
+        case 'inspection':
+        case 'procedure':
+          return !!capabilities && capabilities[entry.requires]!=='unavailable';
         case 'project':
           return !!project?.projectId;
         case 'preview':
-          return !!project?.preview;
+          return !!project?.preview || capabilities?.design==='ready';
         case 'notes':
           return !!context.recordFacets?.some((f) => f.facet === 'experimentalNotes');
         case 'intent':
@@ -78,7 +85,9 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
       }
     })
     .map(entry => ({...entry, owner:'conversation',version:hash(entry),prerequisites:entry.requires,
-      effects:entry.intent?'Proposal subject to compiler and controller review':'Read-only discovery'}));
+      ...(entry.requires==='procedure' && capabilities?.procedure==='needs-run' ? {guidance:'Find the saved document first. Ask which readable run should receive it.'}:{}),
+      ...(entry.requires==='inspection' && capabilities?.inspection==='needs-plate' ? {guidance:'Ask which plate or draft to inspect. Do not infer well contents.'}:{}),
+      effects:entry.requires==='procedure'?'Prepares a source draft for native review':entry.intent?'Proposal subject to compiler and controller review':'Read-only discovery'}));
 
   // Read the installed contracts at most once per turn. Never cache an
   // actor's effective menu or infer readiness from installation.

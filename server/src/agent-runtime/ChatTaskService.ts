@@ -1,4 +1,6 @@
-import {resolveRunProcedure,runProcedureContext} from '../ingestion/resolveRunProcedure.js';
+import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareProcedure, pendingProcedure,
+        libraryComponent, prefetchLibrary} from './UniversalController.js';
+import {runProcedureContext} from '../ingestion/resolveRunProcedure.js';
 import {closingQuestions} from '../ai/closingQuestions.js';
 import {draftInspection} from './editorInspection.js';
 import { bindDecisions, clarificationForm, isDesignAnswer, taskFacts } from './TaskFacts.js';
@@ -30,7 +32,7 @@ import {join} from 'node:path';
 import {parse} from 'yaml';
 import type {AppContext} from '../server.js';
 import type {AgentClarificationAnswer,AgentEvent,AgentResult,EditorContext,JourneyCheckpointRef} from '../ai/types.js';
-import type {AiSurface} from '../ai/systemPrompt.js';
+import {isDeckSurface,type AiSurface} from '../ai/systemPrompt.js';
 import {PendingIntentStore} from '../ai-threads/PendingIntentStore.js';
 import {contentHash,object,token} from '../revisions/RecordRevisionService.js';
 import {withFileLock} from '../repo/withFileLock.js';
@@ -75,6 +77,7 @@ export class ChatTaskService {
   const followup=Boolean(reference&&reference.purpose!=='new-task');
   const sources:NonNullable<RuntimeTask['chatTurn']>['sources']=[];
   const project=await conversationProjectSource(this.ctx,actor,state.binding.scope);
+  context=await normalizeWorkspace(this.ctx,context,project?undefined:state.binding.scope);
   if (project) sources.push(project);
   for(const field of policy.sourceContextFields){
    const id=object(context)[field];if(typeof id!=='string'||!id||sources.some(source=>source.recordId===id))continue;
@@ -89,7 +92,7 @@ export class ChatTaskService {
   origin.searchParams.delete('agentAction');
   let library:DocumentEvidence|undefined;
   const planningChat = !!project;
-  const documentChatSurface=surface==='ingestion'&&state.binding.scope==='add-source';
+  const component=libraryComponent(project?.recordId,state.binding.scope);
   if (!followup && project) {
     origin.searchParams.delete('journeyMap');
     origin.searchParams.delete('journeyStep');
@@ -103,14 +106,14 @@ export class ChatTaskService {
   const navigationOnly=!followup && discoveryPolicy.enabled &&
     navigationPrefix(prompt) &&
     createSurfaceDiscovery(loadDefaultSurfacesRegistry(this.ctx.schemaDir)).navigation(prompt);
-  if(!navigationOnly&&!planningOnly&&!followup&&!projectRecall&&(planningChat||documentChatSurface)){
+  if(!navigationOnly&&!planningOnly&&!followup&&!projectRecall&&prefetchLibrary(prompt,component)){
     emit({type:'status',message:'Searching saved documents…'});
     const prior=state.tasks.find(t=>t.taskId===state.activeTaskId)?.chatTurn?.sources.filter(s=>s.recordId.startsWith('VPDF-'));
     try{
       const found=await documentChat(this.ctx,actor,prompt,
-        documentChatSurface?origin.searchParams.get('document'):null,
+        component==='add-source'?origin.searchParams.get('document'):null,
         prior?.length===1?prior[0]?.recordId:undefined,
-        planningChat?'project-workspace-chat':'add-source');
+        component);
       library=found.evidence;
       for(const pin of found.pins)if(!sources.some(s=>s.recordId===pin.recordId))sources.push(pin);
     }catch{library={status:'unavailable',documents:[]};}
@@ -168,9 +171,9 @@ export class ChatTaskService {
      let loop:ObjectiveLoop|undefined
      const scope=effectiveContext[projectUse]
      const reads:import('../ai/discoveryReads.js').DiscoveryReads={};
-     if (planningChat || documentChatSurface) reads.search_library=async query=>{
+     reads.search_library=async query=>{
        signal.throwIfAborted();
-       const found=await documentChat(this.ctx,actor,query,null,undefined,planningChat?'project-workspace-chat':'add-source');
+       const found=await documentChat(this.ctx,actor,query,null,undefined,component);
        signal.throwIfAborted();
        const pins=[...currentTurn.sources,...found.pins];
        await this.checkSources(actor,current,{...currentTurn,sources:pins});
@@ -184,7 +187,9 @@ export class ChatTaskService {
      const mapChoice = pick?.optionId && answers.some(a => a.requestId === pick.requestId) &&
        taskFacts(current, currentTurn.messageId).pending.some(q =>
          q.id === pick.requestId && q.inspectionChoice === 'sourceMap') ? pick.optionId : undefined;
-     if(!mapChoice && !designAnswers?.length && !waiting.length && !navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
+     const workspace=effectiveContext[committedChat]!.controller!
+     const route=controllerRoute(workspace,prompt,currentTurn,previous,!!(interaction || mapChoice || designAnswers?.length || waiting.length))
+     if(route==='model' && !navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
        reads.search_corpus=async query=>{
          signal.throwIfAborted();
          const found=await new ChatCorpus(this.ctx,this.root,actor).retrieve({
@@ -201,7 +206,7 @@ export class ChatTaskService {
        const original=current.prompt??prompt
        // A browser already on the deck has completed the navigation clause.
        // Keep the full prompt on the task and plan only the remaining work.
-       const onDeck=surface==='event-editor'||object(context).activeTabKind==='deck'
+       const onDeck=isDeckSurface(surface) || object(context).activeTabKind==='deck'
        if(onDeck)scope.onDeck=true
        const goal=onDeck ? original.replace(/^(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:navigate\s+to|go\s+to|open|show(?:\s+me)?|return\s+to|switch\s+to)\s+(?:the\s+)?(?:plate[ -]layout(?:\s+view)?|event[ -]editor)\s*,?\s+(?:and(?:\s+then)?|then)\s+(?=\S)/i,'') : original
        const last=[current.chatTurn,...current.turns??[]].reverse().find(t=>t&&t.messageId!==currentTurn.messageId)
@@ -267,15 +272,8 @@ export class ChatTaskService {
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     // The standalone workbench publishes ingestion, or analysis during
-     // restoration. Bind to the actual run route in both cases.
-     const workbenchRun = context.runId && (surface==='analysis' || surface==='ingestion') &&
-       state.binding.scope===context.runId &&
-       origin.pathname.replace(/\/$/,'')===loadDefaultSurfacesRegistry(this.ctx.schemaDir)
-         .get('protocol-workbench')?.path.replace(':runId',encodeURIComponent(context.runId));
-     const procedure=(surface==='run-workspace' || workbenchRun) && context.runId && !interaction && !current.currentActionId &&
-       currentTurn.mode!=='dialogue' && !waiting.length && !designAnswers?.length && !mapChoice &&
-       await resolveRunProcedure(this.ctx,actor,context.runId,prompt,currentTurn,previous,signal,
+     const procedure=route==='procedure' &&
+       await prepareProcedure(this.ctx,actor,workspace,prompt,currentTurn,previous,signal,
          message=>emit({type:'status',message}));
      if(procedure){
        delete capture.model;
@@ -407,7 +405,7 @@ export class ChatTaskService {
        const proposal = await proposalsFor(this.ctx.store).compileChat(study,actor,result.reasoningIntent.model,result.reasoningIntent.fields,read);
        result = {success:true, inquiryProposal:proposal, notes:['Review the proposed reasoning entry below. Nothing has been saved.']};
      }
-     if(library)await this.checkSources(actor,current,currentTurn);
+     if(library || procedure)await this.checkSources(actor,current,currentTurn);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      // Persist the durable chat-objective plan BEFORE any navigation. The plan
@@ -561,7 +559,7 @@ export class ChatTaskService {
    }
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
    // A source decision or a prepared procedure already owns its continuation.
-   const procedureResult=currentTurn.delivery?.result.procedureDraft || currentTurn.delivery?.result.clarificationRequests?.some(q=>q.id==='procedure-source-'+currentTurn.messageId);
+   const procedureResult=currentTurn.delivery?.result.procedureDraft || pendingProcedure(currentTurn);
    if(!procedureResult&&!currentTurn.delivery?.result.cllDesign&&!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);
@@ -589,9 +587,9 @@ export class ChatTaskService {
      const correcting=memory.invalidated;
      delete object(effectiveContext).scientificIntent;
      delete effectiveContext[projectUse];
-     if (project) {
+     if (project || (revise && before.draft?.delivery?.result.cllDesign)) {
        const preview=!current.currentActionId && !currentTurn.actionId && currentTurn.mode!=='dialogue'
-         && !context.runId && !context.eventGraphId;
+         && (!context.runId || !!before.draft?.delivery?.result.cllDesign) && !context.eventGraphId;
        const prior=preview && revise && !correcting ? before.draft : undefined;
        const priorDraft=prior?.delivery?.result.shorthand;
        const draftObservation=priorDraft && prior && priorDraft.length<=16000
@@ -600,7 +598,7 @@ export class ChatTaskService {
        effectiveContext[projectUse]={
          ...(answerTurns.length ? {answerTurns} : {}),
          ...(draftObservation ? {draftObservation} : {}),
-         projectId:project.recordId,
+         ...(project?{projectId:project.recordId}:{}),
          ...(prior?.delivery?.result.cllDesign ? {priorDesign:prior.delivery.result.cllDesign} : {}),
          ...(prior ? {inspection:draftInspection(context.draftDeck,prior.messageId,prior.delivery?.result.cllDesign)} : {}),
          ...(priorDraft && priorDraft.length <= 16000 ? {priorDraft} : {}),
@@ -617,9 +615,7 @@ export class ChatTaskService {
        return last && (last.phase!=='responded' || last.delivery?.result.clarificationRequests?.length
          || last.delivery?.result.cllDesign || last.delivery?.result.shorthand) ? i : index;
      },-1);
-     const restart=current.context.surface==='event-editor' || boundary>=0;
-     const historyState=restart?{...state,tasks:current.context.surface==='event-editor'
-       ? [current] : state.tasks.slice(boundary+1)}:state;
+     const historyState=boundary>=0?{...state,tasks:state.tasks.slice(boundary+1)}:state;
      const previous=[current.chatTurn,...(current.turns??[])].reverse()
        .find(turn=>turn && turn.messageId!==currentTurn.messageId);
      const delivered=previous?.delivery?.result;
@@ -671,7 +667,7 @@ export class ChatTaskService {
      const scope=await this.committedScope(actor,{...state,tasks:[current]},currentTurn.messageId);
      // Even an empty authorized history takes precedence over the browser transcript.
      scope.hasCommittedTurns=true;
-     effectiveContext[committedChat]={...scope,taskId:current.taskId,questionIds:currentTurn.answers?.map(a=>a.requestId)??questionIds,
+     effectiveContext[committedChat]={...scope,controller:controllerWorkspace(effectiveContext,currentTurn,project?.recordId,this.ctx,current.currentActionId),taskId:current.taskId,questionIds:currentTurn.answers?.map(a=>a.requestId)??questionIds,
        job:{turn:currentTurn.messageId,revision:state.revision,requestId:currentTurn.requestId??current.requestId,
          kind:revise?'revise':'interpret',...(revise?{original:current.prompt,
            statements:before.statements,

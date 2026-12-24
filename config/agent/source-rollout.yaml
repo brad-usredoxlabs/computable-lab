@@ -25,4 +25,5 @@ stages:
       sequence-library: [1.0.0, 1.1.0]
       add-source: [1.0.0]
       project-details: [1.0.0]
+      universal-chat: [1.0.0]
       project-workspace-chat: [1.0.0]

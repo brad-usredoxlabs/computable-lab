@@ -203,7 +203,7 @@ it('includes the task design source on revision without copying the compiler rep
   expect(result.cllDesign?.statement.name).toBe('renamed');
 });
 
-it.each(['project-details','ingestion'])('keeps project design decisions across browser turns from %s', async (page) => {
+it.each(['project-details','ingestion','unbound'])('keeps design decisions across browser turns from %s', async (page) => {
   const {recordHarness,create}=await import('../contracts/recordHarness.js');
   const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js');
   const {join}=await import('node:path');
@@ -213,17 +213,18 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'details',title:'Details'});
     await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
     const chat=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'));
-    const binding={endpoint:'browser' as const,scope:id,threadId:'details-design'};
+    const binding={endpoint:'browser' as const,...(page==='unbound'?{}:{scope:id}),threadId:'details-design'};
     const {client}=intentClient({intent:'cll_proposal',cll:'DESIGN draft USING serial_dilution FROM column_of(library("Collection"), ?source_column) ON ?plate WITH direction=left_to_right, instrument=pipette(channels=8), factor=?factor, points=?points, volumeUl=?volumeUl, targetFormat=?targetFormat;'});
     const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1});
     const prompt='do a serial dilution ?  \nThe compounds come from a column of the Collection library.';
     const originRoute=page==='ingestion'?'/ingestion':'/project/'+id;
     const context={
       labwares:[],availableVerbs:[],eventSummary:'',vocabPackId:'general',
-      ...(page==='ingestion'?{route:originRoute,candidate:''}:{studyId:id,recordId:id,activeTabKind:page}),
+      ...(page!=='project-details'?{route:originRoute,candidate:''}:{studyId:id,recordId:id,activeTabKind:page}),
       journeyThread:{...binding,messageId:'first',originRoute}
     };
-    const result=await chat.run(actor,prompt,'analysis',context,async(forward,_,context)=>agent.run({prompt,context:context!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    const surface=page==='project-details'?'analysis':'ingestion';
+    const result=await chat.run(actor,prompt,surface,context,async(forward,_,context)=>agent.run({prompt,context:context!,surface,...(forward?{onEvent:forward}:{})}),vi.fn());
     expect(result.cllDesign?.applied,result.error).toBe(false);
     expect(result.clarificationRequests?.map(q=>q.cllDecision?.role)).toEqual(expect.arrayContaining(['source_column','factor','points','targetFormat']));
     expect(result.shorthand).toBeUndefined();
@@ -245,7 +246,7 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     expect(roles).not.toContain('factor');
     expect(roles).not.toContain('points');
     expect(revised.clarificationRequests?.some(q=>q.journey || q.allowCreateLocal)).toBe(false);
-    if(page!=='project-details')return;
+    if(page==='ingestion')return;
     const next=async(messageId:string)=>{
       const attached=await chat.attach(actor,binding);
       return {...context,journeyThread:{...context.journeyThread,messageId},

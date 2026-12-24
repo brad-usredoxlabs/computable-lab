@@ -2651,15 +2651,16 @@ export function createAgentOrchestrator(
       const previewScope=context[projectUse];
       // An analysis request with existing labware can already use graph review.
       // New deck designs have no event graph or held draft to revise.
-      const newProjectPreview=!!(previewScope?.preview && previewScope.projectId &&
-        (isDeckSurface(surface) || !context.labwares.length) &&
-        !previewScope.priorDraft && !chatScope?.job?.held && !navigation && !isDocDiscussionTurn &&
+      const controllerDesign=chatScope?.controller?.capabilities.design==='ready';
+      const newProjectPreview=!!((controllerDesign || (previewScope?.preview && previewScope.projectId)) &&
+        (controllerDesign || onDeck || !context.labwares.length) &&
+        !previewScope?.priorDraft && !chatScope?.job?.held && !navigation && !isDocDiscussionTurn &&
         !nativeDialogue && forceDraftTool && !deterministicOnly && !context.attachedProtocol &&
-        (!previewScope.current || ['explore','design'].includes(previewScope.current.intendedUse)));
+        (!previewScope?.current || ['explore','design'].includes(previewScope.current.intendedUse)));
 
       // Project-scoped chat follows the scientist across pages, including ingestion.
-      const designPreview = newProjectPreview && (onDeck || (
-        surface === 'analysis' && !attachments?.length &&
+      const designPreview = newProjectPreview && ((onDeck && !!previewScope?.projectId) || (
+        !attachments?.length &&
         (!!previewScope?.priorDesign || (await import('../cll/chat.js')).mentionsLayoutOperation(prompt))
       ));
 
@@ -2669,7 +2670,7 @@ export function createAgentOrchestrator(
             ...(deps.componentDiscovery ? {catalogue:deps.componentDiscovery} : {})})
         : undefined;
       // Keep request-specific recommendations out of the shared warm prefix.
-      if (!designPreview && capabilities && allowed.includes(capabilityTool.function.name) && context[projectUse] && !nativeDialogue && !isDocDiscussionTurn) {
+      if (!designPreview && capabilities && allowed.includes(capabilityTool.function.name) && (chatScope?.controller || context[projectUse]) && !nativeDialogue && !isDocDiscussionTurn) {
         const hints=await capabilities.hints(prompt);
         const user=messages.at(-1);
         if (hints && user?.role==='user') {
@@ -2728,7 +2729,7 @@ export function createAgentOrchestrator(
       }
       // The viewer advertises its current capabilities independent of the request wording.
       const inspection = !nativeDialogue && !isDocDiscussionTurn && !navigation && !deterministicOnly
-        ? previewScope?.inspection ?? deckInspection(context.deckInspection,context.labwares) : undefined;
+        ? chatScope?.controller?.inspection ?? previewScope?.inspection ?? deckInspection(context.deckInspection,context.labwares) : undefined;
       const reads = inspection?.tools.filter(t=>!toolFilter || toolFilter.includes(t.function.name)) ?? [];
       let inspectionReads = 0;
       let pendingChoice: ReturnType<NonNullable<typeof inspection>['choice']>;
@@ -3938,7 +3939,7 @@ export function createAgentOrchestrator(
             // material grounding already live inside the frozen compile.
             if (agentIntent.intent === 'answer' && typeof submitArgs.inspectionChoice === 'string')
               pendingChoice = inspectionChoices.find(c => c?.inspectionChoice === submitArgs.inspectionChoice) ?? pendingChoice;
-            const answerQuestions = !pendingChoice && agentIntent.intent === 'answer' && context[projectUse]?.preview
+            const answerQuestions = !pendingChoice && agentIntent.intent === 'answer' && (chatScope?.controller || context[projectUse]?.preview)
               && !nativeDialogue && !isDocDiscussionTurn
               ? inspectionReads
                 ? parseClarificationRequests(submitArgs.clarificationRequests)

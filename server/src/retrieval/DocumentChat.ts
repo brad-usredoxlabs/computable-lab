@@ -27,7 +27,7 @@ export async function documentChat(
   prompt: string,
   openId: string | null,
   previous?: string,
-  component: 'add-source' | 'project-details' | 'project-workspace-chat' = 'add-source',
+  component: 'universal-chat' | 'add-source' | 'project-details' | 'project-workspace-chat' = 'add-source',
 ) {
   const scope = { transport: 'native', component, componentVersion: '1.0.0' } as const
   const pins: { recordId: string; revision: string }[] = []

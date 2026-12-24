@@ -10,12 +10,14 @@ import { compact, procedureQuery, titleKey } from '../ai/procedureQuery.js'
 export async function resolveRunProcedure(
   ctx: AppContext,
   actor: string,
-  runId: string,
+  runId: string | undefined,
   prompt: string,
   turn: ChatTurn,
   previous: ChatTurn | undefined,
   signal: AbortSignal,
   status: (s: string) => void,
+  held?: AgentResult['procedureSource'],
+  projectId?: string,
 ): Promise<AgentResult | undefined> {
   const services = ctx.protocolAuthoring
   if (!services || !ctx.sourceReads) return
@@ -28,17 +30,24 @@ export async function resolveRunProcedure(
   )
   const titleAnswer = titleQuestion && turn.answers?.find((a) => a.requestId === titleQuestion.id)
   const query = titleAnswer ? titleKey(titleAnswer.value) : procedureQuery(prompt)
-  if (!answer && !titleAnswer && (query === undefined || turn.answers?.length)) return
-  const run = await ctx.store.get(runId)
-  if (
-    !run ||
-    !loadWorkstateTabKindMapping('protocol-workbench')[String(object(run.payload).kind)] ||
-    !(await ctx.authorizationService.canAccess(actor, 'read', run))
-  )
-    throw new Error('Run unavailable.')
+  if (!held && !answer && !titleAnswer && (query === undefined || turn.answers?.length)) return
+  if (runId) {
+    const run = await ctx.store.get(runId)
+    const revision = run && token(run)
+    if (
+      !run ||
+      !revision ||
+      !loadWorkstateTabKindMapping('protocol-workbench')[String(object(run.payload).kind)] ||
+      (held && projectId && object(run.payload).studyId !== projectId) ||
+      !(await ctx.authorizationService.canAccess(actor, 'read', run))
+    )
+      throw new Error('Run unavailable.')
+    if (!turn.sources.some((s) => s.recordId === runId))
+      turn.sources.push({ recordId: runId, revision, placementSnapshot: object(run.payload) })
+  }
   const { workbench, engine } = services
   status('Looking for the procedure in your library…')
-  const current = await workbench.get(actor, runId)
+  const current = runId ? await workbench.get(actor, runId) : undefined
   const inventory = await ctx.sourceReads.view({ userId: actor })
   const docs = [...inventory.entries.values()].filter(
     (d) => d.kind === 'vendor-pdf' && inventory.ids.has(d.recordId),
@@ -46,11 +55,13 @@ export async function resolveRunProcedure(
   const selected = answer && question?.options?.find((o) => o.label === answer.value || o.id === answer.value)
   if (answer && !selected) throw new Error('Choose a document from the offered sources.')
   const matches = docs.filter((d) =>
-    selected
-      ? d.recordId === selected.id
-      : !query && current?.sourceId
-        ? d.recordId === current.sourceId
-        : !query || compact(d.recordId) === query || titleKey(d.title ?? '').includes(query),
+    held
+      ? d.recordId === held.sourceId
+      : selected
+        ? d.recordId === selected.id
+        : !query && current?.sourceId
+          ? d.recordId === current.sourceId
+          : !query || compact(d.recordId) === query || titleKey(d.title ?? '').includes(query),
   )
   const note = (text: string): AgentResult => ({ success: true, notes: [text] })
   if (!matches.length)
@@ -97,6 +108,11 @@ export async function resolveRunProcedure(
   if (!source || !sourceToken || !(await ctx.authorizationService.canAccess(actor, 'read', source)))
     throw new Error('Source unavailable.')
   const title = String(object(source.payload).title || sourceId)
+  if (held && held.sourceToken !== sourceToken)
+    throw new Error('The selected source changed. Request the procedure again.')
+  if (!turn.sources.some((s) => s.recordId === sourceId))
+    turn.sources.push({ recordId: sourceId, revision: sourceToken })
+  if (!runId) return { success: true, procedureSource: { sourceId, sourceToken, title } }
   if (current && (current.sourceId !== sourceId || current.status !== 'ready'))
     return note(
       'This run already has another source or an unfinished intake. I left it intact. Review it in the Protocol pane before switching to ' +
