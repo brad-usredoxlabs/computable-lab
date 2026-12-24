@@ -1,4 +1,5 @@
-// Offline only. No re-bless or update mode. The historical manifest owns fixture identities.
+import { qualifyInserts, insertMarkdown } from './cll-insert-qualification.mjs';
+// Historical replay is offline only. No re-bless or update mode. The historical manifest owns fixture identities.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -184,7 +185,7 @@ function checkRevisionFlow(context, source) {
   };
 }
 
-export async function qualify() {
+export async function qualify({ disposable = false } = {}) {
   const cwd = process.cwd();
   try {
     process.chdir(root + 'server');
@@ -300,6 +301,8 @@ export async function qualify() {
     }
     report.flow = checkRevisionFlow(context, examples['screening.cll']);
     for (const [test, ok] of Object.entries(report.flow)) if (!ok) fail('CLL_REVISION_FLOW', test);
+    report.inserts = qualifyInserts(sources, disposable);
+    for (const failure of report.inserts.failures) fail('CLL_INSERT_QUALIFICATION', failure);
     report.matrix = await capabilities(sources, context, examples);
     for (const r of report.matrix)
       if (
@@ -374,6 +377,7 @@ export function markdown(r) {
       r.context +
       '`',
     '',
+    ...insertMarkdown(r.inserts),
     '## Results',
     '',
     '- ' +

@@ -159,3 +159,67 @@ it('reviews one exact revision, captures history, rejects stale approvals and re
     change('UPDATE equipment @"' + id + '" EXPECT REVISION "' + retired.revision + '" SET name = "X";'),
   ).rejects.toThrow();
 });
+
+it.each(['material', 'equipment'] as const)(
+  'qualifies native parity and controlled acceptance of %s',
+  async (kind) => {
+    h = await recordHarness();
+    const { LocalCreationTaskService } = await import('../agent-runtime/LocalCreationTaskService.js');
+    const { EquipmentCreationTaskService } = await import('../agent-runtime/EquipmentCreationTaskService.js');
+    const { evidence } = await import('./qualificationEvidence.js');
+    const physical = kind === 'equipment';
+    const owner = physical
+      ? new EquipmentCreationTaskService(h.ctx, h.ctx.workspaceRoot, actor)
+      : new LocalCreationTaskService(h.ctx, h.ctx.workspaceRoot, actor);
+    const req = await input(physical);
+    const report = await author({ kind: 'source', source: req.source }, installedContext(false), () => {
+      throw Error('Inference attempted');
+    });
+    const plan = report.results[0]!.entries.plan;
+    if (!('supplied' in plan)) throw Error('Missing insert plan');
+    const native = await owner.prepareInsert(kind, plan.supplied, physical, 'qualification', randomUUID());
+    const counts = async () => (await h.ctx.store.list({ kind })).length;
+    let current = actor;
+    const service = new InsertReviewService(h.ctx, actor, async () => current);
+    const review = await service.prepare(req);
+    const { id: _, ...payload } = review.writes[0]!.payload as Record<string, unknown>;
+    const { id: __, ...expected } = native.writes[0]!.payload as Record<string, unknown>;
+    expect(payload).toEqual(expected);
+    expect(native.writes.length).toBe(review.graph.creates.length);
+    expect(review.graph.updates).toEqual([]);
+    const decision = { ...review.review, decision: 'approve' };
+    current = 'USR-REVOKED';
+    const denied = await Promise.allSettled([service.decide(decision)]);
+    current = actor;
+    const unauthorizedPermanentWrites = await counts();
+    expect(denied[0]!.status).toBe('rejected');
+    expect(unauthorizedPermanentWrites).toBe(0);
+    const receipt = await service.decide(decision);
+    expect(receipt.status).toBe('committed');
+    const retry = await service.decide(decision);
+    expect(retry).toEqual(receipt);
+    const id = review.writes[0]!.recordId;
+    const read = await service.history({ source: 'SHOW HISTORY OF @"' + id + '";' });
+    expect(read.current).toEqual(review.writes[0]!.payload);
+    expect(receipt).toMatchObject({ recordId: id, returning: { id, name: payload.name } });
+    const duplicate = await service.prepare(await input(physical));
+    expect(duplicate.canApprove).toBe(false);
+    const { recordId, revision } = duplicate.duplicates[0]!;
+    const reuse = await service.decide({
+      ...duplicate.review,
+      decision: 'reuse',
+      reuse: { recordId, revision },
+    });
+    expect(reuse.status).toBe('reused');
+    expect(await counts()).toBe(1);
+    evidence(kind, {
+      parity: Number(native.writes.length === review.graph.creates.length),
+      created: await counts(),
+      reused: Number(reuse.status === 'reused'),
+      blocked: denied.filter((d) => d.status === 'rejected').length,
+      duplicateRetries: Number(retry.status === 'committed'),
+      unauthorizedPermanentWrites,
+    });
+  },
+  30000,
+);

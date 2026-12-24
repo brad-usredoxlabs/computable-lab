@@ -95,7 +95,14 @@ function lex(source: string) {
   return { all, tokens, comments, bytes };
 }
 
-function parse(source: string) {
+// The qualification profile has no path into ordinary document acceptance.
+export type Proposal = {
+  operation: 'INSERT' | 'RECORD';
+  target: string;
+  columns: string[];
+  input: Expression[][] | Select;
+};
+function parse(source: string, proposalMode = false) {
   const { all, tokens, comments, bytes } = lex(source);
   let i = 0,
     depth = 0;
@@ -441,11 +448,39 @@ function parse(source: string) {
     ]);
   }
   const statements: Statement[] = [];
-  do {
-    const node = statement();
-    node.span.end = take(';').span.end;
-    statements.push(node);
-  } while (!is('eof'));
+  let proposal: Proposal | undefined;
+  if (proposalMode) {
+    const operation = word('RECORD', true) ? 'RECORD' : 'INSERT';
+    if (operation === 'INSERT') {
+      word('INSERT');
+      word('INTO');
+    }
+    const target = name();
+    take('(');
+    const columns = list(name);
+    if (new Set(columns).size !== columns.length)
+      throw new CllSyntaxError(source, current(), [], 'Duplicate column');
+    take(')');
+    let input: Proposal['input'];
+    if (operation === 'INSERT' && is('SELECT')) input = select();
+    else {
+      word('VALUES');
+      input = list(() => {
+        take('(');
+        const values = list(expression);
+        take(')');
+        return values;
+      });
+    }
+    proposal = { operation, target, columns, input };
+    take(';');
+    take('eof');
+  } else
+    do {
+      const node = statement();
+      node.span.end = take(';').span.end;
+      statements.push(node);
+    } while (!is('eof'));
   const document: Document = {
     kind: 'document',
     version: '0.1',
@@ -455,7 +490,7 @@ function parse(source: string) {
   };
   // Long left-associated chains bypass recursive-descent depth checks.
   // Bound the resulting tree too, before any JSON or YAML serializer walks it.
-  const stack: [unknown, number][] = [[statements, 0]];
+  const stack: [unknown, number][] = [[proposal ?? statements, 0]];
   while (stack.length) {
     const [item, level] = stack.pop()!;
     if (!item || typeof item !== 'object') continue;
@@ -467,7 +502,11 @@ function parse(source: string) {
     for (const child of Object.values(item))
       if (child && typeof child === 'object') stack.push([child, level + 1]);
   }
-  return { document, all };
+  return { document, all, proposal };
+}
+
+export function parseProposal(source: string): Proposal {
+  return parse(source, true).proposal!;
 }
 
 export function parseCll(source: string): Document {

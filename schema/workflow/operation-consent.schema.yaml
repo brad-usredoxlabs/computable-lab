@@ -119,6 +119,7 @@ properties:
     required: [enabled, material]
     properties:
       enabled: {type: boolean}
+      writesPaused: {type: boolean}
       material:
         type: object
         additionalProperties: false

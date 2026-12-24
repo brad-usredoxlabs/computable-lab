@@ -4,6 +4,17 @@ import { nativeCreationPolicy } from '../agent-runtime/nativeCreationPolicy.js';
 import { CONSENT_SCHEMA, type OperationConsentPolicy } from '../policy/OperationConsent.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
 
+// A temporary write pause is not a change in scientific provenance.
+export function provenancePolicy(policy: OperationConsentPolicy) {
+  if (!policy.provisionalRecords) return policy;
+  const { writesPaused: _pause, ...rules } = policy.provisionalRecords;
+  return { ...policy, provisionalRecords: rules };
+}
+
+export function provisionalRevision(policy: OperationConsentPolicy) {
+  return contentHash(provenancePolicy(policy));
+}
+
 export const metadataSchema =
   'https://computable-lab.com/schema/computable-lab/workflow/provisional-record.schema.yaml';
 export const scopeKeys = ['installationId', 'projectId', 'designId', 'userId', 'agentId'] as const;
@@ -71,7 +82,7 @@ export function assessProvisional(
     )
   )
     return denied;
-  if (!config.enabled) return { status: 'symbolic', reason: 'disabled' };
+  if (!config.enabled || config.writesPaused) return { status: 'symbolic', reason: 'disabled' };
   const grant = host.grant;
   if (!grant) return { status: 'symbolic', reason: 'no-grant' };
   if (
@@ -113,7 +124,7 @@ export function assessProvisional(
     userId: host.userId,
     agentId: host.agentId,
     modelRevision: host.modelRevision,
-    policyRevision: contentHash(policy),
+    policyRevision: provisionalRevision(policy),
     createdAt: host.now.toISOString(),
     expiresAt: expiry.toISOString(),
     claims: { name: claim(name), domain: claim(domain) },

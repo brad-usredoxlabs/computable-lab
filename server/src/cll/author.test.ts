@@ -154,3 +154,24 @@ it('plans a provisional concept identically from form and source without a model
   await post({ ...form, fields: { ...form.fields, state: '"approved"' } }, 400);
   expect(getModel).not.toHaveBeenCalled();
 });
+
+it.each(['material', 'equipment'])('keeps %s proposal parity without model approval', async (target) => {
+  const { post, propose, getModel } = harness();
+  const fields =
+    target === 'material'
+      ? { name: '"Medium"', domain: '"media"' }
+      : { name: '"Reader"', serialNumber: '"001"' };
+  const form = await post({ kind: 'insert', provisional: false, target, fields });
+  const source = form.document.source;
+  const direct = await post({ kind: 'source', source });
+  expect(getModel).not.toHaveBeenCalled();
+  propose(source);
+  const model = await post({ kind: 'model', prompt: 'Register this item.' });
+  for (const report of [direct, model]) {
+    expect(report.results[0].entries.normalized).toEqual(form.results[0].entries.normalized);
+    expect(report.authoring.applied).toBe(false);
+  }
+  propose(source + source);
+  await post({ kind: 'model', prompt: 'batch' }, 422);
+  await post({ kind: 'model', prompt: 'test', approved: true }, 400);
+});

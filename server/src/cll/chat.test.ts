@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { cllChat } from './chat.js';
 
-it('keeps speculative discussion outside the adapter and restricts model proposals to designs', async () => {
+it('keeps speculative discussion outside the adapter and restricts model proposals to the requested operation', async () => {
   const complete = vi.fn();
   const ai = { model: 'qwen', client: { complete } };
   const proposal = (source: string) =>
@@ -20,5 +20,9 @@ it('keeps speculative discussion outside the adapter and restricts model proposa
   proposal(insert);
   expect((await cllChat('/cll design register RPMI', ai)).success).toBe(false);
   expect((await cllChat('/cll source ' + insert, ai)).notes?.join(' ')).toContain('biologist-approval');
-  expect(complete).toHaveBeenCalledTimes(2);
+  proposal(insert);
+  expect((await cllChat('/cll insert register RPMI', ai)).notes?.join(' ')).toContain('biologist-approval');
+  proposal('DESIGN check USING read;');
+  expect((await cllChat('/cll insert register RPMI', ai)).success).toBe(false);
+  expect(complete).toHaveBeenCalledTimes(4);
 });

@@ -15,6 +15,8 @@ import { withDesignRecords, type DesignRecordView } from '../security/DesignReco
 import { designReadOnly, provisionalId } from '../security/ProvisionalBoundary.js';
 import {
   metadataSchema,
+  provisionalRevision,
+  provenancePolicy,
   scopeKeys,
   type Scope,
   type ProvisionalHost,
@@ -246,7 +248,7 @@ export class ProvisionalMaterialService {
       domain,
       claims: host.sources,
       model: host.modelRevision,
-      policy,
+      policy: provenancePolicy(policy),
     });
     const check = () => {
       if (this.access(true).stamp !== stamp || currentSource() !== source) refuse();
@@ -444,7 +446,7 @@ export class ProvisionalMaterialService {
       r.record.recordId === id && scopeKeys.every((k) => r.record.provisional[k] === host[k]);
     const history = (state.history ?? []).filter(visible);
     const current = state.entries.find(
-      (r) => visible(r) && r.record.provisional.policyRevision === contentHash(policy),
+      (r) => visible(r) && r.record.provisional.policyRevision === provisionalRevision(policy),
     );
     if (!history.length && !current) return refuse();
     const expired = current && Date.parse(current.record.provisional.expiresAt) <= host.now.getTime();
@@ -501,6 +503,7 @@ export class ProvisionalMaterialService {
     const { store } = this.ctx;
     if (!store.transactionRequest || store.activeTransaction() || store.preparingRecords()) return refuse();
     const { host, policy, scope, stamp } = this.access(true);
+    if (policy.provisionalRecords?.writesPaused) return refuse();
     const operationId = 'provisional/' + scope + '/' + contentHash(key);
     const operation = {
       actorId: host.userId,
@@ -517,14 +520,14 @@ export class ProvisionalMaterialService {
     const live = () => {
       validateLink?.();
       const access = this.access(true);
-      if (access.stamp !== stamp) return refuse();
+      if (access.stamp !== stamp || access.policy.provisionalRecords?.writesPaused) return refuse();
       return access.host;
     };
     const work = async (): Promise<Receipt> => {
       const state = await this.load(scope, true);
       const now = live().now;
       const active = state.entries.filter((e) => Date.parse(e.record.provisional.expiresAt) > now.getTime());
-      const policyRevision = contentHash(policy);
+      const policyRevision = provisionalRevision(policy);
       const owned = active.filter(
         (e) =>
           scopeKeys.every((k) => e.record.provisional[k] === host[k]) &&

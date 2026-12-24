@@ -12,7 +12,8 @@ import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 const usage = `CLL 0.1 — offline authoring
   cll console [--profile offline|fixture] [--project STU-fixture] [--fixture]
   cll migrate [--format json] PATH
-  cll qualify [--format json]
+  cll propose --fixture PATH
+  cll qualify [--disposable] [--format json]
   cll init PATH
   cll fmt [--check | --write] PATH
   Use INSERT [PROVISIONAL] INTO type (fields) VALUES (expressions) [AS name] [RETURNING fields] for read-only record plans.
@@ -40,6 +41,7 @@ function options() {
       options: {
         profile: { type: 'string' },
         project: { type: 'string' },
+        disposable: { type: 'boolean' },
         'include-source': { type: 'boolean' },
         fixture: { type: 'boolean' },
         revision: { type: 'string' },
@@ -65,11 +67,17 @@ function options() {
     positionals: [command, argument, ...rest],
   } = parsed;
   if (values.help || values.version) return { help: values.help ? usage : 'cll 0.1' };
+  if (command !== 'qualify' && values.disposable) throw new UsageError(usage);
+  if (command === 'propose') {
+    if (!argument || rest.length || !values.fixture || Object.keys(values).some((k) => k !== 'fixture'))
+      throw new UsageError(usage);
+    return { command, path: argument, values };
+  }
   if (command === 'qualify' || command === 'migrate') {
     if (
       (command === 'qualify' ? argument !== undefined : !argument) ||
       rest.length ||
-      Object.keys(values).some((k) => k !== 'format') ||
+      Object.keys(values).some((k) => k !== 'format' && k !== 'disposable') ||
       (values.format !== undefined && values.format !== 'json')
     )
       throw new UsageError(usage);
@@ -454,7 +462,7 @@ try {
   if (help) console.log(help);
   else if (command === 'qualify') {
     const { qualify, markdown } = await import('./cll-qualify.mjs');
-    const report = await qualify();
+    const report = await qualify({ disposable: values.disposable });
     if (structuredOutput) checkResult(report.passed, report.failures, [report], report.passed);
     else console.log(markdown(report));
     if (!report.passed) process.exitCode = 1;
@@ -473,7 +481,17 @@ try {
         : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
             readFileSync(path === '-' ? 0 : path),
           );
-    if (command === 'migrate') {
+    if (command === 'propose') {
+      const { createJiti } = await import('jiti');
+      const loader = createJiti(import.meta.url, { fsCache: false });
+      const { proposeRows } = await loader.import('../src/cll/proposal.ts');
+      const { intakeFixture } = await loader.import('../src/cll/intakeFixture.ts');
+      const { fixture } = await import('./cll-fixture.mjs');
+      const { resolutionContext } = await import('./cll-resolution.mjs');
+      console.log(
+        JSON.stringify(proposeRows(source, resolutionContext(), fixture, intakeFixture(source)), null, 2),
+      );
+    } else if (command === 'migrate') {
       const { legacyReader } = await import('./cll-legacy.mjs');
       const review = (await legacyReader())(source);
       if (structuredOutput) checkResult(true, review.issues, [review], false);

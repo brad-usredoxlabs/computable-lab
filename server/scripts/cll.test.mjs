@@ -982,6 +982,18 @@ test('qualification replays the pinned suite twice, separates drift from isolati
   const report = await qualify();
   assert.equal(process.cwd(), cwd);
   assert.equal(report.historical.length, 15);
+  assert.equal(report.inserts.counts, null);
+  assert.equal(report.inserts.passed, true);
+  assert.deepEqual(
+    report.inserts.rows.map((r) => r.type),
+    ['material', 'equipment'],
+  );
+  assert.ok(
+    report.inserts.rows.every(
+      (r) => r.syntax && r.semantic && r.planning && r.review === null && r.committed === null,
+    ),
+  );
+  assert.match(markdown(report), /INSERT qualification/);
   assert.equal(report.summary.isolated, 15);
   assert.equal(report.summary.preserved, 18);
   assert.equal(report.summary.exact, report.historical.filter((r) => r.match).length);
@@ -1218,4 +1230,14 @@ test('single-target edits pin revisions, reject protected fields and keep histor
   assert.throws(() => resolve(change.replace('name =', 'domain =')));
   assert.throws(() => resolve(change.replace('EXPECT REVISION "v1"', '')));
   assert.match(run(['query', '--fixture', 'SHOW HISTORY OF @material;']).stdout, /derived-1/);
+});
+
+test('experimental batch CLI requires a closed fixture, never sends proposals to review', () => {
+  const source = 'INSERT INTO equipment(name) SELECT s.id FROM samples(@study) AS s;';
+  run(['propose', '-'], source, 2);
+  const result = JSON.parse(run(['propose', '--fixture', '-'], source).stdout);
+  assert.equal(result.approvable, false);
+  assert.equal(result.applied, false);
+  assert.equal(result.proposals.length, 3);
+  assert.ok(result.proposals.every((r) => r.evidence.length === 1));
 });

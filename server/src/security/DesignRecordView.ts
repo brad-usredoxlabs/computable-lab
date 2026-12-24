@@ -8,7 +8,13 @@ import { CONSENT_SCHEMA } from '../policy/OperationConsent.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
 import { collectRefMatches } from '../store/recordRefTraversal.js';
 import { marked, restricted } from './ProvisionalBoundary.js';
-import { metadataSchema, scopeKeys, type Scope, type ProvisionalHost } from './ProvisionalRecords.js';
+import {
+  provisionalRevision,
+  metadataSchema,
+  scopeKeys,
+  type Scope,
+  type ProvisionalHost,
+} from './ProvisionalRecords.js';
 import { readCll, type Snapshot } from '../cll/read.js';
 import type { Document } from '../cll/ast.js';
 
@@ -72,7 +78,7 @@ export class DesignRecordView {
     )
       return unavailable();
 
-    const policyRevision = contentHash(policy);
+    const policyRevision = provisionalRevision(policy);
     const rows = new Map<string, DesignSource>();
     const duplicates = new Set<string>();
     const ordinary = new Set<string>();

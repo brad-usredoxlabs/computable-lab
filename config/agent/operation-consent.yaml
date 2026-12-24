@@ -4,6 +4,8 @@ version: 1
 # Disabled until installation opt-in AND an authenticated design grant.
 provisionalRecords:
   enabled: false
+  # Pause scoped mutations without hiding existing concepts or invalidating review.
+  writesPaused: false
   material:
     scope: design
     fields: [name, domain]

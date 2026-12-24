@@ -3,15 +3,22 @@ import type { InquiryModel } from '../knowledge/InquiryRead.js';
 
 // Explicit chat commands only. Ordinary conversation never invokes this adapter.
 export async function cllChat(prompt: string, model?: InquiryModel) {
-  const command = /^\/cll\s+(design|source)\s+([\s\S]+)$/i.exec(prompt.trim());
+  const command = /^\/cll\s+(design|insert|source)\s+([\s\S]+)$/i.exec(prompt.trim());
   if (!command)
-    return { success: false, error: 'Use /cll design followed by a request or /cll source followed by CLL.' };
+    return {
+      success: false,
+      error: 'Use /cll design or /cll insert followed by a request or /cll source followed by CLL.',
+    };
+  const kind = command[1]!.toLowerCase();
   const input =
-    command[1]!.toLowerCase() === 'design'
-      ? { kind: 'model', prompt: command[2] }
-      : { kind: 'source', source: command[2] };
+    kind !== 'source' ? { kind: 'model', prompt: command[2] } : { kind: 'source', source: command[2] };
   try {
-    const report = await author(input, installedContext(false), () => model);
+    const report = await author(
+      input,
+      installedContext(false),
+      () => model,
+      kind === 'insert' ? 'insert' : 'design',
+    );
     const notes = ['CLL proposal only. No records or events were created.', report.document.source];
     for (const {
       entries: { plan },

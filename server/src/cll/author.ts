@@ -135,7 +135,12 @@ function insertSource(row: Row) {
   );
 }
 
-async function propose(prompt: string, context: Context, ai: InquiryModel | undefined) {
+async function propose(
+  prompt: string,
+  context: Context,
+  ai: InquiryModel | undefined,
+  expected?: 'design' | 'insert',
+) {
   if (!ai)
     throw new AuthorError('Inference is unavailable. Source and form authoring remain available.', 503);
   let raw;
@@ -147,10 +152,12 @@ async function propose(prompt: string, context: Context, ai: InquiryModel | unde
       enableThinking: false,
       response_format: { type: 'json_object' },
       messages: jobMessages(
-        'Return only {"source":"..."} containing one CLL DESIGN proposal. Syntax: DESIGN name USING operation WITH field = expression, field = expression REQUIRE EACH item IN collection SATISFIES predicate AT milestone; WITH and REQUIRE are optional. Use ?slot for missing decisions, @alias for stated references, double quotes for text. Preserve constraints and desired state. Never invent values, emit events or bind answers.',
+        (expected ? 'Only ' + expected.toUpperCase() + ' is allowed. ' : '') +
+          'Return only {"source":"..."} containing one CLL proposal. For explicit registration use INSERT INTO type (fields) VALUES (values); for a working concept use INSERT PROVISIONAL INTO. Otherwise use DESIGN. Syntax: DESIGN name USING operation WITH field = expression, field = expression REQUIRE EACH item IN collection SATISFIES predicate AT milestone; WITH and REQUIRE are optional. Use ?slot for missing decisions, @alias for stated references, double quotes for text. Preserve constraints and desired state. Never invent values, emit events or bind answers.',
         JSON.stringify({
           request: prompt,
-          operations: catalog(context),
+          operations: expected === 'insert' ? undefined : catalog(context),
+          insert: expected === 'design' ? undefined : creationCatalog(context),
           functions: [...context.functions].map(([id, f]) => [id, Object.fromEntries(f.args), f.result]),
           symbols: Object.fromEntries(context.symbols),
         }),
@@ -165,10 +172,14 @@ async function propose(prompt: string, context: Context, ai: InquiryModel | unde
     only(proposal, ['source']);
     const source = text(proposal.source);
     const doc = parser.parseCll(source);
-    if (doc.statements.length !== 1 || doc.statements[0]?.kind !== 'design') throw new Error();
+    if (
+      doc.statements.length !== 1 ||
+      !(expected ? [expected] : ['design', 'insert']).includes(doc.statements[0]!.kind)
+    )
+      throw new Error();
     return source;
   } catch {
-    throw new AuthorError('Expected one CLL DESIGN proposal from the model.', 422);
+    throw new AuthorError('Expected one CLL DESIGN or INSERT proposal from the model.', 422);
   }
 }
 
@@ -189,7 +200,12 @@ export function normalizedPlan(plan: ReturnType<typeof resolver.planObjective>) 
   ) as Row;
 }
 
-export async function author(input: unknown, context: Context, getModel: () => InquiryModel | undefined) {
+export async function author(
+  input: unknown,
+  context: Context,
+  getModel: () => InquiryModel | undefined,
+  expected?: 'design' | 'insert',
+) {
   const row = object(input);
   const common = ['kind', 'profile'];
   let source: string;
@@ -212,7 +228,7 @@ export async function author(input: unknown, context: Context, getModel: () => I
       only(row, [...common, 'prompt']);
       const prompt = text(row.prompt);
       const ai = getModel();
-      source = await propose(prompt, context, ai);
+      source = await propose(prompt, context, ai, expected);
       model = ai?.model;
       break;
     }

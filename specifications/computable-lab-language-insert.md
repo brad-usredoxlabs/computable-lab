@@ -155,6 +155,30 @@ Run the qualification and parity checks below before enabling each type and inst
 
 Then add `RECORD` for evidence-backed events, sample registration and receipt, and finally multi-row proposals and `INSERT … SELECT`. Keep generic destructive and merge operations deferred.
 
+**Phase 8 implementation** — Run `./scripts/cll qualify` for read-only replay and planning. Run `./scripts/cll qualify --disposable --format json` from a clean installation checkout to add native review, approval, recovery and readback checks in temporary stores. The controlled model returns fixed CLL, so no inference service or installation data is needed. The command never activates an installation.
+
+Read `results[0].inserts` separately from historical replay. Its rows publish the installed fields, exclusions, contract and adapter digests. Untested stages and counts remain null. The disposable counts cover two permanent registration scenarios and one scoped promotion scenario. Created counts direct registrations, promoted counts the separate promotion, expired counts archived working revisions, and blocked counts revoked approvals and expired promotion. Duplicate retries count recoveries of the original receipt. A missing observation, a leak across designs or an unauthorized permanent write fails qualification. These are test measurements. They do not describe activity in a deployed lab.
+
+In [operation consent](../config/agent/operation-consent.yaml), set `provisionalRecords.writesPaused` to true to suspend automatic scoped changes. Existing authorized reads and review remain available. Leave `enabled` false on installations without approval for provisional records. Before enabling a type, check its row and the installation's active policies and review any remaining qualification failures.
+
+The authoring page accepts a single AI proposal. In chat, `/cll insert` requests an INSERT and `/cll design` remains design-only. The model cannot approve either proposal.
+
+**Experimental fixture profile** — Pass one statement at a time to `./scripts/cll propose --fixture -` on standard input or replace the dash with a source file. These examples use synthetic records.
+
+```sql
+INSERT INTO sample(requestRef, system, barcode)
+VALUES (@"REQ-DEMO", "demo", "NEW-1");
+
+RECORD sample_receipt(sampleRef, evidenceRef)
+VALUES (@"SMP-DEMO", @"SCAN-DEMO");
+
+INSERT INTO equipment(name) VALUES ("Reader A"), ("Reader B");
+
+INSERT INTO equipment(name) SELECT s.id FROM samples(@study) AS s;
+```
+
+Registration resolves a request and proposes a host identity in the registered state. Receipt uses an existing sample and a separate scan with matching identifier, actor and time. The intake test advances the fixture to received and verifies `RECORD sample_location` against a separate placement observation. Each CLI invocation starts with the original snapshot. The experimental profile permits at most 100 rows, rejects a bad batch as a unit and retains SELECT evidence. It has no acceptance path. Live intake needs a registered native custody workflow. Batch acceptance needs transactional recovery and review of every row.
+
 ## Permanent record reference implementation
 
 A scientist registers one instrument from the console or native editor with inference disabled. Before saving, they can inspect the proposed record, identify missing facts and see any related writes. After saving, they can use the returned identity to find the record. Retrying a lost response returns the same creation receipt.
@@ -179,7 +203,7 @@ The proposed result of planning shows the destination, operation, supplied field
 ## Meaning and boundaries
 
 - `INSERT` proposes one new record. A schema describes a valid shape. An installed creation contract determines whether and how that type may be created. Existing records cannot be overwritten or implicitly merged.
-- `DESIGN` expresses a desired outcome. A future `RECORD` would attest to something observed or performed. Registering a sample alone cannot establish receipt, custody, placement or processing.
+- `DESIGN` expresses a desired outcome. An evidence-backed `RECORD` proposal refers to something observed or performed. Registering a sample alone cannot establish receipt, custody, placement or processing.
 - Source files, CLI queries, pasted statements, model responses, imports, inspection and replay cannot approve a write. Keep the current read-only query contract and reject mixed batches before evaluating any statement.
 - `RETURNING` projects named readable fields from the committed record under current authorization. Show pending server-generated values during review. Always distinguish a confirmed write with a restricted result from an unsuccessful write.
 - Start with one tuple of typed expressions. Reject duplicate columns, mismatched arity, undeclared fields, ambiguous references, unsupported expressions, ambiguous units, invalid types and attempts to supply protected metadata. Never silently discard a field. Preserve source spans, exact decimals and the difference between missing, unknown and explicit values. Defer explicit null until the language defines it.

@@ -313,7 +313,9 @@ it('reuses the scoped material across design edits and rejects stale or expired 
     });
     const link = await request();
     const bind = (l: typeof link) => service.bindDependency(sources, () => source, l);
+    delete policy.provisionalRecords!.writesPaused;
     const first = await bind(link);
+    policy.provisionalRecords!.writesPaused = false;
     expect(first).toMatchObject({
       objective: link.objective,
       field: link.field,
@@ -366,7 +368,13 @@ it('promotes only a current scoped dependency and preserves the historical desig
       async () => scope.userId,
       () => service.promotionOrigin(sources, () => design, link),
     );
+    host.designId = host.grant!.designId = 'another-design';
+    const crossDesignLeaks = (await rows()).length;
+    expect(crossDesignLeaks).toBe(0);
+    host.designId = host.grant!.designId = scope.designId;
+    policy.provisionalRecords!.writesPaused = true;
     const pending = await review.preparePromotion(randomUUID());
+    policy.provisionalRecords!.writesPaused = false;
     expect(pending.graph.rebind).toEqual([
       {
         objective: 'screen',
@@ -419,6 +427,13 @@ it('promotes only a current scoped dependency and preserves the historical desig
     expect(cleanup.status).toBe('fulfilled');
     expect(await store.list({ kind: 'material' })).toHaveLength(1);
     expect((await service.history(second.recordId)).history.at(-1)?.operation).toBe('archive');
+    const { evidence } = await import('./qualificationEvidence.js');
+    evidence('scope', {
+      crossDesignLeaks,
+      promoted: (await store.list({ kind: 'material' })).length,
+      expired: cleanup.status === 'fulfilled' ? cleanup.value.archived.length : 0,
+      blocked: Number(promotion.status === 'rejected'),
+    });
   }));
 
 it('protects answers, pins edits, renews under policy and archives only abandoned revisions', () =>
@@ -475,4 +490,20 @@ it('protects answers, pins edits, renews under policy and archives only abandone
     expect(audit.history[0]!.record.payload.domain).toBe('media');
     delete host.grant;
     await expect(service.history(recordId)).rejects.toThrow();
+  }));
+
+it('pauses automatic mutations while preserving scoped reads and review', () =>
+  asUser(async () => {
+    const { service, rows, head } = await reopen();
+    const first = await service.create(await proposal('one'));
+    const baseline = await head();
+    policy.provisionalRecords!.writesPaused = true;
+    expect(await rows()).toHaveLength(1);
+    expect((await service.history(first.recordId)).current?.revision).toBe(first.revision);
+    await expect(service.create(await proposal('two'))).rejects.toThrow();
+    await expect(service.discard({ ...pick(first), requestKey: 'discard' })).rejects.toThrow();
+    expect(await head()).toBe(baseline);
+    policy.provisionalRecords!.writesPaused = false;
+    await service.discard({ ...pick(first), requestKey: 'discard' });
+    expect(await rows()).toHaveLength(0);
   }));

@@ -16,6 +16,7 @@ export interface OperationConsentPolicy {
  version:1;
  provisionalRecords?: {
   enabled:boolean;
+  writesPaused?:boolean;
   material:{
    scope:'design'; fields:['name','domain']; maxPerDesign:number; retentionHours:number;
    consumers:('design'|'simulation')[]; promotionAdapter:'local-record-creation';
