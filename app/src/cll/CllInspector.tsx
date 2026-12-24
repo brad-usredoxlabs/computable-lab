@@ -208,7 +208,7 @@ export function ReportView({ report }: { report: Report }) {
                 {isRow(plan.review) && isRow(plan.review.readiness) && (
                   <section aria-label="Dependency review">
                     <p>
-                      {['planning', ...('layout' in plan.review.readiness && plan.operation === 'serial_dilution' ? ['layout'] : []), 'simulation', 'execution']
+                      {['planning', ...('layout' in plan.review.readiness && (plan.review.layoutProjection || plan.operation === 'serial_dilution') ? ['layout'] : []), 'simulation', 'execution']
                         .map(
                           (stage) =>
                             stage +

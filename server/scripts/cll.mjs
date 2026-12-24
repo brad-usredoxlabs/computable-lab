@@ -206,6 +206,7 @@ function printCatalog(results) {
         if (!details.graphMapping) console.log('  No published graph mapping.');
       } else {
         if (details.class) console.log('  ' + details.class);
+        if (details.layoutProjection) console.log('  Draft layout  ' + details.layoutProjection);
         if (details.primitive) console.log('  Primitive  ' + details.primitive);
         for (const a of details.arguments ?? [])
           console.log(
@@ -217,6 +218,23 @@ function printCatalog(results) {
               (a.required ? 'required' : 'optional') +
               (a.domain ? '  ' + a.domain : ''),
           );
+        for (const [key, rule] of Object.entries(details.parameters ?? {})) {
+          const constraint = details.constraints?.[key];
+          console.log(
+            '  ',
+            key,
+            [
+              constraint && 'constraint ' + constraint,
+              rule.responsibility,
+              rule.unit,
+              rule.calculation,
+              rule.dependsOn && 'depends on ' + rule.dependsOn.join(', '),
+              rule.suggestions?.join(' / '),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          );
+        }
         if (!details.arguments) console.log('  No published argument contract.');
       }
     }
@@ -269,6 +287,21 @@ function printInspection(result, source) {
       return;
     }
     console.log(plan.operation, plan.implementation?.pipeline ?? 'No implementation');
+    const { readiness, layout, resources, derivations, stageBlockers } = plan.review;
+    console.log(
+      Object.entries(readiness)
+        .map(([key, ready]) => key + (ready ? ' ready' : ' blocked'))
+        .join(' · '),
+    );
+    if (layout)
+      console.log(
+        'Draft layout',
+        layout.rows + ' × ' + layout.columns,
+        layout.pointColumns ? '· point columns ' + layout.pointColumns.join(', ') : '· No wells assigned',
+      );
+    else if (plan.review.layoutProjection) console.log('Layout pending', stageBlockers.layout.join(' '));
+    for (const r of resources) console.log(r.field, r.status, r.format);
+    for (const d of derivations) console.log(d.field, d.formula, '=', d.result.display, d.unit);
     for (const item of plan.obligations) console.log(item.id, item.status, item.reason ?? '');
     if (artifact) {
       console.log(

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { installedContext } from './author.js';
+import { catalog, installedContext } from './author.js';
 import { parameterSemantics, sourceTools } from './source.js';
 import * as parser from './index.js';
 import * as resolver from './resolve.js';
@@ -7,7 +7,7 @@ import * as resolver from './resolve.js';
 it('separates design inputs from verified preview inputs', () => {
   const context = installedContext(false);
   const operation = context.operations.get('serial_dilution')!;
-  expect(Object.fromEntries(operation.parameters!)).toEqual({
+  expect(Object.fromEntries(operation.parameters!)).toMatchObject({
     factor: { responsibility: 'scientist-decision' },
     points: { responsibility: 'scientist-decision' },
     finalWellVolumeUl: { responsibility: 'scientist-decision', unit: 'uL' },
@@ -112,4 +112,30 @@ it('projects a bounded layout independently of inventory, calculations and event
     expect(review.readiness.layout).toBe(false);
     expect(review.stageBlockers.layout.join(' ')).toContain(reason);
   }
+});
+
+it('publishes checked roles for every installed operation field without expanding preview support', () => {
+  const ctx = installedContext(false);
+  const entries = catalog(ctx);
+  expect(entries.map((e) => e.name)).toEqual([...ctx.operations.keys()]);
+  for (const entry of entries) {
+    expect(Object.keys(entry.parameters).sort()).toEqual(Object.keys(entry.fields).sort());
+    expect(entry.parameters).toEqual(Object.fromEntries(ctx.operations.get(entry.name)!.parameters!));
+  }
+  expect(entries.find((e) => e.name === 'transfer')).toMatchObject({
+    layoutProjection: 'plate',
+    parameters: {
+      source: { responsibility: 'resource-requirement' },
+      target: { responsibility: 'provision-or-select', dependsOn: ['targetFormat'] },
+      volumeUl: { responsibility: 'scientist-decision', unit: 'uL' },
+    },
+  });
+  expect(entries.find((e) => e.name === 'read')).toMatchObject({
+    layoutProjection: null,
+    parameters: {
+      mode: { responsibility: 'scientist-decision' },
+      labware: { responsibility: 'resource-requirement' },
+    },
+  });
+  expect(ctx.operations.get('transfer')?.preview).toBeNull();
 });

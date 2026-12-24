@@ -45,6 +45,8 @@ export function catalog(context: Context) {
     name,
     required: c.required,
     fields: Object.fromEntries([...c.args, ...c.constraints]),
+    parameters: Object.fromEntries(c.parameters ?? []),
+    layoutProjection: c.layout ?? null,
   }));
 }
 
@@ -156,7 +158,17 @@ async function propose(
           'Return only {"source":"..."} containing one CLL proposal. For explicit registration use INSERT INTO type (fields) VALUES (values); for a working concept use INSERT PROVISIONAL INTO. Otherwise use DESIGN. Syntax: DESIGN name USING operation WITH field = expression, field = expression REQUIRE EACH item IN collection SATISFIES predicate AT milestone; WITH and REQUIRE are optional. Use ?slot for missing decisions, @alias for stated references, double quotes for text. Preserve constraints and desired state. Never invent values, emit events or bind answers.',
         JSON.stringify({
           request: prompt,
-          operations: expected === 'insert' ? undefined : catalog(context),
+          operations:
+            expected === 'insert'
+              ? undefined
+              : catalog(context).map(({ parameters, ...operation }) => ({
+                  ...operation,
+                  parameters: Object.fromEntries(
+                    Object.entries(parameters).filter(
+                      ([, p]) => p.responsibility !== 'scientist-decision' || p.unit,
+                    ),
+                  ),
+                })),
           insert: expected === 'design' ? undefined : creationCatalog(context),
           functions: [...context.functions].map(([id, f]) => [id, Object.fromEntries(f.args), f.result]),
           symbols: Object.fromEntries(context.symbols),

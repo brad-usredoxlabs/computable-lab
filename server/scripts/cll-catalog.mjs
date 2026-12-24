@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import Ajv from 'ajv/dist/2020.js';
 import { createCatalog } from '../src/cll/catalog.ts';
-import { creationContracts } from '../src/cll/source.ts';
+import { creationContracts, operationContracts } from '../src/cll/source.ts';
 import { parseCll } from '../src/cll/index.ts';
 
 const read = (path) => parse(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
@@ -47,6 +47,7 @@ export function loadCatalogSources(load = read) {
     registry,
     graph,
     intentSchemaId,
+    contracts: operationContracts({ manifest, vocabulary }),
     creations: creationContracts(manifest, load),
   };
 }

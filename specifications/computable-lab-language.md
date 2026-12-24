@@ -273,7 +273,11 @@ CL must reconcile claims according to their role and scope. Apply authorized cor
 
 ### 5.5 Parameter responsibility
 
-The optional `operations.<name>.parameters` map in [resolution.yaml](../schema/language/resolution.yaml) describes the origin of values independently of preview requirements. Keys refer to operation arguments or design constraints. Omitted entries remain unclassified. Dependencies must reference classified fields of the same operation and form an acyclic graph.
+The optional `operations.<name>.parameters` map in [resolution.yaml](../schema/language/resolution.yaml) describes the origin of values independently of preview requirements. Keys refer to operation arguments or design constraints. The compiler applies `parameterDefaults` to the published vocabulary before validating operation overrides. Resolvable arguments default to resource requirements. Scalar, quantity and well inputs default to scientist decisions. The shared `volumeUl` rule accepts a positive quantity in µL or a bare decimal in that unit. Explicit operation rules take precedence. Classification leaves optional fields optional. Dependencies must reference classified fields of the same operation and form an acyclic graph.
+
+The HTTP operation catalog at `/api/cll/catalog` and the offline CLI expose the same `parameters` map and `layoutProjection`. Use `./scripts/cll query 'DESCRIBE OPERATION transfer;'` to inspect the roles, units and dependencies. Add `--format=json` for structured output under `results[].entries[].details`. Registry entries without a published argument contract retain their metadata-only description.
+
+The operations `transfer`, `aliquot`, `dilute`, `harvest`, `repeat_rows`, `media_swap_duplicate_columns` and `source_wells_to_duplicate_target_columns` allow a hypothetical `target`. The `seed` operation uses its `labware` argument. These operations project an empty destination grid from `targetFormat`. Their layouts leave well assignments open. Input references such as `read.labware` require an existing resource. An operation needs its own verified preview contract before it can produce events.
 
 | Serial dilution field | Responsibility | Meaning |
 | --- | --- | --- |

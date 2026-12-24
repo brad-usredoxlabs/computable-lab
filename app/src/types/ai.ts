@@ -1063,7 +1063,8 @@ export interface KnowledgeExtractionResult {
 export interface CllDesign {
   inventory?: { resourceId: string; requestId: string; unavailable?: boolean; plates: Array<{ recordId: string; label: string }> }
   review?: {
-    layout?: import('../../../server/src/cll/resolve').DraftSeries | null
+    layoutProjection?: 'plate' | 'series' | null
+    layout?: import('../../../server/src/cll/resolve').DraftLayout | null
     readiness?: { planning: boolean; layout?: boolean; simulation: boolean; execution: boolean }
     stageBlockers?: { layout: string[]; simulation: string[]; execution: string[] }
     resources?: import('../../../server/src/cll/resolve').DesignResource[]

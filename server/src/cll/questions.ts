@@ -75,7 +75,7 @@ export function designForm(design: CllDesign, context: ResolutionContext) {
   const channels = child(resolve(fields.get('instrument')), 'pipette', 'channels');
   const libraryName = library?.kind === 'string' ? library.value : '';
   const series = libraryName ? 'the dilution series from ' + libraryName : 'the dilution series';
-  const serial = s.operation.name === 'serial_dilution';
+  const serial = op.layout === 'series';
   const requirements = new Map<string, { text: string; perWell: boolean }[]>();
   const sourceBytes = Buffer.from(design.source);
   for (const r of s.requirements) {
@@ -210,6 +210,12 @@ export function designForm(design: CllDesign, context: ResolutionContext) {
     } else if (serial && seriesQuestions.has(role)) {
       shortLabel = fieldLabels.get(role);
       prompt = seriesQuestions.get(role)!.replace('{series}', () => series);
+    } else if (semantics?.responsibility === 'resource-requirement' && semantics.suggestions) {
+      shortLabel = 'Destination plate format';
+      prompt = 'Which destination plate format should the ' + operation + ' use?';
+    } else if (semantics?.unit === 'uL' && expected === 'quantity') {
+      shortLabel = 'Volume (µL)';
+      prompt = 'What volume in µL should the ' + operation + ' use?';
     } else if (expected === 'labware' || labwareLabel) {
       prompt =
         'Which labware should the ' +

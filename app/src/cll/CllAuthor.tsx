@@ -9,7 +9,30 @@ type Operation = {
   name: string;
   required: string[];
   fields: Record<string, string>;
+  parameters?: Record<string, import('../../../server/src/cll/resolve').ParameterSemantics>;
 };
+function ParameterHint({ rule }: { rule?: NonNullable<Operation['parameters']>[string] | undefined }) {
+  if (!rule) return null;
+  const role = {
+    'scientist-decision': 'Scientist decision',
+    'resource-requirement': 'Resource requirement',
+    'deferred-decision': 'Deferred decision',
+    'provision-or-select': 'Provision or select',
+    derived: 'Calculated',
+  }[rule.responsibility];
+  return (
+    <small>
+      {[
+        role,
+        rule.unit === 'uL' && 'µL',
+        'dependsOn' in rule && 'Uses ' + rule.dependsOn.join(', '),
+        rule.responsibility === 'resource-requirement' && rule.suggestions?.join(' / '),
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    </small>
+  );
+}
 type Fields = Record<string, string>;
 type Draft = { report: Awaited<ReturnType<typeof parseReport>>; raw: string };
 type Mode = 'source' | 'form' | 'insert' | 'model';
@@ -313,6 +336,7 @@ export function CllAuthor() {
                             })
                           }
                         />
+                        <ParameterHint rule={contract.parameters?.[key]} />
                       </label>
                     ))}
                   </div>

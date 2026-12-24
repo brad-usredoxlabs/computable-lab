@@ -172,3 +172,18 @@ it('shows projected point positions while simulation and execution stay blocked'
   expect(screen.getByText('Too many points.')).toBeTruthy()
   expect(screen.queryByTitle('H8 · Point 8')).toBeNull()
 })
+
+it('renders a plate projection with no invented dilution series', () => {
+  const design = snapshot('DESIGN d USING transfer ON ?dest WITH targetFormat="96-well";')
+  design.review = {
+    layoutProjection: 'plate',
+    layout: { kind: 'plate', rows: 8, columns: 12 },
+    readiness: { planning: true, layout: true, simulation: false, execution: false },
+  }
+  render(<CllDesignPreview design={design} />)
+  expect(screen.getByText('Layout ready')).toBeTruthy()
+  expect(
+    screen.getByRole('img', { name: '8 by 12 empty positions' }).querySelectorAll('.cll-point'),
+  ).toHaveLength(0)
+  expect(screen.queryByText(/Requested series/)).toBeNull()
+})

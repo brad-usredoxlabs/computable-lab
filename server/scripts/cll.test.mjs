@@ -1245,3 +1245,21 @@ test('experimental batch CLI requires a closed fixture, never sends proposals to
   assert.equal(result.proposals.length, 3);
   assert.ok(result.proposals.every((r) => r.evidence.length === 1));
 });
+
+test('operation descriptions expose the same checked parameter dependencies and units as resolution', () => {
+  const [transfer, series] = query(
+    catalog,
+    'DESCRIBE OPERATION transfer; DESCRIBE OPERATION serial_dilution;',
+  ).map((r) => r.entries[0].details);
+  assert.deepEqual(
+    transfer.parameters,
+    Object.fromEntries(resolutionContext().operations.get('transfer').parameters),
+  );
+  assert.equal(transfer.layoutProjection, 'plate');
+  assert.deepEqual(series.parameters.volumeUl.dependsOn, ['finalWellVolumeUl', 'factor']);
+  assert.equal(series.parameters.replicates.responsibility, 'deferred-decision');
+  assert.match(
+    run(['query', 'DESCRIBE OPERATION transfer;']).stdout,
+    /target provision-or-select · depends on targetFormat/,
+  );
+});

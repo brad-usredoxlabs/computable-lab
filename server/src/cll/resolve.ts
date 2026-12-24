@@ -26,6 +26,9 @@ export type ParameterSemantics = {
 );
 type Contract = {
   parameters?: ReadonlyMap<string, ParameterSemantics>;
+  designInputs?: ReadonlySet<string>;
+  layout?: 'plate' | 'series';
+  layoutFormat?: string;
   preview?: PreviewContract | null;
   args: Map<string, string>;
   required: string[];
@@ -225,16 +228,23 @@ function calculateParameters(
     });
   }
   for (const [field, rule] of contract.parameters ?? []) {
-    if (rule.responsibility !== 'derived') continue;
+    if (rule.responsibility !== 'derived') {
+      if (rule.unit) {
+        const { value } = input(field);
+        if (value && (value.kind === 'decimal' || value.kind === 'quantity')) {
+          const amount = volumeRatio(value, rule.unit);
+          if (!amount || amount.n <= 0n)
+            reject(field, value, 'Expected a positive volume in µL (up to 256 characters).');
+        }
+      }
+      continue;
+    }
     const volume = input(rule.dependsOn[0]);
     const factor = input(rule.dependsOn[1]);
     const retained = volume.value;
     if (!retained || (retained.kind !== 'decimal' && retained.kind !== 'quantity')) continue;
     const amount = volumeRatio(retained, rule.unit);
-    if (!amount || amount.n <= 0n) {
-      reject(volume.field, retained, 'Expected a positive volume in µL (up to 256 characters).');
-      continue;
-    }
+    if (!amount || amount.n <= 0n) continue; // checked by the input rule
     const scale = factor.value;
     if (scale?.kind !== 'decimal') continue;
     const f = decimalRatio(scale.value);
@@ -517,13 +527,10 @@ function objective(node: Design | Insert, statement: number, context: Resolution
     }
   function bind(s: Extract<Statement, { kind: 'bind' }>, index: number) {
     // Design inputs can be bound independently of the verified preview contract.
-    const responsibility = contract.parameters?.get(s.slot)?.responsibility;
     if (
       !slots.has(s.slot) &&
       !supplied.has(s.slot) &&
-      (contract.preview?.required.includes(s.slot) ||
-        responsibility === 'scientist-decision' ||
-        responsibility === 'resource-requirement')
+      (contract.preview?.required.includes(s.slot) || contract.designInputs?.has(s.slot))
     ) {
       const expected =
         contract.args.get(s.slot) ??
@@ -673,6 +680,8 @@ function objective(node: Design | Insert, statement: number, context: Resolution
           ? [{ ...concept, name: value.value, span: value.span }]
           : [];
       }),
+      layoutProjection: contract.layout ?? null,
+      layoutFormat: contract.layoutFormat ?? null,
       previewContract: contract.preview ?? null,
       revision: bindings.size + 1 + resources.filter((r) => r.status === 'bound').length,
       design: node,
@@ -1143,8 +1152,9 @@ export type DraftSeries = {
   pointColumns: number[];
 };
 
-function projectLayout(o: Objective): { layout: DraftSeries | null; blockers: string[] } {
-  if (o.design.kind !== 'design' || o.design.operation.name !== 'serial_dilution')
+export type DraftLayout = DraftSeries | { kind: 'plate'; rows: number; columns: number };
+function projectLayout(o: Objective): { layout: DraftLayout | null; blockers: string[] } {
+  if (o.design.kind !== 'design' || !o.layoutProjection)
     return { layout: null, blockers: ['No layout projection for this operation.'] };
   const bindings = new Map(o.bindings.map((b) => [b.slot, b.value]));
   const resolve = (e?: Expression) => {
@@ -1159,10 +1169,14 @@ function projectLayout(o: Objective): { layout: DraftSeries | null; blockers: st
         ? resolve(bindings.get(key))
         : undefined;
   };
-  const format = field('targetFormat');
+  const format = o.layoutFormat && field(o.layoutFormat);
   const grid =
-    o.resources.find((r) => r.field === 'target')?.grid ??
-    (format?.kind === 'string' ? plateGrid(format.value.trim()) : undefined);
+    o.resources[0]?.grid ?? (format && format.kind === 'string' ? plateGrid(format.value.trim()) : undefined);
+  if (o.layoutProjection === 'plate') {
+    return grid
+      ? { layout: { kind: 'plate', ...grid }, blockers: [] }
+      : { layout: null, blockers: ['Choose a destination format with known dimensions.'] };
+  }
   const dir = field('direction');
   const direction = dir?.kind === 'name' ? dir.value : undefined;
   const n = field('points');
@@ -1194,7 +1208,9 @@ function projectLayout(o: Objective): { layout: DraftSeries | null; blockers: st
     !Number.isSafeInteger(lanes) ||
     lanes < 1 ||
     (replicates !== null && (!Number.isSafeInteger(replicates) || replicates < 1)) ||
-    o.conflicts.some((i) => /^(points|direction|replicates|instrument|targetFormat)(\.|$)/.test(i.slot))
+    o.conflicts.some(
+      (i) => i.slot === o.layoutFormat || /^(points|direction|replicates|instrument)(\.|$)/.test(i.slot),
+    )
   )
     blockers.push('Correct the invalid layout inputs.');
   else if (grid && lanes * (replicates ?? 1) > grid.rows)
@@ -1350,6 +1366,7 @@ export function planObjective(o: Objective) {
   const projection = projectLayout(o);
   const simulation = plan.action !== null && plan.ready;
   const review = {
+    layoutProjection: o.layoutProjection,
     layout: projection.layout,
     stageBlockers: {
       layout: projection.blockers,

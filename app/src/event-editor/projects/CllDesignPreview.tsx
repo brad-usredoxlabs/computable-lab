@@ -81,7 +81,7 @@ function describe(design: CllDesign) {
   const format =
     resolve(fields.get('targetFormat')) ??
     (target?.kind === 'call' && target.name === 'labware' ? resolve(target.args[0]?.value) : target)
-  const plate = resources.find((r) => r.field === 'target')
+  const plate = resources[0]
   const grid = plate
     ? plate.grid
       ? plate.grid.rows + 'x' + plate.grid.columns
@@ -194,30 +194,31 @@ export function CompilerChecks({ design }: { design: CllDesign }) {
   )
   return (
     <>
-      {readiness?.layout !== undefined && design.statement.operation.name === 'serial_dilution' && (
-        <div aria-label="Compilation stages">
-          <strong>Layout {readiness.layout ? 'ready' : 'pending'}</strong>
-          {!readiness.layout && <p>{stageBlockers?.layout.join(' ')}</p>}
-          {(['simulation', 'execution'] as const).map((stage) => {
-            const title = stage === 'simulation' ? 'Simulation' : 'Execution'
-            const reasons = stageBlockers?.[stage] ?? []
-            return readiness[stage] ? (
-              <div key={stage}>{title} ready</div>
-            ) : (
-              <details key={stage}>
-                <summary>
-                  {title} blocked ({reasons.length})
-                </summary>
-                <ul>
-                  {reasons.map((reason, i) => (
-                    <li key={i}>{label(reason)}</li>
-                  ))}
-                </ul>
-              </details>
-            )
-          })}
-        </div>
-      )}
+      {readiness?.layout !== undefined &&
+        (design.review?.layoutProjection || design.statement.operation.name === 'serial_dilution') && (
+          <div aria-label="Compilation stages">
+            <strong>Layout {readiness.layout ? 'ready' : 'pending'}</strong>
+            {!readiness.layout && <p>{stageBlockers?.layout.join(' ')}</p>}
+            {(['simulation', 'execution'] as const).map((stage) => {
+              const title = stage === 'simulation' ? 'Simulation' : 'Execution'
+              const reasons = stageBlockers?.[stage] ?? []
+              return readiness[stage] ? (
+                <div key={stage}>{title} ready</div>
+              ) : (
+                <details key={stage}>
+                  <summary>
+                    {title} blocked ({reasons.length})
+                  </summary>
+                  <ul>
+                    {reasons.map((reason, i) => (
+                      <li key={i}>{label(reason)}</li>
+                    ))}
+                  </ul>
+                </details>
+              )
+            })}
+          </div>
+        )}
       {design.review?.resources?.map((r) => (
         <p key={r.id}>
           <strong>{r.status === 'hypothetical' ? 'Hypothetical destination' : 'Linked destination'}</strong> ·{' '}
@@ -266,7 +267,7 @@ export function CllDesignPreview({ design }: { design: CllDesign }) {
   const { values, requirements, grid, count } = describe(design)
   const { name, operation } = design.statement
   const layout = design.review?.readiness?.layout && design.review.layout
-  const serial = operation.name === 'serial_dilution'
+  const serial = design.review?.layoutProjection === 'series' || operation.name === 'serial_dilution'
   return (
     <section aria-label="Draft design layout" className="cll-layout">
       <header>
@@ -275,7 +276,9 @@ export function CllDesignPreview({ design }: { design: CllDesign }) {
         Requested layout only. No records, placements or events created.
       </header>
       <CompilerChecks design={design} />
-      {layout && <TargetGrid grid={layout.rows + 'x' + layout.columns} layout={layout} />}
+      {layout && (
+        <TargetGrid grid={layout.rows + 'x' + layout.columns} {...('points' in layout ? { layout } : {})} />
+      )}
       {serial && !layout && <Series count={count} direction={values.get('direction')} />}
       <dl>
         {[...values].map(([key, value]) => (

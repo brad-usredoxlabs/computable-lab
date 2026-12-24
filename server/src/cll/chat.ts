@@ -79,11 +79,15 @@ function present(
     entries: { plan },
   } of report.results) {
     if ('gates' in plan) notes.push('Review required · ' + plan.gates.join(', '));
-    if (plan.operation === 'serial_dilution') {
+    if (plan.review.layoutProjection) {
       const { layout, readiness, stageBlockers } = plan.review;
       notes.push(
         layout
-          ? 'Draft layout ready · ' + layout.rows + ' × ' + layout.columns + ' · ' + layout.points + ' points'
+          ? 'Draft layout ready · ' +
+              layout.rows +
+              ' × ' +
+              layout.columns +
+              ('points' in layout ? ' · ' + layout.points + ' points' : ' · No wells assigned')
           : 'Layout pending · ' + stageBlockers.layout.join(' '),
       );
       notes.push('Simulation ' + (readiness.simulation ? 'ready' : 'blocked') + ' · Execution blocked');
@@ -137,7 +141,7 @@ function present(
 
 // Answers are data. Only the compiler constructs statements and identifies the
 // receiving slot. No answer can introduce a new operation or a second statement.
-function answerExpression(raw: string, expected: string, field: string) {
+function answerExpression(raw: string, expected: string, unit?: string) {
   const value = raw.trim();
   const decimal = /^\d+(?:\.\d+)?$/;
   if (!value || value.length > 4096) throw new AuthorError('Enter a nonempty answer up to 4096 characters.');
@@ -152,7 +156,7 @@ function answerExpression(raw: string, expected: string, field: string) {
       throw new AuthorError('Enter a positive whole number.');
     return value;
   }
-  if (expected === 'quantity' && (field === 'volumeUl' || field === 'finalWellVolumeUl')) {
+  if (expected === 'quantity' && unit === 'uL') {
     const match = /^(\d+(?:\.\d+)?)\s*(?:[uµμ]l|\[uL\])?$/i.exec(value);
     if (!match || !Number.isFinite(Number(match[1])) || Number(match[1]) <= 0)
       throw new AuthorError('Enter a positive volume in µL.');
@@ -214,8 +218,12 @@ export async function reviseDesign(
       if (existing && name.startsWith('@')) throw new AuthorError('Enter a plate name.');
       const value =
         existing && existingTarget
-          ? answerExpression(name, existingTarget.expected, 'target')
-          : answerExpression(raw, expected ?? '', field);
+          ? answerExpression(name, existingTarget.expected)
+          : answerExpression(
+              raw,
+              expected ?? '',
+              context.operations.get(design.statement.operation.name)?.parameters?.get(field)?.unit,
+            );
       report = await compile({
         kind: 'bind',
         source: report.document.source,

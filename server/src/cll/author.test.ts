@@ -180,3 +180,17 @@ it.each(['material', 'equipment'])('keeps %s proposal parity without model appro
   await post({ kind: 'model', prompt: 'batch' }, 422);
   await post({ kind: 'model', prompt: 'test', approved: true }, 400);
 });
+
+it('publishes the same roles for every operation through HTTP and the offline catalog', async () => {
+  const { app } = harness();
+  const response = await app.inject({ method: 'GET', url: '/cll/catalog' });
+  expect(response.statusCode).toBe(200);
+  const entries = response.json();
+  const { operations } = resolutionContext();
+  expect(entries).toHaveLength(operations.size);
+  for (const entry of entries) {
+    const contract = operations.get(entry.name)!;
+    expect(entry.parameters).toEqual(Object.fromEntries(contract.parameters!));
+    expect(entry.layoutProjection).toBe(contract.layout ?? null);
+  }
+});

@@ -122,7 +122,11 @@ export function creationContracts(
 type Names = Record<string, string>;
 type Rules = {
   dependencies: ResolutionContext['dependencies'];
-  operations: Record<string, { types?: Names; constraints?: Names; parameters?: unknown }>;
+  parameterDefaults: { value: unknown; reference: unknown; fields: Record<string, unknown> };
+  operations: Record<
+    string,
+    { layout?: 'series'; types?: Names; constraints?: Names; parameters?: Record<string, unknown> }
+  >;
   functions: Record<string, { args: Names; result: string }>;
   previews: Record<string, Resolver.PreviewContract>;
   symbols: Names;
@@ -214,6 +218,76 @@ const map = (obj: Names) => new Map(Object.entries(obj));
 const declaration: Rules = parse(
   readFileSync(new URL('../../../schema/language/resolution.yaml', import.meta.url), 'utf8'),
 );
+// The compiler, API and offline catalog share the same checked operation contracts.
+export function operationContracts(sources: Sources) {
+  const operations: ResolutionContext['operations'] = new Map();
+  for (const name of sources.manifest.operations.verbs) {
+    const verbs = sources.vocabulary.verbs.filter((v) => v.name === name);
+    if (verbs.length !== 1) throw new Error('Ambiguous operation publication');
+    const verb = verbs[0]!;
+    const extension = Object.hasOwn(declaration.operations, name) ? declaration.operations[name]! : {};
+    const args = new Map(
+      verb.args.map((a) => [
+        a.name,
+        extension.types?.[a.name] ??
+          (a.kind === 'resolvable' ? (typeof a.domain === 'string' ? a.domain : 'reference') : a.kind),
+      ]),
+    );
+    const preview = Object.hasOwn(declaration.previews, name) ? declaration.previews[name]! : null;
+    if (
+      preview &&
+      (Object.keys(preview.fields).some((key) =>
+        preview.fields[key] === 'horizontal'
+          ? key !== 'direction' ||
+            extension.constraints?.[key] !== 'direction' ||
+            preview.verifier !== 'serial-pattern'
+          : !args.has(key),
+      ) ||
+        preview.required.some((key) => !Object.hasOwn(preview.fields, key)))
+    )
+      throw new Error('Preview contract does not match the vocabulary.');
+    const constraints = map(extension.constraints ?? {});
+    const fields = new Map([...args, ...constraints]);
+    const defaults = declaration.parameterDefaults;
+    const rules = Object.fromEntries(
+      verb.args.map((a) => [
+        a.name,
+        defaults.fields[a.name] ?? (a.kind === 'resolvable' ? defaults.reference : defaults.value),
+      ]),
+    );
+    for (const key of constraints.keys()) {
+      if (args.has(key)) throw Error('Duplicate operation field ' + key);
+      rules[key] = defaults.value;
+    }
+    const parameters = parameterSemantics({ ...rules, ...extension.parameters }, fields);
+    const formats = [...parameters.values()].flatMap((p) =>
+      p.responsibility === 'provision-or-select' ? p.dependsOn : [],
+    );
+    if (
+      formats.length > 1 ||
+      (extension.layout !== undefined &&
+        (extension.layout !== 'series' ||
+          !formats.length ||
+          fields.get('points') !== 'positive_integer' ||
+          fields.get('direction') !== 'direction'))
+    )
+      throw Error('Unsupported CLL layout contract for ' + name);
+    // Classification alone does not open omitted optional arguments for BIND.
+    const designInputs = new Set(
+      [...parameters.values()].flatMap((p) => ('dependsOn' in p ? p.dependsOn : [])),
+    );
+    operations.set(name, {
+      parameters,
+      designInputs,
+      ...(formats[0] ? { layout: extension.layout ?? 'plate', layoutFormat: formats[0] } : {}),
+      preview,
+      args,
+      required: verb.args.filter((a) => a.required).map((a) => a.name),
+      constraints,
+    });
+  }
+  return operations;
+}
 // Node strip-types loads the CLI dependencies as .ts and the service uses emitted .js.
 export function sourceTools(
   { parseCll }: Pick<typeof Parser, 'parseCll'>,
@@ -224,41 +298,7 @@ export function sourceTools(
     { fixture = false, ref = [], bindings }: Options,
     sources: Sources,
   ): ResolutionContext {
-    const operations = new Map();
-    for (const name of sources.manifest.operations.verbs) {
-      const verbs = sources.vocabulary.verbs.filter((v) => v.name === name);
-      if (verbs.length !== 1) throw new Error('Ambiguous operation publication');
-      const verb = verbs[0]!;
-      const extension = Object.hasOwn(declaration.operations, name) ? declaration.operations[name]! : {};
-      const args = new Map(
-        verb.args.map((a) => [
-          a.name,
-          extension.types?.[a.name] ??
-            (a.kind === 'resolvable' ? (typeof a.domain === 'string' ? a.domain : 'reference') : a.kind),
-        ]),
-      );
-      const preview = Object.hasOwn(declaration.previews, name) ? declaration.previews[name]! : null;
-      if (
-        preview &&
-        (Object.keys(preview.fields).some((key) =>
-          preview.fields[key] === 'horizontal'
-            ? key !== 'direction' ||
-              extension.constraints?.[key] !== 'direction' ||
-              preview.verifier !== 'serial-pattern'
-            : !args.has(key),
-        ) ||
-          preview.required.some((key) => !Object.hasOwn(preview.fields, key)))
-      )
-        throw new Error('Preview contract does not match the vocabulary.');
-      const constraints = map(extension.constraints ?? {});
-      operations.set(name, {
-        parameters: parameterSemantics(extension.parameters, new Map([...args, ...constraints])),
-        preview,
-        args,
-        required: verb.args.filter((a) => a.required).map((a) => a.name),
-        constraints,
-      });
-    }
+    const operations = operationContracts(sources);
     const functions = new Map(
       Object.entries(declaration.functions).map(([name, f]) => [
         name,

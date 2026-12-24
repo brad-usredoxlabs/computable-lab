@@ -340,3 +340,44 @@ it.each(['ON ?dest', 'ON labware(?label)', ''])(
     expect(draft.cllDesign?.bindings).toEqual([]);
   },
 );
+
+it.each([
+  ['transfer', 'target'],
+  ['seed', 'labware'],
+])('projects %s questions, units and an empty plate from its own contract', async (operation, field) => {
+  const { reviseDesign } = await import('./chat.js');
+  const draft = await cllChat(
+    '/cll source DESIGN demo USING ' + operation + ' WITH ' + field + '=?destination, volumeUl=?amount;',
+  );
+  expect(draft.cllDesign?.decisions.map((d) => d.field)).toEqual(['targetFormat', 'amount']);
+  const [format, amount] = draft.clarificationRequests!;
+  expect(format?.cllDecision).toMatchObject({
+    existingTarget: { slot: 'destination' },
+    suggestions: ['96-well', '384-well'],
+  });
+  expect(amount?.prompt).toContain('µL');
+  const result = await reviseDesign(draft.cllDesign!, [
+    { requestId: format!.id, value: '96-well' },
+    { requestId: amount!.id, value: '25 µL' },
+  ]);
+  expect(result.cllDesign?.bindings[1]?.value).toMatchObject({ kind: 'quantity', unit: 'uL', value: '25' });
+  expect(result.cllDesign?.review.resources[0]).toMatchObject({
+    field,
+    slot: 'destination',
+    status: 'hypothetical',
+  });
+  expect(result.cllDesign?.review.layout).toEqual({ kind: 'plate', rows: 8, columns: 12 });
+  expect(result.cllDesign?.review.readiness).toMatchObject({
+    layout: true,
+    simulation: false,
+    execution: false,
+  });
+  expect(result.clarificationRequests).toBeUndefined();
+});
+it('keeps read labware as an input and refuses incorrect volume units in transfer designs', async () => {
+  const draft = await cllChat('/cll source DESIGN d USING read WITH labware=?plate;');
+  expect(draft.cllDesign?.decisions.map((d) => d.field)).toEqual(['plate']);
+  expect(draft.cllDesign?.review.resources).toEqual([]);
+  const bad = await cllChat('/cll source DESIGN d USING transfer WITH volumeUl=5[mL];');
+  expect(bad.cllDesign?.review.readiness.planning).toBe(false);
+});

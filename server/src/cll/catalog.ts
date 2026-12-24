@@ -27,6 +27,7 @@ export interface CatalogSources {
     relations: string[];
     comparisons: Record<string, string[]>;
   };
+  contracts?: import('./resolve.js').ResolutionContext['operations'];
   creations?: Map<string, import('./resolve.js').CreationContract>;
   schemas: Record<string, Schema>;
   graph: ComposableCatalog;
@@ -204,6 +205,9 @@ export function createCatalog(sources: CatalogSources, allows: MetadataAccess) {
       access: 'metadata-only',
       details: {
         class: verb.class,
+        layoutProjection: sources.contracts?.get(name)?.layout ?? null,
+        parameters: Object.fromEntries(sources.contracts?.get(name)?.parameters ?? []),
+        constraints: Object.fromEntries(sources.contracts?.get(name)?.constraints ?? []),
         arguments: verb.args.map((arg) => ({
           name: arg.name,
           kind: arg.kind,

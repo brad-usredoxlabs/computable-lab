@@ -153,3 +153,24 @@ it('looks up authorized history without preparing a write and clears it on edit'
   fireEvent.change(input, { target: { value: '' } });
   expect(screen.queryByText(/reader-revision/)).toBeNull();
 });
+
+it('describes catalog roles without filling in optional values', async () => {
+  api.mockResolvedValueOnce([
+    {
+      name: 'transfer',
+      fields: { target: 'labware', volumeUl: 'quantity' },
+      required: [],
+      parameters: {
+        target: { responsibility: 'provision-or-select', dependsOn: ['targetFormat'] },
+        volumeUl: { responsibility: 'scientist-decision', unit: 'uL' },
+      },
+    },
+  ]);
+  render(<CllAuthor />);
+  fireEvent.click(screen.getByText('Design form'));
+  await screen.findByRole('option', { name: 'transfer' });
+  fireEvent.change(screen.getByLabelText(/Operation/), { target: { value: 'transfer' } });
+  expect(screen.getByText('Provision or select · Uses targetFormat')).toBeTruthy();
+  expect(screen.getByText('Scientist decision · µL')).toBeTruthy();
+  expect(screen.getByPlaceholderText('quantity')).toHaveValue('');
+});
