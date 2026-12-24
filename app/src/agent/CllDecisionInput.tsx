@@ -17,7 +17,9 @@ export function CllDecisionInput({
   const [value, setValue] = useState('')
   const [focused, setFocused] = useState(false)
   const [hits, setHits] = useState<string[]>([])
-  const labware = decision.expected === 'labware' || decision.labwareLabel
+  const [existing, setExisting] = useState(false)
+  const format = decision.role === 'targetFormat'
+  const labware = !format && (decision.expected === 'labware' || decision.labwareLabel)
   const query = value.trim()
   useEffect(() => {
     if (!labware || !focused || disabled || query.length < 2 || query.startsWith('@')) return
@@ -41,7 +43,7 @@ export function CllDecisionInput({
   const change = (text: string) => {
     setHits([])
     setValue(text)
-    onChange(text.trim())
+    onChange(existing && text.trim() ? 'Existing plate: ' + text.trim() : text.trim())
   }
   const choices = (names: string[], title: string) =>
     names.length > 0 && (
@@ -67,12 +69,33 @@ export function CllDecisionInput({
       </div>
     )
   const integer = decision.expected === 'positive_integer'
-  const volume = decision.role === 'volumeUl'
+  const volume = decision.role === 'volumeUl' || decision.role === 'finalWellVolumeUl'
   return (
     <>
+      {format && decision.existingTarget && (
+        <div className="cll-fields__modes">
+          {['New plate', 'Use existing plate'].map((name, index) => (
+            <button
+              type="button"
+              className="chat-clarification-card__option"
+              key={name}
+              disabled={disabled}
+              aria-pressed={existing === Boolean(index)}
+              onClick={() => {
+                if (existing === Boolean(index)) return
+                setExisting(Boolean(index))
+                change('')
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {format && !existing && choices(decision.suggestions ?? [], 'Suggested formats')}
       <input
         type="text"
-        aria-label={label}
+        aria-label={existing ? 'Existing plate name' : label}
         aria-invalid={decision.error ? true : undefined}
         className="message-log__clarification-search"
         data-testid="parameter-answer-input"
@@ -86,20 +109,30 @@ export function CllDecisionInput({
         }}
         inputMode={integer ? 'numeric' : volume ? 'decimal' : 'text'}
         placeholder={
-          labware
-            ? 'Type a name or search labware…'
-            : decision.expected === 'factor'
-              ? 'Factor or ratio'
-              : integer
-                ? 'Whole number'
-                : volume
-                  ? 'Volume in µL'
-                  : decision.expected === 'milestone'
-                    ? 'Type a stage or time…'
-                    : 'Type your answer…'
+          format
+            ? existing
+              ? 'Plate name…'
+              : 'Enter a format…'
+            : labware
+              ? 'Type a name or search labware…'
+              : decision.expected === 'factor'
+                ? 'Factor or ratio'
+                : integer
+                  ? 'Whole number'
+                  : volume
+                    ? 'Volume in µL'
+                    : decision.expected === 'milestone'
+                      ? 'Type a stage or time…'
+                      : 'Type your answer…'
         }
       />
-      {choices(decision.suggestions ?? [], labware ? 'From this deck' : 'Suggested stages')}
+      {format && existing && choices(decision.deckNames ?? [], 'From this deck')}
+      {format && (
+        <small>
+          {existing ? 'Plate identity still needs verification.' : 'Format only. No plate will be created.'}
+        </small>
+      )}
+      {!format && choices(decision.suggestions ?? [], labware ? 'From this deck' : 'Suggested stages')}
       {labware && choices(hits, 'Labware definitions')}
       {labware && <small>Names describe the design. Physical plate identity still needs verification.</small>}
     </>

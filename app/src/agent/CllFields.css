@@ -54,3 +54,13 @@
     padding-top: 5px;
   }
 }
+
+.cll-fields__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cll-fields__modes button[aria-pressed="true"] {
+  border-color: var(--cl-accent);
+  font-weight: 600;
+}

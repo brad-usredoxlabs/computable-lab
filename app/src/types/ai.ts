@@ -318,6 +318,8 @@ export interface AiClarificationRequest {
     role?: string
     expected?: string
     suggestions?: string[]
+    existingTarget?: { slot: string; expected: 'text' | 'labware' }
+    deckNames?: string[]
     labwareLabel?: boolean
     label?: string
     group?: 'cells' | 'requirements'

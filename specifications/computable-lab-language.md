@@ -283,7 +283,7 @@ The optional `operations.<name>.parameters` map in [resolution.yaml](../schema/l
 | `target` | `provision-or-select` | Destination identity can come from selection or provisioning against the format |
 | `replicates` | `deferred-decision` | Keep unresolved until needed, without a default |
 
-Both volume fields use µL. Existing `volumeUl` statements retain their transfer meaning. Phase 1 validates these declarations and accepts the new design constraints. Clarification policy, calculations, provisioning and preview readiness remain separate work. A format alone cannot identify a physical plate.
+Both volume fields use µL. Existing `volumeUl` statements retain their transfer meaning. The clarification form projects missing derived and provisioned inputs onto their declared dependencies. Deferred decisions stay in compiler diagnostics. Calculations, provisioning and preview readiness remain separate work. A format alone cannot identify a physical plate.
 
 ## 6. Catalog and compiler
 
@@ -355,7 +355,7 @@ The [chat question renderer](../server/src/cll/questions.ts) follows each open v
 
 The [design form](../app/src/agent/CllFields.tsx) summarizes the operation, known library and shared conditions once. It groups the remaining parameters and state requirements for display while preserving request IDs and submission order. Full questions remain available to clients that do not display the form.
 
-The [design card](../app/src/agent/CllDecisionInput.tsx) offers editable suggestions. Both `ON ?destination` and `ON labware(label = ?destination)` offer labware search. The former binds a labware expression and the latter binds the inner text exactly once. Deck names and matching labware definitions supply descriptive labels only. Suggested stages carry no evidence that the required state holds. No suggestion is preselected. Submission sends the edited value under the original revision-scoped request ID for compiler validation.
+The [design card](../app/src/agent/CllDecisionInput.tsx) offers editable suggestions. For serial dilution, both `ON ?destination` and `ON labware(label = ?destination)` allow an unspecified destination to remain hypothetical. A format answer binds only `targetFormat`. When the format question replaces an unresolved destination, the existing plate option sends `Existing plate: <name>` to bind the destination expression or its inner label instead. Deck names supply descriptive labels only. The form asks for `finalWellVolumeUl` when transfer volume is unresolved and preserves explicit transfer values. Answering all questions can leave preview obligations open. Suggested stages carry no evidence that the required state holds. No suggestion is preselected. Submission sends the edited value under the original revision-scoped request ID for compiler validation.
 
 Group independent decisions. Preserve the rest of the declaration when asking a question. Deduplicate by scientific subject, field, scope and time. A parser defect, unavailable implementation or invalid generated envelope belongs to the system. It must not become a request for the scientist to repair YAML.
 

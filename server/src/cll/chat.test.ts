@@ -19,7 +19,7 @@ it('keeps speculative discussion outside the adapter and restricts model proposa
     statement: { kind: 'design', name: 'screening' },
   });
   expect(report.cllDesign?.decisions.map((d) => d.field)).toEqual(
-    expect.arrayContaining(['source_column', 'target', 'replicates']),
+    expect.arrayContaining(['source_column', 'targetFormat', 'finalWellVolumeUl']),
   );
   expect(report.cllDesign?.diagnostics.some((d) => d.slot === 'direction')).toBe(false);
   expect(report.notes?.join(' ')).toContain('screening · medium.label · RPMI');
@@ -44,12 +44,11 @@ it('asks only actionable decisions, including implicit preview requirements, wit
   const requests = draft.clarificationRequests!;
   expect(requests.map((q) => q.cllDecision?.field).sort()).toEqual([
     'factor',
+    'finalWellVolumeUl',
     'milestone',
     'points',
-    'replicates',
     'source_column',
-    'target',
-    'volumeUl',
+    'targetFormat',
   ]);
   expect(new Set(requests.map((q) => q.id)).size).toBe(requests.length);
   expect(
@@ -71,10 +70,9 @@ it('binds design card answers deterministically and preserves blockers and origi
   const values: Record<string, string> = {
     factor: '1:10',
     points: '8',
-    volumeUl: '100 µL',
-    replicates: '1',
+    finalWellVolumeUl: '100 µL',
     source_column: '1',
-    target: 'assay',
+    targetFormat: '96-well',
     milestone: 'review',
   };
   const answers = draft.clarificationRequests!.map((q) => ({
@@ -83,9 +81,9 @@ it('binds design card answers deterministically and preserves blockers and origi
   }));
   const result = await reviseDesign(draft.cllDesign!, answers.reverse());
   expect(result.cllDesign?.source.startsWith(original)).toBe(true);
-  expect(result.cllDesign?.bindings).toHaveLength(7);
+  expect(result.cllDesign?.bindings).toHaveLength(6);
   expect(result.cllDesign?.source).toContain('BIND screening.factor = 10;');
-  expect(result.cllDesign?.source).toContain('BIND screening.volumeUl = 100[uL];');
+  expect(result.cllDesign?.source).toContain('BIND screening.finalWellVolumeUl = 100[uL];');
   expect(result.cllDesign?.diagnostics.some((d) => d.code === 'CLL_STATE_UNVERIFIED')).toBe(true);
   expect(result.cllDesign?.review.readiness.simulation).toBe(false);
   expect(result.clarificationRequests).toBeUndefined();
@@ -107,7 +105,7 @@ it('keeps invalid answers open, isolates siblings and rejects stale or injected 
   const result = await reviseDesign(draft.cllDesign!, [
     answer('count', '3'),
     answer('scale', '1"10'),
-    answer('volumeUl', '3; OPEN plate_layout;'),
+    answer('finalWellVolumeUl', '3; OPEN plate_layout;'),
   ]);
   expect(result.cllDesign?.bindings.map((b) => b.slot)).toEqual(['count']);
   expect(result.cllDesign?.source).not.toContain('OPEN');
@@ -127,20 +125,20 @@ it('grounds the questions in the source, destination and required state regardle
   });
   const q = (slot: string) => draft.clarificationRequests!.find((r) => r.cllDecision!.field === slot)!;
   expect(q('start').prompt).toContain('Which column of Cayman Natural Compounds Library');
-  expect(q('destination').prompt).toBe(
-    'Which plate should receive the dilution series from Cayman Natural Compounds Library?',
+  expect(q('targetFormat').prompt).toBe(
+    'What plate format should receive the dilution series from Cayman Natural Compounds Library?',
   );
-  expect(q('destination').cllDecision?.expected).toBe('labware');
+  expect(q('targetFormat').cllDecision?.existingTarget).toEqual({ slot: 'destination', expected: 'labware' });
   expect(q('length').prompt).toContain('How many points');
   expect(q('when').prompt).toBe('When should each well contain 30,000 HepG2 cells?');
   expect(q('when').cllDecision?.suggestions).toContain('At compound addition');
   const revised = await reviseDesign(draft.cllDesign!, [
     { requestId: q('when').id, value: 'At review' },
-    { requestId: q('amount').id, value: '12 µL' },
+    { requestId: q('finalWellVolumeUl').id, value: '12 µL' },
   ]);
   expect(revised.cllDesign?.source).toContain('BIND screen.when = milestone("At review");');
-  expect(revised.cllDesign?.source).toContain('BIND screen.amount = 12[uL];');
-  expect(revised.clarificationRequests?.some((r) => r.prompt === q('destination').prompt)).toBe(true);
+  expect(revised.cllDesign?.source).toContain('BIND screen.finalWellVolumeUl = 12[uL];');
+  expect(revised.clarificationRequests?.some((r) => r.prompt === q('targetFormat').prompt)).toBe(true);
 });
 
 it('uses bound labels, keeps shared milestone requirements together and never guesses cell identity', async () => {
@@ -151,7 +149,7 @@ it('uses bound labels, keeps shared milestone requirements together and never gu
  BIND screen.collection="Collection B";`);
   const prompts = result.clarificationRequests!.map((q) => q.prompt);
   expect(prompts.some((p) => p.includes('Which column of Collection B'))).toBe(true);
-  expect(prompts.filter((p) => p.includes('each well'))).toEqual([
+  expect(prompts.filter((p) => p.startsWith('When should each well'))).toEqual([
     'When should each well contain 1,200 Line A cells and 400 Line B cells?',
   ]);
 });
@@ -181,26 +179,79 @@ it.each(['labware(label = ?target_plate)', 'labware(?target_plate)'])(
     const questions = draft.clarificationRequests!;
     expect(questions.map((q) => q.cllDecision?.label ?? q.prompt)).toEqual([
       'Source column',
-      'Destination plate',
+      'Destination plate format',
       'Dilution factor',
       'Dilution points',
-      'Replicates',
-      'Transfer volume (µL)',
+      'Final well volume (µL)',
       'When should each well contain 30,000 HepG2 cells?',
     ]);
-    expect(questions[1]?.cllDecision).toMatchObject({ expected: 'text', role: 'target', labwareLabel: true });
-    expect(questions[6]?.cllDecision?.group).toBe('cells');
+    expect(questions[1]?.cllDecision).toMatchObject({
+      expected: 'text',
+      role: 'targetFormat',
+      existingTarget: { slot: 'target_plate', expected: 'text' },
+    });
+    expect(questions[5]?.cllDecision?.group).toBe('cells');
     const revised = await reviseDesign(draft.cllDesign!, [
-      { requestId: questions[1]!.id, value: 'Plate "A"' },
+      { requestId: questions[1]!.id, value: 'Existing plate: Plate "A"' },
       { requestId: questions[2]!.id, value: 'invalid' },
     ]);
     expect(revised.cllDesign?.source).toContain(
       'BIND hepg2_cayman_serial_dilution.target_plate = ' + JSON.stringify('Plate "A"') + ';',
     );
-    expect(revised.clarificationRequests?.some((q) => q.cllDecision?.field === 'target_plate')).toBe(false);
+    expect(revised.clarificationRequests?.some((q) => q.cllDecision?.field === 'targetFormat')).toBe(false);
     expect(
       revised.clarificationRequests?.find((q) => q.cllDecision?.field === 'factor')?.cllDecision?.error,
     ).toContain('greater than one');
     expect(revised.cllDesign?.form).toEqual(draft.cllDesign?.form);
   },
 );
+
+it('keeps format and final volume independent from identity, transfer and deferred replicates', async () => {
+  const { reviseDesign } = await import('./chat.js');
+  const draft = await cllChat(
+    '/cll source DESIGN draft USING serial_dilution ON ?plate WITH factor=?scale, points=?n, volumeUl=?transfer, replicates=?copies;',
+  );
+  const answer = (field: string, value: string) => ({
+    requestId: draft.clarificationRequests!.find((q) => q.cllDecision?.field === field)!.id,
+    value,
+  });
+  const partial = await reviseDesign(draft.cllDesign!, [
+    answer('targetFormat', '384-well'),
+    answer('finalWellVolumeUl', '0'),
+  ]);
+  expect(partial.cllDesign?.source).toContain('BIND draft.targetFormat = "384-well";');
+  expect(partial.cllDesign?.bindings.map((b) => b.slot)).toEqual(['targetFormat']);
+  expect(partial.cllDesign?.decisions.map((d) => d.field)).toEqual(['scale', 'n', 'finalWellVolumeUl']);
+  expect(partial.clarificationRequests?.at(-1)?.cllDecision?.error).toContain('positive volume');
+  expect(partial.cllDesign?.diagnostics.map((d) => d.slot)).toEqual(
+    expect.arrayContaining(['plate', 'transfer', 'copies']),
+  );
+  const existing = await reviseDesign(draft.cllDesign!, [
+    answer('targetFormat', 'Existing plate: Study plate'),
+  ]);
+  expect(existing.cllDesign?.source).toContain('BIND draft.plate = labware("Study plate");');
+  expect(existing.cllDesign?.decisions.some((d) => d.field === 'targetFormat')).toBe(false);
+  expect(existing.cllDesign?.applied).toBe(false);
+});
+
+it('respects authored design input aliases and explicit transfer values without reinterpreting them', async () => {
+  const { reviseDesign } = await import('./chat.js');
+  const draft = await cllChat(
+    '/cll source DESIGN draft USING serial_dilution ON ?plate WITH factor=2, points=4, targetFormat=?style, finalWellVolumeUl=?endVolume, volumeUl=?amount;',
+  );
+  expect(draft.clarificationRequests?.map((q) => q.cllDecision?.field)).toEqual(['style', 'endVolume']);
+  const result = await reviseDesign(
+    draft.cllDesign!,
+    draft.clarificationRequests!.map((q) => ({
+      requestId: q.id,
+      value: q.cllDecision?.field === 'style' ? 'Custom' : '25',
+    })),
+  );
+  expect(result.cllDesign?.source).toContain('BIND draft.endVolume = 25[uL];');
+  expect(result.clarificationRequests).toBeUndefined();
+  const direct = await cllChat(
+    '/cll source DESIGN draft USING serial_dilution ON labware("Plate A") WITH factor=2, points=4, volumeUl=10[uL];',
+  );
+  expect(direct.success).toBe(true);
+  expect(direct.clarificationRequests).toBeUndefined();
+});

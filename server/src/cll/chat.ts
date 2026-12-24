@@ -93,7 +93,7 @@ function present(
   }
   const cllDesign = snapshot(report);
   if (!cllDesign) return { success: true, notes, proseDeliverable: true };
-  const { summary, requests } = designForm(cllDesign, context);
+  const { summary, requests, decisions } = designForm(cllDesign, context);
   for (const request of requests) {
     const error = errors.get(request.cllDecision!.field);
     if (error) {
@@ -105,7 +105,7 @@ function present(
   return {
     success: true,
     notes,
-    cllDesign: { ...cllDesign, form: summary },
+    cllDesign: { ...cllDesign, decisions, form: summary },
     ...(requests.length ? { clarificationRequests: requests } : {}),
   };
 }
@@ -127,7 +127,7 @@ function answerExpression(raw: string, expected: string, field: string) {
       throw new AuthorError('Enter a positive whole number.');
     return value;
   }
-  if (expected === 'quantity' && field === 'volumeUl') {
+  if (expected === 'quantity' && (field === 'volumeUl' || field === 'finalWellVolumeUl')) {
     const match = /^(\d+(?:\.\d+)?)\s*(?:[uµμ]l|\[uL\])?$/i.exec(value);
     if (!match || !Number.isFinite(Number(match[1])) || Number(match[1]) <= 0)
       throw new AuthorError('Enter a positive volume in µL.');
@@ -153,7 +153,7 @@ export async function reviseDesign(
   if (!design) throw new AuthorError('The original design is unavailable.');
   const errors = new Map<string, string>();
   if (design.revision !== prior.revision) {
-    for (const d of design.decisions)
+    for (const d of designForm(design, context).decisions)
       errors.set(d.field, 'The compiler context changed. Please confirm again.');
     return present(report, context, errors);
   }
@@ -165,16 +165,23 @@ export async function reviseDesign(
     const raw = values.get(request.id);
     if (raw === undefined) continue;
     const slot = request.cllDecision!.field;
-    const { expected, role } = request.cllDecision!;
+    const { expected, role, existingTarget } = request.cllDecision!;
     const field = role ?? slot;
     try {
-      const value = answerExpression(raw, expected ?? '', field);
+      // Only the server's current form can offer this alternate binding. A name stays symbolic.
+      const existing = existingTarget && /^Existing plate:\s*/i.exec(raw);
+      const name = existing ? raw.slice(existing[0].length).trim() : '';
+      if (existing && name.startsWith('@')) throw new AuthorError('Enter a plate name.');
+      const value =
+        existing && existingTarget
+          ? answerExpression(name, existingTarget.expected, 'target')
+          : answerExpression(raw, expected ?? '', field);
       report = await compile({
         kind: 'bind',
         source: report.document.source,
         revision: report.document.revision,
         objective: design.statement.name,
-        slot,
+        slot: existing && existingTarget ? existingTarget.slot : slot,
         value,
       });
     } catch (error) {

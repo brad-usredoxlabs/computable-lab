@@ -12,7 +12,7 @@ it('separates design inputs from verified preview inputs', () => {
     points: { responsibility: 'scientist-decision' },
     finalWellVolumeUl: { responsibility: 'scientist-decision', unit: 'uL' },
     volumeUl: { responsibility: 'derived', unit: 'uL', dependsOn: ['finalWellVolumeUl', 'factor'] },
-    targetFormat: { responsibility: 'resource-requirement' },
+    targetFormat: { responsibility: 'resource-requirement', suggestions: ['96-well', '384-well'] },
     target: { responsibility: 'provision-or-select', dependsOn: ['targetFormat'] },
     replicates: { responsibility: 'deferred-decision' },
   });

@@ -108,3 +108,10 @@ it('does not add a series for other operations', () => {
   expect(screen.getByText('@plate')).toBeTruthy()
   expect(screen.queryByText(/Requested series/)).toBeNull()
 })
+
+it('shows a proposed grid from a format binding while plate identity stays open', () => {
+  render(<CllDesignPreview design={snapshot(source + ' BIND draft.targetFormat = "96-well"; BIND draft.finalWellVolumeUl = 35[uL];')} />)
+  expect(screen.getByText(/8 × 12 suggested/)).toBeTruthy()
+  expect(screen.getByText('Final well volume (µL)')).toBeTruthy()
+  expect(screen.getByText('35 uL')).toBeTruthy()
+})

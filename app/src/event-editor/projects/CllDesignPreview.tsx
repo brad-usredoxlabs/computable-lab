@@ -4,7 +4,14 @@ import { alphaRowLabels } from '../../types/labware'
 import { proposedGrid } from './DraftLayout'
 import './CllDesignPreview.css'
 
-const label = (key: string) => (key === 'volumeUl' ? 'Volume (µL)' : key.replaceAll('_', ' '))
+const label = (key: string) =>
+  key === 'finalWellVolumeUl'
+    ? 'Final well volume (µL)'
+    : key === 'targetFormat'
+      ? 'Destination plate format'
+      : key === 'volumeUl'
+        ? 'Volume (µL)'
+        : key.replaceAll('_', ' ')
 
 // References remain symbolic. Only the server's BIND answers can fill unknowns.
 function describe(design: CllDesign) {
@@ -65,7 +72,8 @@ function describe(design: CllDesign) {
     }
   const target = resolve(fields.get('target') ?? fields.get('labware'))
   const format =
-    target?.kind === 'call' && target.name === 'labware' ? resolve(target.args[0]?.value) : target
+    resolve(fields.get('targetFormat')) ??
+    (target?.kind === 'call' && target.name === 'labware' ? resolve(target.args[0]?.value) : target)
   const grid = format?.kind === 'string' ? proposedGrid(format.value) : ''
   const points = resolve(fields.get('points'))
   return { values, requirements, grid, count: points?.kind === 'decimal' ? Number(points.value) : undefined }
@@ -78,7 +86,7 @@ function TargetGrid({ grid }: { grid: string }) {
   return (
     <figure>
       <figcaption>
-        {rows} × {columns} suggested by target label · No wells assigned
+        {rows} × {columns} suggested by plate format or target label · No wells assigned
       </figcaption>
       <div
         className="cll-grid"
@@ -133,7 +141,11 @@ function Series({ count, direction }: { count?: number; direction?: string }) {
 }
 
 export function CompilerChecks({ design }: { design: CllDesign }) {
-  const checks = design.diagnostics.filter((d) => d.code !== 'CLL_DECISION' && d.code !== 'CLL_PRECONDITION')
+  const checks = design.diagnostics.filter(
+    (d) =>
+      (d.code !== 'CLL_DECISION' && d.code !== 'CLL_PRECONDITION') ||
+      !design.decisions.some((decision) => decision.field === d.slot),
+  )
   return (
     <>
       {!!design.decisions.length && (

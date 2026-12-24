@@ -179,3 +179,23 @@ it('groups CLL decisions with one summary, searchable text labels and revision-s
   expect(submit.mock.calls[0]?.[1]).toEqual([{requestId:'when',value:'At review',label:'At review'},{requestId:'target',value:'Study plate',label:'Study plate'}])
  }finally{search.mockRestore()}
 })
+
+it('keeps new plate formats separate from existing plate labels and clears stale choices', async () => {
+ const { CllDecisionInput } = await import('./CllDecisionInput')
+ const change = vi.fn()
+ render(<CllDecisionInput label="Destination plate format" disabled={false} onChange={change}
+   decision={{field:'targetFormat',role:'targetFormat',revision:'r',expected:'text',
+     suggestions:['96-well','384-well'],existingTarget:{slot:'target',expected:'labware'},deckNames:['Study plate']}} />)
+ expect(change).not.toHaveBeenCalled()
+ expect(screen.queryByText('Study plate')).toBeNull()
+ fireEvent.click(screen.getByText('96-well'))
+ expect(change).toHaveBeenLastCalledWith('96-well')
+ fireEvent.click(screen.getByText('Use existing plate'))
+ expect(change).toHaveBeenLastCalledWith('')
+ fireEvent.click(screen.getByText('Study plate'))
+ expect(change).toHaveBeenLastCalledWith('Existing plate: Study plate')
+ fireEvent.click(screen.getByText('New plate'))
+ expect(change).toHaveBeenLastCalledWith('')
+ fireEvent.change(screen.getByLabelText('Destination plate format'),{target:{value:'Custom format'}})
+ expect(change).toHaveBeenLastCalledWith('Custom format')
+})

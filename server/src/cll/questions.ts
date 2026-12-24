@@ -15,6 +15,8 @@ const words = (name: string) =>
 const seriesQuestions = new Map([
   ['factor', 'What dilution factor should each step of {series} use?'],
   ['points', 'How many points should {series} contain?'],
+  ['finalWellVolumeUl', 'What final volume in µL should remain in each well of {series}?'],
+  ['targetFormat', 'What plate format should receive {series}?'],
   ['replicates', 'How many replicates of {series} should the design include?'],
   ['volumeUl', 'What transfer volume in µL should each step of {series} use?'],
 ]);
@@ -26,6 +28,8 @@ function ungroup(e?: Expression | null): Expression | undefined {
 
 const fieldLabels = new Map([
   ['target', 'Destination plate'],
+  ['targetFormat', 'Destination plate format'],
+  ['finalWellVolumeUl', 'Final well volume (µL)'],
   ['factor', 'Dilution factor'],
   ['points', 'Dilution points'],
   ['replicates', 'Replicates'],
@@ -124,16 +128,53 @@ export function designForm(design: CllDesign, context: ResolutionContext) {
       symbol('direction').replaceAll(' ', '-'),
     ].filter(Boolean),
   };
-  const requests = design.decisions.map(({ field }): AgentClarificationRequest => {
+  // Project compiler obligations into scientist decisions. Preserve every raw diagnostic.
+  const projected = new Map<string, CllDesign['decisions'][number]>();
+  const alternatives = new Map<string, { slot: string; expected: 'labware' | 'text' }>();
+  const authored = new Map(
+    design.diagnostics.filter((d) => d.code === 'CLL_DECISION').map((d) => [d.slot, d.span]),
+  );
+  for (const decision of design.decisions) {
+    const field = decision.field;
+    // Nested unknowns (e.g. a column called ?replicates) are not operation arguments.
+    const role =
+      roles.get(field) ??
+      (authored.has(field) && authored.get(field)!.start !== s.operation.span.start ? undefined : field);
+    const rule = role && op.parameters?.get(role);
+    if (!rule || !('dependsOn' in rule)) {
+      if (!rule || rule.responsibility !== 'deferred-decision') projected.set(field, decision);
+      continue;
+    }
+    for (const input of rule.dependsOn) {
+      // Explicit input slots are handled by their own decision, including aliases.
+      if (fields.has(input) || answers.has(input) || authored.has(input)) continue;
+      const dependency = op.parameters?.get(input);
+      if (
+        dependency?.responsibility !== 'scientist-decision' &&
+        dependency?.responsibility !== 'resource-requirement'
+      )
+        continue;
+      projected.set(input, { ...decision, field: input, reason: 'Design input for ' + role + '.' });
+      if (
+        rule.responsibility === 'provision-or-select' &&
+        dependency.responsibility === 'resource-requirement'
+      )
+        alternatives.set(input, { slot: field, expected: labwareLabels.has(field) ? 'text' : 'labware' });
+    }
+  }
+  const decisions = [...projected.values()];
+  const requests = decisions.map(({ field }): AgentClarificationRequest => {
     const role = roles.get(field) ?? field;
     const issue = design.diagnostics.find((d) => d.slot === field && d.code === 'CLL_DECISION');
     const expected =
       issue && 'expected' in issue && typeof issue.expected === 'string'
         ? issue.expected
         : (op.args.get(role) ?? op.constraints.get(role));
-    let label = words(role);
+    let label = role === 'finalWellVolumeUl' ? 'final well volume (µL)' : words(role);
     let prompt = 'For ' + operation + ', what should the design use for ' + label + '?';
-    let suggestions: string[] = [];
+    const semantics = op.parameters?.get(role);
+    let suggestions =
+      semantics?.responsibility === 'resource-requirement' ? (semantics.suggestions ?? []) : [];
     const states = requirements.get(field);
     const labwareLabel = labwareLabels.has(field);
     let shortLabel: string | undefined;
@@ -184,6 +225,7 @@ export function designForm(design: CllDesign, context: ResolutionContext) {
         field,
         role,
         ...(expected ? { expected } : {}),
+        ...(alternatives.has(field) ? { existingTarget: alternatives.get(field)! } : {}),
         ...(labwareLabel ? { labwareLabel: true } : {}),
         ...(shortLabel ? { label: shortLabel } : {}),
         ...(states ? { group: states.every((state) => state.perWell) ? 'cells' : 'requirements' } : {}),
@@ -197,5 +239,5 @@ export function designForm(design: CllDesign, context: ResolutionContext) {
       prompt,
     };
   });
-  return { summary, requests };
+  return { summary, requests, decisions };
 }

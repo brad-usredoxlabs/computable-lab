@@ -14,7 +14,8 @@ export type PreviewContract = {
 export type ParameterSemantics = {
   unit?: 'uL';
 } & (
-  | { responsibility: 'scientist-decision' | 'resource-requirement' | 'deferred-decision' }
+  | { responsibility: 'scientist-decision' | 'deferred-decision' }
+  | { responsibility: 'resource-requirement'; suggestions?: string[] }
   | { responsibility: 'derived' | 'provision-or-select'; dependsOn: string[] }
 );
 type Contract = {
@@ -360,9 +361,19 @@ function objective(node: Design | Insert, statement: number, context: Resolution
       slot(key, contract.args.get(key)!, design.operation.span, 'contract');
     }
   function bind(s: Extract<Statement, { kind: 'bind' }>, index: number) {
-    // Preview-only inputs become bindable without making them mandatory for intent inspection.
-    if (!slots.has(s.slot) && !supplied.has(s.slot) && contract.preview?.required.includes(s.slot)) {
-      const expected = contract.args.get(s.slot) ?? invalid(s, 'Undeclared preview argument.');
+    // Design inputs can be bound independently of the verified preview contract.
+    const responsibility = contract.parameters?.get(s.slot)?.responsibility;
+    if (
+      !slots.has(s.slot) &&
+      !supplied.has(s.slot) &&
+      (contract.preview?.required.includes(s.slot) ||
+        responsibility === 'scientist-decision' ||
+        responsibility === 'resource-requirement')
+    ) {
+      const expected =
+        contract.args.get(s.slot) ??
+        contract.constraints.get(s.slot) ??
+        invalid(s, 'Undeclared design input.');
       slot(s.slot, expected, design.operation.span, 'contract');
     }
     const decision = slots.get(s.slot) ?? invalid(s, 'No open slot with that name.');

@@ -406,6 +406,7 @@ export class ChatTaskService {
            .filter((name):name is string=>typeof name==='string' && !!name.trim() && !name.trim().startsWith('@'))
            .map(name=>name.trim()))].slice(0,8);
          if(names.length)result={...result,clarificationRequests:result.clarificationRequests.map(q=>
+           q.cllDecision?.existingTarget ? {...q,cllDecision:{...q.cllDecision,deckNames:names}} :
            (q.cllDecision?.expected==='labware'||q.cllDecision?.labwareLabel)?{...q,cllDecision:{...q.cllDecision,suggestions:names}}:q)};
        }
      }

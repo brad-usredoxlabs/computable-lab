@@ -136,8 +136,17 @@ export function parameterSemantics(raw: unknown, fields: ReadonlyMap<string, str
   for (const [field, value] of Object.entries(raw)) {
     const invalid = () => Error('Invalid CLL parameter semantics for ' + field);
     if (!fields.has(field) || !value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
-    if (Object.keys(value).some((k) => !['responsibility', 'unit', 'dependsOn'].includes(k))) throw invalid();
-    const { responsibility, unit, dependsOn } = value;
+    if (Object.keys(value).some((k) => !['responsibility', 'unit', 'dependsOn', 'suggestions'].includes(k)))
+      throw invalid();
+    const { responsibility, unit, dependsOn, suggestions } = value;
+    if (
+      suggestions !== undefined &&
+      (responsibility !== 'resource-requirement' ||
+        fields.get(field) !== 'text' ||
+        !Array.isArray(suggestions) ||
+        suggestions.some((s) => typeof s !== 'string' || !s.trim()))
+    )
+      throw invalid();
     if (unit !== undefined && (unit !== 'uL' || fields.get(field) !== 'quantity')) throw invalid();
     switch (responsibility) {
       case 'derived':
