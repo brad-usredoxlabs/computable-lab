@@ -290,5 +290,31 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     expect(inspectDraft.read('inspect_library',{column:2})).toMatchObject({items:[{well:'C2',name:'Example C'}]});
     expect(draftInspection(draftDeck,'other',ready.cllDesign!)).toBeUndefined();
     expect(draftInspection({...draftDeck,inspection:{...draftDeck.inspection,sourceDigest:'stale'}},'third',ready.cllDesign!)).toBeUndefined();
+
+    const maps=[...draftDeck.inspection.library.maps,{id:'second',title:'Another plate',entries:[]}];
+    const ambiguous={...draftDeck,inspection:{...draftDeck.inspection,
+      library:{...draftDeck.inspection.library,maps,selectedId:null}}};
+    const reads=['{"column":2}','{}'];
+    const ask='Which map should supply the names?';
+    const lookup:InferenceClient={complete:vi.fn(),completeStream:async function*(req){
+      const args=reads.shift();
+      if(args) yield {id:'inspection',choices:[{index:0,delta:{role:'assistant',tool_calls:[{
+        index:0,id:'read'+reads.length,type:'function',function:{name:'inspect_library',arguments:args}
+      }]},finish_reason:'tool_calls'}]};
+      else yield* intentClient({intent:'answer',text:ask}).client.completeStream(req);
+    }};
+    const resolve=createAgentOrchestrator(lookup,{getToolDefinitions:()=>[],executeTool:execute},{model:'test-model'},{maxTurns:1});
+    const names='Add names';
+    const pending=await chat.run(actor,names,'analysis',{...await next('fifth'),draftDeck:ambiguous},
+      async(forward,_,ctx)=>resolve.run({prompt:names,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    expect(pending.clarificationRequests,pending.error).toMatchObject([{prompt:ask,inspectionChoice:'sourceMap',
+      options:[{id:'map',label:'Library plate 1'},{id:'second',label:'Another plate'}]}]);
+    const choose='Use Library plate 1';
+    const selected=await chat.run(actor,choose,'analysis',{...await next('sixth'),draftDeck,
+      clarificationAnswers:[{requestId:pending.clarificationRequests![0]!.id,optionId:'map',label:'Library plate 1'}]},
+      async(forward,_,ctx)=>inspect.run({prompt:choose,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    expect(selected.success,selected.error).toBe(true);
+    expect(requests.at(-1)?.messages.at(-1)?.content).toContain('Example C');
+    expect(execute).not.toHaveBeenCalled();
   } finally { await f.close(); }
 },30000);

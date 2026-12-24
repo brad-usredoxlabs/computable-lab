@@ -69,7 +69,8 @@ export function useDraftMixture(design: CllDesign | undefined, proposedGrid: (la
 }
 
 type Model = NonNullable<ReturnType<typeof useDraftMixture>>
-export function SourcePlatePicker({ model, label }: { model: Model; label: string }) {
+export type SourcePlateSelection = Pick<Model, 'plates' | 'plate' | 'update'>
+export function SourcePlatePicker({ model, label }: { model: SourcePlateSelection; label: string }) {
   const { plate, plates, update } = model
   return (
     <select aria-label={label} value={plate?.id ?? ''} onChange={(e) => update({ plateId: e.target.value })}>

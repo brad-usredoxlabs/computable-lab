@@ -1,5 +1,5 @@
 import {ChatCorpus} from './ChatCorpus'
-import { DraftLayout } from '../event-editor/projects/DraftLayout'
+import { DraftLayout, useConversationDeck } from '../event-editor/projects/DraftLayout'
 import { useNextChatWarm } from './useNextChatWarm'
 import {AgentPlanCard} from './AgentPlanCard'
 import {CompositionCard} from './CompositionCard'
@@ -238,8 +238,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const requirements=goal && !history?.selection?.through ? settledTurn?.delivery?.result.requirementsReview : undefined
   // Keep the last reviewed layout visible while a revision is compiling.
   const layoutTurn = activeTask && task?.view?.state.binding.threadId === chat?.threadId && !history?.selection?.through
-    ? [activeTask.chatTurn, ...(activeTask.turns ?? [])].reverse().find(turn => turn?.phase === 'responded' && turn.mode !== 'dialogue')
+    ? [activeTask.chatTurn, ...(activeTask.turns ?? [])].reverse().find(turn => turn?.phase === 'responded' && turn.mode !== 'dialogue'
+      && !turn.delivery?.result.clarificationRequests?.some(q => q.inspectionChoice))
     : undefined
+  const deck = useConversationDeck(task?.view?.state.binding.scope)
+  const mixture = layoutTurn && deck?.review.messageId === layoutTurn.messageId ? deck?.mixture : undefined
   const design = layoutTurn?.delivery?.result.cllDesign
   const graphDraft=requirements?.graphDraft
   const projection = task?.view?.projection
@@ -352,6 +355,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         Use project history{selection.through ? ' · Earlier view' : ''}
       </button>}
       <ChatLog
+        sourceMixture={mixture}
         responseActions={message=>{
           const state=task?.view?.state
           if(!state || state.binding.threadId!==chat.threadId)return null

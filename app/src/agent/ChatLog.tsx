@@ -21,6 +21,7 @@ import {ChatActivity} from './ChatActivity'
  */
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AiClarification, AiClarificationAnswer, AiClarificationRequest, ChatMessage, MaterialJourneyReturn } from '../types/ai'
+import { SourcePlatePicker, type SourcePlateSelection } from '../event-editor/projects/DraftMixture'
 import { clarificationAnswerPrompt } from '../shared/hooks/clarificationAnswerPrompt'
 import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pane/ai/ClarificationPicker'
 // L2-CLARIFY-TARGET-1 (UI-gate fix1 / R1.5): the typed-answer fallback for a
@@ -49,6 +50,7 @@ import { ANSWER_KIND_WORD } from '../shared/taptab/slashMenu/tokens'
 import './ChatLog.css'
 
 export interface ChatLogProps {
+  sourceMixture?: SourcePlateSelection
   /** Current review cards/diagnostics scroll with the conversation. */
   trailingContent?: ReactNode
   /** Small history/new-thread/resume actions share the Send row. */
@@ -262,7 +264,7 @@ export function clarificationBubbleText(content: string): string {
   return clarificationAnsweredText(content)
 }
 
-export function ChatLog({ renderContent, messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions, responseActions }: ChatLogProps) {
+export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions, responseActions }: ChatLogProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const followingRef = useRef(true)
@@ -416,6 +418,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
     originalPrompt?: string,
   ) {
     const options = request.options ?? []
+    const selected = options.find(option => option.id === sourceMixture?.plate?.id)
     // L2-CLARIFY-TARGET-1 (RE-PIN NOTE S3): the n===1 gap. A request that
     // carries a `clarifyControl` (kind 'quantity' / 'wells') renders its OWN
     // declared answer surface (the chip / the target-well slot) — it has NO
@@ -533,6 +536,15 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
             </>
           )}
         </div>
+      ) : request.inspectionChoice === 'sourceMap' && sourceMixture && onClarificationPick ? (
+        <>
+          <SourcePlatePicker model={sourceMixture} label="Source map" />
+          <button type="button" disabled={!selected || isStreaming || composerDisabled} onClick={() => {
+            if (!selected) return
+            const answer = { requestId: request.id, optionId: selected.id, label: selected.label }
+            onClarificationPick(clarificationAnswerPrompt(answer, request), answer, request)
+          }}>Continue</button>
+        </>
       ) : options.length > 0 && onClarificationPick ? (
         <ol className="chat-log-clarification-options">
           {options.map((option, optionIndex) => {

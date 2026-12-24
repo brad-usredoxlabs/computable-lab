@@ -2718,6 +2718,7 @@ export function createAgentOrchestrator(
         ? previewScope?.inspection ?? deckInspection(context.deckInspection,context.labwares) : undefined;
       const reads = inspection?.tools.filter(t=>!toolFilter || toolFilter.includes(t.function.name)) ?? [];
       let inspectionReads = 0;
+      let pendingChoice: ReturnType<NonNullable<typeof inspection>['choice']>;
       if (inspection && reads.length) {
         const hint = {source:'Editor inspection',text:[
           'Read-only editor data is available. Draft plates and their wells exist even without physical inventory. Source maps and destination plates are independent.',
@@ -3022,6 +3023,11 @@ export function createAgentOrchestrator(
           let args:unknown;
           try { args=JSON.parse(lookup.function.arguments); } catch { args=null; }
           const result=inspection.read(name,args);
+          // Catalogue reads provide context without resolving an ambiguous lookup.
+          const offered = 'status' in result && inspection.choice(result.status);
+          if (offered) pendingChoice = offered;
+          else if ((pendingChoice?.inspectionChoice === 'sourceMap' && 'mapId' in result) ||
+                   (pendingChoice?.inspectionChoice === 'plate' && 'plateId' in result)) pendingChoice = undefined;
           const success=!('status' in result) || !['invalid_arguments','unknown_plate','unknown_map','outside_plate'].includes(result.status);
           onEvent?.({type:'tool_call',toolName:name,args:success ? args as Record<string,unknown> : {}});
           onEvent?.({type:'tool_result',toolName:name,success,durationMs:0});
@@ -3899,9 +3905,11 @@ export function createAgentOrchestrator(
             // needs-clarification -> the bar's ScientistIntentUnresolvedFacts
             // VERBATIM on the chat clarification channel; well binding and
             // material grounding already live inside the frozen compile.
-            const answerQuestions = !inspectionReads && agentIntent.intent === 'answer' && context[projectUse]?.preview
+            const answerQuestions = !pendingChoice && agentIntent.intent === 'answer' && context[projectUse]?.preview
               && !nativeDialogue && !isDocDiscussionTurn
-              ? previewAnswerQuestions(agentIntent.text!, submitArgs.clarificationRequests)
+              ? inspectionReads
+                ? parseClarificationRequests(submitArgs.clarificationRequests)
+                : previewAnswerQuestions(agentIntent.text!, submitArgs.clarificationRequests)
               : [];
             if (agentIntent.intent === 'event_shorthand' || answerQuestions.length) {
               let shorthandYaml = agentIntent.shorthand ?? '';
@@ -5205,6 +5213,12 @@ export function createAgentOrchestrator(
               onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: true, durationMs });
               onEvent?.({ type: 'text_delta', delta: agentIntent.text! });
               const answerResult: AgentResult = nativeDialogue?{success:true,notes:[agentIntent.text!],proseDeliverable:true,usage:nativeUsage}:{success:true};
+              if (pendingChoice && !nativeDialogue) {
+                answerResult.clarificationRequests = [{
+                  ...pendingChoice, id: 'inspection-' + tid, origin: 'harness', kind: 'parameter',
+                  menuProvider: 'choice', prompt: agentIntent.text!,
+                }];
+              }
               const answerSummary: AgentSummary = {
                 traceId: tid,
                 surface: surfaceName,

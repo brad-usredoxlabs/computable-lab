@@ -147,7 +147,10 @@ export function bindDecisions(task: RuntimeTask, revision: number, submitted: Ag
     if (!picks.length) continue;
     const prior = state.confirmed.get(id);
     const input = picks[0]!;
-    const value = input.value ?? input.label ?? input.optionId;
+    const option = q.inspectionChoice && q.options?.find(o => o.id === input.optionId);
+    if (q.inspectionChoice && !option)
+      throw new AgentRuntimeError('Choose one of the available inspection options.', 400);
+    const value = option ? option.label : input.value ?? input.label ?? input.optionId;
     if (typeof value !== 'string' || !value.trim()) continue;
     const conflict =
       prior &&

@@ -14,6 +14,11 @@ it('uses the active deck IDs, disambiguates plates and rejects writes', () => {
   const deck = deckInspection({ plates }, labwares)!;
   expect(deck.read('list_plates', {})).toMatchObject({ kind: 'deck', total: 2 });
   expect(deck.read('inspect_well', { well: 'C3' })).toMatchObject({ status: 'choose_plate' });
+  expect(deck.choice('choose_plate')).toMatchObject({
+    inspectionChoice: 'plate',
+    options: [{ id: 'a', label: 'Plate (a)' }, { id: 'b', label: 'Plate (b)' }],
+  });
+  expect(deck.choice('unknown_plate')).toBeUndefined();
   expect(deck.read('inspect_well', { well: 'c3', plateId: 'a' })).toMatchObject({
     status: 'calculated_deck',
     volume_uL: 80,

@@ -653,6 +653,7 @@ export interface JourneyCheckpointRef {
 }
 
 export interface AgentClarificationRequest {
+  inspectionChoice?: 'sourceMap' | 'plate'
   cllDecision?: {
     revision: string
     field: string

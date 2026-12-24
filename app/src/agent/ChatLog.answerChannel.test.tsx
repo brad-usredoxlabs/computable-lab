@@ -216,3 +216,28 @@ it('offers a separate optional inventory action only on the current design',()=>
  view.rerender(<ChatLog {...props} messages={[message,{id:'later',role:'user',content:'Next',timestamp:2}]} onClarificationSubmit={submit}/>)
  expect(screen.queryByLabelText('Destination inventory')).toBeNull()
 })
+
+it('keeps the inspection question visible and submits the map selected in the editor', () => {
+  const prompt = 'Which map should supply the names?'
+  const options = Array.from({length: 22}, (_, i) => ({id: 'map-'+i, label: 'Map '+i}))
+  const request: AiClarificationRequest = {
+    id: 'inspection-test', kind: 'parameter', inspectionChoice: 'sourceMap',
+    menuProvider: 'choice', entityType: 'source map', prompt, options,
+  }
+  const messages = [{ ...cardMessage(), content: prompt, clarificationRequests: [request] }]
+  const pick = vi.fn()
+  const plates = options.map(o => ({id: o.id, title: o.label, wells: new Map()}))
+  const update = vi.fn()
+  const renderChoice = (index: number) => <ChatLog {...props} messages={messages} onClarificationPick={pick}
+    sourceMixture={{plates, plate: plates[index], update}} />
+  const view = render(renderChoice(-1))
+  expect(screen.getAllByText(prompt)).toHaveLength(1)
+  fireEvent.click(screen.getByText('Continue'))
+  expect(pick).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Source map'), {target: {value: 'map-21'}})
+  expect(update).toHaveBeenCalledWith({plateId:'map-21'})
+  view.rerender(renderChoice(21))
+  fireEvent.click(screen.getByText('Continue'))
+  expect(pick).toHaveBeenCalledWith('Use Map 21 for source map.',
+    {requestId: request.id, optionId: 'map-21', label: 'Map 21'}, request)
+})

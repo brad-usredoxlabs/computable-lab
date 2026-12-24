@@ -152,7 +152,23 @@ function reader(view: PlateInspection, kind: 'draft' | 'deck') {
   // model hasn't issued a tool call yet. Other maps remain on demand.
   const selection =
     selected && library?.column ? read('inspect_library', { column: Number(library.column) }) : undefined;
-  return { tools: available, read, catalogue: { ...read('list_plates', {}), selection } };
+  // Derive choices from the validated editor snapshot, never from answer text.
+  function choice(status: string) {
+    if (status === 'choose_source_map' && library?.maps.length)
+      return {
+        inspectionChoice: 'sourceMap' as const,
+        entityType: 'source map',
+        options: library.maps.map(({ id, title }) => ({ id, label: title })),
+      };
+    if (status === 'choose_plate' && plates.length)
+      return {
+        inspectionChoice: 'plate' as const,
+        entityType: 'plate',
+        options: plates.map(({ id, name }) => ({ id, label: plates.some(p => p.id !== id && p.name === name) ? name + ' (' + id + ')' : name })),
+      };
+    return undefined;
+  }
+  return { tools: available, read, choice, catalogue: { ...read('list_plates', {}), selection } };
 }
 
 export function draftInspection(raw: unknown, messageId: string, design?: CllDesign) {
