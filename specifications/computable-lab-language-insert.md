@@ -59,6 +59,10 @@ Permanent scientific dependencies cannot point to unresolved provisional records
 
 **Exit test** — Seed disposable records and test access by key, alias, join, cache and indirect dependency. Confirm that removing access invalidates outstanding previews and that an execution request cannot consume provisional data.
 
+**Phase 2 implementation** — The server host opens [withDesignRecords](../server/src/security/DesignRecordView.ts) for one authenticated design or simulation read. Supply a live grant and permission revision, the ordinary record IDs, trusted working envelopes with revisions, and every computed dependency that is absent from the payload. The ordinary source ACL runs before and after the read. The view filters keys, aliases, searches and CLL material rows before joining. A preview revision includes only visible sources and the current authority. A changed grant, policy, source revision or expiry invalidates reuse. Results carry their restricted ancestry.
+
+Ordinary readers, serializers and shared index projections reject restricted envelopes. The host must check all proposed scientific dependencies through `canUsePermanently` before any future handoff. An affirmative result only establishes dependency eligibility. It grants no write or execution right. The [isolation tests](../server/src/security/ProvisionalRecords.test.ts) use disposable in-memory candidates. No persistent provisional writer or public design endpoint is enabled in this phase.
+
 ### 3. Add INSERT syntax, binding and pure planning
 
 Implement the creation contract, grammar and read-only planning detailed below for both `INSERT` and `INSERT PROVISIONAL`. Make the scope and proposed effects visible before changing anything. Keep text import, batch query, inspection, historical replay and model generation free of writes.

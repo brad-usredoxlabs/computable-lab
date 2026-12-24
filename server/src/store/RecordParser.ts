@@ -1,3 +1,4 @@
+import { marked, restricted } from '../security/ProvisionalBoundary.js';
 /**
  * RecordParser — Convert between YAML text and RecordEnvelope.
  * 
@@ -118,6 +119,7 @@ function parseRecordBytes(content: string, filePath?: string): ParseResult {
       };
     }
     
+    if (marked(payload)) return { success: false, error: 'Restricted record' };
     // Extract identity fields
     const recordId = extractField(payload, RECORD_ID_FIELDS);
     const kind = extractField(payload, KIND_FIELDS);
@@ -186,7 +188,7 @@ export function serializeRecord(
   envelope: RecordEnvelope, 
   options: SerializeOptions = {}
 ): string {
-  if ('provisional' in envelope) throw new Error('Cannot serialize provisional metadata as an ordinary record');
+  if (restricted(envelope)) throw new Error('Cannot serialize provisional metadata as an ordinary record');
   const {
     includeMetaComments = false,
     indent = 2,
@@ -254,6 +256,7 @@ export function serializeRecord(
 export function extractRecordIdFromYaml(content: string): string | null {
   try {
     const payload = yaml.parse(content);
+    if (marked(payload)) return null;
     return extractField(payload, RECORD_ID_FIELDS) ?? null;
   } catch {
     return null;
@@ -269,6 +272,7 @@ export function extractRecordIdFromYaml(content: string): string | null {
 export function extractKindFromYaml(content: string): string | null {
   try {
     const payload = yaml.parse(content);
+    if (marked(payload)) return null;
     return extractField(payload, KIND_FIELDS) ?? null;
   } catch {
     return null;
@@ -284,6 +288,7 @@ export function extractKindFromYaml(content: string): string | null {
 export function extractSchemaId(content: string): string | null {
   try {
     const payload = yaml.parse(content);
+    if (marked(payload)) return null;
     return extractField(payload, SCHEMA_FIELDS) ?? null;
   } catch {
     return null;

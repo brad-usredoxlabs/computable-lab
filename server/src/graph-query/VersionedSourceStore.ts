@@ -1,3 +1,4 @@
+import { marked } from '../security/ProvisionalBoundary.js';
 import {paperVocabulary} from '../knowledge/paper/PaperSearchTerms.js';
 import type {Validator} from '../validation/types.js';
 import type {RepoAdapter} from '../repo/types.js';
@@ -25,12 +26,13 @@ export class VersionedSourceStore {
  private unavailable():never{throw new ComposableError('source-unavailable','Source unavailable.','none');}
  private eligible(id:string,schemaId?:string){const e=this.view.entries.get(id);if(!e||!this.view.ids.has(id)||schemaId&&e.schemaId!==schemaId||!this.admitted.has(e.schemaId)||retrievalPolicy.query.excludedBodyKinds.includes(e.kind??''))return this.unavailable();return e;}
  private async project(source:QuerySourceVersion,recordId:string,schemaId:string,key:string,load:()=>Promise<Record<string,unknown>>):Promise<LoadedSource>{
-  const cacheKey=contentHash({key,recordId,schemaId,policy:this.policyHash});
+  const cacheKey=contentHash({key,recordId,schemaId,policy:this.policyHash,actor:this.view.actor,commit:this.view.commit});
   const cached=source.kind!=='private-journal'?this.index.qualifiedSource(cacheKey):undefined;
   let projection:QualifiedProjection;
   if(cached&&contentHash(cached.value)===cached.integrity)projection=JSON.parse(cached.value) as QualifiedProjection;
   else{
    this.budget.charge('record');const payload=await load();this.budget.check();
+   if(marked(payload))return this.unavailable();
    projection=projectQualified(recordId,schemaId,payload,this.catalog,this.policy);this.budget.check();
    if(source.kind!=='private-journal'){const value=JSON.stringify(projection);this.index.cacheQualifiedSource(cacheKey,value,contentHash(value));}
   }

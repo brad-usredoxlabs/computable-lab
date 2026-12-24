@@ -1,3 +1,4 @@
+import { requireOrdinaryBatch } from '../security/ProvisionalBoundary.js';
 import { withFileLock } from '../repo/withFileLock.js';
 import type { RecordTransactionNotification, RecordWriteBatch } from '../store/transactionTypes.js';
 import type { RecordEnvelope } from '../store/types.js';
@@ -68,6 +69,7 @@ export class JsonLdIndex implements RecordIndexer {
       const previous=this.db.prepare('SELECT commit_sha FROM record_transaction_projections WHERE repository_id=? AND transaction_id=?').get(repository,id) as {commit_sha:string}|undefined;
       if(previous&&previous.commit_sha!==receipt.commit)throw new Error('An index receipt identity resolved to another commit.');
       const batch=await notification.loadCurrent();
+      requireOrdinaryBatch(batch.upserts);
       if(!previous){const docs=batch.upserts.map(project);this.db.transaction(()=>{
         for(const doc of docs)this.upsert(doc);for(const id of batch.deletes)this.tombstone(id);
         this.db.prepare('INSERT INTO record_transaction_projections(repository_id,transaction_id,commit_sha,projection_commit,applied_at) VALUES (?,?,?,?,?)').run(repository,id,receipt.commit,batch.projectionCommit,new Date().toISOString());

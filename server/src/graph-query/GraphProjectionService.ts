@@ -1,3 +1,4 @@
+import { requireOrdinaryBatch } from '../security/ProvisionalBoundary.js';
 import { projectPaperBindings } from '../knowledge/paper/PaperSearchTerms.js';
 import type { ProjectedFact } from './QualifiedProjection.js';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
@@ -110,6 +111,7 @@ export class GraphProjectionService {
  }
  async applyBatch(batch:RecordWriteBatch):Promise<void>{return this.applyChanges(batch.upserts,batch.deletes,batch.projectionCommit,batch.receipt?{commit:batch.receipt.commit,baseCommit:batch.receipt.document.baseCommit}:undefined);}
  async applyChanges(upserts:RecordWriteBatch['upserts'],deletes:string[],watermark?:string,ack?:import('../index/ProjectionWatermark.js').ProjectionAck):Promise<void>{
+  requireOrdinaryBatch(upserts);
   for(const id of [...upserts.map(record=>record.recordId),...deletes])this.revisions.set(id,(this.revisions.get(id)??0)+1);
   this.updating++;
   const work=async()=>{

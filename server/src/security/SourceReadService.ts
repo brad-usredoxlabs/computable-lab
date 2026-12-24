@@ -1,3 +1,4 @@
+import { marked, restricted } from '../security/ProvisionalBoundary.js';
 import { retrievalPolicy } from './RetrievalPolicy.js';
 import { paperEvidenceSources } from './paperEvidenceSources.js';
 import {checkReadBudget} from './ReadBudget.js';
@@ -25,7 +26,7 @@ export class SourceReadService {
   checkReadBudget();
   if(!actor?.userId)throw new ReadAccessError();
   const headers=await this.metadata.readSnapshot?.();
-  const entries=headers?.entries??await this.metadata.query({});
+  const entries=(headers?.entries??await this.metadata.query({})).filter(entry=>!marked(entry));
   const verify=async()=>{checkReadBudget();if(this.metadata.isCurrent&&!await this.metadata.isCurrent(headers?.commit))throw new ReadAccessError('Source metadata is stale; refresh the projection before establishing a result.',503);};
   await verify();
   const byId=new Map(entries.map(entry=>[entry.recordId,entry]));
@@ -70,9 +71,19 @@ export class SourceReadService {
     checkReadBudget();
     const read=async(reader:RecordStore)=>Promise.all(ids.map(id=>reader.get(id)));
     const records=source.withCommittedSnapshot?await source.withCommittedSnapshot(read):await read(source);
-    await verify();return records;
+    await verify();return records.map(record=>record && !restricted(record)?record:null);
   };
   const store=new Proxy(source,{get(target,key){
+   if(key==='getByPath')return async(path:string)=>{
+    const record=await source.getByPath(path);
+    return record && !restricted(record) && byId.get(record.recordId)?.path===path ? store.get(record.recordId):null;
+   };
+   if(key==='getWithValidation')return async(options:Parameters<RecordStore['getWithValidation']>[0])=>{
+    if(!ids.has(options.recordId))return {success:false,error:'Record unavailable'};
+    const result=await source.getWithValidation(options);
+    await verify();
+    return result.envelope && !restricted(result.envelope) && result.envelope.recordId===options.recordId?result:{success:false,error:'Record unavailable'};
+   };
    if(key==='get')return async(id:string)=>ids.has(id)?(await readMany([id]))[0]??null:null;
    if(key==='exists')return async(id:string)=>ids.has(id)&&Boolean((await readMany([id]))[0]);
    if(key==='list')return async(q:RecordFilter={})=>{
@@ -89,7 +100,7 @@ export class SourceReadService {
  contextualStore(serviceActor:string|null=null,fixedActor?:string):RecordStore{
   const self=this;
   return new Proxy(this.source,{get(target,key){
-   if(key==='get'||key==='exists'||key==='list')return async(...args:unknown[])=>{
+   if(key==='get'||key==='exists'||key==='list'||key==='getByPath'||key==='getWithValidation')return async(...args:unknown[])=>{
     const view=await self.view(fixedActor?{userId:fixedActor}:currentReadActor()??(serviceActor?{userId:serviceActor}:undefined));
     return (view.store[key] as (...args:unknown[])=>unknown)(...args);
    };

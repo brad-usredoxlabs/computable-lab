@@ -1,3 +1,4 @@
+import { designReadOnly, restricted } from '../security/ProvisionalBoundary.js';
 import { frozenKnowledgeRecord } from '../security/knowledgeDependencies.js';
 import type { RecordOperation } from '../transactions/recordOperation.js';
 import { RecordTransactions } from './RecordTransactions.js';
@@ -688,7 +689,7 @@ export class RecordStoreImpl implements RecordStore {
   }
 
   async create(options: CreateRecordOptions): Promise<StoreResult> {
-    if ('provisional' in options.envelope) return { success: false, error: 'Provisional writes are disabled' };
+    if (designReadOnly.getStore() || restricted(options.envelope)) return { success: false, error: 'Provisional writes are disabled' };
     if (this.transactions) {
       const scoped = this.transactions.current();
       return scoped ? scoped.create(options) : this.transactions.standalone('create', options);
@@ -841,7 +842,7 @@ export class RecordStoreImpl implements RecordStore {
    * Update an existing record.
    */
   async update(options: UpdateRecordOptions): Promise<StoreResult> {
-    if ('provisional' in options.envelope) return { success: false, error: 'Provisional writes are disabled' };
+    if (designReadOnly.getStore() || restricted(options.envelope)) return { success: false, error: 'Provisional writes are disabled' };
     if (this.transactions) {
       const scoped = this.transactions.current();
       return scoped ? scoped.update(options) : this.transactions.standalone('update', options);
@@ -887,6 +888,7 @@ export class RecordStoreImpl implements RecordStore {
     }
     
     const storedPayload = parseRecord(target.content, target.path).envelope?.payload as Record<string, unknown> | undefined;
+    if (!storedPayload) return { success: false, error: "Record unavailable" };
     // Governance triple hardcoded here + config-injected kinds (§3.2): the
     // SAME list the record API walls read, so an API-bypassing service hits
     // the identical store-level wall. Generic evaluation, no domain kinds.
@@ -1124,6 +1126,7 @@ export class RecordStoreImpl implements RecordStore {
    * Delete a record.
    */
   async delete(options: DeleteRecordOptions): Promise<StoreResult> {
+    if (designReadOnly.getStore()) return { success: false, error: 'Design views are read-only' };
     if (this.transactions) {
       const scoped = this.transactions.current();
       return scoped ? scoped.delete(options) : this.transactions.standalone('delete', options);
@@ -1166,6 +1169,7 @@ export class RecordStoreImpl implements RecordStore {
     }
     
     const storedPayload = parseRecord(file.content, existing.path).envelope?.payload as Record<string, unknown> | undefined;
+    if (!storedPayload) return { success: false, error: "Record unavailable" };
     // Same config-injected append-only backstop as update() (§3.2).
     if (frozenKnowledgeRecord(storedPayload) || ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
       return { success: false, error: 'APPEND_ONLY: immutable records cannot be deleted' };
@@ -1351,7 +1355,7 @@ export class RecordStoreImpl implements RecordStore {
    */
   async exists(recordId: string): Promise<boolean> {
     const entry = await this.findRecordPath(recordId);
-    return entry !== null;
+    return entry !== null && (await this.get(recordId)) !== null;
   }
   
   /**

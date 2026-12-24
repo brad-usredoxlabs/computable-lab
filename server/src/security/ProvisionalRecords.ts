@@ -4,10 +4,10 @@ import { nativeCreationPolicy } from '../agent-runtime/nativeCreationPolicy.js';
 import { CONSENT_SCHEMA, type OperationConsentPolicy } from '../policy/OperationConsent.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
 
-const metadataSchema =
+export const metadataSchema =
   'https://computable-lab.com/schema/computable-lab/workflow/provisional-record.schema.yaml';
-const scopeKeys = ['installationId', 'projectId', 'designId', 'userId', 'agentId'] as const;
-type Scope = Record<(typeof scopeKeys)[number], string>;
+export const scopeKeys = ['installationId', 'projectId', 'designId', 'userId', 'agentId'] as const;
+export type Scope = Record<(typeof scopeKeys)[number], string>;
 type Source = {
   origin: 'scientist' | 'inferred' | 'reference';
   sourceId: string;

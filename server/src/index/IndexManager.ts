@@ -1,3 +1,4 @@
+import { requireOrdinaryBatch } from '../security/ProvisionalBoundary.js';
 import {knowledgeDependencyIds} from '../security/knowledgeDependencies.js';
 import { paperEvidenceSources } from '../security/paperEvidenceSources.js';
 import {MetadataCache,metadataCacheVersion} from './MetadataCache.js';
@@ -435,6 +436,7 @@ export class IndexManager {
   
   /** Apply a committed write set to the local cache without writing derived Git files. */
   applyCommittedBatch(batch: Pick<RecordWriteBatch,'upserts'|'deletes'> & {projectionCommit?:string;receipt?:RecordWriteBatch['receipt']}): void {
+    requireOrdinaryBatch(batch.upserts);
     const entries = new Map(this.entries);
     for (const id of batch.deletes) entries.delete(id);
     for (const record of batch.upserts) {
