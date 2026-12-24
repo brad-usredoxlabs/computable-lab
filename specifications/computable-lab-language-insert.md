@@ -1,8 +1,105 @@
-# CLL INSERT implementation plan
+# CLL provisional records and record changes
 
-Proposed extension to the [CLL specification](computable-lab-language.md). The syntax below is prospective. No current CLL command creates a laboratory record.
+Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. All new syntax is prospective. Existing CLL commands remain read-only with respect to laboratory records.
 
-## First milestone
+## Decision
+
+**The AI can create and revise provisional records in an authorized design. Every permanent scientific record change requires explicit approval by an authorized biologist.** The host enforces this even when the model acts in a biologist's session. Existing stricter requirements for signatures, independent review or release still apply.
+
+A request to design an experiment produces a `DESIGN`. The compiler looks for authorized references, keeps hypothetical requirements symbolic when possible, and proposes provisional records only for dependencies that need an identity, relationships or reuse. A conversational mention carries no creation authority. An explicit registration request can produce an ordinary `INSERT` proposal for review.
+
+## First demonstration
+
+Start with a material concept. The [material schema](../schema/lab/material.schema.yaml) requires name and domain and distinguishes vocabulary status from lifecycle state. The [native creation registry](../config/agent/native-creation.yaml) distinguishes a concept from a physical instance. This makes it possible to demonstrate exploratory work without asserting that any stock exists.
+
+```sql
+INSERT PROVISIONAL INTO material (name, domain)
+VALUES ("Adipocyte-conditioned medium", "media")
+AS medium
+RETURNING id, name;
+```
+
+The language expresses the proposed change. The interactive host supplies the design scope, authorization and retention policy. Loading this file, checking it or explaining it creates nothing. When the host admits the change, it returns a provisional identity and revision. The name is a working label. The defining protocol, actual production history and composition can remain separate open questions.
+
+**Acceptance scenario** — Open two independent designs. Allow exploratory creation in the first. Create the concept once, reuse it from two objectives and revise its description of origin. It survives reload, remains absent from the second design, inventory and operational searches, and cannot satisfy an execution prerequisite. A biologist can discard it, link it to an existing concept or approve a new permanent concept after reviewing the exact changes. No path creates a physical lot or confirms a measurement.
+
+## Authority and visibility
+
+| Operation | AI in an authorized design | Permanent effect |
+| --- | --- | --- |
+| `SELECT`, `SHOW`, `EXPLAIN` | Inspect authorized information | None |
+| `DESIGN` | Describe an objective and dependencies | None |
+| `INSERT PROVISIONAL` | Create an allowed design-local record within limits | None |
+| `UPDATE` | Edit an eligible provisional record or propose a permanent change | Biologist approval of the exact revision and diff |
+| `INSERT` | Prepare a new record for review | Biologist approval of the complete write set |
+| `RETIRE` | Propose withdrawal or discard an eligible working record under policy | Biologist approval and applicable lifecycle transition |
+| `RECORD` | Draft an observation or performed event | Authorized human attestation and required approval |
+
+Durable working data can survive a restart while remaining provisional. Creation of internal audit entries, decision receipts and draft metadata is part of the host's existing accountability mechanisms. These entries cannot become scientific assertions by themselves.
+
+## Implementation sequence
+
+### 1. Declare scope, evidence and authority
+
+Extend the [consent policy](../config/agent/operation-consent.yaml), [authorization service](../server/src/security/AuthorizationService.ts) and language catalog. Declare per-kind eligibility, field restrictions, scope, quotas, retention, permitted consumers and promotion adapter. Start with nonphysical material concepts. An installation may disable automatic provisional creation. Until a scope is authorized, keep hypothetical dependencies in the plan.
+
+Store versioned metadata on the common record envelope or a revision-bound sidecar in the same store. Reuse domain schemas, identities, relationships, validators and indexes. Keep provisional scope separate from domain status, vocabulary lifecycle and scientific evidence. Attribute each claim to its source. Newly inferred claims receive the lowest unverified standing. Preserve recorded citations, model and source revisions, design, initiating user, generating agent, policy revision, creation time and expiry. A citation, repeated generation or elapsed time never raises authority. An unanswered required field stays a draft slot until the domain schema can be satisfied.
+
+Deny automatic creation of physical inventory, receipts, observations, grants, approvals, signatures, release records and execution commands. Protect scope, evidence rank, expiry and authority from model-supplied values. Existing ordinary records retain their current semantics. Unknown or malformed provisional metadata must fail closed.
+
+**Exit test** — Exercise a permission matrix across authorized and unrelated users, designs, installations and record kinds. A forged payload or privileged initiating user cannot grant the agent permanent write access.
+
+### 2. Enforce isolation before enabling writes
+
+Require the host to pass authenticated scope and purpose into read, resolve and write services. Enforce visibility before ranking, joining, aggregating or caching. Cover direct ID lookup, graph traversal, search, autocomplete, exports, AI retrieval, duplicate detection, background indexing, reporting and instrument adapters. Include scope and revision in cache keys. Explicit design views may combine permanent and provisional data with visible provenance. Ordinary queries exclude provisional records. A private name or count must not leak to another design.
+
+Permanent scientific dependencies cannot point to unresolved provisional records. Derived results inherit provisional restrictions transitively. Audit links may retain a protected source revision. A lab-owned deployment with no isolated read path stays in proposal-only mode.
+
+**Exit test** — Seed disposable records and test access by key, alias, join, cache and indirect dependency. Confirm that removing access invalidates outstanding previews and that an execution request cannot consume provisional data.
+
+### 3. Add INSERT syntax, binding and pure planning
+
+Implement the creation contract, grammar and read-only planning detailed below for both `INSERT` and `INSERT PROVISIONAL`. Make the scope and proposed effects visible before changing anything. Keep text import, batch query, inspection, historical replay and model generation free of writes.
+
+**Exit test** — Source and form versions of the material example yield equivalent plans with inference disabled. Attempted metadata injection fails. No record ID is allocated by inspection.
+
+### 4. Implement the provisional write path
+
+Add a narrow host operation for an admitted provisional plan. Validate scope, allowed kind, fields, purpose, quota and referenced revisions at write time. Use the existing record transaction and provenance mechanisms. Deduplicate retries using a stable request key and payload digest scoped to the design. Return the original receipt on replay and reject key reuse with changed contents. Treat semantic similarity as a candidate for review. Never merge records by label alone. Support safe discard and expiry checks before enabling the first automatic write.
+
+**Exit test** — Concurrent retries create one provisional record, reload preserves it, the same label can represent two distinct origins, and all writes stay inside the authorized scope.
+
+### 5. Connect DESIGN dependencies and Qwen
+
+The compiler classifies each dependency as an existing binding, symbolic requirement, eligible provisional record, scientist decision or unsupported operation. Preserve a typed link from each proposed record to the objective and field that required it. Suppress duplicates on retries and reuse a compatible scoped identity. Track revisions and invalidate affected downstream plans after edits. Integrate the CLI, native editor and chat through this service. Qwen receives no direct storage or approval tool.
+
+Add `SHOW PROVISIONAL FOR name`, `SHOW DEPENDENCIES FOR name` and `SHOW CHANGES FOR name`. Show which facts were inferred, why each record exists, when it expires and which dependencies block permanent use. Separate planning, simulation and execution readiness.
+
+**Exit test** — Replay the empty-project screening request, a speculative conversation and an explicit registration request. The first yields a design with justified dependencies, the second creates nothing, and the third requires review. Repeating the design does not grow the record count.
+
+### 6. Approve promotion and permanent INSERT
+
+Use the native review path below. Show the full dependency graph and let the biologist choose reuse, revise, approve creation or discard. Permit one explicit approval for a clearly enumerated set of changes. Never promote a dependency by implication. Require every mandatory dependency to be resolved to an authorized permanent identity or included in the same approved transaction. Reject cycles that the adapter cannot commit safely.
+
+Prefer stable identities where the lifecycle supports promotion in place. Otherwise allocate permanent identities through the native adapter and retain a revision-bound mapping. Rebind only approved references and preserve historical drafts. Approval of a material concept confers no approval on an experiment, formulation, lot or execution. A newly permanent concept can still require vocabulary curation.
+
+**Exit test** — An authorized biologist reviews the complete diff and approves exactly one concept. Editing a dependency after review invalidates approval. Failure midway leaves no partial promotion. Retrying yields the original receipt. Repeat with the equipment example below.
+
+### 7. Add UPDATE, history, retirement and expiry
+
+Deliver `SHOW HISTORY OF @record` and single-target `UPDATE` with an expected revision and field-level diff. An agent may change only its permitted working fields. Protect human-confirmed facts and prior answers. An experimental variation of a permanent object becomes a scoped proposal. Permanent updates and retirement follow the same explicit approval boundary as creation.
+
+Make expiry a lab policy. Start with automatic exclusion of expired provisional records, then archive abandoned revisions under the applicable retention policy. Enforce expiry on access even when cleanup is delayed. Warn about dependencies, support authorized renewal and preserve pinned evidence and legal holds. Never cascade expiration into permanent records. Recheck expiry on promotion. Log cleanup decisions. Do not choose a universal lifetime before deployment policy is defined.
+
+**Exit test** — Use a controlled clock to test expiration, open designs, holds, renewal, lost access, stale edits and simultaneous promotion and cleanup. Historical evidence remains reproducible under authorization.
+
+### 8. Qualify and expand
+
+Run the qualification and parity checks below before enabling each type and installation. Publish counts of created, reused, expired, blocked and promoted records, duplicate retries, cross-design leaks and unauthorized permanent writes. The last two must be zero. Disable automatic writes with one policy switch while retaining read and review access. Enable physical records only through their reviewed native workflows.
+
+Then add `RECORD` for evidence-backed events, sample registration and receipt, and finally multi-row proposals and `INSERT … SELECT`. Keep generic destructive and merge operations deferred.
+
+## Permanent record reference implementation
 
 A scientist registers one instrument from the console or native editor with inference disabled. Before saving, they can inspect the proposed record, identify missing facts and see any related writes. After saving, they can use the returned identity to find the record. Retrying a lost response returns the same creation receipt.
 
@@ -30,31 +127,31 @@ The proposed result of planning shows the destination, operation, supplied field
 - Source files, CLI queries, pasted statements, model responses, imports, inspection and replay cannot approve a write. Keep the current read-only query contract and reject mixed batches before evaluating any statement.
 - `RETURNING` projects named readable fields from the committed record under current authorization. Show pending server-generated values during review. Always distinguish a confirmed write with a restricted result from an unsuccessful write.
 - Start with one tuple of typed expressions. Reject duplicate columns, mismatched arity, undeclared fields, ambiguous references, unsupported expressions, ambiguous units, invalid types and attempts to supply protected metadata. Never silently discard a field. Preserve source spans, exact decimals and the difference between missing, unknown and explicit values. Defer explicit null until the language defines it.
-- The first implementation excludes bulk writes, subqueries, conflict shortcuts, cross-statement references to proposed identities and unattended acceptance.
+- The first implementation excludes bulk writes, subqueries, conflict shortcuts, cross-statement references to uncommitted identities and unattended permanent acceptance.
 
-## Delivery sequence
+## Shared implementation details
 
-### 1. Declare the creation contract
+### Declare the creation contract
 
 Extend the [language catalog](../schema/language/catalog.yaml) and its meta-schema with a versioned creation capability. Reference existing schema, lint, authoring policy and registered creation adapter IDs. Declare allowed inputs, required and generated fields, explicit defaults, scope, reference types, duplicate checks, review requirements and readable return projections. Validate declarations against installed schemas and adapter contracts on load. Report drift as unavailable. Expose installed support separately from the actor's current access in `DESCRIBE TYPE`.
 
-Start with [equipment](../schema/lab/equipment.schema.yaml), [native creation](../config/agent/native-creation.yaml) and the [local-record-creation adapter](../config/drafting/adapters.yaml). Trace the actual journey through identity allocation, physical attestation and linked records before promising any write. Keep identifiers, ownership, timestamps, grants and provenance host-controlled.
+For the permanent equipment demonstration, use [equipment](../schema/lab/equipment.schema.yaml), [native creation](../config/agent/native-creation.yaml) and the [local-record-creation adapter](../config/drafting/adapters.yaml). Trace the actual journey through identity allocation, physical attestation and linked records before promising any write. Keep identifiers, ownership, timestamps, grants and provenance host-controlled.
 
 **Exit test** — Add a second synthetic type by declaration without changing grammar or the permanent prompt. A catalog type with no admitted creation path remains readable only.
 
-### 2. Parse and resolve one row
+### Parse and resolve one row
 
 Add an insert node to the [AST](../server/src/cll/ast.ts) and extend the [parser and formatter](../server/src/cll/index.ts). Check new contextual keywords against existing identifiers. Share slot binding, reference checks and revision semantics with [resolution](../server/src/cll/resolve.ts). Keep insert obligations distinct from event-preview obligations. Extend the CLI, console and report format to identify the operation and target. Keep existing documents readable and reject unsupported AST versions explicitly.
 
 **Exit test** — Parse, format, export, reopen and bind the example. Compare canonical meaning across clients. Verify syntax diagnostics point to the correct UTF-8 ranges. Check zero writes and zero model calls.
 
-### 3. Explain without persistence
+### Explain without persistence
 
 Extract or reuse a pure planning step from the existing creation logic. [FormDraftService.compile](../server/src/drafts/FormDraftService.ts) can persist a draft. Calling it directly from `EXPLAIN` would break the read-only contract. Plan against scoped read interfaces, with synthetic keys for fixtures only. Report every input as mapped or blocked. Show all intended side effects, unresolved defaults and policy gates. Redact inaccessible duplicate candidates. Pin source, semantic and context digests, referenced revisions, contract and adapter revisions.
 
 **Exit test** — With store writes, identity allocation and model calls configured to throw, obtain a valid offline plan and an honest blocked plan. Reopening a saved file produces no stored draft, receipt or inventory change.
 
-### 4. Connect explicit review and acceptance
+### Connect explicit review and acceptance
 
 Use a configured authenticated host. The current offline and fixture profiles must stay incapable of production writes. Add an explicit **Prepare review** action that may store a draft. Route it through the existing [equipment journey](../server/src/agent-runtime/EquipmentCreationTaskService.ts) and [native creation service](../server/src/agent-runtime/LocalCreationTaskService.ts). Compare the compiled payload and all linked writes against the explained plan. Display any changes before acceptance. Reuse native decision controls, review hashes, transaction recovery and provenance. Check parity with the [record creation gates](../server/src/api/handlers/RecordHandlers.ts). Do not call the underlying store from CLL.
 
@@ -62,13 +159,13 @@ Bind acceptance to the actor, scope, draft ID, revision, review hash and stable 
 
 **Exit test** — Demonstrate accept, reject, stale review, access revocation, concurrent duplicate attempts, failed linked writes and recovery after a lost response. Confirm one committed identity and no orphaned writes. A second acceptance of the same review recovers the existing receipt.
 
-### 5. Deliver equivalent authoring paths
+### Deliver equivalent authoring paths
 
-Add an insert form on [the authoring page](../app/src/cll/CllAuthor.tsx) driven by the published capability. Support the same source and binding flow in the console. Add proposal-only model generation after direct authoring works. Keep approval outside the generated document. Use `SHOW` and `EXPLAIN` for introspection. A future console review control may open the authenticated native review. Leave unattended batch acceptance out of scope.
+Add an insert form on [the authoring page](../app/src/cll/CllAuthor.tsx) driven by the published capability. Support the same source and binding flow in the console. Add proposal-only model generation after direct authoring works. Keep approval outside the generated document. Use `SHOW` and `EXPLAIN` for introspection. A console review control may open the authenticated native review. Leave unattended batch acceptance out of scope.
 
 **Exit test** — Equivalent source, form and controlled model proposals produce the same normalized plan and authorization results. A model cannot assert consent or bypass the duplicate check. Repeat direct authoring with inference disabled.
 
-### 6. Qualify and expand
+### Qualify and expand
 
 Extend the [qualification suite](../server/scripts/cll-qualify.mjs) with separate columns for insert syntax, semantic support, pure planning, review and committed creation. Use disposable stores for explicit acceptance tests and keep historical replay read-only. Report new failures separately from the existing historical discrepancies. Publish the revision, supported fields and exclusions for each type.
 
@@ -76,14 +173,14 @@ Next cover [sample registration](../schema/services/sample.schema.yaml). Resolve
 
 **Exit test** — Compare native and CLL-created records, side effects, receipts and authorized readback. Expand production availability one qualified type at a time.
 
-## Command priorities
+## Command reference
 
 | Priority | Proposal | Purpose and dependency |
 | --- | --- | --- |
 | With INSERT | `RETURNING`, existing `DESCRIBE TYPE`, `BIND`, `EXPLAIN PLAN`, `SHOW UNRESOLVED` | Discover writable fields, complete a proposal and retrieve committed identities using familiar syntax. |
 | Next | `SHOW CHANGES FOR name` | Compare a proposed payload and any linked writes with a previous review or current revision. Console `.diff` continues to compare source text. |
 | Next | `SHOW HISTORY OF @record` | Inspect authorized revisions, actors, reasons and receipts. Keep recorded history distinct from biological valid time. |
-| Next | `RECORD` | Capture a performed event or observation with evidence, time and actor via existing event and lifecycle workflows. |
+| After retirement | `RECORD` | Capture a performed event or observation with evidence, time and actor via existing event and lifecycle workflows. |
 | Then | `UPDATE` and `RETIRE` | Require one exact target, expected revision and visible diff. Route changes through applicable lifecycle rules. Preserve history. |
 | Later | Multi-row `VALUES`, `INSERT … SELECT` and a declarative transaction group | Support accession batches after row-level diagnostics, snapshot pinning, duplicate policy and all-or-nothing recovery are proven. |
 

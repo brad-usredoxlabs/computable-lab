@@ -639,4 +639,4 @@ Use a clean Git checkout. Failed qualification returns exit 1 with the findings.
 
 ## Proposed extensions
 
-The [INSERT implementation plan](computable-lab-language-insert.md) describes reviewed record creation, the first equipment registration example and priorities for related commands. It does not change the current grammar or authorize writes.
+The [provisional records and CLL change plan](computable-lab-language-insert.md) defines scoped AI authoring, explicit biologist approval of permanent scientific changes, and the rollout of INSERT, UPDATE, RETIRE and RECORD. It does not change the current grammar or authorize writes.
