@@ -1,0 +1,110 @@
+import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, it, expect, vi } from 'vitest'
+import { parseCll } from '../../../../server/src/cll/index'
+import type { CllDesign } from '../../types/ai'
+import { ConversationDraftHost, DraftLayout, designTabId, useConversationDeck } from './DraftLayout'
+import { DesignView } from './DesignTools'
+import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceContext'
+import { defaultWorkspaceState } from '../workspace/types'
+import { CllDesignPreview } from './CllDesignPreview'
+
+afterEach(cleanup)
+const study = 'STU-demo'
+const source = `DESIGN draft USING serial_dilution FROM column_of(library("Collection"), ?source_column)
+ ON ?target WITH direction = left_to_right, points = ?size, instrument = pipette(channels = 8)
+ REQUIRE EACH well IN wells(?target) SATISFIES cell_count(well, "Example") = 30000 AT ?milestone;`
+function snapshot(text: string): CllDesign {
+  const [statement, ...rest] = parseCll(text).statements
+  if (statement?.kind !== 'design') throw Error('Expected a design')
+  return {
+    version: 1,
+    applied: false,
+    source: text,
+    sourceDigest: text,
+    statement,
+    bindings: rest.flatMap((b) => (b.kind === 'bind' ? [b] : [])),
+    decisions: [{ objective: 'draft', field: 'milestone', reason: 'Explicit unknown.' }],
+    diagnostics: [
+      { code: 'CLL_DECISION', slot: 'milestone', reason: 'Explicit unknown.' },
+      { code: 'CLL_UNSUPPORTED_FIELD', slot: 'direction', reason: 'Direction unavailable.' },
+    ],
+  }
+}
+function Viewer() {
+  const plan = useConversationDeck(study)
+  const ws = useWorkspace()
+  return (
+    <>
+      <output>{ws.state.activeTabId}</output>
+      {plan && (
+        <>
+          <output>{JSON.stringify(plan.preview.previewPlacements)}</output>
+          <DesignView plan={plan}>Unexpected deck</DesignView>
+        </>
+      )}
+    </>
+  )
+}
+it('opens a temporary project layout and progressively displays compiler answers without adopting placements', async () => {
+  const save = vi.fn(async () => ({ state: defaultWorkspaceState(study) }))
+  const load = async () => ({ state: defaultWorkspaceState(study) })
+  const view = (text: string) => (
+    <MemoryRouter initialEntries={['/project/' + study]}>
+      <ConversationDraftHost>
+        <WorkspaceProvider studyId={study} loadFn={load} saveFn={save} saveDebounceMs={0}>
+          <Viewer />
+          <DraftLayout
+            identity={text}
+            study={study}
+            conversationId="chat"
+            taskId="task"
+            cllDesign={snapshot(text)}
+          />
+        </WorkspaceProvider>
+      </ConversationDraftHost>
+    </MemoryRouter>
+  )
+  const { rerender } = render(view(source))
+  await waitFor(() => expect(screen.getByText(designTabId)).toBeTruthy())
+  expect(screen.getByText('Point count pending')).toBeTruthy()
+  expect(screen.getByText('Target geometry unknown')).toBeTruthy()
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.getByText(/Direction unavailable/)).toBeTruthy()
+  expect(screen.queryByText(/Explicit unknown/)).toBeNull()
+  const partial = source + ' BIND draft.size = 4; BIND draft.replicates = 2;'
+  rerender(view(partial))
+  expect(screen.getByRole('img', { name: '4 relative points' }).textContent).toBe('1234')
+  expect(screen.getByText('replicates').nextSibling?.textContent).toBe('2')
+  expect(screen.getByText('Target geometry unknown')).toBeTruthy()
+  rerender(view(partial + ' BIND draft.target = labware("96-well plate"); BIND draft.source_column = 3;'))
+  expect(screen.getByRole('img', { name: '8 by 12 empty positions' }).querySelectorAll('i')).toHaveLength(96)
+  expect(screen.getByText('column_of(library("Collection"), 3)')).toBeTruthy()
+  expect(screen.getByText(/30000 at \?milestone/).textContent).toContain('wells(labware("96-well plate"))')
+  expect(screen.getByText('[]')).toBeTruthy()
+  expect(screen.queryByText(/Review containers/)).toBeNull()
+  fireEvent.click(screen.getByText('Back to project'))
+  expect(screen.queryByText(designTabId)).toBeNull()
+  fireEvent.click(screen.getByText('Show draft layout'))
+  expect(screen.getByText(designTabId)).toBeTruthy()
+  expect(save).not.toHaveBeenCalled()
+})
+it('bounds very large diagrams and leaves conflicting or oversized grids unknown', () => {
+  for (const target of ['96-well or 384-well', '10000x10000']) {
+    const { unmount } = render(
+      <CllDesignPreview
+        design={snapshot(
+          source + ' BIND draft.size = 999999; BIND draft.target = labware("' + target + '");',
+        )}
+      />,
+    )
+    expect(screen.getByRole('img').childElementCount).toBe(24)
+    expect(screen.getByText('Target geometry unknown')).toBeTruthy()
+    unmount()
+  }
+})
+it('does not add a series for other operations', () => {
+  render(<CllDesignPreview design={snapshot('DESIGN draft USING read ON @plate;')} />)
+  expect(screen.getByText('@plate')).toBeTruthy()
+  expect(screen.queryByText(/Requested series/)).toBeNull()
+})

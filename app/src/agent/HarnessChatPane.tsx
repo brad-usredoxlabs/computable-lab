@@ -236,6 +236,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
     !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
   const requirements=goal && !history?.selection?.through ? settledTurn?.delivery?.result.requirementsReview : undefined
+  // Keep the last reviewed layout visible while a revision is compiling.
+  const layoutTurn = activeTask && task?.view?.state.binding.threadId === chat?.threadId && !history?.selection?.through
+    ? [activeTask.chatTurn, ...(activeTask.turns ?? [])].reverse().find(turn => turn?.phase === 'responded')
+    : undefined
+  const design = layoutTurn?.delivery?.result.cllDesign
   const graphDraft=requirements?.graphDraft
   const projection = task?.view?.projection
   const savedReview = activeTask && !activeTask.currentActionId && activeTask.taskId === projection?.taskId &&
@@ -400,6 +405,13 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
             update={(command,titles)=>task.updatePlan(activeTask.taskId,task.view!.state.revision,command,titles)}
             run={runPhase}/>}
           {chat.projectConversation && activeTask && !composition && !activeTask.currentActionId &&
+            design?.version === 1 && design.applied === false && (
+              <DraftLayout cllDesign={design}
+                identity={JSON.stringify(['cll', task?.view?.state.conversationId, chat.threadId, activeTask.taskId, layoutTurn?.messageId, design.sourceDigest])}
+                messageId={layoutTurn?.messageId} study={task?.view?.state.binding.scope}
+                conversationId={task?.view?.state.conversationId} taskId={activeTask.taskId} />
+            )}
+          {chat.projectConversation && activeTask && !composition && !activeTask.currentActionId && !design &&
             requirements?.containers?.length && requirements.intendedUse === goal?.intendedUse &&
             <DraftLayout identity={JSON.stringify([task?.view?.state.conversationId, chat.threadId, activeTask.taskId, settledTurn?.messageId, requirements])} messageId={settledTurn?.messageId} requirements={requirements} containers={requirements.containers}
               study={task?.view?.state.binding.scope} conversationId={task?.view?.state.conversationId} taskId={activeTask.taskId}

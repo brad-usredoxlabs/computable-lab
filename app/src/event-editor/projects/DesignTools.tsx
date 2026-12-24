@@ -1,3 +1,4 @@
+import { CllDesignPreview, CompilerChecks } from './CllDesignPreview'
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { QualityFocus } from '../../agent/QualityFocus'
 import { useEventEditor, DesignDeckProjection } from '../EventEditorContext'
@@ -35,7 +36,7 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
   const { focusPlacementId, selection } = state
   const step = protocol?.focusedStep?.ordinal
   useLayoutEffect(() => {
-    if (!review.messageId) return
+    if (!review.messageId || review.cllDesign) return
     const containers = preview.previewPlacements.map(({ labwareId }) => {
       const draft = review.drafts[Number(labwareId.slice('design-'.length))]!
       const rows = Number(draft.rows),
@@ -57,6 +58,13 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
     publish({ identity, draftDeck: { messageId: review.messageId, step, containers } })
     return () => publish()
   }, [publish, review, identity, preview, focusPlacementId, selection, step])
+  if (review.cllDesign) return (
+    <div className="event-editor viewer-toolbar viewer-toolbar--deck design-deck-status">
+      <strong>CLL design · Read only</strong>
+      <button onClick={() => ws.setRightPaneMode('ai')}>Chat</button>
+      <button onClick={plan.dismiss}>Close draft</button>
+    </div>
+  )
   return (
     <div className="event-editor viewer-toolbar viewer-toolbar--deck design-deck-status">
       <strong>Design · Draft</strong>
@@ -105,12 +113,14 @@ export function DesignView({ plan, children }: { plan: Deck; children: ReactNode
     })
     return { ...plan.preview, designReferences }
   }, [step, plan])
+  if (plan.review.cllDesign) return <CllDesignPreview design={plan.review.cllDesign} />
   return <DesignDeckProjection preview={preview}>{children}</DesignDeckProjection>
 }
 
 export function DesignProtocol({ plan }: { plan: Deck }) {
   const protocol = useProtocolSelection()
   const { actions } = useEventEditor()
+  if (plan.review.cllDesign) return <p>Design only. No protocol steps generated.</p>
   const steps = new Map<number, { label: string; placements: Set<string>; references: string[] }>()
   plan.review.containers.forEach((c, i) =>
     c.mentions.forEach((m) => {
@@ -157,6 +167,7 @@ export function DesignProtocol({ plan }: { plan: Deck }) {
 }
 
 export function DesignDetails({ plan }: { plan: Deck }) {
+  if (plan.review.cllDesign) return <CompilerChecks design={plan.review.cllDesign} />
   const { requirements: report, drafts } = plan.review
   return (
     <section className="draft-layout design-tools">

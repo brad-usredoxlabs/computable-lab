@@ -27,7 +27,7 @@ const grids = [
 ] as const
 
 // Never infer a plate format from the largest referenced position.
-function proposedGrid(label: string) {
+export function proposedGrid(label: string) {
   const sizes = new Set<string>()
   for (const [, r, c] of label.matchAll(/\b(\d+)\s*[×x]\s*(\d+)\b/gi)) sizes.add(r + 'x' + c)
   for (const [, count] of label.matchAll(/\b(\d+)[ -]?(?:well|position)s?\b/gi)) {
@@ -145,14 +145,19 @@ function ContainerCard({
 }
 
 type Owner = { study: string | undefined; conversationId?: string; taskId?: string }
+const emptyContainers: Container[] = []
 type Projection = Owner & {
+  cllDesign?: AiAgentResult['cllDesign']
   messageId?: string
   requirements?: AiAgentResult['requirementsReview']
   identity: string
   containers: Container[]
-  onRevise: (text: string) => void
 }
-type Review = { past: Draft[][]; future: Draft[][] } & Omit<Projection, 'onRevise'> & { drafts: Draft[] }
+type LayoutProps = Omit<Projection, 'cllDesign' | 'containers'> & (
+  | { containers: Container[]; onRevise: (text: string) => void; cllDesign?: never }
+  | { cllDesign: NonNullable<Projection['cllDesign']>; containers?: never; onRevise?: never }
+)
+type Review = Projection & { past: Draft[][]; future: Draft[][]; drafts: Draft[] }
 export const designTabId = 'conversation-design'
 export type Deck = {
   review: Review
@@ -216,7 +221,7 @@ function designPreview({ containers, drafts }: Pick<Review, 'containers' | 'draf
 
 type Controls = {
   review?: Review
-  attach: (value: Omit<Projection, 'onRevise'>) => () => void
+  attach: (value: Projection) => () => void
   edit: (i: number, value: Draft) => void
   show: (owner: Owner) => void
 }
@@ -329,24 +334,25 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
   )
 }
 
-// Corrections stay in chat. The only plate renderer is the project deck.
+// Only legacy container drafts expose local corrections. CLL revisions come from the compiler.
 export function DraftLayout({
   identity,
-  containers,
+  containers = emptyContainers,
+  cllDesign,
   requirements,
   messageId,
   study,
   conversationId,
   taskId,
   onRevise,
-}: Projection) {
+}: LayoutProps) {
   const controls = useContext(DraftControls)
   const attach = controls?.attach
   const deck = useConversationDeck(study)
   useLayoutEffect(() => {
     if (!attach || !study || !/^STU-[A-Za-z0-9_-]+$/.test(study)) return
-    return attach({ identity, containers, requirements, messageId, study, conversationId, taskId })
-  }, [attach, identity, study, containers, requirements, messageId, conversationId, taskId])
+    return attach({ identity, containers, cllDesign, requirements, messageId, study, conversationId, taskId })
+  }, [attach, identity, study, containers, cllDesign, requirements, messageId, conversationId, taskId])
   if (!controls || !study || controls.review?.identity !== identity) return null
   const drafts = controls.review.drafts
   const corrections = containers.flatMap((container, i) => {
@@ -376,7 +382,7 @@ export function DraftLayout({
       <button type="button" onClick={() => (deck ? deck.dismiss() : controls.show(controls.review!))}>
         {deck ? 'Back to project' : 'Show draft layout'}
       </button>
-      <details key={identity} open={containers.some((c) => !validGrid(initial(c)))}>
+      {!cllDesign && <details key={identity} open={containers.some((c) => !validGrid(initial(c)))}>
         <summary>Review containers and contents ({containers.length})</summary>
         <div className="draft-layout__cards">
           {containers.map((container, i) => (
@@ -394,13 +400,13 @@ export function DraftLayout({
             type="button"
             disabled={!corrections.length || invalid}
             onClick={() =>
-              onRevise(['Revise the planning draft with these corrections.', ...corrections].join('\n'))
+              onRevise?.(['Revise the planning draft with these corrections.', ...corrections].join('\n'))
             }
           >
             Add corrections to chat
           </button>
         </footer>
-      </details>
+      </details>}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import type { Argument, Expression, Requirement } from '../../../server/src/cll/ast'
 /**
  * AI domain types for chat, streaming, and agent results.
  */
@@ -1052,8 +1053,16 @@ export interface CllDesign {
   applied: false
   source: string
   sourceDigest: string
-  statement: { kind: 'design'; name: string; operation: { name: string } }
-  bindings?: Array<{ slot: string }>
+  statement: {
+    kind: 'design'
+    name: string
+    operation: { name: string; args?: Argument[] }
+    from?: Expression | null
+    on?: Expression | null
+    options?: Argument[]
+    requirements?: Requirement[]
+  }
+  bindings?: Array<{ slot: string; value?: Expression }>
   decisions: Array<{ objective: string; field: string; reason: string }>
   diagnostics: Array<{ code: string; slot: string; reason: string }>
 }
