@@ -5,6 +5,8 @@ operations:
     types: {source: source, target: labware, factor: factor, points: positive_integer, replicates: positive_integer}
     constraints: {direction: direction, environment: environment, operator: operator, instrument: instrument, medium: material}
 functions:
+  labware: {args: {label: text}, result: labware}
+  milestone: {args: {label: text}, result: milestone}
   library: {args: {label: text}, result: library}
   column_of: {args: {library: library, column: positive_integer}, result: source}
   pipette: {args: {channels: positive_integer}, result: instrument}
@@ -42,6 +44,12 @@ previews:
 
 # A label alone stays symbolic. Only these relationships justify a working concept.
 dependencies:
+  labware:
+    argument: label
+    reason: A labware label does not identify a verified physical container.
+  milestone:
+    argument: label
+    reason: A named milestone does not establish that the required state was observed.
   library:
     argument: label
     reason: A library label describes the source without identifying a physical plate.

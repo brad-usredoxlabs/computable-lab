@@ -1053,6 +1053,7 @@ export interface CllDesign {
   source: string
   sourceDigest: string
   statement: { kind: 'design'; name: string; operation: { name: string } }
+  bindings?: Array<{ slot: string }>
   decisions: Array<{ objective: string; field: string; reason: string }>
   diagnostics: Array<{ code: string; slot: string; reason: string }>
 }

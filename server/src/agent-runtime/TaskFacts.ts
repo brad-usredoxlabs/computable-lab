@@ -34,6 +34,11 @@ export function taskFacts(task: RuntimeTask, exclude?: string) {
     )
       statements.push({ sourceTurn: turn.messageId, text: turn.prompt });
     for (const [i, a] of (turn.answers ?? []).entries()) {
+      // A rejected card value is history, never a confirmed fact. Its field
+      // remains open even if sibling answers advanced the design revision.
+      const decision = pending.find(q=>q.id===a.requestId)?.cllDecision;
+      if (decision && (turn.phase !== 'responded' ||
+          turn.delivery?.result.cllDesign?.decisions.some(d=>d.field===decision.field))) continue;
       const basis = turn.answerBases?.[i];
       if (basis?.supersedes) {
         draft = undefined;
@@ -89,6 +94,10 @@ export function taskFacts(task: RuntimeTask, exclude?: string) {
   };
 }
 
+export function isDesignAnswer(answer: {requestId:string}) {
+  return /^cll-[a-f0-9]{64}-/.test(answer?.requestId);
+}
+
 export function bindDecisions(task: RuntimeTask, revision: number, submitted: AgentClarificationAnswer[]) {
   const state = taskFacts(task);
   const answers: Answer[] = [],
@@ -102,7 +111,7 @@ export function bindDecisions(task: RuntimeTask, revision: number, submitted: Ag
   for (const input of submitted) {
     if (!input || typeof input.requestId !== 'string')
       throw new AgentRuntimeError('Invalid clarification answer.', 400);
-    if (designForm || /^cll-[a-f0-9]{64}-/.test(input.requestId)) {
+    if (designForm || isDesignAnswer(input)) {
       if (!designForm || !questions.has(input.requestId))
         throw new AgentRuntimeError('This decision is no longer open on the current design.');
       if (typeof input.value !== 'string' || !input.value.trim())
@@ -134,6 +143,8 @@ export function bindDecisions(task: RuntimeTask, revision: number, submitted: Ag
       prior.value !== value &&
       input.supersedes !== prior.sourceTurn &&
       q.conflictWithTurn !== prior.sourceTurn;
+    if (designForm && picks.length > 1)
+      throw new AgentRuntimeError('Submit one answer per design field.', 400);
     if (picks.length > 1 || conflict) {
       conflicts.push({
         ...q,
@@ -157,7 +168,7 @@ export function bindDecisions(task: RuntimeTask, revision: number, submitted: Ag
   const remaining = state.pending.filter((q) => !consumed.has(q.id) && !conflicts.some((c) => c.id === q.id));
   const partial =
     answers.length > 0 &&
-    (designForm || state.pending.every((q) => q.origin !== 'harness' && !q.pendingCheckpoint && !q.unresolvedFact));
+    state.pending.every((q) => q.origin !== 'harness' && !q.pendingCheckpoint && !q.unresolvedFact);
   return { answers, answerBases, waiting: conflicts.length || partial ? [...conflicts, ...remaining] : [] };
 }
 

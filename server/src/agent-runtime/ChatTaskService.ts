@@ -1,4 +1,4 @@
-import { bindDecisions, clarificationForm, taskFacts } from './TaskFacts.js';
+import { bindDecisions, clarificationForm, isDesignAnswer, taskFacts } from './TaskFacts.js';
 import { withTaskInference } from '../ai/taskInference.js';
 import {ObjectiveLoop} from './ObjectiveLoop.js';
 import {proposeGraph,type GraphFallback} from '../ai/graphFallback.js';
@@ -54,6 +54,10 @@ export class ChatTaskService {
  }
  private async runCaptured(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void,submitted?:AgentClarificationAnswer[]):Promise<AgentResult>{
   const thread=context.journeyThread;
+  const designSubmission=submitted?.some(isDesignAnswer);
+  if(designSubmission && (!thread || context.materialReturn || context.journeyReturn ||
+     context.agentTaskTurn?.purpose!=='revise' || context.agentTaskTurn.actionId))
+    throw new AgentRuntimeError('Open the current design before answering its questions.',409);
   // Older callers retain their existing contract; the native return controller
   // already owns legacy receipt delivery and must not be replaced by a new turn.
   if(!thread||context.materialReturn||context.journeyReturn)return execute();
@@ -169,7 +173,8 @@ export class ChatTaskService {
        return found;
      };
      effectiveContext[committedChat]!.reads=reads;
-     if(!waiting.length && !navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
+     const designAnswers=currentTurn.answers?.filter(isDesignAnswer);
+     if(!designAnswers?.length && !waiting.length && !navigationOnly && project && scope?.preview && !library?.inventoryAnswer){
        reads.search_corpus=async query=>{
          signal.throwIfAborted();
          const found=await new ChatCorpus(this.ctx,this.root,actor).retrieve({
@@ -252,7 +257,14 @@ export class ChatTaskService {
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     if(waiting.length){
+     if(designAnswers?.length){
+       const prior=taskFacts(current,currentTurn.messageId).draft?.delivery?.result.cllDesign;
+       if(!prior)throw new AgentRuntimeError('The original design is unavailable.',409);
+       emit({type:'status',message:'Recompiling CLL design…'});
+       delete capture.model;
+       const {reviseDesign}=await import('../cll/chat.js');
+       result=await reviseDesign(prior,designAnswers);
+     }else if(waiting.length){
        result=clarificationForm(waiting);
        if(previous?.capture?.workPlan) {
          capture.workPlan=previous.capture.workPlan;

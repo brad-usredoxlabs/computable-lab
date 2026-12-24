@@ -682,6 +682,12 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
             <section className="chat-log-intent-card" aria-label="CLL design draft">
               <strong>Design draft · {message.cllDesign.statement.name}</strong>
               <p>No records or events were created.</p>
+              {!!message.cllDesign.bindings?.length && (
+                <p>
+                  {message.cllDesign.bindings.length === 1 ? '1 answer' : message.cllDesign.bindings.length + ' answers'} bound ·{' '}
+                  {message.cllDesign.decisions.length === 1 ? '1 decision' : message.cllDesign.decisions.length + ' decisions'} open
+                </p>
+              )}
               {!rendersGroupedCard && message.cllDesign.decisions.length > 0 && (
                 <p>Open decisions · {message.cllDesign.decisions.map(d => d.field).join(', ')}</p>
               )}
