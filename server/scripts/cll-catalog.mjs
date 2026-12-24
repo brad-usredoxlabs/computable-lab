@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import Ajv from 'ajv/dist/2020.js';
 import { createCatalog } from '../src/cll/catalog.ts';
+import { creationContracts } from '../src/cll/source.ts';
 import { parseCll } from '../src/cll/index.ts';
 
 const read = (path) => parse(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
@@ -39,7 +40,15 @@ export function loadCatalogSources(load = read) {
     parseCll('DESCRIBE OPERATION ' + id + ';');
   }
   const intentSchemaId = load('schema/workflow/scientist-intent.schema.yaml').$id;
-  return { manifest, schemas, vocabulary, registry, graph, intentSchemaId };
+  return {
+    manifest,
+    schemas,
+    vocabulary,
+    registry,
+    graph,
+    intentSchemaId,
+    creations: creationContracts(manifest, load),
+  };
 }
 
 export function queryPublicCatalog(document) {

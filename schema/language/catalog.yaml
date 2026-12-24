@@ -2,6 +2,29 @@
 # Keys are CLL aliases. Values resolve relative to the schema root.
 version: 1
 provisionalConcepts: [material]
+creation:
+  material:
+    version: 1
+    owner: local-record-creation
+    adapter: local-record-creation
+    lint: lab/material.lint.yaml
+    fields: [name, domain]
+    generated: [id, kind]
+    returning: [id, name, domain]
+    duplicateKeys: [name, domain]
+    physical: false
+    review: biologist
+  equipment:
+    version: 1
+    owner: local-equipment-creation
+    adapter: local-record-creation
+    lint: lab/equipment.lint.yaml
+    fields: [name, manufacturer, model, serialNumber]
+    generated: [id, kind]
+    returning: [id, name, manufacturer, model, serialNumber]
+    duplicateKeys: [manufacturer, model, serialNumber]
+    physical: true
+    review: biologist
 types:
   material: lab/material.schema.yaml
   material_spec: lab/material-spec.schema.yaml

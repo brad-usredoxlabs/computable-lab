@@ -2,11 +2,17 @@ import { useState } from 'react';
 import { request } from '../shared/api/client';
 import { parseReport, ReportView } from './CllInspector';
 
-type Operation = { name: string; required: string[]; fields: Record<string, string> };
+type Operation = {
+  provisional?: boolean;
+  returning?: string[];
+  name: string;
+  required: string[];
+  fields: Record<string, string>;
+};
 type Fields = Record<string, string>;
 type Draft = { report: Awaited<ReturnType<typeof parseReport>>; raw: string };
-type Mode = 'source' | 'form' | 'model';
-const modes = { source: 'CLL source', form: 'Design form', model: 'AI proposal' };
+type Mode = 'source' | 'form' | 'insert' | 'model';
+const modes = { source: 'CLL source', form: 'Design form', insert: 'Insert form', model: 'AI proposal' };
 const supplied = (values: Fields) => Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
 function save(text: string, file: string) {
   const link = document.createElement('a');
@@ -22,6 +28,12 @@ export function CllAuthor() {
   const [source, setSource] = useState('');
   const [prompt, setPrompt] = useState('');
   const [operations, setOperations] = useState<Operation[]>([]);
+  const [creations, setCreations] = useState<Operation[]>([]);
+  const [target, setTarget] = useState('');
+  const [insertFields, setInsertFields] = useState<Fields>({});
+  const [provisional, setProvisional] = useState(false);
+  const [returning, setReturning] = useState<string[]>([]);
+  const [alias, setAlias] = useState('proposal');
   const [operation, setOperation] = useState('');
   const [name, setName] = useState('experiment');
   const [fields, setFields] = useState<Fields>({});
@@ -31,7 +43,9 @@ export function CllAuthor() {
   const [error, setError] = useState('');
   const [answer, setAnswer] = useState('');
   const [choice, setChoice] = useState('');
-  const contract = operations.find((o) => o.name === operation);
+  const inserting = mode === 'insert';
+  const choices = inserting ? creations : operations;
+  const contract = choices.find((o) => o.name === (inserting ? target : operation));
   const decisions =
     draft?.report.diagnostics.filter((d) => d.code === 'CLL_DECISION' || d.code === 'CLL_PRECONDITION') ?? [];
   const decision = decisions[Number(choice)];
@@ -50,10 +64,11 @@ export function CllAuthor() {
   async function change(next: Mode) {
     setMode(next);
     clear();
-    if (next === 'form' && !operations.length) {
+    if ((next === 'insert' && !creations.length) || (next === 'form' && !operations.length)) {
       setBusy(true);
       try {
-        setOperations(await request<Operation[]>('/cll/catalog'));
+        if (next === 'insert') setCreations(await request<Operation[]>('/cll/creation-catalog'));
+        else setOperations(await request<Operation[]>('/cll/catalog'));
       } catch {
         setError('Cannot load the installed operation catalog.');
       } finally {
@@ -68,15 +83,17 @@ export function CllAuthor() {
         ? { source }
         : kind === 'model'
           ? { prompt }
-          : kind === 'form'
-            ? { name, operation, fields: supplied(fields), requirements: requirements.map(supplied) }
-            : {
-                source: draft?.report.source,
-                revision: draft?.report.revision,
-                objective: decision?.objective,
-                slot: decision?.slot,
-                value: answer,
-              };
+          : kind === 'insert'
+            ? { name: alias, target, provisional, fields: supplied(insertFields), returning }
+            : kind === 'form'
+              ? { name, operation, fields: supplied(fields), requirements: requirements.map(supplied) }
+              : {
+                  source: draft?.report.source,
+                  revision: draft?.report.revision,
+                  objective: decision?.objective,
+                  slot: decision?.slot,
+                  value: answer,
+                };
     setBusy(true);
     setError('');
     if (kind !== 'bind') clear();
@@ -188,19 +205,31 @@ export function CllAuthor() {
             <>
               <div className="cll-tools">
                 <label>
-                  Design name <input value={name} onChange={(e) => setName(e.target.value)} />
+                  {inserting ? 'Proposal name' : 'Design name'}{' '}
+                  <input
+                    value={inserting ? alias : name}
+                    onChange={(e) => (inserting ? setAlias : setName)(e.target.value)}
+                  />
                 </label>
                 <label>
-                  Operation{' '}
+                  {inserting ? 'Record type' : 'Operation'}{' '}
                   <select
-                    value={operation}
+                    value={inserting ? target : operation}
                     onChange={(e) => {
+                      if (inserting) {
+                        const selected = creations.find((o) => o.name === e.target.value);
+                        setTarget(e.target.value);
+                        setInsertFields({});
+                        setProvisional(!!selected?.provisional);
+                        setReturning([]);
+                        return;
+                      }
                       setOperation(e.target.value);
                       setFields({});
                     }}
                   >
-                    <option value="">Choose an operation</option>
-                    {operations.map((o) => (
+                    <option value="">{inserting ? 'Choose a record type' : 'Choose an operation'}</option>
+                    {choices.map((o) => (
                       <option key={o.name}>{o.name}</option>
                     ))}
                   </select>
@@ -209,61 +238,121 @@ export function CllAuthor() {
               {contract && (
                 <>
                   <p>
-                    Enter CLL expressions. Use @alias for references, "quotes" for text and ?name for
-                    decisions. Blank fields are omitted.
+                    {inserting ? (
+                      'Plan one record. Use double quotes for text or ?name for decisions. No records will be saved.'
+                    ) : (
+                      <>
+                        Enter CLL expressions. Use @alias for references, "quotes" for text and ?name for
+                        decisions. Blank fields are omitted.
+                      </>
+                    )}
                   </p>
+                  {inserting && (
+                    <>
+                      <label>
+                        <input
+                          type="checkbox"
+                          disabled={!contract.provisional}
+                          checked={provisional}
+                          onChange={(e) => setProvisional(e.target.checked)}
+                        />{' '}
+                        Provisional concept (design only)
+                      </label>
+                      <p>
+                        {provisional
+                          ? 'Requires a design grant.'
+                          : 'Permanent creation requires biologist approval.'}
+                      </p>
+                      <fieldset>
+                        <legend>Return fields</legend>
+                        {contract.returning?.map((field) => (
+                          <label key={field}>
+                            <input
+                              type="checkbox"
+                              checked={returning.includes(field)}
+                              onChange={(e) =>
+                                setReturning(
+                                  e.target.checked
+                                    ? [...returning, field]
+                                    : returning.filter((k) => k !== field),
+                                )
+                              }
+                            />
+                            {field}
+                          </label>
+                        ))}
+                      </fieldset>
+                    </>
+                  )}
                   <div className="cll-fields">
                     {Object.entries(contract.fields).map(([key, type]) => (
                       <label key={key}>
                         {key} {contract.required.includes(key) ? '(required)' : ''}
                         <input
                           placeholder={type}
-                          value={fields[key] ?? ''}
-                          onChange={(e) => setFields({ ...fields, [key]: e.target.value })}
+                          value={(inserting ? insertFields : fields)[key] ?? ''}
+                          onChange={(e) =>
+                            (inserting ? setInsertFields : setFields)({
+                              ...(inserting ? insertFields : fields),
+                              [key]: e.target.value,
+                            })
+                          }
                         />
                       </label>
                     ))}
                   </div>
-                  {requirements.map((req, i) => (
-                    <div key={i} className="cll-fields">
-                      {['each', 'collection', 'predicate', 'at'].map((key) => (
-                        <label key={key}>
-                          {key}
-                          <input
-                            value={req[key] ?? ''}
-                            onChange={(e) =>
-                              setRequirements(
-                                requirements.map((v, j) => (i === j ? { ...v, [key]: e.target.value } : v)),
-                              )
-                            }
-                          />
-                        </label>
+                  {!inserting && (
+                    <>
+                      {requirements.map((req, i) => (
+                        <div key={i} className="cll-fields">
+                          {['each', 'collection', 'predicate', 'at'].map((key) => (
+                            <label key={key}>
+                              {key}
+                              <input
+                                value={req[key] ?? ''}
+                                onChange={(e) =>
+                                  setRequirements(
+                                    requirements.map((v, j) =>
+                                      i === j ? { ...v, [key]: e.target.value } : v,
+                                    ),
+                                  )
+                                }
+                              />
+                            </label>
+                          ))}
+                          <button
+                            onClick={() => {
+                              clear();
+                              setRequirements(requirements.filter((_, j) => i !== j));
+                            }}
+                          >
+                            Remove requirement
+                          </button>
+                        </div>
                       ))}
                       <button
                         onClick={() => {
                           clear();
-                          setRequirements(requirements.filter((_, j) => i !== j));
+                          setRequirements([...requirements, {}]);
                         }}
                       >
-                        Remove requirement
+                        + State requirement
                       </button>
-                    </div>
-                  ))}
-                  <button
-                    onClick={() => {
-                      clear();
-                      setRequirements([...requirements, {}]);
-                    }}
-                  >
-                    + State requirement
-                  </button>
+                    </>
+                  )}
                 </>
               )}
             </>
           )}
           <button
             className="cll-primary"
-            disabled={mode === 'form' ? !operation : !(mode === 'source' ? source : prompt).trim()}
+            disabled={
+              inserting
+                ? !target || !alias.trim() || !Object.keys(supplied(insertFields)).length
+                : mode === 'form'
+                  ? !operation
+                  : !(mode === 'source' ? source : prompt).trim()
+            }
             onClick={() => void submit(mode)}
           >
             {mode === 'model' ? 'Request AI draft' : 'Inspect plan'}
@@ -273,7 +362,7 @@ export function CllAuthor() {
         {error && <p role="alert">{error}</p>}
         {draft && (
           <>
-            <p>Logical plan only · No events applied</p>
+            <p>Logical plan only · No records saved or events applied</p>
             <div className="cll-tools">
               {mode !== 'source' && (
                 <button

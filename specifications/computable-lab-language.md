@@ -637,6 +637,22 @@ The [qualification runner](../server/scripts/cll-qualify.mjs) invokes the histor
 
 Use a clean Git checkout. Failed qualification returns exit 1 with the findings. A changed pinned fixture stops replay before use. The runner has no baseline update option. The regression suite separately tests the runner's accounting, so passing regression tests can coexist with historical incompatibilities. This is an offline comparison. It measures neither live inference nor a private installation's records or execution policy.
 
-## Proposed extensions
+## Single-row record proposals
 
-The [provisional records and CLL change plan](computable-lab-language-insert.md) defines scoped AI authoring, explicit biologist approval of permanent scientific changes, and the rollout of INSERT, UPDATE, RETIRE and RECORD. It does not change the current grammar or authorize writes.
+Use `INSERT INTO` to propose a permanent record for a biologist to review. Use `INSERT PROVISIONAL INTO` to plan a design-local material concept. Both are read-only. The [creation contract](computable-lab-language-insert.md) describes the remaining host checks and future write paths.
+
+```cll
+INSERT PROVISIONAL INTO material (name, domain)
+    VALUES ("Adipocyte-conditioned medium", "media") AS medium RETURNING id, name;
+EXPLAIN PLAN medium;
+```
+
+The installed material inputs are `name` and `domain`. Equipment accepts `name`, `manufacturer`, `model` and `serialNumber` for permanent proposals. Use quoted strings or `?slot` for a decision. Omitting an optional field leaves it absent. Use `AS` to name a proposal before binding or inspecting it in source. Multiple objectives require distinct names. A single unnamed insert can be inspected directly with the CLI. `RETURNING` lists projected fields. The host-generated ID stays pending.
+
+```sh
+./scripts/cll query 'DESCRIBE TYPE material;'
+./scripts/cll explain plan examples/cll/provisional-material.cll
+./scripts/cll explain plan --format json --include-source examples/cll/equipment-proposal.cll
+```
+
+In the console, enter one statement at a time. In the editor, choose **Insert form** or paste the source. A resolved logical proposal has no execution authority. The query command rejects batches containing an insert. The CLI can save a revised source file with `bind` without creating a laboratory record.

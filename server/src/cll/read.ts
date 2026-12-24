@@ -286,7 +286,16 @@ function compile(e: Expression, scope: Scope, snapshot: Snapshot, depth = 0): Ex
   };
 }
 
+export function checkReadDocument(document: Document) {
+  if (document.version !== '0.1')
+    throw new ReadError('CLL_UNSUPPORTED', 'Unsupported CLL AST version.', document.span);
+  const insert = document.statements.find((s) => s.kind === 'insert');
+  if (insert)
+    throw new ReadError('CLL_UNSUPPORTED', 'Use check or explain plan for INSERT proposals.', insert.span);
+}
+
 export function readCll(document: Document, snapshot: Snapshot) {
+  checkReadDocument(document);
   const views = new Map<string, Table>();
   const results = [];
   let work = 0,

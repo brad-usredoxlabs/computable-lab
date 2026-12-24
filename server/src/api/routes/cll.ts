@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { InquiryModel } from '../../knowledge/InquiryRead.js';
-import { author, AuthorError, catalog, installedContext } from '../../cll/author.js';
+import { author, AuthorError, catalog, creationCatalog, installedContext } from '../../cll/author.js';
 import { ResolutionError } from '../../cll/resolve.js';
 import { CllSyntaxError } from '../../cll/index.js';
 
@@ -14,6 +14,7 @@ export function registerCllRoutes(
     if (!contexts.has(fixture)) contexts.set(fixture, installedContext(fixture));
     return contexts.get(fixture)!;
   }
+  app.get('/cll/creation-catalog', async () => creationCatalog(publication(false)));
   app.get('/cll/catalog', async () => catalog(publication(false)));
   app.post('/cll/author', { bodyLimit: 256 * 1024 }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -30,12 +31,10 @@ export function registerCllRoutes(
     } catch (e) {
       if (e instanceof AuthorError) return reply.code(e.status).send({ message: e.message });
       if (e instanceof CllSyntaxError)
-        return reply
-          .code(400)
-          .send({
-            ...e.diagnostic,
-            message: e.diagnostic.line + ':' + e.diagnostic.column + ' ' + e.message,
-          });
+        return reply.code(400).send({
+          ...e.diagnostic,
+          message: e.diagnostic.line + ':' + e.diagnostic.column + ' ' + e.message,
+        });
       if (e instanceof ResolutionError)
         return reply
           .code(e.code === 'CLL_UNAVAILABLE' ? 403 : e.code === 'CLL_STALE' ? 409 : 400)

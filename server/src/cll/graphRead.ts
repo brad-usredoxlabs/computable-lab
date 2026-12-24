@@ -10,7 +10,15 @@ import type {
   QueryValue,
 } from '../graph-query/composableTypes.js';
 import type { Document } from './ast.js';
-import { readCll, ReadError, type Table, type Snapshot, type Scalar, type Value } from './read.js';
+import {
+  checkReadDocument,
+  readCll,
+  ReadError,
+  type Table,
+  type Snapshot,
+  type Scalar,
+  type Value,
+} from './read.js';
 
 export interface GraphPublication {
   project: string;
@@ -27,6 +35,7 @@ export async function readGraphCll(
   publication: GraphPublication,
   execute: (query: ComposableGraphQuery) => Promise<ComposableGraphResult | ComposableQueryError>,
 ) {
+  checkReadDocument(document);
   const proofs = new Map<string, BindingProof>();
   let id = '';
   const tables: Table[] = [],

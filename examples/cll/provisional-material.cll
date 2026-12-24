@@ -1,0 +1,2 @@
+INSERT PROVISIONAL INTO material (name, domain)
+    VALUES ("Adipocyte-conditioned medium", "media") AS medium RETURNING id, name;

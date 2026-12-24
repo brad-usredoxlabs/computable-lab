@@ -1,6 +1,6 @@
 # CLL provisional records and record changes
 
-Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. All new syntax is prospective. Existing CLL commands remain read-only with respect to laboratory records.
+Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning is available. Later write and lifecycle operations are prospective. Existing CLL commands remain read-only with respect to laboratory records.
 
 ## Decision
 
@@ -68,6 +68,8 @@ Ordinary readers, serializers and shared index projections reject restricted env
 Implement the creation contract, grammar and read-only planning detailed below for both `INSERT` and `INSERT PROVISIONAL`. Make the scope and proposed effects visible before changing anything. Keep text import, batch query, inspection, historical replay and model generation free of writes.
 
 **Exit test** — Source and form versions of the material example yield equivalent plans with inference disabled. Attempted metadata injection fails. No record ID is allocated by inspection.
+
+**Phase 3 implementation** — The [catalog](../schema/language/catalog.yaml) publishes permanent proposals for material and equipment and provisional proposals for material. The [resolver](../server/src/cll/resolve.ts) shares typed slots and revision checks with DESIGN. The CLI, console and **Insert form** on `/cll/author` produce logical proposals. The current contracts accept quoted text and named unknowns. Reference columns, numeric columns and explicit defaults are outside these two contracts. The equipment path reports the required physical attestation. Authorization, duplicate search, linked writes and native review remain pending host checks. No identifier is allocated. Model authoring still accepts only DESIGN.
 
 ### 4. Implement the provisional write path
 

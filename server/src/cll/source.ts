@@ -6,11 +6,107 @@ import type * as Resolver from './resolve.js';
 import type * as Parser from './index.js';
 
 type Sources = {
-  manifest: { operations: { verbs: string[] } };
+  manifest: {
+    operations: { verbs: string[] };
+    types?: Record<string, string>;
+    provisionalConcepts?: string[];
+    creation?: Record<string, CreationDeclaration>;
+  };
+  creations?: Map<string, Resolver.CreationContract>;
   vocabulary: {
     verbs: { name: string; args: { name: string; kind: string; domain?: unknown; required?: boolean }[] }[];
   };
 };
+interface CreationDeclaration {
+  version: 1;
+  owner: string;
+  adapter: string;
+  lint: string;
+  fields: string[];
+  generated: string[];
+  returning: string[];
+  duplicateKeys: string[];
+  physical: boolean;
+  review: 'biologist';
+}
+// Project installed capabilities only. A missing or drifted adapter leaves its type read-only.
+export function creationContracts(
+  manifest: Sources['manifest'],
+  load = (path: string) => parse(readFileSync(new URL('../../../' + path, import.meta.url), 'utf8')),
+) {
+  const result = new Map<string, Resolver.CreationContract>();
+  if (!manifest.creation) return result;
+  const owners = load('config/agent/native-creation.yaml').owners;
+  const adapters = load('config/drafting/adapters.yaml').adapters;
+  const policy = load('config/agent/operation-consent.yaml').provisionalRecords;
+  for (const [type, rule] of Object.entries(manifest.creation)) {
+    const path = manifest.types?.[type];
+    if (!path) continue;
+    try {
+      if (!/^[a-z][a-z0-9-]*$/.test(rule.owner)) continue;
+      const component = load('config/agent/components/' + rule.owner + '.yaml');
+      const schema = load('schema/' + path);
+      const lint = load('schema/' + rule.lint);
+      const owner = owners[rule.owner];
+      const native = owner?.kinds?.[type];
+      const adapter = adapters[rule.adapter];
+      const fields = schema.properties;
+      const required: string[] = schema.required.filter((key: string) => !rule.generated.includes(key));
+      if (
+        component.id !== rule.owner ||
+        component.implemented !== true ||
+        component.nativeReviewAdapter !== rule.adapter ||
+        !component.discovery.directCreationKinds.includes(type) ||
+        !Object.values(component.outputs).some((output) => {
+          const declared = output as { recordKind: string; schema: string };
+          return declared.recordKind === type && declared.schema === schema.$id;
+        }) ||
+        !native ||
+        !native.prefix ||
+        !owner.directJourney ||
+        native.schema !== schema.$id ||
+        native.physical !== rule.physical ||
+        fields.kind?.const !== type ||
+        fields.id?.type !== 'string' ||
+        lint.schemaId !== schema.$id ||
+        lint.lintVersion !== 1 ||
+        adapter?.humanReviewedCreate !== true ||
+        !adapter.operations.includes('create-local-record') ||
+        !rule.fields.length ||
+        rule.fields.some((key) => rule.generated.includes(key) || fields[key]?.type !== 'string') ||
+        required.some((key) => !rule.fields.includes(key)) ||
+        rule.duplicateKeys.some((key) => !rule.fields.includes(key)) ||
+        rule.returning.some((key) => ![...rule.fields, ...rule.generated].includes(key))
+      )
+        continue;
+      const provisional =
+        !rule.physical &&
+        !!manifest.provisionalConcepts?.includes(type) &&
+        policy?.[type]?.promotionAdapter === rule.owner &&
+        policy[type].scope === 'design' &&
+        rule.fields.every((key) => policy[type].fields.includes(key));
+      result.set(type, {
+        ...rule,
+        provisional,
+        required,
+        schemaId: schema.$id,
+        journey: owner.directJourney,
+        constraints: Object.fromEntries(
+          rule.fields.map((key) => [
+            key,
+            { choices: fields[key].enum ?? null, minLength: fields[key].minLength ?? 0 },
+          ]),
+        ),
+        contractRevision: digest(JSON.stringify([rule, schema, lint, policy?.[type]])),
+        adapterRevision: digest(JSON.stringify([owner, adapter, component])),
+      });
+    } catch {
+      continue;
+    }
+  }
+  return result;
+}
+
 type Names = Record<string, string>;
 type Rules = {
   operations: Record<string, { types?: Names; constraints?: Names }>;
@@ -114,9 +210,11 @@ export function sourceTools(
       if (split < 1) reject();
       add(mapping.slice(0, split), mapping.slice(split + 1));
     }
+    const creations = sources.creations ?? creationContracts(sources.manifest);
     const revision = digest(
       JSON.stringify([
         declaration,
+        ...creations,
         sources.manifest,
         sources.vocabulary,
         ...references,
@@ -126,6 +224,7 @@ export function sourceTools(
     return {
       revision,
       operations,
+      creations,
       functions,
       references,
       aliases,
@@ -148,7 +247,7 @@ export function sourceTools(
       return value;
     });
     const semanticDigest = digest(canonical);
-    const resolution = resolveCll(ast, context, revision, allowContextOnly);
+    const resolution = resolveCll(ast, context, revision, allowContextOnly, { sourceDigest, semanticDigest });
     return { ...resolution, astVersion: ast.version, sourceDigest, semanticDigest };
   }
 

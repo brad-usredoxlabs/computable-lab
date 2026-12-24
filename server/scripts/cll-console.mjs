@@ -33,7 +33,7 @@ export function completion() {
   const words = [
     ...new Set([
       ...names,
-      ...'SHOW TYPES OPERATIONS DESCRIBE TYPE OPERATION EXPLAIN INTENT PLAN DESIGN USING BIND SELECT FROM WHERE OPEN USE PROJECT UNRESOLVED ASSUMPTIONS FACTS REQUIREMENTS CONFLICTS FOR .load .save .quit .diff .reset .help'.split(
+      ...'INSERT PROVISIONAL INTO VALUES RETURNING SHOW TYPES OPERATIONS DESCRIBE TYPE OPERATION EXPLAIN INTENT PLAN DESIGN USING BIND SELECT FROM WHERE OPEN USE PROJECT UNRESOLVED ASSUMPTIONS FACTS REQUIREMENTS CONFLICTS FOR .load .save .quit .diff .reset .help'.split(
         ' ',
       ),
     ]),
@@ -89,7 +89,7 @@ export async function runConsole(values, { designCommand, queryCommand }) {
     const fixtureFacts =
       values.fixture &&
       ['FACTS', 'ASSUMPTIONS'].includes(s.topic) &&
-      (!source || !parseCll(source).statements.some((x) => x.kind === 'design'));
+      (!source || !parseCll(source).statements.some((x) => x.kind === 'design' || x.kind === 'insert'));
     if (designInspection && !fixtureFacts) {
       if (!source) throw new Error('Load or declare a design first.');
       record(
@@ -128,6 +128,8 @@ export async function runConsole(values, { designCommand, queryCommand }) {
     }
     source = edit?.source ?? next;
     console.log('Draft revision', result.revision);
+    if (s.kind === 'insert')
+      console.log(s.provisional ? 'INSERT PROVISIONAL' : 'INSERT', s.target.name, '· staged only');
     if (s.kind === 'open') console.log(JSON.stringify(result.navigation.at(-1)));
     for (const d of result.diagnostics) console.log(d.code, d.objective + '.' + d.slot, d.reason);
   }

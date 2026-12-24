@@ -59,3 +59,33 @@ it('renders installed fields, checks the plan and invalidates the report on edit
   fireEvent.change(screen.getByLabelText(/labware/), { target: { value: '?other' } });
   await waitFor(() => expect(screen.queryByText('Save report')).toBeNull());
 });
+
+it('stages a material insert from the creation catalog without model or save requests', async () => {
+  api.mockResolvedValueOnce([
+    {
+      name: 'material',
+      fields: { name: 'text', domain: 'media | other' },
+      required: ['name', 'domain'],
+      provisional: true,
+      returning: ['id', 'name'],
+    },
+  ]);
+  render(<CllAuthor />);
+  fireEvent.click(screen.getByText('Insert form'));
+  await screen.findByRole('option', { name: 'material' });
+  fireEvent.change(screen.getByLabelText(/Record type/), { target: { value: 'material' } });
+  fireEvent.change(screen.getByLabelText('name (required)'), { target: { value: '"Example"' } });
+  fireEvent.change(screen.getByLabelText('domain (required)'), { target: { value: '"media"' } });
+  fireEvent.click(screen.getByLabelText('id'));
+  api.mockRejectedValueOnce(new Error('test response'));
+  fireEvent.click(screen.getByText('Inspect plan'));
+  await screen.findByRole('alert');
+  expect(api.mock.calls.map((c) => c[0])).toEqual(['/cll/creation-catalog', '/cll/author']);
+  expect(JSON.parse(String(api.mock.calls[1][1]?.body))).toMatchObject({
+    kind: 'insert',
+    target: 'material',
+    provisional: true,
+    fields: { name: '"Example"', domain: '"media"' },
+    returning: ['id'],
+  });
+});

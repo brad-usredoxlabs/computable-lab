@@ -27,6 +27,7 @@ export interface CatalogSources {
     relations: string[];
     comparisons: Record<string, string[]>;
   };
+  creations?: Map<string, import('./resolve.js').CreationContract>;
   schemas: Record<string, Schema>;
   graph: ComposableCatalog;
   vocabulary: { version: number; verbs: ScientistIntentVerbEntry[] };
@@ -118,11 +119,28 @@ function projectType(
           return typeof dimension === 'string' && units ? [{ dimension, units }] : [];
         })
       : [];
-  const provisional = manifest.provisionalConcepts?.includes(name) &&
-    schema.properties.kind?.const === name && schema.properties.name && schema.properties.domain
-    ? { provisional: { scope: 'design', requiresHostGrant: true } }
-    : {};
-  return { ...provisional, properties, unitsByDimension, relations, graphMapping: node?.id ?? null };
+  const creation = sources.creations?.get(name);
+  const admitted =
+    creation &&
+    creation.schemaId === schema.$id &&
+    [...creation.fields, ...creation.returning].every((key) => allows('field', name + '.' + key));
+  const provisional =
+    admitted &&
+    creation.provisional &&
+    manifest.provisionalConcepts?.includes(name) &&
+    schema.properties.kind?.const === name &&
+    schema.properties.name &&
+    schema.properties.domain
+      ? { provisional: { scope: 'design', requiresHostGrant: true } }
+      : {};
+  return {
+    ...(admitted ? { creation: { ...creation, access: 'not-evaluated' } } : {}),
+    ...provisional,
+    properties,
+    unitsByDimension,
+    relations,
+    graphMapping: node?.id ?? null,
+  };
 }
 
 type Entry = {
@@ -213,6 +231,8 @@ export function createCatalog(sources: CatalogSources, allows: MetadataAccess) {
   }
 
   function query(document: Document) {
+    if (document.version !== '0.1')
+      throw new CatalogError('CLL_UNSUPPORTED', 'Unsupported CLL AST version.', document.span);
     // Validate the entire batch before resolving any requested names.
     const requests = document.statements.map((s, index) => {
       if (s.kind === 'inspect') {

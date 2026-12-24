@@ -129,3 +129,28 @@ describe('CLL authoring', () => {
     await post(read, 403);
   });
 });
+
+it('plans a provisional concept identically from form and source without a model', async () => {
+  const { post, getModel } = harness();
+  const form = {
+    kind: 'insert',
+    provisional: true,
+    target: 'material',
+    name: 'medium',
+    fields: { name: '"Adipocyte-conditioned medium"', domain: '"media"' },
+    returning: ['id', 'name'],
+  };
+  const native = await post(form);
+  const source = await post({ kind: 'source', source: example('provisional-material') });
+  expect(native.results[0].entries.normalized).toEqual(source.results[0].entries.normalized);
+  expect(native.results[0].entries.plan).toMatchObject({
+    action: null,
+    applied: false,
+    target: 'material',
+    operation: 'INSERT PROVISIONAL',
+  });
+  await post({ ...form, authority: 'admin' }, 400);
+  await post({ ...form, fields: { name: '"x"; INSERT INTO equipment(name) VALUES ("x")' } }, 400);
+  await post({ ...form, fields: { ...form.fields, state: '"approved"' } }, 400);
+  expect(getModel).not.toHaveBeenCalled();
+});

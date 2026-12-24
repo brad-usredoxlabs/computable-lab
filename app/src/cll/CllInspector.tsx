@@ -77,6 +77,11 @@ export async function parseReport(text: string) {
     verified,
     proposalModel:
       isRow(value.authoring) && typeof value.authoring.model === 'string' ? value.authoring.model : undefined,
+    insertOnly:
+      value.results.length > 0 &&
+      value.results.every(
+        (r) => isRow(r.entries) && isRow(r.entries.plan) && r.entries.plan.purpose === 'record-proposal',
+      ),
     readyForPreview:
       isRow(value.authoring) &&
       !value.diagnostics.length &&
@@ -136,8 +141,14 @@ export function ReportView({ report }: { report: Report }) {
     <>
       <p>
         {profile} · {report.proposalModel && 'Proposed by ' + report.proposalModel + ' · '}
-        {report.readyForPreview ? 'Logical plan ready for preview' : complete ? 'Complete' : 'Incomplete'} ·
-        Revision <code>{revision}</code>
+        {report.insertOnly
+          ? 'Record proposal · No writes'
+          : report.readyForPreview
+            ? 'Logical plan ready for preview'
+            : complete
+              ? 'Complete'
+              : 'Incomplete'}{' '}
+        · Revision <code>{revision}</code>
       </p>
       {!report.verified && (
         <p role="status">This browser cannot check source digests here. Use HTTPS or localhost to verify.</p>
@@ -188,6 +199,12 @@ export function ReportView({ report }: { report: Report }) {
             return (
               <div key={i}>
                 <h3>{label(r.topic, r.objective) || 'Declaration check'}</h3>
+                {plan.purpose === 'record-proposal' && (
+                  <p>
+                    {label(plan.operation, 'INTO', plan.target)} ·{' '}
+                    {plan.ready ? 'Fields resolved' : 'Needs input'} · Host review pending
+                  </p>
+                )}
                 {Array.isArray(plan.obligations) &&
                   plan.obligations.filter(isRow).map((o, j) => (
                     <button type="button" key={j} disabled={!o.span} onClick={() => select(o.span)}>

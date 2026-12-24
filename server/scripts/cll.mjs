@@ -15,6 +15,7 @@ const usage = `CLL 0.1 — offline authoring
   cll qualify [--format json]
   cll init PATH
   cll fmt [--check | --write] PATH
+  Use INSERT [PROVISIONAL] INTO type (fields) VALUES (expressions) [AS name] [RETURNING fields] for read-only record plans.
   cll check [--syntax-only | --fixture] [--format json] PATH
   cll explain intent|plan [--name DESIGN] [--fixture] PATH
   cll show facts|requirements|assumptions|unresolved|conflicts [--name DESIGN] [--fixture] PATH
@@ -164,6 +165,8 @@ function printCatalog(results) {
       if (!details) continue;
       if (schemaRef) console.log('  ' + schemaRef);
       if (kind === 'type') {
+        if (details.creation)
+          console.log('  INSERT · plan only · access not evaluated ·', details.creation.fields.join(', '));
         if (details.provisional) console.log('  Provisional concept · design only · requires a host grant');
         for (const p of details.properties) {
           const range = p.cardinality.min + '..' + (p.cardinality.max ?? '*');
@@ -228,6 +231,15 @@ function printInspection(result, source) {
   console.log(topic, objective);
   if (topic === 'PLAN') {
     const { plan, artifact } = entries;
+    if (plan.purpose === 'record-proposal') {
+      console.log(plan.operation, 'INTO', plan.target, '· plan only · no record created');
+      for (const item of plan.obligations)
+        console.log(item.field, item.status, JSON.stringify(plan.supplied[item.field]) ?? item.reason);
+      for (const field of plan.returning) console.log('RETURNING', field.name, field.status);
+      console.log('Scope', plan.scope, '· host checks pending', plan.gates.join(', '));
+      console.log('Duplicate check pending', plan.duplicates.keys.join(', '));
+      return;
+    }
     console.log(plan.operation, plan.implementation?.pipeline ?? 'No implementation');
     for (const item of plan.obligations) console.log(item.id, item.status, item.reason ?? '');
     if (artifact) {
@@ -314,7 +326,15 @@ async function designCommand(command, source, values, topic, pinnedContext) {
     const out = results[0];
     const plan = out.entries;
     diagnostics = [...diagnostics, ...planDiagnostics(plan, result.revision)];
-    if (plan.ready && !diagnostics.length && values.fixture) {
+    if (plan.purpose === 'record-proposal') {
+      out.entries = {
+        plan,
+        applied: false,
+        complete: false,
+        code: plan.ready ? 'CLL_PROPOSAL_ONLY' : 'CLL_INCOMPLETE',
+      };
+      if (!plan.ready || diagnostics.length) planExit = 3;
+    } else if (plan.ready && !diagnostics.length && values.fixture) {
       const { fixturePreview } = await import('./cll-preview.mjs');
       out.entries = await fixturePreview(result, out.objective, context);
     } else
@@ -324,7 +344,7 @@ async function designCommand(command, source, values, topic, pinnedContext) {
         complete: false,
         code: plan.ready && !diagnostics.length ? 'CLL_NO_PREVIEW_HOST' : 'CLL_INCOMPLETE',
       };
-    if (!out.entries.complete) {
+    if (plan.purpose !== 'record-proposal' && !out.entries.complete) {
       planExit = 3;
       if (out.entries.code !== 'CLL_INCOMPLETE') {
         const code = out.entries.code;
@@ -348,7 +368,15 @@ async function designCommand(command, source, values, topic, pinnedContext) {
   else if (topic) printInspection(results[0], source);
   else {
     for (const o of result.objectives)
-      console.log(o.objective, 'revision', o.revision, '—', o.design.operation.name);
+      console.log(
+        o.objective,
+        'revision',
+        o.revision,
+        '—',
+        o.design.kind === 'insert'
+          ? (o.design.provisional ? 'INSERT PROVISIONAL INTO ' : 'INSERT INTO ') + o.design.target.name
+          : o.design.operation.name,
+      );
     for (const d of result.diagnostics)
       console.log(d.objective + '.' + d.slot, '(' + d.expected + ')', d.reason, d.next);
     if (result.complete) console.log('Declaration resolved. No plan or effects were generated.');

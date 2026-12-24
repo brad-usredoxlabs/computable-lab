@@ -113,3 +113,27 @@ it('distinguishes regenerated content from transient IDs and detects overrides',
   expect(await checkPreview(a, expected, host)).toBe('CLL_OVERRIDE_CONFLICT');
   expect(diffPreviews(a, b)).toEqual({ conflict: true });
 });
+
+it('keeps insert plans out of graph reads and event compilation', async () => {
+  const { readGraphCll } = await import('./graphRead.js');
+  const { parseCll } = await import('./index.js');
+  const execute = vi.fn();
+  const insert = 'INSERT INTO material(name,domain) VALUES ("Label","media") AS sample;';
+  const compile = vi.spyOn(pipeline, 'compileScientistIntent');
+  const result = await preview(insert);
+  expect(result.complete).toBe(false);
+  expect(compile).not.toHaveBeenCalled();
+  await expect(
+    readGraphCll(
+      parseCll('SELECT x.name FROM material AS x; ' + insert),
+      {
+        project: 'fixture',
+        tables: [{ name: 'material', kind: 'material', fields: { name: 'text' } }],
+        relations: [],
+        units: {},
+      },
+      execute,
+    ),
+  ).rejects.toMatchObject({ code: 'CLL_UNSUPPORTED' });
+  expect(execute).not.toHaveBeenCalled();
+});

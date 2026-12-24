@@ -40,6 +40,15 @@ export type Select = Located<{
 }>;
 export type Statement =
   | Select
+  | Located<{
+      kind: 'insert';
+      provisional: boolean;
+      target: Located<{ name: string }>;
+      columns: Located<{ name: string }>[];
+      values: Expression[];
+      name: string | null;
+      returning: Located<{ name: string }>[];
+    }>
   | Located<
       | { kind: 'use'; project: Reference }
       | { kind: 'open'; surface: string; target: Reference | null }

@@ -1007,3 +1007,164 @@ test('qualification replays the pinned suite twice, separates drift from isolati
   assert.ok(report.matrix.every((r) => !r.execution));
   assert.match(markdown(report), /Capability matrix/);
 });
+
+import { planObjective, resolveCll } from '../src/cll/resolve.ts';
+const insertExample = (file) =>
+  readFileSync(new URL('../../examples/cll/' + file + '.cll', import.meta.url), 'utf8');
+test('one-row insert plans round-trip and bind without committing or compiling events', () => {
+  for (const file of ['provisional-material', 'equipment-proposal']) {
+    const text = insertExample(file);
+    roundtrip(text);
+    const result = resolve(text);
+    const plan = planObjective(result.objectives[0]);
+    assert.equal(plan.ready, true);
+    assert.equal(plan.action, null);
+    assert.equal(plan.applied, false);
+    assert.equal(plan.pins.semanticDigest, result.semanticDigest);
+    assert.equal(plan.returning[0].status, 'pending-host');
+    assert.equal(plan.supplied.id, undefined);
+    assert.equal(plan.gates.includes('physical-attestation'), file === 'equipment-proposal');
+    const report = JSON.parse(
+      run(['explain', 'plan', '--fixture', '--include-source', '--format', 'json', '-'], text).stdout,
+    );
+    assert.deepEqual(report.results[0].entries.plan, plan);
+    assert.equal(report.results[0].entries.applied, false);
+    assert.deepEqual(resolve(report.document.source).objectives, result.objectives);
+  }
+  const equipment = resolve(insertExample('equipment-proposal'));
+  assert.equal(equipment.inspections[0].entries[0].slot, 'serial');
+  assert.equal(equipment.inspections[1].entries.supplied.serialNumber, 'DEMO-001');
+  roundtrip('DESIGN insert USING values WITH provisional = returning;');
+  roundtrip('insert into material(name,domain) values ("µ🔬","other");');
+  assert.throws(() =>
+    resolveCll({ ...parseCll(insertExample('provisional-material')), version: '2' }, ctx, 'test'),
+  );
+});
+test('missing, omitted, explicit and bound insert inputs remain distinct', () => {
+  const source = 'INSERT INTO equipment (model, serialNumber) VALUES ("test", ?serial) AS device;';
+  const draft = resolve(source);
+  assert.deepEqual(draft.diagnostics.map((d) => d.slot).sort(), ['name', 'serial']);
+  assert.equal(planObjective(draft.objectives[0]).ready, false);
+  const edit = bindSource(source, ctx, 'BIND device.name = "Reader";', draft.revision);
+  assert.deepEqual(
+    edit.result.diagnostics.map((d) => d.slot),
+    ['serial'],
+  );
+  assert.throws(() => bindSource(edit.source, ctx, 'BIND device.serial = "abc";', draft.revision), {
+    code: 'CLL_STALE',
+  });
+  assert.throws(() => resolve(source + ' BIND device.serial = 34;'));
+  assert.throws(() =>
+    resolve('INSERT INTO material(name,domain) VALUES (?x,?x) AS m; BIND m.x = "invalid";'),
+  );
+});
+test('insert rejects protected metadata, unsupported shapes, wrong types and unauthorized targets', () => {
+  for (const text of [
+    'INSERT INTO equipment(name,name) VALUES ("n","m");',
+    'INSERT INTO equipment(name) VALUES ("n","m");',
+    'INSERT INTO equipment(name) VALUES ("n"),("m");',
+    'INSERT INTO equipment(name) SELECT a.name FROM a AS a;',
+    'INSERT INTO equipment(name) VALUES (NULL);',
+    'INSERT INTO equipment(name) VALUES (1.200 [mL]);',
+    'INSERT INTO equipment(name) VALUES (@assay_plate);',
+    'INSERT INTO equipment(name) VALUES ("n") RETURNING state;',
+    'INSERT PROVISIONAL INTO equipment(name) VALUES ("n");',
+    'INSERT INTO sample(name) VALUES ("n");',
+    'INSERT INTO material(name,domain) VALUES ("n","missing");',
+    'INSERT INTO material(name) VALUES ("n"); INSERT INTO equipment(name) VALUES ("m");',
+    ...[
+      'provisional',
+      'status',
+      'id',
+      'kind',
+      'expiresAt',
+      'owner',
+      'approval',
+      'evidence',
+      'state',
+      '__proto__',
+    ].map((key) => 'INSERT INTO material(' + key + ') VALUES ("forged");'),
+  ])
+    assert.throws(() => resolve(text), undefined, text);
+  const text = '-- 🔬\nINSERT INTO material (name, status) VALUES ("a","b");';
+  assert.throws(
+    () => resolve(text),
+    (e) => Buffer.from(text).subarray(e.span.start, e.span.end).toString() === 'status',
+  );
+  const mixed = 'SHOW TYPES; ' + insertExample('provisional-material');
+  assert.throws(() => query(catalog, mixed));
+  assert.throws(() => resolve(mixed));
+});
+test('a drifted native adapter makes creation unavailable without hiding the readable type', () => {
+  const changed = loadCatalogSources((path) => {
+    const data = yaml(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
+    if (path === 'config/agent/native-creation.yaml')
+      data.owners['local-record-creation'].kinds.material.physical = true;
+    return data;
+  });
+  assert.ok(!changed.creations.has('material'));
+  assert.ok(changed.schemas.material);
+  assert.throws(() => resolveSource(insertExample('provisional-material'), resolutionContext({}, changed)), {
+    code: 'CLL_UNAVAILABLE',
+  });
+});
+
+test('an installed synthetic type can plan through declarations alone', () => {
+  const schema = 'urn:cll:fixture:label';
+  const sources = loadCatalogSources((path) => {
+    if (path === 'schema/lab/fixture_label.schema.yaml')
+      return {
+        $id: schema,
+        required: ['id', 'kind', 'name'],
+        properties: { id: { type: 'string' }, kind: { const: 'fixture_label' }, name: { type: 'string' } },
+      };
+    if (path === 'schema/lab/fixture_label.lint.yaml') return { lintVersion: 1, schemaId: schema, rules: [] };
+    const data = yaml(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
+    if (path === 'schema/language/catalog.yaml') {
+      data.types.fixture_label = 'lab/fixture_label.schema.yaml';
+      data.creation.fixture_label = {
+        ...data.creation.material,
+        lint: 'lab/fixture_label.lint.yaml',
+        fields: ['name'],
+        returning: ['id'],
+        duplicateKeys: ['name'],
+      };
+    }
+    if (path === 'config/agent/native-creation.yaml')
+      data.owners['local-record-creation'].kinds.fixture_label = {
+        schema,
+        prefix: 'LABEL-',
+        physical: false,
+      };
+    if (path === 'config/agent/components/local-record-creation.yaml') {
+      data.discovery.directCreationKinds.push('fixture_label');
+      data.outputs.fixture_label = { recordKind: 'fixture_label', schema };
+    }
+    return data;
+  });
+  const resolved = resolveSource(
+    'INSERT INTO fixture_label(name) VALUES ("Local") RETURNING id;',
+    resolutionContext({}, sources),
+  );
+  assert.deepEqual(planObjective(resolved.objectives[0]).supplied, { name: 'Local' });
+  assert.throws(() =>
+    resolveSource(
+      'INSERT PROVISIONAL INTO fixture_label(name) VALUES ("Local");',
+      resolutionContext({}, sources),
+    ),
+  );
+});
+test('the insert console stages questions, answers and a plan without a preview host', () => {
+  const input = [
+    'INSERT INTO material(name,domain) VALUES ("Label",?class) AS concept RETURNING id;',
+    'SHOW UNRESOLVED FOR concept;',
+    'BIND concept.class="media";',
+    'EXPLAIN PLAN concept;',
+    '.quit!',
+    '',
+  ].join('\n');
+  const { stdout } = run(['console'], input);
+  assert.match(stdout, /concept.class/);
+  assert.match(stdout, /domain bound "media"/);
+  assert.match(stdout, /RETURNING id pending-host/);
+});

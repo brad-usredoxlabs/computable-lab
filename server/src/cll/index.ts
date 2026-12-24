@@ -49,6 +49,7 @@ type Token = {
   offset: number;
   indent?: number;
   tight?: boolean;
+  separate?: boolean;
 };
 
 // Retain original spelling and trivia for formatting. The parser sees only significant tokens.
@@ -295,8 +296,56 @@ function parse(source: string) {
     }
     return { kind: 'design', name: id, operation, from: input, on, options, requirements, span: span(from) };
   }
+  // These are keywords only inside an insert statement. Existing identifiers stay valid.
+  function word(expected: string, optional = false) {
+    const token = current();
+    if (!is('name') || token.raw.toUpperCase() !== expected) {
+      if (optional) return false;
+      throw new CllSyntaxError(source, token, [expected]);
+    }
+    token.raw = expected;
+    i++;
+    return true;
+  }
+  function insert(from: number): Statement {
+    const provisional = word('PROVISIONAL', true);
+    word('INTO');
+    function column() {
+      const token = take('name');
+      return { name: token.raw, span: token.span };
+    }
+    const target = column();
+    current().separate = true;
+    function fields() {
+      const seen = new Set<string>();
+      return list(() => {
+        const token = current();
+        const field = column();
+        if (seen.has(field.name))
+          throw new CllSyntaxError(source, token, [], 'Duplicate field ' + field.name, 'CLL_DUPLICATE');
+        seen.add(field.name);
+        return field;
+      });
+    }
+    take('(');
+    const columns = fields();
+    take(')');
+    const valuesToken = current();
+    word('VALUES');
+    valuesToken.indent = 4;
+    current().separate = true;
+    take('(');
+    const values = list(expression);
+    if (columns.length !== values.length)
+      throw new CllSyntaxError(source, current(), [], 'Column and value counts differ');
+    take(')');
+    const alias = eat('AS') ? name() : null;
+    const returning = word('RETURNING', true) ? fields() : [];
+    return { kind: 'insert', provisional, target, columns, values, name: alias, returning, span: span(from) };
+  }
   function statement(): Statement {
     const from = start();
+    if (word('INSERT', true)) return insert(from);
     if (is('SELECT')) return select();
     if (is('DESIGN')) return design();
     if (eat('USE')) {
@@ -339,6 +388,7 @@ function parse(source: string) {
       'USE',
       'OPEN',
       'DESIGN',
+      'INSERT',
       'BIND',
       'DEFINE',
       'SELECT',
@@ -396,7 +446,7 @@ export function formatCll(source: string): string {
       prev &&
       ![',', ';', ')', ']', '.'].includes(k) &&
       !['@', '?', '(', '.', '['].includes(p!) &&
-      !(k === '(' && p === 'name') &&
+      !(k === '(' && p === 'name' && !t.separate) &&
       !(prev.tight && k !== '-' && k !== 'comment')
     )
       text += ' ';

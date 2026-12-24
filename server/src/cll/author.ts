@@ -48,6 +48,17 @@ export function catalog(context: Context) {
   }));
 }
 
+export function creationCatalog(context: Context) {
+  return [...(context.creations ?? [])].map(([name, c]) => ({
+    name,
+    required: c.required,
+    fields: Object.fromEntries(
+      c.fields.map((key) => [key, c.constraints[key]?.choices?.join(' | ') ?? 'text']),
+    ),
+    returning: c.returning,
+    provisional: c.provisional,
+  }));
+}
 function object(value: unknown): Row {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new AuthorError('Expected a CLL authoring object.');
@@ -103,6 +114,27 @@ function formSource(row: Row) {
   );
 }
 
+function insertSource(row: Row) {
+  const entries = Object.entries(object(row.fields));
+  const returning = row.returning ?? [];
+  if (!Array.isArray(returning) || !entries.length || typeof row.provisional !== 'boolean')
+    throw new AuthorError('Supply fields and an insert mode.');
+  return (
+    'INSERT ' +
+    (row.provisional ? 'PROVISIONAL ' : '') +
+    'INTO ' +
+    name(row.target) +
+    ' (' +
+    entries.map(([k]) => name(k)).join(', ') +
+    ')\nVALUES (' +
+    entries.map(([, v]) => expression(v)).join(', ') +
+    ')' +
+    (row.name !== undefined ? ' AS ' + name(row.name) : '') +
+    (returning.length ? ' RETURNING ' + returning.map(name).join(', ') : '') +
+    ';'
+  );
+}
+
 async function propose(prompt: string, context: Context, ai: InquiryModel | undefined) {
   if (!ai)
     throw new AuthorError('Inference is unavailable. Source and form authoring remain available.', 503);
@@ -144,7 +176,7 @@ async function propose(prompt: string, context: Context, ai: InquiryModel | unde
 export function normalizedPlan(plan: ReturnType<typeof resolver.planObjective>) {
   return JSON.parse(
     JSON.stringify(plan, (key, v) => {
-      if (key === 'span') return undefined;
+      if (key === 'span' || key === 'sourceDigest' || key === 'semanticDigest') return undefined;
       if (
         Array.isArray(v) &&
         ['inputs', 'references', 'obligations', 'blockers', 'unresolved', 'dependencies'].includes(key)
@@ -167,6 +199,10 @@ export async function author(input: unknown, context: Context, getModel: () => I
     case 'source':
       only(row, [...common, 'source']);
       source = text(row.source);
+      break;
+    case 'insert':
+      only(row, [...common, 'target', 'name', 'provisional', 'fields', 'returning']);
+      source = text(insertSource(row));
       break;
     case 'form':
       only(row, [...common, 'operation', 'name', 'fields', 'requirements']);

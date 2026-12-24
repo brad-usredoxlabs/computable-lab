@@ -6,6 +6,24 @@ additionalProperties: false
 required: [version, types, operations, relations, comparisons]
 properties:
   version: {const: 1}
+  creation:
+    type: object
+    propertyNames: {pattern: '^[a-zA-Z_][a-zA-Z_0-9]*$'}
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [version, owner, adapter, lint, fields, generated, returning, duplicateKeys, physical, review]
+      properties:
+        version: {const: 1}
+        owner: {type: string, minLength: 1}
+        adapter: {type: string, minLength: 1}
+        lint: {type: string, pattern: '^([A-Za-z0-9_-]+/)+[A-Za-z0-9_-]+\.lint\.yaml$'}
+        fields: {$ref: '#/$defs/names'}
+        generated: {const: [id, kind]}
+        returning: {$ref: '#/$defs/names'}
+        duplicateKeys: {$ref: '#/$defs/names'}
+        physical: {type: boolean}
+        review: {const: biologist}
   provisionalConcepts: {const: [material]}
   types:
     type: object

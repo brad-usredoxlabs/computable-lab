@@ -16,7 +16,29 @@ type Contract = {
   required: string[];
   constraints: Map<string, string>;
 };
+type Insert = Extract<Statement, { kind: 'insert' }>;
+export interface CreationContract {
+  version: 1;
+  owner: string;
+  adapter: string;
+  lint: string;
+  fields: string[];
+  generated: string[];
+  returning: string[];
+  duplicateKeys: string[];
+  physical: boolean;
+  review: 'biologist';
+  provisional: boolean;
+  required: string[];
+  schemaId: string;
+  journey: string;
+  constraints: Record<string, { choices: string[] | null; minLength: number }>;
+  contractRevision: string;
+  adapterRevision: string;
+}
+type Pins = { sourceDigest: string; semanticDigest: string };
 export interface ResolutionContext {
+  creations?: Map<string, CreationContract>;
   revision: string;
   operations: Map<string, Contract>;
   functions: Map<string, { args: Map<string, string>; result: string }>;
@@ -82,8 +104,47 @@ function compatible(expected: string, actual: string) {
     (expected === 'reference' && actual === 'labware')
   );
 }
-function objective(design: Design, statement: number, context: ResolutionContext) {
-  const contract = context.operations.get(design.operation.name) ?? unavailable(design.operation);
+function objective(node: Design | Insert, statement: number, context: ResolutionContext, pins?: Pins) {
+  const creation =
+    node.kind === 'insert' ? (context.creations?.get(node.target.name) ?? unavailable(node.target)) : null;
+  if (node.kind === 'insert' && creation) {
+    if (node.provisional && !creation.provisional) unavailable(node.target);
+    for (const field of node.columns)
+      if (!creation.fields.includes(field.name)) invalid(field, 'Undeclared or protected insert field.');
+    for (const field of node.returning)
+      if (!creation.returning.includes(field.name)) invalid(field, 'Field unavailable for RETURNING.');
+  }
+  // Share the typed slot and binding machinery, retaining the original statement in the report.
+  const design: Design =
+    node.kind === 'design'
+      ? node
+      : {
+          kind: 'design',
+          name: node.name ?? String(statement),
+          span: node.span,
+          from: null,
+          on: null,
+          requirements: [],
+          options: [],
+          operation: {
+            kind: 'call',
+            name: node.target.name,
+            span: node.target.span,
+            args: node.columns.map((col, i) => ({
+              kind: 'argument',
+              name: col.name,
+              value: node.values[i]!,
+              span: col.span,
+            })),
+          },
+        };
+  const contract: Contract = creation
+    ? {
+        args: new Map(creation.fields.map((key) => [key, 'text'])),
+        required: creation.required,
+        constraints: new Map(),
+      }
+    : (context.operations.get(design.operation.name) ?? unavailable(design.operation));
   let inspectionCost = 0;
   let authoredBytes = design.span.end - design.span.start;
   const slots = new Map<string, Slot>();
@@ -202,6 +263,18 @@ function objective(design: Design, statement: number, context: ResolutionContext
       issue(e, field, expected, 'Received ' + actual + ' where ' + expected + ' is required.');
     return actual;
   }
+  function checkInput(field: string, value: Expression) {
+    if (!creation || value.kind === 'unknown') return;
+    if (value.kind !== 'string')
+      invalid(value, 'Expected quoted text or a typed decision for ' + field + '.', 'CLL_TYPE');
+    const rule = creation.constraints[field]!;
+    if (
+      !value.value.trim() ||
+      Array.from(value.value).length < rule.minLength ||
+      (rule.choices && !rule.choices.includes(value.value))
+    )
+      invalid(value, 'Invalid value for ' + field + '.', 'CLL_TYPE');
+  }
   const supplied = argumentsByName(design.operation.args, contract.args);
   function add(field: string, value: Expression) {
     if (supplied.has(field)) invalid(value, 'Duplicate argument ' + field, 'CLL_DUPLICATE');
@@ -213,6 +286,7 @@ function objective(design: Design, statement: number, context: ResolutionContext
   for (const [field, value] of supplied) {
     const type = contract.args.get(field) ?? contract.constraints.get(field);
     if (!type) invalid(value, 'Unsupported operation constraint ' + field, 'CLL_UNSUPPORTED');
+    checkInput(field, value);
     expression(value, type, field);
     facts.push({ field, type, value, basis: 'statement', role: 'constraint', span: value.span });
   }
@@ -253,6 +327,11 @@ function objective(design: Design, statement: number, context: ResolutionContext
     }
     const decision = slots.get(s.slot) ?? invalid(s, 'No open slot with that name.');
     if (bindings.has(s.slot)) invalid(s, 'Slot already answered.', 'CLL_DUPLICATE');
+    if (creation) {
+      if (decision.origin === 'contract') checkInput(s.slot, s.value);
+      for (const [field, value] of supplied)
+        if (value.kind === 'unknown' && value.value === s.slot) checkInput(field, s.value);
+    }
     authoredBytes += s.span.end - s.span.start;
     const before = conflicts.length;
     answering = true;
@@ -289,8 +368,16 @@ function objective(design: Design, statement: number, context: ResolutionContext
           code: 'CLL_DECISION',
           severity: 'decision',
           blocks: 'plan',
-          reason: item.origin === 'contract' ? 'Required by operation.' : 'Explicit unknown.',
-          next: 'BIND ' + design.name + '.' + item.name,
+          reason:
+            item.origin === 'contract'
+              ? creation
+                ? 'Required by record schema.'
+                : 'Required by operation.'
+              : 'Explicit unknown.',
+          next:
+            node.name === null
+              ? 'Name this proposal with AS before binding.'
+              : 'BIND ' + design.name + '.' + item.name,
         });
     const obligations = [...contract.required].map((field) => {
       const suppliedValue = supplied.get(field);
@@ -305,7 +392,7 @@ function objective(design: Design, statement: number, context: ResolutionContext
                 ),
           )
         : bindings.has(field);
-      return { field, purpose: 'operation', satisfied };
+      return { field, purpose: creation ? 'record' : 'operation', satisfied };
     });
     const requirements = [
       ...obligations,
@@ -316,7 +403,8 @@ function objective(design: Design, statement: number, context: ResolutionContext
       objective: design.name,
       previewContract: contract.preview ?? null,
       revision: bindings.size + 1,
-      design,
+      design: node,
+      ...(creation ? { creation, pins: { ...pins, context: context.revision } } : {}),
       facts,
       requirements,
       slots: [...slots.values()],
@@ -336,7 +424,12 @@ export function resolveCll(
   context: ResolutionContext,
   revision: string,
   allowContextOnly = false,
+  pins?: Pins,
 ) {
+  if (document.version !== '0.1') invalid(document, 'Unsupported CLL AST version.', 'CLL_UNSUPPORTED');
+  const declarations = document.statements.filter((s) => s.kind === 'design' || s.kind === 'insert');
+  if (declarations.length > 1 && declarations.some((s) => !s.name))
+    invalid(document, 'Use AS to name each insert in a multi-objective document.');
   const designs = new Map<string, ReturnType<typeof objective>>();
   let project: Reference | null = null;
   const navigation = [];
@@ -362,10 +455,13 @@ export function resolveCll(
         navigation.push({ ...s, statement: i, applied: false });
         break;
       }
-      case 'design':
-        if (designs.has(s.name)) invalid(s, 'Duplicate declaration.', 'CLL_DUPLICATE');
-        designs.set(s.name, objective(s, i, context));
+      case 'insert':
+      case 'design': {
+        const key = s.name ?? String(i);
+        if (designs.has(key)) invalid(s, 'Duplicate declaration.', 'CLL_DUPLICATE');
+        designs.set(key, objective(s, i, context, pins));
         break;
+      }
       case 'bind':
         (designs.get(s.declaration) ?? invalid(s, 'Declare the objective before binding.')).bind(s, i);
         break;
@@ -390,7 +486,7 @@ export function resolveCll(
     }
   }
   const objectives = [...designs.values()].map((d) => d.inspect());
-  if (!objectives.length && !allowContextOnly) invalid(document, 'Expected a design declaration.');
+  if (!objectives.length && !allowContextOnly) invalid(document, 'Expected a design or insert declaration.');
   const projectId =
     project?.form === 'key' ? project.value : project ? context.aliases.get(project.value) : context.project;
   const diagnostics = objectives.flatMap((o) =>
@@ -464,8 +560,91 @@ function numeric(value: string) {
   return n > 0 && n <= Number.MAX_SAFE_INTEGER && String(n) === normalized ? n : null;
 }
 
+function planInsert(o: Objective, node: Insert) {
+  const contract = o.creation!;
+  const answers = new Map(o.bindings.map((b) => [b.slot, b.value]));
+  const obligations: Obligation[] = [];
+  const values = new Map<string, string>();
+  const inputs = new Map(node.columns.map((field, i) => [field.name, node.values[i]!]));
+  for (const field of contract.fields) {
+    const authored = inputs.get(field);
+    const value =
+      authored?.kind === 'unknown' ? answers.get(authored.value) : (authored ?? answers.get(field));
+    if (!authored && !contract.required.includes(field)) continue;
+    if (value?.kind === 'string') values.set(field, value.value);
+    obligations.push({
+      id: o.objective + '.field.' + field,
+      field,
+      span: value?.span ?? authored?.span ?? node.target.span,
+      dependencies: [],
+      status: !value ? 'blocked' : value === authored ? 'mapped' : 'bound',
+      ...(!value ? { code: 'CLL_DECISION', reason: 'Value required for ' + field } : {}),
+    });
+  }
+  const blockers = obligations.filter((item) => item.status === 'blocked');
+  const operation = node.provisional ? 'INSERT PROVISIONAL' : 'INSERT';
+  return {
+    version: 1,
+    objective: o.objective,
+    revision: o.revision,
+    purpose: 'record-proposal',
+    operation,
+    target: node.target.name,
+    schemaId: contract.schemaId,
+    scope: node.provisional ? 'design' : 'installation',
+    pins: { ...o.pins, contract: contract.contractRevision, adapter: contract.adapterRevision },
+    supplied: Object.fromEntries(values),
+    defaults: [],
+    generated: contract.generated,
+    projectedEffects: [{ kind: 'create', type: node.target.name, identity: 'pending-host' }],
+    linkedWrites: 'requires-native-review',
+    referenceChecks: [],
+    actor: null,
+    installation: null,
+    returning: node.returning.map(({ name }) => ({
+      name,
+      value: values.get(name) ?? null,
+      status: contract.generated.includes(name)
+        ? 'pending-host'
+        : values.has(name)
+          ? 'proposed'
+          : 'absent-or-unresolved',
+    })),
+    duplicates: { keys: contract.duplicateKeys, status: 'not-checked' },
+    authorization: 'not-evaluated',
+    gates: [
+      node.provisional ? 'authenticated-design-grant' : 'biologist-approval',
+      'scoped-duplicate-check',
+      'native-validation',
+      ...(contract.physical ? ['physical-attestation'] : []),
+    ],
+    adapter: contract.adapter,
+    owner: contract.owner,
+    journey: contract.journey,
+    lint: contract.lint,
+    implementation: null,
+    obligations,
+    blockers,
+    unresolved: o.unresolved,
+    steps: [
+      {
+        operation,
+        inputs: o.facts,
+        references: o.references,
+        requires: o.requirements,
+        output: 'proposed-record',
+      },
+    ],
+    action: null,
+    ready: !blockers.length && !o.unresolved.length,
+    complete: false,
+    applied: false,
+  };
+}
+
 // A logical mapping is not evidence that an event actually carries the field.
 export function planObjective(o: Objective) {
+  if (o.design.kind === 'insert') return planInsert(o, o.design);
   const contract = o.previewContract;
   const operation = o.design.operation.name;
   const action: Record<string, string | number> = { action: operation };
