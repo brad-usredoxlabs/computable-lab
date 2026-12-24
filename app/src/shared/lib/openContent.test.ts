@@ -36,6 +36,7 @@ describe('openInNewTab', () => {
 
     expect(openTab).toHaveBeenCalledTimes(1)
     const [tab, activate, seed] = openTab.mock.calls[0]
+    expect(openTab.mock.calls[0][3]).toBe("fresh")
     expect(activate).toBe(true)
     expect(tab.kind).toBe('run')
     expect(tab.runId).toBe('RUN-1')

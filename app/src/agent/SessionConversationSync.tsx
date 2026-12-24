@@ -19,7 +19,8 @@ export function SessionConversationSync({chat,options,enabled,retained=false}:{c
   const path=tabPath(entry.tab)?.split('?')[0]
   if(!retained&&(!path||(location.pathname!==path&&!location.pathname.startsWith(path+'/'))))return
   const saved=entry.conversation
-  if(retained&&(!saved||saved.endpoint!==options.endpoint||(saved.scope??'')!==(options.scope??'')))return
+  // A departing publisher must not overwrite the new tab's reserved thread.
+  if((retained || entry.initialThreadId) && (!saved || saved.endpoint!==options.endpoint || (saved.scope??'')!==(options.scope??'')))return
   if(seen.current?.tabId!==entry.tab.id)waiting.current=null
   if(saved&&(seen.current?.tabId!==entry.tab.id||seen.current.binding!==saved)&&saved.endpoint===options.endpoint&&(saved.scope??'')===(options.scope??'')) {
    if(saved.threadId!==chat.threadId&&chat.isStreaming)return
@@ -27,7 +28,7 @@ export function SessionConversationSync({chat,options,enabled,retained=false}:{c
    if(saved.threadId!==chat.threadId&&chat.switchThread) {
     waiting.current=saved.threadId
     setThreadTabId(saved.scope,saved.threadId)
-    chat.switchThread(saved.threadId)
+    chat.switchThread(saved.threadId, 'workspace')
     return
    }
   }

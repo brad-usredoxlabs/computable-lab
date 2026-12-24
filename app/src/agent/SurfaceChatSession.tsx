@@ -36,6 +36,8 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   const tabs=useOptionalOpenTabs()
   const entry = tabs?.state.tabs.find(item => item.tab.id === tabs.state.activeTabId)
   const workspaceConversation = entry?.conversation
+  const initialThread = entry?.initialThreadId
+  const workspaceId = entry?.tab.id
   const ready = useSessionReady()
   const routeParams = new URLSearchParams(location.search)
   const requestedOwner = routeParams.get('agentConversation')
@@ -86,12 +88,25 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     return { aiContext: fallback, endpoint: 'browser' }
   })
   const optionsRef = useRef(options)
+  const composerThread = workspaceConversation?.threadId ?? chatBinding?.threadId
+  const lastComposer = useRef(composerThread)
+  const drafts = useRef(new Map<string, string>())
   const [prompt, setPrompt] = useState(() => {
     try { return sessionStorage.getItem('cl.ai-composer-draft') ?? '' } catch { return '' }
   })
   useLayoutEffect(() => {
+    const previous = lastComposer.current
+    if (previous !== composerThread) {
+      lastComposer.current = composerThread
+      if (previous && composerThread) {
+        if (prompt) drafts.current.set(previous, prompt)
+        else drafts.current.delete(previous)
+        setPrompt(drafts.current.get(composerThread) ?? '')
+        return
+      }
+    }
     try { sessionStorage.setItem('cl.ai-composer-draft', prompt) } catch { /* Storage may be unavailable. */ }
-  }, [prompt])
+  }, [prompt, composerThread])
   const updateOptions = useCallback((next: UseAiChatOptions) => { optionsRef.current = next; setOptions(next) }, [])
   useLayoutEffect(()=>{
     if(!chatBinding)return
@@ -116,7 +131,20 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     const previous = optionsRef.current
     // A publisher can seed an unbound tab. Once selected, the conversation
     // belongs to the tab. A foreign editor cannot replace it or receive writes.
-    const selected = chatBinding ?? workspaceConversation ??
+    // New tabs start on the launcher before an editor can supply its scope.
+    // Carry the reserved ID into that editor only while the thread is unused.
+    const chat = runtime.current?.chat
+    const seed = initialThread && workspaceId && !chatBinding && workspaceConversation?.threadId === initialThread &&
+      !workspaceConversation.scope && workspaceConversation.endpoint === 'browser' &&
+      next.endpoint && next.scopeStatus !== 'provisional' && (next.scope || next.endpoint !== 'browser') &&
+      (chat?.threadId !== initialThread || (!chat.isStreaming && !chat.messages.length))
+      ? { tabId: workspaceId, binding: { endpoint: next.endpoint, scope: next.scope, threadId: initialThread } }
+      : undefined
+    if (seed) {
+      setConversation?.(seed.tabId, seed.binding)
+      setThreadTabId(seed.binding.scope, seed.binding.threadId)
+    }
+    const selected = seed?.binding ?? chatBinding ?? workspaceConversation ??
       (next.scopeStatus === 'provisional' || (!next.scope && previous.scope && destination.current !== routeRef.current) ? previous : undefined)
     const foreign = !!selected && (selected.endpoint !== next.endpoint || selected.scope !== next.scope)
     // Some create forms replace the active tab's content without owning a
@@ -146,7 +174,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
         const handler = active.current.options[key] as ((...args: unknown[]) => unknown) | undefined
         return handler?.(...args)
       }])) })
-  }, [updateOptions,chatBinding,workspaceConversation])
+  }, [updateOptions,chatBinding,workspaceConversation,initialThread,workspaceId,setConversation])
   const release = useCallback((owner: symbol) => {
     publishers.current.delete(owner)
     if (active.current?.owner !== owner) return

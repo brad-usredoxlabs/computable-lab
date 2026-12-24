@@ -24,10 +24,13 @@ import {
 import type { BreadcrumbItem, WorkspaceRightPaneMode, WorkspaceTab } from '../../event-editor/workspace/types'
 import { getCurrentUserId } from '../api/base'
 import { decodeWorkspaceParams } from '../session/urlSession'
+import { mintThreadId } from '../api/threadTabIds'
 import type {ConversationBinding} from '../session/conversationBinding'
 import {SESSION_URL_STATE} from '../session/sessionNavigation'
 
 export interface OpenTabState {
+  /** User-created slot, until its first editor takes ownership. */
+  initialThreadId?: string
   conversation?: ConversationBinding
   tab: WorkspaceTab
   activeRightPaneMode: WorkspaceRightPaneMode
@@ -54,7 +57,7 @@ export interface OpenTabsState {
 }
 
 export type OpenTabsAction =
-  | { type: 'open'; tab: WorkspaceTab; activate?: boolean; seedBreadcrumb?: BreadcrumbItem[] }
+  | { type: 'open'; initialThreadId?: string; tab: WorkspaceTab; activate?: boolean; seedBreadcrumb?: BreadcrumbItem[] }
   | { type: 'navigate'; tabId: string; tab: WorkspaceTab; crumb?: BreadcrumbItem }
   /**
    * Browser-model in-place navigation: replace the ACTIVE tab's content with
@@ -150,7 +153,8 @@ export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): O
       const entry = state.tabs.find(t => t.tab.id === action.tabId)
       const before = entry?.conversation, next = action.conversation
       if (!entry || before?.endpoint === next.endpoint && before.scope === next.scope && before.threadId === next.threadId) return state
-      return {...state, tabs: state.tabs.map(t => t === entry ? {...t, conversation: next} : t)}
+      const { initialThreadId: _initial, ...bound } = entry
+      return {...state, tabs: state.tabs.map(t => t === entry ? {...bound, conversation: next} : t)}
     }
     case 'open': {
       const existingIndex = state.tabs.findIndex((t) => t.tab.id === action.tab.id)
@@ -170,6 +174,10 @@ export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): O
         })
       } else {
         const newEntry = newOpenTabState(action.tab, action.seedBreadcrumb)
+        if (action.initialThreadId) {
+          newEntry.initialThreadId = action.initialThreadId
+          newEntry.conversation = { endpoint: 'browser', threadId: action.initialThreadId }
+        }
         nextTabs = [...state.tabs, newEntry]
       }
       if (!shouldActivate) {
@@ -550,7 +558,7 @@ export interface OpenTabsContextValue {
   setProtocolLibrary:(tabId:string,value:import('../../types/protocolLibrary').ProtocolLibraryState)=>void
   setConversation: (tabId: string, conversation: ConversationBinding) => void
   state: OpenTabsState
-  openTab: (tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[]) => void
+  openTab: (tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[], conversation?: 'fresh') => void
   /** Browser-model in-place navigation: replace the ACTIVE tab's content. */
   navigateActiveTab: (tab: WorkspaceTab, crumb?: BreadcrumbItem) => void
   navigateTab: (tabId: string, tab: WorkspaceTab, crumb?: BreadcrumbItem) => void
@@ -648,8 +656,8 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
   }, [state, resolvedUserId])
 
   // Stable dispatch callbacks (memoized once, independent of `state`).
-  const openTab = useCallback((tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[]) => {
-    dispatch({ type: 'open', tab, ...(activate !== undefined ? { activate } : {}), ...(seedBreadcrumb ? { seedBreadcrumb } : {}) })
+  const openTab = useCallback((tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[], conversation?: 'fresh') => {
+    dispatch({ type: 'open', tab, ...(conversation === 'fresh' ? {initialThreadId: mintThreadId()} : {}), ...(activate !== undefined ? { activate } : {}), ...(seedBreadcrumb ? { seedBreadcrumb } : {}) })
   }, [])
   const navigateTab = useCallback((tabId: string, tab: WorkspaceTab, crumb?: BreadcrumbItem) => {
     dispatch({ type: 'navigate', tabId, tab, ...(crumb ? { crumb } : {}) })

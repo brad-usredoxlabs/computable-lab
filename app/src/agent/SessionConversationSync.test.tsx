@@ -1,7 +1,8 @@
-import {act,cleanup,render} from '@testing-library/react'
+import {act,cleanup,fireEvent,render,screen} from '@testing-library/react'
 import {afterEach,expect,it,vi} from 'vitest'
 import {MemoryRouter} from 'react-router-dom'
 import {OpenTabsProvider,useOpenTabs,type OpenTabsContextValue} from '../shared/shell/OpenTabsContext'
+import {WorkspaceTabStrip} from '../shared/shell/WorkspaceTabStrip'
 import {SessionConversationSync} from './SessionConversationSync'
 import type {UseAiChatReturn} from '../shared/hooks/useAiChat'
 
@@ -15,7 +16,7 @@ function seed(){window.localStorage.setItem('cl-open-tabs',JSON.stringify({tabs:
 
 it('restores a remotely selected thread through the existing chat switch and tab map',()=>{
  seed();const switchThread=vi.fn();mount({threadId:'local-thread',switchThread,isStreaming:false} as unknown as UseAiChatReturn)
- expect(switchThread).toHaveBeenCalledWith('remote-thread')
+ expect(switchThread).toHaveBeenCalledWith('remote-thread', 'workspace')
  expect(window.sessionStorage.getItem('cl.ai-thread-tab-ids')).toContain('remote-thread')
  expect(tabs.state.tabs[0]!.conversation?.threadId).toBe('remote-thread')
 })
@@ -30,11 +31,30 @@ it('persists a deliberate local thread change after the remote binding has settl
 })
 it('restores the retained conversation on a page without the original editor',()=>{
  seed();const switchThread=vi.fn();mount({threadId:'local-thread',switchThread,isStreaming:false} as unknown as UseAiChatReturn,true)
- expect(switchThread).toHaveBeenCalledWith('remote-thread')
+ expect(switchThread).toHaveBeenCalledWith('remote-thread', 'workspace')
 })
 it('publishes a newly selected local thread while its response is still streaming',()=>{
  seed();const chat={threadId:'remote-thread',switchThread:vi.fn(),isStreaming:false} as unknown as UseAiChatReturn
  const view=mount(chat)
  act(()=>view.rerender(<OpenTabsProvider><MemoryRouter initialEntries={['/runs/RUN-1']}><Probe chat={{...chat,threadId:'streaming-thread',isStreaming:true}}/></MemoryRouter></OpenTabsProvider>))
  expect(tabs.state.tabs[0]!.conversation?.threadId).toBe('streaming-thread')
+})
+
+it('reserves a distinct blank thread for each explicit tab and keeps it on re-registration', () => {
+  seed()
+  const chat = {threadId:'remote-thread', switchThread:vi.fn(), isStreaming:false} as unknown as UseAiChatReturn
+  render(<OpenTabsProvider><MemoryRouter initialEntries={['/runs/RUN-1']}>
+    <WorkspaceTabStrip /><Probe chat={chat} />
+  </MemoryRouter></OpenTabsProvider>)
+  fireEvent.click(screen.getByTestId('workspace-tab-add'))
+  const launcher = tabs.state.tabs[1]!.tab
+  const first = tabs.state.tabs[1]!.conversation!
+  expect(first.endpoint).toBe('browser')
+  expect(first.threadId).toBeTruthy()
+  expect(first.threadId).not.toBe(conversation.threadId)
+  act(() => tabs.openTab({...launcher,id:'new-b'}, true, undefined, 'fresh'))
+  expect(tabs.state.tabs[2]!.conversation?.threadId).not.toBe(first.threadId)
+  act(() => tabs.openTab(launcher))
+  expect(tabs.state.tabs[1]!.conversation).toEqual(first)
+  expect(tabs.state.tabs[0]!.conversation).toEqual(conversation)
 })

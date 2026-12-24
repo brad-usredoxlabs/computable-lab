@@ -45,7 +45,7 @@ export function WorkspaceTabStrip() {
 
   const handleAddTab = () => {
     const tab: WorkspaceTab = { id: splashTabId(), kind: 'splash', title: 'New Tab' }
-    openTab(tab, true)
+    openTab(tab, true, undefined, 'fresh')
     navigateTab('/splash')
   }
 

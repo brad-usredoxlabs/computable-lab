@@ -427,7 +427,7 @@ export interface UseAiChatReturn {
    * the old thread's messages and the stale persisted ids re-post them into
    * the new thread (reviewer bait #11). Absent without an `endpoint`.
    */
-  switchThread?: (threadId: string) => void
+  switchThread?: (threadId: string, source?: 'workspace') => void
   /**
    * Mint a FRESH thread for the current scope ("New thread"). Same reset
    * semantics as `switchThread`. Absent without an `endpoint`.
@@ -1149,12 +1149,11 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
   }, [])
 
   const switchThread = useCallback(
-    (id: string) => {
+    (id: string, source?: 'workspace') => {
       if (!endpoint) return
-      // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: this activation is a
-      // USER-initiated selection — if its read resolves EMPTY, the pane
-      // shows the named reason (it is NOT a fresh-mint new conversation).
-      userSwitchRef.current = true
+      // A listed thread should have messages. Report an empty read for that picker.
+      // An unused workspace can legitimately have an empty transcript.
+      userSwitchRef.current = source !== 'workspace'
       resetChatState()
       // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: the scope's PROVISIONAL hold
       // makes the lazy-mint / hydration / sync effects RETURN EARLY (C-2).
