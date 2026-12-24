@@ -349,6 +349,7 @@ export async function qualify({ disposable = false } = {}) {
 
 export function markdown(r) {
   const s = r.summary;
+  const command = './scripts/cll qualify' + (r.inserts.profile === 'disposable' ? ' --disposable' : '');
   const lines = [
     '# CLL migration and qualification',
     '',
@@ -509,7 +510,7 @@ export function markdown(r) {
         ' | no |',
     ),
     '',
-    'Reproduce with `./scripts/cll qualify` or `./scripts/cll qualify --format json` from a clean checkout. Timings vary. Exit 1 signals failed qualification checks.',
+    'Reproduce with `' + command + '` or `' + command + ' --format json` from a clean checkout. Timings vary. Exit 1 signals failed qualification checks.',
   ];
   return lines.join('\n');
 }

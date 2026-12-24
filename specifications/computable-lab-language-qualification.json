@@ -7,7 +7,7 @@
       "version": 1,
       "runtime": "v26.13.1",
       "revision": {
-        "commit": "914f5ef9339d82142cac92b6bd0767dab8466f3d",
+        "commit": "5b4ae3967c0f4429abf4842988ecb9f33b405c74",
         "dirty": false
       },
       "historicalBase": "c74c5214",
@@ -30,7 +30,7 @@
           "installed": "b91ef3b4e5e30e619e5fa7b44daa5d2be1f45c8b7bfaad0a4c169f2ad1bd8536"
         }
       ],
-      "context": "ff7ba7a10ec8f04a830dbe54c8019e7fba3701e796a5044c78ba27eba164770c",
+      "context": "c5c85e9b4d2a05802f18991311be4750806d6c8321bbe4170e6ad42d7e1bf84f",
       "filesChecked": 37,
       "historical": [
         {
@@ -39,7 +39,7 @@
           "match": true,
           "isolated": true,
           "status": 200,
-          "ms": 64.036,
+          "ms": 202.496,
           "digest": "46e48f42693af70067723febeb5425279b1ade09990c8dccac0aae741d7e9ffa",
           "unchanged": true,
           "writes": 0,
@@ -52,7 +52,7 @@
           "match": true,
           "isolated": true,
           "status": 200,
-          "ms": 42.04,
+          "ms": 80.23,
           "digest": "c5a08a0797142b2c05ebda39e4f60b19eb3079bb6d8b3838c0c8c0773405b10f",
           "unchanged": true,
           "writes": 0,
@@ -65,7 +65,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 40.127,
+          "ms": 80.176,
           "digest": "2e9f3744d69ac9a4146f31b5662a8eb89d3c2a32879b9c98a341370facc48325",
           "unchanged": true,
           "writes": 0,
@@ -82,7 +82,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 42.431,
+          "ms": 83.331,
           "digest": "4090cc03db96f1631f82bd865f4d39a1ed634a88b0c6fc82d803023763b7f6ca",
           "unchanged": true,
           "writes": 0,
@@ -99,7 +99,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 42.648,
+          "ms": 87.079,
           "digest": "43157238d166dfb3f7e5687292b1cd5a156f467e2f8e492a9296f1abeb8ad5d3",
           "unchanged": true,
           "writes": 0,
@@ -118,7 +118,7 @@
           "match": true,
           "isolated": true,
           "status": 422,
-          "ms": 36.855,
+          "ms": 70.974,
           "digest": "6759b9013dbf77dd4206325dd241d302803cae0c046c3a5708c86cf0c55e90a9",
           "unchanged": true,
           "writes": 0,
@@ -133,7 +133,7 @@
           "match": true,
           "isolated": true,
           "status": 200,
-          "ms": 41.017,
+          "ms": 72.583,
           "digest": "ee25a446d04af9be3d4d2a0baa4ef5a3e6148bc52dac2e36f5405c25a065e72f",
           "unchanged": true,
           "writes": 0,
@@ -146,7 +146,7 @@
           "match": true,
           "isolated": true,
           "status": 422,
-          "ms": 42.717,
+          "ms": 68.839,
           "digest": "677ee69117a98519cb406a3217e6834e56f49f3777f73329b094f0fa07ad2166",
           "unchanged": true,
           "writes": 0,
@@ -161,7 +161,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 43.802,
+          "ms": 70.15,
           "digest": "ce77bf4ce9ed70722abaf4e3ac274b5ce59e3bd095830552b8130dd5c540f038",
           "unchanged": true,
           "writes": 0,
@@ -178,7 +178,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 42.825,
+          "ms": 98.443,
           "digest": "209d8d1124e15baccb82cee2e730490f35788db27f3bb9a12399aa9b03ca7432",
           "unchanged": true,
           "writes": 0,
@@ -202,7 +202,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 48.496,
+          "ms": 99.727,
           "digest": "b0790489778c47abce4fdf311beeb075c66f6a8d1f8f71103999810c429fd9de",
           "unchanged": true,
           "writes": 0,
@@ -226,7 +226,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 52.814,
+          "ms": 198.048,
           "digest": "013860608dc6e00f09008cb4f4479d095f7605ea038321ddc629021d8aa24883",
           "unchanged": true,
           "writes": 0,
@@ -248,7 +248,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 41.157,
+          "ms": 130.295,
           "digest": "15c60df191f28a6aac86df9844204aa82977c199bdc44788b225945664e6e8e7",
           "unchanged": true,
           "writes": 0,
@@ -269,7 +269,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 44.537,
+          "ms": 102.638,
           "digest": "df5b3d5ecf72b4d896b716f86245f87c296e1b78edf0c7f738056a92a1524a5d",
           "unchanged": true,
           "writes": 0,
@@ -292,7 +292,7 @@
           "match": false,
           "isolated": true,
           "status": 422,
-          "ms": 40.938,
+          "ms": 92.985,
           "digest": "2a48118dadce301bea73bf0f5422954438f4aab617d5cd24de8d49f6579030df",
           "unchanged": true,
           "writes": 0,
@@ -329,7 +329,7 @@
             "add_material.material",
             "add_material.targetWells"
           ],
-          "ms": 24.502
+          "ms": 47.171
         },
         {
           "id": "shorthand-ambiguous-material.yaml",
@@ -351,7 +351,7 @@
             "add_material.material",
             "add_material.targetWells"
           ],
-          "ms": 0.999
+          "ms": 1.8
         },
         {
           "id": "shorthand-deck-plate1.yaml",
@@ -373,7 +373,7 @@
             "add_material.targetWells",
             "add_material.labware"
           ],
-          "ms": 0.809
+          "ms": 1.578
         },
         {
           "id": "golden.intent-to-graph.transfer-read",
@@ -395,7 +395,7 @@
             "transfer.target",
             "read.labware"
           ],
-          "ms": 1.233
+          "ms": 2.32
         },
         {
           "id": "golden.intent-to-graph.labware-hint-regression",
@@ -416,7 +416,7 @@
             "transfer.targetHint",
             "transfer.volumeUl"
           ],
-          "ms": 0.338
+          "ms": 0.795
         },
         {
           "id": "golden.intent-to-clarification.ambiguous-material",
@@ -436,7 +436,7 @@
             "transfer.source",
             "transfer.target"
           ],
-          "ms": 0.642
+          "ms": 1.171
         },
         {
           "id": "golden.intent-to-clarification.unknown-local-term",
@@ -456,7 +456,7 @@
             "transfer.source",
             "transfer.target"
           ],
-          "ms": 0.572
+          "ms": 1.082
         },
         {
           "id": "golden.intent-to-clarification.labware-hint-lookup-failure",
@@ -478,7 +478,7 @@
             "transfer.target",
             "add_material.material"
           ],
-          "ms": 0.768
+          "ms": 1.539
         },
         {
           "id": "golden.intent-to-clarification.model-unresolved-passthrough",
@@ -499,7 +499,7 @@
             "transfer.source",
             "transfer.target"
           ],
-          "ms": 0.79
+          "ms": 1.457
         },
         {
           "id": "golden.intent-to-graph.roles-seam",
@@ -520,7 +520,7 @@
             "transfer.target",
             "transfer.targetWells"
           ],
-          "ms": 0.643
+          "ms": 1.058
         },
         {
           "id": "golden.intent-to-clarification.missing-required-address",
@@ -540,7 +540,7 @@
             "aliquot.source",
             "aliquot.target"
           ],
-          "ms": 0.502
+          "ms": 0.911
         },
         {
           "id": "golden.intent-to-clarification.material-level-mismatch",
@@ -560,7 +560,7 @@
             "wash.labware",
             "wash.material"
           ],
-          "ms": 0.585
+          "ms": 0.936
         },
         {
           "id": "golden.intent-to-clarification.unresolvable-mixture-component",
@@ -584,7 +584,7 @@
             "add_material.targetWells",
             "add_material.composition"
           ],
-          "ms": 0.791
+          "ms": 1.402
         },
         {
           "id": "golden.intent-to-clarification.mixfrac-canonical-ambiguous",
@@ -609,7 +609,7 @@
             "add_material.targetWells",
             "add_material.params"
           ],
-          "ms": 0.658
+          "ms": 1.559
         },
         {
           "id": "golden.intent-to-graph.mixfrac-canonical-flat",
@@ -634,7 +634,7 @@
             "add_material.targetWells",
             "add_material.params"
           ],
-          "ms": 14.725
+          "ms": 2.303
         },
         {
           "id": "golden.intent-to-graph.mixfrac-final-volume",
@@ -657,7 +657,7 @@
             "add_material.targetWells",
             "add_material.params"
           ],
-          "ms": 0.471
+          "ms": 1.043
         },
         {
           "id": "golden.intent-to-clarification.mixfrac-on-top",
@@ -682,7 +682,7 @@
             "add_material.targetWells",
             "add_material.params"
           ],
-          "ms": 1.201
+          "ms": 1.074
         },
         {
           "id": "golden.intent-to-graph.cells-rate-per-volume",
@@ -707,7 +707,7 @@
             "add_material.targetWells",
             "add_material.composition"
           ],
-          "ms": 0.63
+          "ms": 1.32
         }
       ],
       "failures": [
@@ -766,6 +766,69 @@
         "preserved": true,
         "isolated": true,
         "blocked": true
+      },
+      "inserts": {
+        "profile": "disposable",
+        "rows": [
+          {
+            "type": "material",
+            "fields": [
+              "name",
+              "domain"
+            ],
+            "revision": "c95c0681dff257bc6836a0709fc44bba2c53e70993002850e62c492323aec77c",
+            "adapter": "7ce823d84ac8a71c31ff294410c592055f1af3e86b922c3a3365692f84e064b3",
+            "exclusions": [
+              "bulk writes",
+              "unattended acceptance"
+            ],
+            "syntax": true,
+            "semantic": true,
+            "planning": true,
+            "review": true,
+            "committed": true,
+            "parity": true
+          },
+          {
+            "type": "equipment",
+            "fields": [
+              "name",
+              "manufacturer",
+              "model",
+              "serialNumber"
+            ],
+            "revision": "d247b9c7177609bf84566a84d32ab23014639f39582af64750c5d75c348f8e59",
+            "adapter": "07f9160c56212c874fba06b5cfcec266d8cbdf4414ad8e39c920bc118064ffdc",
+            "exclusions": [
+              "bulk writes",
+              "unattended acceptance",
+              "provisional writes"
+            ],
+            "syntax": true,
+            "semantic": true,
+            "planning": true,
+            "review": true,
+            "committed": true,
+            "parity": true
+          }
+        ],
+        "counts": {
+          "created": 2,
+          "reused": 2,
+          "expired": 2,
+          "blocked": 3,
+          "promoted": 1,
+          "duplicateRetries": 2,
+          "crossDesignLeaks": 0,
+          "unauthorizedPermanentWrites": 0
+        },
+        "intake": {
+          "registered": 1,
+          "received": 1,
+          "located": 1
+        },
+        "failures": [],
+        "passed": true
       },
       "matrix": [
         {
@@ -1298,8 +1361,8 @@
         "clarifications": 12,
         "ambiguous": 6,
         "isolated": 15,
-        "medianMs": 42.648,
-        "p95Ms": 64.036,
+        "medianMs": 87.079,
+        "p95Ms": 202.496,
         "preserved": 18,
         "actions": 20,
         "fragments": 13,

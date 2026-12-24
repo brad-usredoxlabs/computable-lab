@@ -2,18 +2,31 @@
 
 **Qualification blocked** · 12 failed checks
 
-Runtime commit `914f5ef9339d82142cac92b6bd0767dab8466f3d` · Node v26.13.1
+Runtime commit `5b4ae3967c0f4429abf4842988ecb9f33b405c74` · Node v26.13.1
 
 Historical base `c74c5214` · [Replay manifest](../server/src/compiler/scientistIntent/goldens/MANIFEST.yaml) SHA-256 `4394204ac7a359840b065ad0a1de3c816a100d43b2f6de7551d96cb5f8fc0ae9`
 
-[Suite pins](../server/scripts/cll-qualification.json) SHA-256 `cf3d77b09c16bb291df5dae083d26c749b8fa683dc0e10981d86a7bae4b41391` · Fixture context `ff7ba7a10ec8f04a830dbe54c8019e7fba3701e796a5044c78ba27eba164770c`
+[Suite pins](../server/scripts/cll-qualification.json) SHA-256 `cf3d77b09c16bb291df5dae083d26c749b8fa683dc0e10981d86a7bae4b41391` · Fixture context `c5c85e9b4d2a05802f18991311be4750806d6c8321bbe4170e6ad42d7e1bf84f`
+
+## INSERT qualification · disposable
+
+| Type | Syntax | Semantics | Pure plan | Review | Commit | Parity |
+| --- | --- | --- | --- | --- | --- | --- |
+| material | pass | pass | pass | pass | pass | pass |
+| equipment | pass | pass | pass | pass | pass | pass |
+
+- material · name, domain · excludes bulk writes, unattended acceptance · contract `c95c0681dff257bc6836a0709fc44bba2c53e70993002850e62c492323aec77c` · adapter `7ce823d84ac8a71c31ff294410c592055f1af3e86b922c3a3365692f84e064b3`
+- equipment · name, manufacturer, model, serialNumber · excludes bulk writes, unattended acceptance, provisional writes · contract `d247b9c7177609bf84566a84d32ab23014639f39582af64750c5d75c348f8e59` · adapter `07f9160c56212c874fba06b5cfcec266d8cbdf4414ad8e39c920bc118064ffdc`
+
+Disposable scenarios · created 2 · reused 2 · expired 2 · blocked 3 · promoted 1 · duplicateRetries 2 · crossDesignLeaks 0 · unauthorizedPermanentWrites 0
+Fixture proposals verified for registration, witnessed receipt and location. No intake or batch writes.
 
 ## Results
 
 - 5/15 normalized responses match exactly. 12/15 HTTP statuses match.
 - 12 responses require clarification. 6 include at least one ambiguous noun.
 - 15/15 repeat with identical normalized responses in reverse order, unchanged fixture objects and zero store writes. 37 input hashes checked before and after replay.
-- First pass elapsed time per historical handler call has median 42.648 ms and p95 64.036 ms (nearest rank). This includes the canned model and fixture store. It excludes startup and live inference.
+- First pass elapsed time per historical handler call has median 87.079 ms and p95 202.496 ms (nearest rank). This includes the canned model and fixture store. It excludes startup and live inference.
 - 18/18 migration inputs retain their original source and all action fields. 13/20 actions yield symbolic fragments. 13/67 fields carry literals into fragments. 54 fields remain for review.
 - Screening declaration with inference disabled · revokedReferenceDenied pass · targetBound pass · preserved pass · isolated pass · blocked pass
 
@@ -46,21 +59,21 @@ A 422 is a request for clarification. Exact matching uses the original replay ke
 
 | Case | Expected | Observed | First change | Reasons | Isolated | ms |
 | --- | --- | --- | --- | --- | --- | --- |
-| transfer-read | 200 | 200 | match | — | yes | 64.036 |
-| labware-hint-regression | 200 | 200 | match | — | yes | 42.04 |
-| ambiguous-material | 422 | 422 | $.clarifications.0.journey | ambiguous-noun | yes | 40.127 |
-| unknown-local-term | 422 | 422 | $.clarifications.0.journey | unknown-noun | yes | 42.431 |
-| labware-hint-lookup-failure | 422 | 422 | $.clarifications.2.journey | resolution-lookup-failed, unknown-noun, missing-required-argument | yes | 42.648 |
-| model-unresolved-passthrough | 422 | 422 | match | the scientist did not state how long to incubate | yes | 36.855 |
-| roles-seam | 200 | 200 | match | — | yes | 41.017 |
-| missing-required-address | 422 | 422 | match | missing-required-argument | yes | 42.717 |
-| material-level-mismatch | 422 | 422 | $.clarifications.0.journey | unknown-noun | yes | 43.802 |
-| unresolvable-mixture-component | 422 | 422 | $.clarifications.0.label | ambiguous-noun, unknown-noun, composition-fraction-sum, composition-role-gap | yes | 42.825 |
-| mixfrac-canonical-ambiguous | 422 | 422 | $.clarifications.0.label | ambiguous-noun, unknown-noun, composition-fraction-sum, composition-role-gap | yes | 48.496 |
-| mixfrac-canonical-flat | 200 | 422 | $.outcome | ambiguous-noun, unknown-noun | yes | 52.814 |
-| mixfrac-final-volume | 200 | 422 | $.outcome | unknown-noun | yes | 41.157 |
-| mixfrac-on-top | 422 | 422 | $.clarifications.0.label | ambiguous-noun, unknown-noun, composition-fraction-sum | yes | 44.537 |
-| cells-rate-per-volume | 200 | 422 | $.outcome | ambiguous-noun | yes | 40.938 |
+| transfer-read | 200 | 200 | match | — | yes | 202.496 |
+| labware-hint-regression | 200 | 200 | match | — | yes | 80.23 |
+| ambiguous-material | 422 | 422 | $.clarifications.0.journey | ambiguous-noun | yes | 80.176 |
+| unknown-local-term | 422 | 422 | $.clarifications.0.journey | unknown-noun | yes | 83.331 |
+| labware-hint-lookup-failure | 422 | 422 | $.clarifications.2.journey | resolution-lookup-failed, unknown-noun, missing-required-argument | yes | 87.079 |
+| model-unresolved-passthrough | 422 | 422 | match | the scientist did not state how long to incubate | yes | 70.974 |
+| roles-seam | 200 | 200 | match | — | yes | 72.583 |
+| missing-required-address | 422 | 422 | match | missing-required-argument | yes | 68.839 |
+| material-level-mismatch | 422 | 422 | $.clarifications.0.journey | unknown-noun | yes | 70.15 |
+| unresolvable-mixture-component | 422 | 422 | $.clarifications.0.label | ambiguous-noun, unknown-noun, composition-fraction-sum, composition-role-gap | yes | 98.443 |
+| mixfrac-canonical-ambiguous | 422 | 422 | $.clarifications.0.label | ambiguous-noun, unknown-noun, composition-fraction-sum, composition-role-gap | yes | 99.727 |
+| mixfrac-canonical-flat | 200 | 422 | $.outcome | ambiguous-noun, unknown-noun | yes | 198.048 |
+| mixfrac-final-volume | 200 | 422 | $.outcome | unknown-noun | yes | 130.295 |
+| mixfrac-on-top | 422 | 422 | $.clarifications.0.label | ambiguous-noun, unknown-noun, composition-fraction-sum | yes | 102.638 |
+| cells-rate-per-volume | 200 | 422 | $.outcome | ambiguous-noun | yes | 92.985 |
 
 ## Compatibility gaps
 
@@ -156,4 +169,4 @@ All rows use the pinned fixture context above. Semantic support means a publishe
 | `registry_thaw` | yes | no | no | no |
 | `registry_aliquot` | yes | no | no | no |
 
-Reproduce with `./scripts/cll qualify` or `./scripts/cll qualify --format json` from a clean checkout. Timings vary. Exit 1 signals failed qualification checks.
+Reproduce with `./scripts/cll qualify --disposable` or `./scripts/cll qualify --disposable --format json` from a clean checkout. Timings vary. Exit 1 signals failed qualification checks.
