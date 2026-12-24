@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../types/ai'
 import { apiClient } from '../shared/api/client'
 import { labwareCreationRequest, labwareCreationIds } from './labwareCreation'
+import { appendLiveOutput, clearLiveOutput } from '../shared/ai/liveOutput'
 import { ChatLog } from './ChatLog'
 
 // ChatLog reuses the exported clarificationAnswerPrompt from AiTabPanel, whose
@@ -29,6 +30,30 @@ function setup() {
 }
 
 describe('sequence conversation scrolling', () => {
+  it('keeps the final answer below the live trace and activity when streaming ends', () => {
+    const { rerender, log, grow } = setup()
+    const reply: ChatMessage = {
+      ...message('reply', 'assistant', 'Preparing response…'),
+      streamEvents: [{ type: 'status', message: 'Starting' }, { type: 'status', message: 'Checking' }],
+    }
+    appendLiveOutput(reply.id, 'Trace text')
+    try {
+      rerender(<ChatLog {...props} isStreaming messages={[{ ...reply, isStreaming: true }]} />)
+      const trace = screen.getByText('Trace text')
+      grow()
+      rerender(<ChatLog {...props} messages={[{ ...reply, isStreaming: false, content: 'Final answer' }]} />)
+      const answer = screen.getByText('Final answer')
+      expect(screen.getByText('Trace text')).toBe(trace)
+      for (const detail of [trace, screen.getByText('Activity details')]) {
+        expect(detail.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      }
+      expect(log.scrollTop).toBe(log.scrollHeight)
+    } finally {
+      cleanup()
+      clearLiveOutput()
+    }
+  })
+
   it('keeps the originating user request when an older proposal is reviewed again', () => {
     const proposal={operation:'create_oligo',sequence:{residues:'AATGGCATGACTGAGTCGATG'}}
     const onReview=vi.fn()

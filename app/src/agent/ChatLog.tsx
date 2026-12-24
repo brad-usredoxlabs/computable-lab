@@ -688,6 +688,9 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
             || (rendersGroupedCard && message.content === 'The request is ready for review.')
           return <div key={message.id} className={bubbleClass}>
           <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>
+          {message.role === 'assistant' && <LiveModelOutput id={message.id} streaming={!!message.isStreaming}/>}
+          {message.role === 'assistant' && <PromptInspector id={message.id} />}
+          <ChatActivity events={message.streamEvents}/>
           {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.kind==='historical-capture'?message.sourceCitations[0]!.locator.sourceId:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
           {message.role === 'user' && promptActions?.(message)}
           {message.role === 'assistant' && !message.isStreaming && responseActions?.(message)}
@@ -750,9 +753,6 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
               prints as-is. */}
           {!message.cllDesign && !bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
           {!!message.sourceCitations?.length && <ChatPassages citations={message.sourceCitations} text={message.content}/>}
-          {message.role === 'assistant' && <LiveModelOutput id={message.id} streaming={!!message.isStreaming}/>}
-          {message.role === 'assistant' && <PromptInspector id={message.id} />}
-          <ChatActivity events={message.streamEvents}/>
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}
           {/* L2-SUITE-A-uifix1 F1: exactly ONE clarification arm per message.
