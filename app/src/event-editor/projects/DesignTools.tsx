@@ -16,6 +16,7 @@ export type Observation = {
   draftDeck: {
     messageId: string
     step?: number
+    inspection?: import('../../../../server/src/agent-runtime/plateInspection').PlateInspection
     containers: {
       name: string
       rows: number
@@ -41,7 +42,39 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
   }, [plate, identity, state.loadState, actions.setFocus])
   const step = protocol?.focusedStep?.ordinal
   useLayoutEffect(() => {
-    if (!review.messageId || review.cllDesign) return
+    if (!review.messageId) return
+    if (review.cllDesign) {
+      const inspection = preview.designReferences?.['design-cll']?.inspection
+      if (!inspection?.points.size) return
+      const mixture = plan.mixture
+      const wells = [...inspection.mixtures].map(([well, state]) => ({
+        well,
+        volume_uL: state.volume_uL,
+        materials: state.materials.map((m) => ({
+          name: m.materialRef,
+          role: m.role,
+          volume_uL: m.volumeIsCarrier ? undefined : m.volume_uL,
+          concentration: m.concentrationUnknown || !m.concentration
+            ? null
+            : { value: m.concentration.value, unit: m.concentration.unit },
+        })),
+      }))
+      publish({
+        identity,
+        draftDeck: {
+          messageId: review.messageId,
+          containers: [],
+          inspection: {
+            sourceDigest: review.cllDesign.sourceDigest,
+            sourcePlate: mixture?.plate?.title ?? null,
+            sourceColumn: mixture?.column || null,
+            status: mixture?.status || undefined,
+            wells,
+          },
+        },
+      })
+      return () => publish()
+    }
     const containers = preview.previewPlacements.map(({ labwareId }) => {
       const draft = review.drafts[Number(labwareId.slice('design-'.length))]!
       const rows = Number(draft.rows),
@@ -62,7 +95,7 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
     })
     publish({ identity, draftDeck: { messageId: review.messageId, step, containers } })
     return () => publish()
-  }, [publish, review, identity, preview, focusPlacementId, selection, step])
+  }, [publish, review, identity, preview, focusPlacementId, selection, step, plan.mixture])
   if (review.cllDesign) return (
     <div className="event-editor viewer-toolbar viewer-toolbar--deck design-deck-status">
       <strong>CLL design · Read only</strong>

@@ -238,7 +238,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const requirements=goal && !history?.selection?.through ? settledTurn?.delivery?.result.requirementsReview : undefined
   // Keep the last reviewed layout visible while a revision is compiling.
   const layoutTurn = activeTask && task?.view?.state.binding.threadId === chat?.threadId && !history?.selection?.through
-    ? [activeTask.chatTurn, ...(activeTask.turns ?? [])].reverse().find(turn => turn?.phase === 'responded')
+    ? [activeTask.chatTurn, ...(activeTask.turns ?? [])].reverse().find(turn => turn?.phase === 'responded' && turn.mode !== 'dialogue')
     : undefined
   const design = layoutTurn?.delivery?.result.cllDesign
   const graphDraft=requirements?.graphDraft

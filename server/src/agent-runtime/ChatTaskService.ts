@@ -1,3 +1,4 @@
+import {wellReader} from './inspectWell.js';
 import { bindDecisions, clarificationForm, isDesignAnswer, taskFacts } from './TaskFacts.js';
 import { withTaskInference } from '../ai/taskInference.js';
 import {ObjectiveLoop} from './ObjectiveLoop.js';
@@ -563,7 +564,7 @@ export class ChatTaskService {
          ...(answerTurns.length ? {answerTurns} : {}),
          ...(draftObservation ? {draftObservation} : {}),
          projectId:project.recordId,
-         ...(prior?.delivery?.result.cllDesign ? {priorDesign:prior.delivery.result.cllDesign} : {}),
+         ...(prior?.delivery?.result.cllDesign ? {priorDesign:prior.delivery.result.cllDesign,inspectWell:wellReader(context.draftDeck,prior.messageId,prior.delivery.result.cllDesign)} : {}),
          ...(priorDraft && priorDraft.length <= 16000 ? {priorDraft} : {}),
          ...(preview?{preview:true}:{}),
          ...(currentTurn.scientificIntent?{current:currentTurn.scientificIntent}:{})

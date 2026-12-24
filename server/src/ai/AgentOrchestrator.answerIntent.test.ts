@@ -214,7 +214,7 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
     const chat=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'));
     const binding={endpoint:'browser' as const,scope:id,threadId:'details-design'};
-    const {client}=intentClient({intent:'cll_proposal',cll:'DESIGN draft USING serial_dilution FROM column_of(library("Collection"), ?source_column) ON ?plate WITH factor=?factor, points=?points, targetFormat=?format;'});
+    const {client}=intentClient({intent:'cll_proposal',cll:'DESIGN draft USING serial_dilution FROM column_of(library("Collection"), ?source_column) ON ?plate WITH direction=left_to_right, instrument=pipette(channels=8), factor=?factor, points=?points, volumeUl=?volumeUl, targetFormat=?targetFormat;'});
     const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1});
     const prompt='do a serial dilution ?  \nThe compounds come from a column of the Collection library.';
     const originRoute=page==='ingestion'?'/ingestion':'/project/'+id;
@@ -245,5 +245,47 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     expect(roles).not.toContain('factor');
     expect(roles).not.toContain('points');
     expect(revised.clarificationRequests?.some(q=>q.journey || q.allowCreateLocal)).toBe(false);
+    if(page!=='project-details')return;
+    const next=async(messageId:string)=>{
+      const attached=await chat.attach(actor,binding);
+      return {...context,journeyThread:{...context.journeyThread,messageId},
+        agentTaskTurn:{conversationId:attached.state.conversationId,taskId:attached.state.activeTaskId!,
+          purpose:'revise' as const,expectedRevision:attached.state.revision}};
+    };
+    const remaining={source_column:'2',targetFormat:'96-well',finalWellVolumeUl:'100'};
+    const ready=await chat.run(actor,'Complete the layout','analysis',await next('third'),execute,vi.fn(),
+      revised.clarificationRequests!.map(q=>({requestId:q.id,value:remaining[q.cllDecision!.role as keyof typeof remaining]})));
+    expect(ready.cllDesign?.review.readiness.layout,JSON.stringify(ready.cllDesign?.review.stageBlockers.layout)).toBe(true);
+    const requests:CompletionRequest[]=[];
+    const reader:InferenceClient={complete:vi.fn(),completeStream:async function*(req){
+      requests.push(structuredClone(req));
+      if(requests.length===1){
+        yield {id:'inspection',choices:[{index:0,delta:{role:'assistant',tool_calls:[{
+          index:0,id:'read',type:'function',function:{name:'inspect_well',arguments:'{"well":"C3"}'}
+        }]},finish_reason:'tool_calls'}]};
+      } else yield* intentClient({intent:'answer',text:'C3 contains Example C.'}).client.completeStream(req);
+    }};
+    const inspect=createAgentOrchestrator(reader,{getToolDefinitions:()=>[],executeTool:execute},{model:'test-model'},{maxTurns:1});
+    const question='What is the composition of C3?';
+    const draftDeck={messageId:'third',inspection:{sourceDigest:ready.cllDesign!.sourceDigest,
+      sourcePlate:'Library plate 1',sourceColumn:'2',wells:[{well:'C3',volume_uL:100,
+        materials:[{name:'Example C',concentration:null}]}]}};
+    const answer=await chat.run(actor,question,'analysis',{...await next('fourth'),draftDeck},
+      async(forward,_,ctx)=>inspect.run({prompt:question,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
+    expect(answer.success,answer.error).toBe(true);
+    expect(requests[0]?.tool_choice).toMatchObject({function:{name:'inspect_well'}});
+    expect(requests[1]?.messages.at(-1)).toMatchObject({role:'tool',tool_call_id:'read'});
+    expect(JSON.parse(requests[1]!.messages.at(-1)!.content!)).toMatchObject({
+      status:'calculated_draft',well:'C3',point:3,volume_uL:100,materials:[{name:'Example C',concentration:null}]
+    });
+    expect(execute).not.toHaveBeenCalled();
+    const {wellReader}=await import('../agent-runtime/inspectWell.js');
+    const read=wellReader(draftDeck,'third',ready.cllDesign!)!;
+    expect(read({well:'A9'}).status).toBe('unassigned');
+    expect(read({well:'Z2'}).status).toBe('outside_plate');
+    expect(read({well:'C2'}).status).toBe('composition_pending');
+    expect(read({well:'C3',write:true}).status).toBe('invalid_well');
+    expect(wellReader(draftDeck,'other',ready.cllDesign!)!({well:'C3'}).status).toBe('preview_unavailable');
+
   } finally { await f.close(); }
 },30000);

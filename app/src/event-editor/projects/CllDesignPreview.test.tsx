@@ -8,7 +8,7 @@ import { EventEditorProvider, useEventEditor } from '../EventEditorContext'
 import { FocusModalsProvider } from '../focus/FocusModalsProvider'
 import { DeckViewer } from '../viewer/deck/DeckViewer'
 import { apiClient } from '../../shared/api/client'
-import { DesignToolbar, DesignView, DesignDetails } from './DesignTools'
+import { DesignToolbar, DesignView, DesignDetails, ObserveDesign, type Observation } from './DesignTools'
 import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceContext'
 import { defaultWorkspaceState } from '../workspace/types'
 import { CllDesignPreview } from './CllDesignPreview'
@@ -276,16 +276,17 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
   }
   const save = vi.fn(async () => ({ state: defaultWorkspaceState(study) }))
   const load = async () => ({ state: defaultWorkspaceState(study) })
+  const publish = vi.fn((_value?: Observation) => {})
   const view = (d: CllDesign) => (
     <MemoryRouter initialEntries={['/project/' + study]}>
       <ConversationDraftHost>
         <WorkspaceProvider studyId={study} loadFn={load} saveFn={save} saveDebounceMs={0}>
           <EventEditorProvider>
             <FocusModalsProvider>
-              <Editor />
+              <ObserveDesign.Provider value={publish}><Editor /></ObserveDesign.Provider>
             </FocusModalsProvider>
           </EventEditorProvider>
-          <DraftLayout identity={d.source} study={study} conversationId="chat" taskId="task" cllDesign={d} />
+          <DraftLayout messageId="turn" identity={d.source} study={study} conversationId="chat" taskId="task" cllDesign={d} />
         </WorkspaceProvider>
       </ConversationDraftHost>
     </MemoryRouter>
@@ -307,6 +308,13 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
   expect(screen.getByRole('tooltip')).toHaveTextContent('Other A')
   fireEvent.change(picker, { target: { value: 'doc#1' } })
   expect(screen.getByRole('tooltip')).toHaveTextContent('Example A')
+  const observed = publish.mock.calls.at(-1)?.[0]?.draftDeck
+  expect(observed?.messageId).toBe('turn')
+  const c3 = observed?.inspection?.wells.find(w => w.well === 'C3')
+  expect(c3?.volume_uL).toBeCloseTo(100)
+  const compound = c3?.materials.find(m => m.name === 'Example C')
+  expect(compound?.concentration).toBeNull()
+  expect(compound?.volume_uL).toBeUndefined()
   fireEvent.click(screen.getByText(/DMEM with 10% FBS/))
   const h8 = screen.getByLabelText('Inspect H8')
   fireEvent.mouseEnter(h8)
