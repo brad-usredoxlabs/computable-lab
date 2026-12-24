@@ -8,7 +8,7 @@ import { EventEditorProvider, useEventEditor } from '../EventEditorContext'
 import { FocusModalsProvider } from '../focus/FocusModalsProvider'
 import { DeckViewer } from '../viewer/deck/DeckViewer'
 import { apiClient } from '../../shared/api/client'
-import { DesignToolbar, DesignView } from './DesignTools'
+import { DesignToolbar, DesignView, DesignDetails } from './DesignTools'
 import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceContext'
 import { defaultWorkspaceState } from '../workspace/types'
 import { CllDesignPreview } from './CllDesignPreview'
@@ -200,6 +200,7 @@ function Editor() {
           {JSON.stringify([state.events, state.placements, state.preview])}
         </output>
         <DesignToolbar plan={plan} />
+        {plan.mixture && <DesignDetails plan={plan} />}
         <DesignView plan={plan}>
           <DeckViewer />
         </DesignView>
@@ -233,8 +234,31 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
       ],
     },
   ] as Awaited<ReturnType<typeof apiClient.getPlatforms>>)
+  vi.spyOn(apiClient, 'searchRecordsByKind').mockImplementation(async (_, kind) =>
+    kind === 'vendor-pdf'
+      ? { records: [{ kind, title: 'Cayman map', recordId: 'doc' }], total: 1 }
+      : { records: [], total: 0 },
+  )
+  vi.spyOn(apiClient, 'getRecord').mockResolvedValue({
+    recordId: 'doc',
+    schemaId: 'pdf',
+    payload: {
+      extractedText: [
+        {
+          pageNumber: 1,
+          text:
+            'Natural Products Screening Library\nPlate Well Contents Item Number\n' +
+            ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+              .map((row) => '1 ' + row + '1 Unused\n1 ' + row + '2 Example ' + row + ' 10072')
+              .join('\n'),
+        },
+      ],
+    },
+  })
   const design = snapshot(
-    source.replace('points = ?size', 'points = ?size, medium = material("RPMI"), factor = ?factor') +
+    source
+      .replace('Collection', 'Cayman Natural Compounds Library')
+      .replace('points = ?size', 'points = ?size, medium = material("RPMI"), factor = ?factor') +
       ' BIND draft.factor=10; BIND draft.finalWellVolumeUl=100[uL]; BIND draft.source_column=1; BIND draft.size=8; BIND draft.milestone=milestone("Initial");',
   )
   design.review = {
@@ -270,18 +294,20 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
   const grid = await screen.findByLabelText('Labware focus')
   expect(grid.querySelectorAll('[data-well-id]')).toHaveLength(96)
   expect(grid.querySelectorAll('[data-preview="true"]')).toHaveLength(64)
+  await screen.findAllByText(/Column 1 is unused/)
+  fireEvent.change(screen.getByLabelText('Source column'), { target: { value: '2' } })
+  fireEvent.click(screen.getByText(/DMEM with 10% FBS/))
   const h8 = screen.getByLabelText('Inspect H8')
   fireEvent.mouseEnter(h8)
   expect(screen.getByRole('tooltip')).toHaveTextContent('100.0 µL')
-  expect(screen.getByRole('tooltip')).toHaveTextContent('0.00001%')
-  expect(screen.getByRole('tooltip')).toHaveTextContent('Collection')
-  expect(screen.getByRole('tooltip')).toHaveTextContent('RPMI')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Example H')
+  expect(screen.getByRole('tooltip')).toHaveTextContent('1.026316e-9 mM')
   expect(screen.getByRole('tooltip')).not.toHaveTextContent('30000')
-  fireEvent.mouseEnter(screen.getByLabelText('Inspect A2'))
+  fireEvent.mouseEnter(screen.getByLabelText('Inspect A1'))
   const table = screen.getByRole('table')
-  expect(table).toHaveTextContent('10.0 µL')
-  expect(table).toHaveTextContent('90.0 µL')
-  expect(screen.getByRole('tooltip')).not.toHaveTextContent('Empty')
+  for (const label of ['Example A', 'FBS', 'DMEM', 'DMSO']) expect(table).toHaveTextContent(label)
+  expect(table).not.toHaveTextContent('Lane')
+  expect(table).toHaveTextContent('0.02 mM')
   fireEvent.click(h8)
   expect(h8).toHaveAttribute('data-selected', 'true')
   fireEvent.focus(screen.getByLabelText('Inspect H12'))

@@ -12,7 +12,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { alphaRowLabels } from '../../types/labware'
 import type { AiAgentResult } from '../../types/ai'
 import type { EventEditorPreview } from '../EventEditorContext'
-import { draftPlate } from './cllPlate'
+import { useDraftMixture } from './DraftMixture'
+import { draftPlate, type DraftSource } from './cllPlate'
 import './DraftLayout.css'
 
 type Container = NonNullable<NonNullable<AiAgentResult['requirementsReview']>['containers']>[number]
@@ -162,6 +163,7 @@ type LayoutProps = Omit<Projection, 'cllDesign' | 'containers'> &
 type Review = Projection & { past: Draft[][]; future: Draft[][]; drafts: Draft[] }
 export const designTabId = 'conversation-design'
 export type Deck = {
+  mixture: ReturnType<typeof useDraftMixture>
   review: Review
   undo: () => void
   redo: () => void
@@ -182,7 +184,7 @@ function designPreview({
   containers,
   drafts,
   cllDesign,
-}: Pick<Review, 'containers' | 'drafts' | 'cllDesign'>): EventEditorPreview {
+}: Pick<Review, 'containers' | 'drafts' | 'cllDesign'>, mixture?: DraftSource): EventEditorPreview {
   const preview: EventEditorPreview = {
     previewLabwares: {},
     previewPlacements: [],
@@ -214,7 +216,7 @@ function designPreview({
     return new Set(rowLabels.flatMap((r) => columnLabels.map((c) => r + c)))
   }
   if (cllDesign) {
-    const plate = draftPlate(cllDesign, proposedGrid)
+    const plate = draftPlate(cllDesign, mixture)
     if (plate) {
       addPlate('design-cll', plate.name, plate.rows, plate.columns)
       preview.designReferences!['design-cll'] = plate.reference
@@ -332,6 +334,7 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
     if (path.startsWith('/project/') && path.split('/')[2] !== review.study) return
     show(review)
   }, [attached, review, path, dismiss, show])
+  const mixture = useDraftMixture(attached && open ? review?.cllDesign : undefined, proposedGrid)
   const deck = useMemo(
     () =>
       attached && open && review?.study && path === '/project/' + review.study
@@ -341,11 +344,12 @@ export function ConversationDraftHost({ children }: { children: ReactNode }) {
             redo,
             identity: review.identity,
             study: review.study,
-            preview: designPreview(review),
+            mixture,
+            preview: designPreview(review, mixture),
             dismiss,
           }
         : null,
-    [review, attached, open, path, dismiss, undo, redo],
+    [review, attached, open, path, dismiss, undo, redo, mixture],
   )
   return (
     <DraftControls.Provider value={{ review, attach, edit, show }}>

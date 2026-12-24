@@ -116,7 +116,7 @@ export function CompilerChecks({ design }: { design: CllDesign }) {
   )
 }
 
-export function CllDesignPreview({ design }: { design: CllDesign }) {
+export function CllDesignPreview({ design, children }: { design: CllDesign; children?: React.ReactNode }) {
   const { values, requirements, grid, count } = describe(design, proposedGrid)
   const { name, operation } = design.statement
   const layout = design.review?.readiness?.layout && design.review.layout
@@ -128,6 +128,7 @@ export function CllDesignPreview({ design }: { design: CllDesign }) {
         <h2>{name}</h2>
         Requested layout only. No records, placements or events created.
       </header>
+      {children}
       <CompilerChecks design={design} />
       {layout && (
         <p>

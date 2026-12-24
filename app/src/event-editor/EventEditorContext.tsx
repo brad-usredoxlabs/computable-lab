@@ -69,7 +69,7 @@ export interface EventEditorPreview {
     contents: string[]
     inspection?: {
       points: ReadonlyMap<string, number>
-      mixtures: ReadonlyMap<string, Pick<import('../graph/lib/eventGraph').WellComputedState, 'volume_uL' | 'materials'>>
+      mixtures: ReadonlyMap<string, import('../graph/lib/eventGraph').WellComputedState>
     }
   }>
   previewLabwares: Record<string, Labware>

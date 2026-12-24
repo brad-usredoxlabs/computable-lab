@@ -1,5 +1,7 @@
-import { relativeToFirstPoint } from '../../editor/lib/serialDilutionPlan'
-import type { MaterialEntry, WellComputedState } from '../../graph/lib/eventGraph'
+import { deriveSerialVolumes } from '../../editor/lib/serialDilutionPlan'
+import type { WellComputedState } from '../../graph/lib/eventGraph'
+import { calculateSeries, type Recipe } from './draftComposition'
+import type { SourcePlate } from './draftSources'
 import type { Expression } from '../../../../server/src/cll/ast'
 import type { CllDesign } from '../../types/ai'
 import { alphaRowLabels } from '../../types/labware'
@@ -101,19 +103,16 @@ export function describe(design: CllDesign, proposedGrid: (label: string) => str
   }
 }
 
-// Viewer metadata only. Never synthesize events or measured well contents.
-export function draftPlate(design: CllDesign, proposedGrid: (label: string) => string) {
-  const layout = design.review?.readiness?.layout && design.review.layout
-  if (!layout) return
-  const { rows, columns } = layout
-  if (!validDimensions(rows, columns)) return
-  const resource = design.review?.resources?.[0]
+export function seriesInputs(design: CllDesign, proposedGrid: (label: string) => string) {
+  const layout = design.review?.layout
+  if (
+    !design.review?.readiness?.layout ||
+    !layout ||
+    !('points' in layout) ||
+    design.statement.operation.name !== 'serial_dilution'
+  )
+    return
   const { field } = describe(design, proposedGrid)
-  const name =
-    resource?.status === 'bound' ? resource.inventory.label : design.statement.name.replaceAll('_', ' ')
-  const series = 'points' in layout ? layout : undefined
-  const points = new Map<string, number>()
-  const mixtures = new Map<string, Pick<WellComputedState, 'volume_uL' | 'materials'>>()
   const factor = field('factor')
   const final = field('finalWellVolumeUl')
   const medium = field('medium')
@@ -123,12 +122,42 @@ export function draftPlate(design: CllDesign, proposedGrid: (label: string) => s
   const label = library?.kind === 'call' && library.name === 'library' ? library.args[0]?.value : undefined
   const scale = factor?.kind === 'decimal' ? Number(factor.value) : NaN
   const volume = final?.kind === 'quantity' && final.unit === 'uL' ? Number(final.value) : NaN
-  const canEstimate =
-    design.statement.operation.name === 'serial_dilution' &&
-    Number.isFinite(scale) &&
-    scale > 1 &&
-    Number.isFinite(volume) &&
-    volume > 0
+
+  const transfer =
+    scale > 1 && volume > 0
+      ? deriveSerialVolumes('from_final', scale, undefined, volume).transferVolume_uL
+      : undefined
+  const recipe: Recipe = {
+    medium: diluent?.kind === 'string' ? diluent.value : '',
+    supplement: '',
+    percent: '',
+    solvent: '',
+    vehiclePercent: '',
+    stockMm: '',
+    prefill: volume > 0 ? String(volume) : '',
+    transfer: transfer ? String(transfer) : '',
+  }
+  return {
+    library: label?.kind === 'string' ? label.value : '',
+    column: String(layout.sourceColumn ?? ''),
+    lanes: layout.lanes,
+    recipe,
+  }
+}
+
+export type DraftSource = { plate?: SourcePlate; column: string; recipe: Recipe }
+// Viewer metadata only. Never synthesize events or measured well contents.
+export function draftPlate(design: CllDesign, selection?: DraftSource) {
+  const layout = design.review?.readiness?.layout && design.review.layout
+  if (!layout) return
+  const { rows, columns } = layout
+  if (!validDimensions(rows, columns)) return
+  const resource = design.review?.resources?.[0]
+  const name =
+    resource?.status === 'bound' ? resource.inventory.label : design.statement.name.replaceAll('_', ' ')
+  const series = 'points' in layout ? layout : undefined
+  const points = new Map<string, number>()
+  const mixtures = new Map<string, WellComputedState>()
   if (series) {
     const { lanes, replicates, pointColumns } = series
     if (
@@ -145,19 +174,12 @@ export function draftPlate(design: CllDesign, proposedGrid: (label: string) => s
     )
       return
     alphaRowLabels(lanes * (replicates ?? 1)).forEach((row, i) => {
+      const sourceWell = alphaRowLabels(lanes)[i % lanes] + (selection?.column ?? '')
+      const source = selection?.plate?.wells.get(sourceWell)
+      const states = source && selection ? calculateSeries(selection.recipe, source, series.points) : []
       pointColumns.forEach((col, j) => {
         points.set(row + col, j + 1)
-        if (!canEstimate) return
-        // Relative to the first mixture only. No stock concentration or verified cell count is implied.
-        const share = relativeToFirstPoint(scale, j)
-        if (share <= 0) return
-        const lane = (i % lanes) + 1
-        const origin = label?.kind === 'string' ? label.value : 'Starting mixture'
-        const column = series.sourceColumn ? ' · Col ' + series.sourceColumn : ''
-        const materials: MaterialEntry[] = [component('Lane ' + lane, share, volume, origin + column)]
-        if (j > 0)
-          materials.push(component(diluent?.kind === 'string' ? diluent.value : 'Diluent', 1 - share, volume))
-        mixtures.set(row + col, { volume_uL: volume, materials })
+        if (states[j]) mixtures.set(row + col, states[j])
       })
     })
   }
@@ -165,29 +187,17 @@ export function draftPlate(design: CllDesign, proposedGrid: (label: string) => s
   if (series) contents.push(series.direction === 'right_to_left' ? '← Right to left' : 'Left to right →')
   if (series)
     contents.push(
-      mixtures.size ? 'Calculated relative to point 1 · Stock concentration unknown' : 'Composition pending',
+      mixtures.size
+        ? 'Calculated draft · retained volumes · ' +
+            selection?.plate?.title +
+            ' · column ' +
+            selection?.column
+        : 'Composition pending · Check source and mixture in Design details',
     )
   return {
     rows,
     columns,
     name,
     reference: { contents, wells: new Set(points.keys()), inspection: { points, mixtures } },
-  }
-}
-
-// A design has no event history. Preserve very small shares when the normal
-// volume formatter would round them to zero.
-function component(materialRef: string, share: number, total: number, source?: string): MaterialEntry {
-  const fractionOfMixture = Number((100 * share).toPrecision(8)) + '%'
-  const volume = total * share
-  const role = [volume >= 0.00005 && fractionOfMixture, source].filter(Boolean).join(' · ')
-  return {
-    materialRef,
-    role,
-    sourceEventId: '',
-    concentrationUnknown: true,
-    ...(volume < 0.00005
-      ? { volume_uL: total, volumeIsCarrier: true, fractionOfMixture }
-      : { volume_uL: volume }),
   }
 }

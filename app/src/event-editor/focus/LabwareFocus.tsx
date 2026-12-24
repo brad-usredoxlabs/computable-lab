@@ -178,7 +178,7 @@ export function LabwareFocus() {
     if (mixtures?.size && !state.inspection && !state.preview?.previewEvents.length) {
       const wells = new Map(states.get(labware.labwareId))
       for (const [id, mixture] of mixtures) {
-        if (!wells.has(id)) wells.set(id, { ...getWellState(states, labware.labwareId, id), ...mixture })
+        if (!wells.has(id)) wells.set(id, mixture)
       }
       states.set(labware.labwareId, wells)
     }

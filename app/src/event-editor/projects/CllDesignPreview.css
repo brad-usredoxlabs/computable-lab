@@ -73,3 +73,30 @@
   font-weight: 600;
   border-radius: 2rem;
 }
+.cll-mixture {
+  min-width: 0;
+  margin: 1rem 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.cll-mixture-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+.cll-mixture label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 12px;
+}
+.cll-mixture :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  color: inherit;
+  background: var(--cl-bg);
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}

@@ -167,7 +167,7 @@ export function loadConcentrationDisplayConvention(
  *   never emit exponential notation.
  */
 export function formatLadderedConcentration(
-  concentration: ConcentrationValue | null | undefined,
+  concentration: (ConcentrationValue & {fixedDisplayUnit?:boolean}) | null | undefined,
   convention: ConcentrationDisplayConvention | undefined,
   unknownFlag = false,
 ): string | null {
@@ -179,7 +179,7 @@ export function formatLadderedConcentration(
   if (concentration.value <= 0) {
     return formatComputedConcentration(concentration, unknownFlag)
   }
-  if (!convention) {
+  if (!convention || concentration.fixedDisplayUnit) {
     return formatComputedConcentration(concentration, unknownFlag)
   }
 

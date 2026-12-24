@@ -56,7 +56,7 @@ export interface MaterialEntry {
   /** SH-QA-4: event-level counter density attached to the row carrying the count. */
   counterDensityOrigin?: string
   counterDensity?: ConcentrationValue
-  concentration?: ConcentrationValue
+  concentration?: ConcentrationValue & { fixedDisplayUnit?: boolean }
   concentrationUnknown?: boolean
   count?: number
   sourceEventId: string
@@ -343,7 +343,7 @@ export function parseMixtureFraction(source: string | undefined): string | undef
 }
 
 function createLedgerEntry(
-  event: PlateEvent,
+  event: Pick<PlateEvent, 'eventId'>,
   details: AddMaterialDetails,
   materialLabel: string,
   options?: {
@@ -454,7 +454,8 @@ function mergeLedgerEntry(entries: WellComponentLedgerEntry[], incoming: WellCom
 }
 
 function isMeaningfulComponent(component: WellComponentLedgerEntry): boolean {
-  return component.carrierVolume_uL > 0.001
+  return (component.role === 'solute' && component.carrierVolume_uL > 0)
+    || component.carrierVolume_uL > 0.001
     || (component.canonicalAmountValue || 0) > 0
     || (component.count || 0) > 0
 }
@@ -501,8 +502,9 @@ function deriveMaterialEntry(
   ) {
     const baseVolume = toBaseVolume(totalVolume_uL, descriptor.baseVolume)
     const canonicalPerBaseVolume = baseVolume > 0 ? component.canonicalAmountValue / baseVolume : 0
+    const value = descriptor.fromCanonicalPerBaseVolume(canonicalPerBaseVolume)
     concentration = {
-      value: Number(descriptor.fromCanonicalPerBaseVolume(canonicalPerBaseVolume).toFixed(6)),
+      value: Number(value > 0 && value < 0.01 ? value.toPrecision(7) : value.toFixed(6)),
       unit: component.concentrationUnit!,
       ...(component.concentrationBasis ? { basis: component.concentrationBasis } : {}),
     }
@@ -593,12 +595,13 @@ function syncDerivedMaterials(state: WellComputedState): WellComputedState {
       }
     }
     return group.map(entry=>entry.material)
-  }).filter(material=>material.volume_uL>0.001||typeof material.count==='number')
+  }).filter(material=>material.volume_uL > 0.001 || (material.role === 'solute' && material.volume_uL > 0)
+    || Boolean(material.concentration?.value) || typeof material.count === 'number')
     .sort((a,b)=>materialDisplayPriority(a)-materialDisplayPriority(b)||a.materialRef.localeCompare(b.materialRef))
   return state
 }
 
-function applyAddMaterial(state: WellComputedState, event: PlateEvent, details: AddMaterialDetails): WellComputedState {
+function applyAddMaterial(state: WellComputedState, event: Pick<PlateEvent, 'eventId'>, details: AddMaterialDetails): WellComputedState {
   const newState = cloneWellState(state)
   const volume = details.volume?.value || 0
 
@@ -687,7 +690,7 @@ function splitCurieList(value: string): string[] | null {
   return parts.every((p) => CURIE_PART_RE.test(p)) ? parts : null
 }
 
-function applyTransferSource(state: WellComputedState, event: PlateEvent, details: TransferDetails): WellComputedState {
+function applyTransferSource(state: WellComputedState, event: Pick<PlateEvent, 'eventId'>, details: TransferDetails): WellComputedState {
   const newState = cloneWellState(state)
   const volume = details.volume?.value || 0
 
@@ -715,7 +718,7 @@ function applyTransferSource(state: WellComputedState, event: PlateEvent, detail
 function applyTransferDest(
   state: WellComputedState,
   sourceState: WellComputedState,
-  event: PlateEvent,
+  event: Pick<PlateEvent, 'eventId'>,
   details: TransferDetails,
 ): WellComputedState {
   const newState = cloneWellState(state)
@@ -735,6 +738,25 @@ function applyTransferDest(
   }
 
   return syncDerivedMaterials(newState)
+}
+
+// Read-only composition projection. Use the same ledger as replay, without
+// manufacturing an event history or attaching a preview to the graph.
+export function projectMixture(addition: AddMaterialDetails): WellComputedState {
+  const state = applyAddMaterial(createEmptyWellState(), {eventId: ''}, addition)
+  return {...state, eventHistory: [], lastEventId: null}
+}
+
+export function projectCombinedMixture(
+  receiving: WellComputedState, incoming: WellComputedState, volume_uL: number,
+): WellComputedState {
+  const state = applyTransferDest(receiving, incoming, {eventId: ''}, {volume: {value: volume_uL, unit: 'uL'}})
+  return {...state, eventHistory: [], lastEventId: null}
+}
+
+export function projectRetainedMixture(mixed: WellComputedState, removed_uL: number): WellComputedState {
+  const state = applyTransferSource(mixed, {eventId: ''}, {volume: {value: removed_uL, unit: 'uL'}})
+  return {...state, eventHistory: [], lastEventId: null}
 }
 
 function applyAspiration(state: WellComputedState, event: PlateEvent, details: AspirationDetails): WellComputedState {

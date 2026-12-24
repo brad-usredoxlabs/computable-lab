@@ -288,10 +288,6 @@ export function isSerialDilutionV2CurrentlyCompilable(params: SerialDilutionPara
   })
 }
 
-export function relativeToFirstPoint(dilutionFactor: number, pointIndex: number): number {
-  return Math.pow(1 / dilutionFactor, pointIndex)
-}
-
 export function buildSerialPlan(params: SerialDilutionParamsV2, lane?: SerialDilutionLane): SerialDilutionPlan {
   const serialLane = lane || params.lanes[0]
   const path = serialLane?.path || []
@@ -304,7 +300,7 @@ export function buildSerialPlan(params: SerialDilutionParamsV2, lane?: SerialDil
 
   const rows: SerialDilutionRow[] = path.map((wellId, i) => ({
     wellId,
-    relativeConcentration: relativeToFirstPoint(dilutionFactor, i),
+    relativeConcentration: Math.pow(1 / dilutionFactor, i),
   }))
 
   return {
