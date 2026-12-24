@@ -310,7 +310,10 @@ it('opens restored designs in the editor with inspectable draft wells and no acc
   expect(screen.getByRole('tooltip')).toHaveTextContent('Example A')
   const observed = publish.mock.calls.at(-1)?.[0]?.draftDeck
   expect(observed?.messageId).toBe('turn')
-  const c3 = observed?.inspection?.wells.find(w => w.well === 'C3')
+  const c3 = observed?.inspection?.plates[0]?.wells.find(w => w.well === 'C3')
+  expect(observed?.inspection?.plates[0]?.assignments).toContainEqual({well:'C3',point:3,sourceWell:'C2'})
+  expect(observed?.inspection?.library).toMatchObject({selectedId:'doc#1',column:'2'})
+  expect(observed?.inspection?.library?.maps[0]?.entries).toContainEqual(expect.objectContaining({well:'C2',name:'Example C'}))
   expect(c3?.volume_uL).toBeCloseTo(100)
   const compound = c3?.materials.find(m => m.name === 'Example C')
   expect(compound?.concentration).toBeNull()

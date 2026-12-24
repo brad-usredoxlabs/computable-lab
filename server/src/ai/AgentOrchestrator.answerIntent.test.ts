@@ -268,24 +268,27 @@ it.each(['project-details','ingestion'])('keeps project design decisions across 
     const inspect=createAgentOrchestrator(reader,{getToolDefinitions:()=>[],executeTool:execute},{model:'test-model'},{maxTurns:1});
     const question='What is the composition of C3?';
     const draftDeck={messageId:'third',inspection:{sourceDigest:ready.cllDesign!.sourceDigest,
-      sourcePlate:'Library plate 1',sourceColumn:'2',wells:[{well:'C3',volume_uL:100,
-        materials:[{name:'Example C',concentration:null}]}]}};
+      library:{name:'Collection',selectedId:'map',column:'2',maps:[{id:'map',title:'Library plate 1',
+        entries:[{well:'C2',name:'Example C'}]}]},
+      plates:[{id:'draft',name:'Sample',rows:8,columns:12,assignments:[{well:'C3',point:3,sourceWell:'C2'},{well:'C2'}],
+        wells:[{well:'C3',volume_uL:100,materials:[{name:'Example C',concentration:null}]}]}]}};
     const answer=await chat.run(actor,question,'analysis',{...await next('fourth'),draftDeck},
       async(forward,_,ctx)=>inspect.run({prompt:question,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
     expect(answer.success,answer.error).toBe(true);
-    expect(requests[0]?.tool_choice).toMatchObject({function:{name:'inspect_well'}});
+    expect(requests[0]?.tool_choice).toBe('required');
+    expect(requests[0]?.tools?.map(t=>t.function.name)).toEqual(['agent_intent','list_plates','inspect_plate','inspect_well','inspect_library']);
+    expect(requests[0]?.messages.at(-1)?.content).toContain('Library plate 1');
+    expect(requests[0]?.messages.at(-1)?.content).toContain('Example C');
     expect(requests[1]?.messages.at(-1)).toMatchObject({role:'tool',tool_call_id:'read'});
     expect(JSON.parse(requests[1]!.messages.at(-1)!.content!)).toMatchObject({
       status:'calculated_draft',well:'C3',point:3,volume_uL:100,materials:[{name:'Example C',concentration:null}]
     });
     expect(execute).not.toHaveBeenCalled();
-    const {wellReader}=await import('../agent-runtime/inspectWell.js');
-    const read=wellReader(draftDeck,'third',ready.cllDesign!)!;
-    expect(read({well:'A9'}).status).toBe('unassigned');
-    expect(read({well:'Z2'}).status).toBe('outside_plate');
-    expect(read({well:'C2'}).status).toBe('composition_pending');
-    expect(read({well:'C3',write:true}).status).toBe('invalid_well');
-    expect(wellReader(draftDeck,'other',ready.cllDesign!)!({well:'C3'}).status).toBe('preview_unavailable');
-
+    const {draftInspection}=await import('../agent-runtime/editorInspection.js');
+    const inspectDraft=draftInspection(draftDeck,'third',ready.cllDesign!)!;
+    expect(inspectDraft.read('inspect_plate',{})).toMatchObject({items:[{well:'C3',source:{name:'Example C'}},{well:'C2'}]});
+    expect(inspectDraft.read('inspect_library',{column:2})).toMatchObject({items:[{well:'C2',name:'Example C'}]});
+    expect(draftInspection(draftDeck,'other',ready.cllDesign!)).toBeUndefined();
+    expect(draftInspection({...draftDeck,inspection:{...draftDeck.inspection,sourceDigest:'stale'}},'third',ready.cllDesign!)).toBeUndefined();
   } finally { await f.close(); }
 },30000);

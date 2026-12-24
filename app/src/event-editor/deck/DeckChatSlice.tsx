@@ -77,6 +77,7 @@ export function DeckChatSlice() {
     // server's own vocabulary — field names, selection shape, well-state
     // snapshot). Guarded: the publisher must not throw on a sparse mock.
     const projection = buildAcceptedEventGraphProjection({
+      includeInspection: true,
       labwares: new Map(Object.entries(labwares)),
       events,
       vocabPackId: state.vocabPackId ?? '',

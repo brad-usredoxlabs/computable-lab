@@ -1,3 +1,4 @@
+import { inspectionPlates } from './plateInspection'
 import type {
   AiActiveDeckScope,
   AiLabwareSummary,
@@ -18,6 +19,7 @@ export interface AcceptedEventGraphSelection {
 }
 
 export interface AcceptedEventGraphProjectionInput {
+  includeInspection?: boolean
   labwares: Map<string, Labware>
   events: PlateEvent[]
   vocabPackId: string
@@ -54,6 +56,7 @@ export type AcceptedEventGraphProjection = Pick<
   | 'manualPipettingMode'
   | 'materialTracking'
 > & {
+  deckInspection?: { plates: ReturnType<typeof inspectionPlates> }
   runId?: string
   eventGraphId?: string
 }
@@ -145,11 +148,12 @@ function buildActiveDeckScope(input: AcceptedEventGraphProjectionInput): AiActiv
 
 function buildWellStateSnapshot(args: {
   labwares: Map<string, Labware>
+  computedStates: ReturnType<typeof computeLabwareStates>
   events: PlateEvent[]
   sourceSelectionSummary?: AiWellSelection
   targetSelectionSummary?: AiWellSelection
 }): AiWellStateSummary[] {
-  const computedStates = computeLabwareStates(args.events, args.labwares)
+  const { computedStates } = args
   const recentEvents = args.events.slice(-20)
   const snapshotRefs = new Map<string, { labwareId: string; wellId: string }>()
 
@@ -204,7 +208,9 @@ export function buildAcceptedEventGraphProjection(
   const targetSelectedWells = selectedWellsArray(input.targetSelection)
   const selectedWells = input.selectedWells
     ?? (sourceSelectedWells.length > 0 ? sourceSelectedWells : targetSelectedWells)
+  const computedStates = computeLabwareStates(input.events, input.labwares)
   const wellStateSnapshot = buildWellStateSnapshot({
+    computedStates,
     labwares: input.labwares,
     events: input.events,
     sourceSelectionSummary,
@@ -214,6 +220,7 @@ export function buildAcceptedEventGraphProjection(
 
   return {
     labwares,
+    ...(input.includeInspection ? { deckInspection: { plates: inspectionPlates(input.labwares.values(), id => computedStates.get(id)) } } : {}),
     eventSummary,
     vocabPackId: input.vocabPackId,
     availableVerbs: input.availableVerbs,

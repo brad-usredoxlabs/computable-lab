@@ -157,6 +157,7 @@ export function draftPlate(design: CllDesign, selection?: DraftSource) {
     resource?.status === 'bound' ? resource.inventory.label : design.statement.name.replaceAll('_', ' ')
   const series = 'points' in layout ? layout : undefined
   const points = new Map<string, number>()
+  const sources = new Map<string, string>()
   const mixtures = new Map<string, WellComputedState>()
   if (series) {
     const { lanes, replicates, pointColumns } = series
@@ -185,6 +186,7 @@ export function draftPlate(design: CllDesign, selection?: DraftSource) {
       const states = source && selection ? calculateSeries(selection.recipe, source, series.points) : []
       pointColumns.forEach((col, j) => {
         points.set(row + col, j + 1)
+        if (selection?.column) sources.set(row + col, sourceWell)
         if (states[j]) mixtures.set(row + col, states[j])
       })
     })
@@ -204,6 +206,6 @@ export function draftPlate(design: CllDesign, selection?: DraftSource) {
     rows,
     columns,
     name,
-    reference: { contents, wells: new Set(points.keys()), inspection: { points, mixtures } },
+    reference: { contents, wells: new Set(points.keys()), inspection: { points, mixtures, sources } },
   }
 }

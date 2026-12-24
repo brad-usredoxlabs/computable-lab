@@ -26,6 +26,7 @@ describe('buildAcceptedEventGraphProjection', () => {
     const projection = buildAcceptedEventGraphProjection({
       labwares: new Map([[plate.labwareId, plate]]),
       events: [event],
+      includeInspection: true,
       vocabPackId: 'liquid-handling/v1',
       availableVerbs: ['add_material'],
       sourceSelection: { labware: plate, selectedWells: ['A1'] },
@@ -48,6 +49,13 @@ describe('buildAcceptedEventGraphProjection', () => {
         columns: 12,
       }),
     ])
+    expect(projection.deckInspection?.plates[0]).toMatchObject({
+      id: plate.labwareId, rows: 8, columns: 12,
+      wells: expect.arrayContaining([expect.objectContaining({
+        well: 'A1', volume_uL: 100,
+        materials: [expect.objectContaining({ name: 'clofibrate', concentration: { value: 1, unit: 'mM' } })],
+      })]),
+    })
     expect(projection.eventSummary).toContain('Add clofibrate')
     expect(projection.selectedWells).toEqual(['A1'])
     expect(projection.sourceSelection).toEqual({

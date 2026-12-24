@@ -1,4 +1,4 @@
-import {wellReader} from './inspectWell.js';
+import {draftInspection} from './editorInspection.js';
 import { bindDecisions, clarificationForm, isDesignAnswer, taskFacts } from './TaskFacts.js';
 import { withTaskInference } from '../ai/taskInference.js';
 import {ObjectiveLoop} from './ObjectiveLoop.js';
@@ -132,7 +132,10 @@ export class ChatTaskService {
     {surface,path:origin.pathname,project:object(context).projectId}),
     action:followup?reference?.actionId:null,sources:sources.map(s=>[s.recordId,s.revision])});
   const turn:ChatTurn={...(scientificIntent?{scientificIntent}:{}),...(answers.length?{answers,answerBases}:{}),discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context,...(submitted?.length?{submitted}:{})}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
-  const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{...(project?{conversationProjectId:project.recordId}:{}),originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
+  // The UI sends live inspection data on each turn. Don't retain the library
+  // maps or deck snapshot as the task's original editor context.
+  const {deckInspection: _deck, draftDeck: _draft, ...originContext}=context;
+  const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{...(project?{conversationProjectId:project.recordId}:{}),originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(originContext)},turn,...(reference?{reference}:{})});
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
   const task=state.tasks.find(task=>followup?task.taskId===reference!.taskId:task.requestId===requestId)!;
@@ -564,7 +567,8 @@ export class ChatTaskService {
          ...(answerTurns.length ? {answerTurns} : {}),
          ...(draftObservation ? {draftObservation} : {}),
          projectId:project.recordId,
-         ...(prior?.delivery?.result.cllDesign ? {priorDesign:prior.delivery.result.cllDesign,inspectWell:wellReader(context.draftDeck,prior.messageId,prior.delivery.result.cllDesign)} : {}),
+         ...(prior?.delivery?.result.cllDesign ? {priorDesign:prior.delivery.result.cllDesign} : {}),
+         ...(prior ? {inspection:draftInspection(context.draftDeck,prior.messageId,prior.delivery?.result.cllDesign)} : {}),
          ...(priorDraft && priorDraft.length <= 16000 ? {priorDraft} : {}),
          ...(preview?{preview:true}:{}),
          ...(currentTurn.scientificIntent?{current:currentTurn.scientificIntent}:{})

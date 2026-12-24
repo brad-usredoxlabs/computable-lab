@@ -69,6 +69,7 @@ export interface EventEditorPreview {
     contents: string[]
     inspection?: {
       points: ReadonlyMap<string, number>
+      sources?: ReadonlyMap<string, string>
       mixtures: ReadonlyMap<string, import('../graph/lib/eventGraph').WellComputedState>
     }
   }>

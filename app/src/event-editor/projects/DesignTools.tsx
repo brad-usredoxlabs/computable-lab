@@ -1,3 +1,4 @@
+import { inspectionPlates } from '../../graph/lib/plateInspection'
 import { DraftMixture, SourcePlatePicker } from './DraftMixture'
 import { CllDesignPreview } from './CllDesignPreview'
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react'
@@ -43,36 +44,32 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
   const step = protocol?.focusedStep?.ordinal
   useLayoutEffect(() => {
     if (!review.messageId) return
-    if (review.cllDesign) {
-      const inspection = preview.designReferences?.['design-cll']?.inspection
-      if (!inspection?.points.size) return
-      const mixture = plan.mixture
-      const wells = [...inspection.mixtures].map(([well, state]) => ({
-        well,
-        volume_uL: state.volume_uL,
-        materials: state.materials.map((m) => ({
-          name: m.materialRef,
-          role: m.role,
-          volume_uL: m.volumeIsCarrier ? undefined : m.volume_uL,
-          concentration: m.concentrationUnknown || !m.concentration
-            ? null
-            : { value: m.concentration.value, unit: m.concentration.unit },
-        })),
+    const refs = preview.designReferences
+    const plates = inspectionPlates(Object.values(preview.previewLabwares), id => refs?.[id]?.inspection?.mixtures)
+    for (const item of plates) {
+      const ref = refs?.[item.id]
+      if (ref?.wells.size) item.assignments = [...ref.wells].map(well => ({
+        well, point: ref.inspection?.points.get(well), sourceWell: ref.inspection?.sources?.get(well),
       }))
-      publish({
-        identity,
-        draftDeck: {
-          messageId: review.messageId,
-          containers: [],
-          inspection: {
-            sourceDigest: review.cllDesign.sourceDigest,
-            sourcePlate: mixture?.plate?.title ?? null,
-            sourceColumn: mixture?.column || null,
-            status: mixture?.status || undefined,
-            wells,
-          },
-        },
-      })
+    }
+    const mixture = plan.mixture
+    const inspection = {
+      sourceDigest: review.cllDesign?.sourceDigest,
+      plates,
+      library: mixture ? {
+        name: mixture.inputs.library,
+        selectedId: mixture.plate?.id ?? null,
+        column: mixture.column || null,
+        status: mixture.status || undefined,
+        maps: mixture.plates.map(({ id, title, wells }) => ({
+          id, title, entries: [...wells].map(([well, entry]) => ({
+            well, name: entry.name || null, page: entry.page, concentration: entry.concentration,
+          })),
+        })),
+      } : undefined,
+    }
+    if (review.cllDesign) {
+      publish({identity, draftDeck: {messageId:review.messageId, containers:[], inspection}})
       return () => publish()
     }
     const containers = preview.previewPlacements.map(({ labwareId }) => {
@@ -93,7 +90,7 @@ export function DesignToolbar({ plan }: { plan: Deck }) {
           focused && selection?.labwareId === labwareId ? selection.wells.filter((w) => grid.has(w)) : [],
       }
     })
-    publish({ identity, draftDeck: { messageId: review.messageId, step, containers } })
+    publish({ identity, draftDeck: { messageId: review.messageId, step, containers, inspection } })
     return () => publish()
   }, [publish, review, identity, preview, focusPlacementId, selection, step, plan.mixture])
   if (review.cllDesign) return (
