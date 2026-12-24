@@ -135,3 +135,19 @@ it('keeps speculation conversational and previews explicit CLL registration with
   for (const call of [client.complete, executeTool, store.create, store.update, store.delete])
     expect(call).not.toHaveBeenCalled();
 });
+
+it('offers CLL in ordinary editor chat and surfaces missing decisions without a second model or writes',async()=>{
+  const store=mutationTripwire();
+  const {client}=intentClient({intent:'cll_proposal',cll:'DESIGN inspect USING read WITH mode = ?mode;'});
+  const executeTool=vi.fn();
+  const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool},
+    {model:'qwen-test',temperature:0,maxTokens:512},
+    {maxTurns:2,draftFlowMode:'preflight-llm'},{store:store as never});
+  const context={labwares:[],eventSummary:'',vocabPackId:'general',availableVerbs:['read']};
+  const result=await agent.run({context,surface:'event-editor',prompt:'Plan a read of the plate.',forceDraftTool:true});
+  const tool=vi.mocked(client.completeStream).mock.calls[0]?.[0].tools?.[0];
+  expect(tool?.function.parameters.properties).toMatchObject({cll:{type:'string'}});
+  expect(result.notes?.join(' ')).toContain('inspect.mode');
+  expect(client.completeStream).toHaveBeenCalledTimes(1);
+  for(const call of [client.complete,executeTool,store.create,store.update,store.delete])expect(call).not.toHaveBeenCalled();
+});

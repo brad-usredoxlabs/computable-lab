@@ -2,6 +2,7 @@ import { reconcileProposal, type Derivation } from './compilerFeedback.js';
 import { revisionBudget, recoveryMessage } from './shorthandRepair.js';
 import { taskInferenceSignal } from './taskInference.js';
 import { retrieve, retrievalTools } from './discoveryReads.js';
+import { offersCll, withCllProposal } from '../cll/intent.js';
 import { attempt, clarify, isolatedMessages, repairParts, restrictIntent, type JobKind } from './inferenceJob.js';
 import { systemMessage, jobMessages, permanentPrompt } from './universalPrompt.js';
 import { inspectRequest, type PromptPart } from './promptInspection.js';
@@ -1380,6 +1381,7 @@ export function createAgentOrchestrator(
       // on every turn's prefill.
       const terminal = offeredDiscovery.length === 0 ? intentToolDef :
         offeredDiscovery.length === discoveryTools.length ? forcedIntent : withDiscoveryIntent(intentToolDef,offeredDiscovery);
+      if (surfaceDraftsShorthand(surface)) return [withCllProposal(terminal)];
       return [deps.sequenceActionSchema && surface === 'sequences'
         ? sequenceIntentTool(terminal, deps.sequenceActionSchema)
         : terminal];
@@ -3755,6 +3757,17 @@ export function createAgentOrchestrator(
           if (submitCall.function.name === AGENT_INTENT_TOOL_NAME) {
             if (requiredIntent && submitArgs.intent!==requiredIntent && !(eventGraphRefusalAsked && submitArgs.intent==='event_graph'))
               return {success:false,error:'The repair changed the requested output contract.'};
+            if (submitArgs.intent==='cll_proposal') {
+              if (navigation || !offersCll(toolDefs)) return {success:false,error:'CLL proposals are unavailable for this request.'};
+              const {modelProposal}=await import('../cll/chat.js');
+              const proposal=await modelProposal(submitArgs);
+              onEvent?.({type:'tool_result',toolName:submitCall.function.name,success:proposal.success,durationMs:0});
+              if ('error' in proposal && turn+1<effectiveMaxTurns && repair.budget.reserve(rawToolArguments,[proposal.error])) {
+                startRepair(proposal.error,'cll_proposal',rawToolArguments);
+                continue;
+              }
+              return proposal;
+            }
             const agentIntent = parseAgentIntentArgs(submitArgs);
             if (navigation && agentIntent.intent !== 'workspace_action') {
               return {success:false,error:'The model did not produce a navigation action for the resolved destination.'};

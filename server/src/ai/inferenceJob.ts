@@ -76,6 +76,7 @@ export function restrictIntent(tools: ToolDefinition[], name: string, intent?: s
     if (!allowed?.includes(intent)) throw new Error('Unavailable output contract for this job.');
     fields.intent = {enum:[intent]};
     const payload = new Map([
+      ['cll_proposal', ['cll','intendedUse']],
       ['event_shorthand', ['shorthand','intendedUse','notes','clarificationRequests']],
       ['sequence_action', ['sequenceAction','notes','clarificationRequests']],
       ['component_transition', ['transition','text']],
