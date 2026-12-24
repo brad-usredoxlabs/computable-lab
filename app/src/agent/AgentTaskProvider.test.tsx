@@ -273,3 +273,32 @@ it.each([true,false])('follows a saved return only from a bookmarked detour (det
  expect(await screen.findByText('original-thread')).toBeTruthy()
  expect(screen.getByTestId('route').textContent).toBe(detour?returned.projection.route:route)
 })
+
+it('ignores both late and newly requested restores from the previous workspace tab', async () => {
+  const wrapper = ({children}: {children: React.ReactNode}) => (
+    <MemoryRouter initialEntries={['/splash']}>
+      <OpenTabsProvider userId="new-tab-restore"><AgentTaskProvider>{children}</AgentTaskProvider></OpenTabsProvider>
+    </MemoryRouter>
+  )
+  const {result} = renderHook(() => ({task: useAgentTask()!, tabs: useOpenTabs()}), {wrapper})
+  act(() => {
+    result.current.tabs.openTab({id:'original', kind:'run', runId:'RUN-test', title:'Original'})
+    result.current.tabs.setConversation('original', view.state.binding)
+  })
+  let finish!: () => void
+  vi.mocked(agentTaskApi.attach).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({view} as Awaited<ReturnType<typeof agentTaskApi.attach>>)
+  }))
+  const pending = result.current.task.connect(view.state.binding, true)
+  expect(agentTaskApi.attach).toHaveBeenCalledTimes(1)
+  act(() => result.current.tabs.openTab({id:'blank',kind:'splash',title:'New Tab'}, true, undefined, 'fresh'))
+  await act(async () => { finish(); await pending })
+  expect(result.current.task.view).toBeNull()
+  await act(async () => { await result.current.task.connect(view.state.binding, true) })
+  expect(agentTaskApi.attach).toHaveBeenCalledTimes(1)
+  expect(result.current.tabs.state.activeTabId).toBe('blank')
+  act(() => result.current.tabs.activateTab('original'))
+  vi.mocked(agentTaskApi.attach).mockResolvedValueOnce({view} as Awaited<ReturnType<typeof agentTaskApi.attach>>)
+  await act(async () => { await result.current.task.connect(view.state.binding, true) })
+  expect(result.current.task.view?.state.binding).toEqual(view.state.binding)
+})

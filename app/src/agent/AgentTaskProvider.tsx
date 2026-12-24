@@ -148,9 +148,27 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     adopt(next, opensWorkspace && !new URLSearchParams(route.current.search).has('agentInspect'), 'refresh')
   },[adopt,chatThread])
   const connect=useCallback(async(binding:AgentTaskView['state']['binding'],preservePage=false)=>{
-    if(current.current||!acceptsBinding(binding)||(!chatThread && new URLSearchParams(route.current.search).has('agentConversation')))return
-    const generation=observed.current,next=await agentTaskApi.attach(binding)
-    if(generation!==observed.current||current.current)return
+    // The old editor can request a restore while the new tab is mounting.
+    // Check the live tab both before dispatch and when the response lands.
+    const generation = observed.current
+    const canAttach = () => {
+      if (!live.current || generation !== observed.current || current.current || !acceptsBinding(binding)) return false
+      if (chatThread) return true
+      if (new URLSearchParams(route.current.search).has('agentConversation')) return false
+      const strip = tabsRef.current?.state
+      const selected = strip?.tabs.find(entry => entry.tab.id === strip.activeTabId)?.conversation
+      return !selected || (selected.threadId === binding.threadId &&
+        selected.endpoint === binding.endpoint && selected.scope === binding.scope)
+    }
+    if (!canAttach()) return
+    let next
+    try {
+      next = await agentTaskApi.attach(binding)
+    } catch (cause) {
+      if (canAttach()) throw cause
+      return
+    }
+    if (!canAttach()) return
     if(next.view && (next.view.state.binding.threadId!==binding.threadId || next.view.state.binding.endpoint!==binding.endpoint ||
       next.view.state.binding.scope!==binding.scope))throw new Error('The restored task belongs to a different conversation.')
     if(next.view)adopt(next.view,!chatThread && !preservePage,preservePage?'attach':'command')
