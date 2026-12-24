@@ -2024,7 +2024,13 @@ export async function createServer(
       const {registerJourneyViewRoutes}=await import('./api/routes/journey-views.js');
       registerJourneyViewRoutes(instance,ctx,aiThreadsRoot);
       const { registerCllRoutes } = await import("./api/routes/cll.js");
-      registerCllRoutes(instance, async request => (await ctx.localIdentityService.resolveRequestUser(request, {requireExplicitIdentity:true})).userId, () => inquiryModel);
+      registerCllRoutes(instance, async request => {
+        const settings=ctx.policyBundleService.resolveSettings(ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX');
+        return (await ctx.localIdentityService.resolveRequestUser(request, {
+          requireExplicitIdentity:true,
+          requireSessionIdentity:settings.requireVerifiedSessionIdentity==='deny' && request.routeOptions.url?.includes('/cll/review/')===true,
+        })).userId;
+      }, () => inquiryModel, ctx);
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
       registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer,()=>inquiryModel);
     }

@@ -15,7 +15,17 @@ import type {EditorContext,JourneyCheckpointRef} from '../ai/types.js';
 export class LocalCreationTaskService extends NativeCreationTaskService {
  static override readonly compositionInputSchema='https://computable-lab.com/schema/computable-lab/workflow/native-local-creation-start.schema.yaml';
  constructor(ctx:AppContext,root:string,actor:string,compiler?:MaterialTaskCompile,adapterId='local-record-creation'){super(ctx,root,actor,compiler,adapterId)}
- protected initialInput(query:string){const kinds=object(nativeCreationPolicy(this.ctx,this.adapterId).kinds),suffix=randomUUID().replaceAll('-','').toUpperCase();return {query,nodeType:Object.keys(kinds)[0],editablePaths:Object.fromEntries(Object.entries(kinds).map(([kind,definition])=>[kind,object(definition).creationEditablePaths??[]])),ids:Object.fromEntries(Object.entries(kinds).map(([kind,definition])=>[kind,String(object(definition).prefix)+suffix])),allowedKinds:Object.keys(kinds),physicalKinds:Object.entries(kinds).filter(([,definition])=>object(definition).physical===true).map(([kind])=>kind)}}
+ async prepareInsert(kind:string,payload:Record<string,string>,attested:boolean,source:string,key:string){
+  const input=this.initialInput('',contentHash([this.actor,key]).slice(0,32).toUpperCase());
+  if(!input.allowedKinds.includes(kind))throw new AgentRuntimeError('Unavailable creation kind.',422);
+  const {FormDraftService}=await import('../drafts/FormDraftService.js');
+  return new FormDraftService(this.ctx,this.actor).compile({
+    adapter:'local-record-creation', userRequest:source,
+    intent:{operation:'create-local-record',owner:this.adapterId,kind,recordId:input.ids[kind],payload,
+      requestId:'cll-insert/'+contentHash(source),...(attested?{attested:true}:{})}
+  },key);
+ }
+ protected initialInput(query:string,suffix=randomUUID().replaceAll('-','').toUpperCase()){const kinds=object(nativeCreationPolicy(this.ctx,this.adapterId).kinds);return {query,nodeType:Object.keys(kinds)[0],editablePaths:Object.fromEntries(Object.entries(kinds).map(([kind,definition])=>[kind,object(definition).creationEditablePaths??[]])),ids:Object.fromEntries(Object.entries(kinds).map(([kind,definition])=>[kind,String(object(definition).prefix)+suffix])),allowedKinds:Object.keys(kinds),physicalKinds:Object.entries(kinds).filter(([,definition])=>object(definition).physical===true).map(([kind])=>kind)}}
  async startPorts(ports:Record<string,unknown>){if(!this.ctx.validator.validate(ports,LocalCreationTaskService.compositionInputSchema).valid)throw new AgentRuntimeError('Invalid native local creation ports.',422);return this.start(ports.origin)}
  async start(raw:unknown){
   if(object(raw).checkpoint)return super.start(raw);

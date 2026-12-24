@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CllAuthor } from './CllAuthor';
@@ -88,4 +89,52 @@ it('stages a material insert from the creation catalog without model or save req
     fields: { name: '"Example"', domain: '"media"' },
     returning: ['id'],
   });
+});
+
+it('requires attestation, then a separate approval of the displayed review', async () => {
+  render(<CllAuthor />);
+  fireEvent.change(screen.getByLabelText(/Profile/), { target: { value: 'host' } });
+  const source = 'INSERT INTO equipment(name) VALUES ("Reader");';
+  const sourceDigest = createHash('sha256').update(source).digest('hex');
+  const revision = createHash('sha256')
+    .update(JSON.stringify(['0.1', sourceDigest, 'c']))
+    .digest('hex');
+  fireEvent.change(screen.getByLabelText('CLL source'), { target: { value: source } });
+  api.mockResolvedValueOnce({
+    version: '0.1',
+    status: 'ok',
+    complete: false,
+    authoring: { kind: 'source' },
+    document: { source, profile: 'offline', revision, context: 'c', sourceDigest },
+    results: [
+      {
+        revision,
+        context: 'c',
+        entries: {
+          plan: { purpose: 'record-proposal', ready: true, operation: 'INSERT', target: 'equipment' },
+        },
+      },
+    ],
+    diagnostics: [],
+  });
+  fireEvent.click(screen.getByText('Inspect plan'));
+  const prepare = await screen.findByText('Prepare review');
+  expect(prepare.hasAttribute('disabled')).toBe(true);
+  fireEvent.click(screen.getByLabelText(/I confirm/));
+  const review = { draftId: 'DRAFT-1', requestKey: 'key', revision: 1, reviewHash: 'hash' };
+  api.mockResolvedValueOnce({
+    actor: 'user',
+    installation: 'lab',
+    review,
+    canApprove: true,
+    duplicates: [],
+    writes: [{ payload: { name: 'Reader' } }],
+  });
+  fireEvent.click(prepare);
+  const approve = await screen.findByText('Approve creation of one record');
+  expect(api.mock.calls.map((c) => c[0])).toEqual(['/cll/author', '/cll/review/prepare']);
+  api.mockResolvedValueOnce({ status: 'committed' });
+  fireEvent.click(approve);
+  await screen.findByText('Record committed');
+  expect(JSON.parse(String(api.mock.calls[2][1]?.body))).toEqual({ ...review, decision: 'approve' });
 });

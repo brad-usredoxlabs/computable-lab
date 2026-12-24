@@ -325,3 +325,59 @@ it('reuses the scoped material across design edits and rejects stale or expired 
     await expect(bind(next)).rejects.toThrow();
     expect(await rows()).toHaveLength(0);
   }));
+
+it('promotes only a current scoped dependency and preserves the historical design', () =>
+  asUser(async () => {
+    const { InsertReviewService } = await import('../agent-runtime/InsertReviewService.js');
+    const { AuthorizationService } = await import('../security/AuthorizationService.js');
+    const { create } = await import('../contracts/recordHarness.js');
+    const { randomUUID } = await import('node:crypto');
+    const { store, repoAdapter, service, sources, rows } = await reopen();
+    const ctx = { ...h.ctx, store, repoAdapter, authorizationService: new AuthorizationService(store) };
+    await create(ctx, 'user', {
+      kind: 'user',
+      recordId: scope.userId,
+      username: 'user-a',
+      displayName: 'User A',
+      email: 'a@example.test',
+      status: 'active',
+    });
+    let design = 'DESIGN screen USING serial_dilution WITH medium = material("RPMI");';
+    const revision = (await author({ kind: 'source', source: design }, context, () => undefined)).document
+      .revision;
+    const link = await service.bindDependency(sources, () => design, {
+      revision,
+      objective: 'screen',
+      field: 'medium.label',
+    });
+    const review = new InsertReviewService(
+      ctx,
+      scope.userId,
+      async () => scope.userId,
+      () => service.promotionOrigin(sources, () => design, link),
+    );
+    const pending = await review.preparePromotion(randomUUID());
+    expect(pending.graph.rebind).toEqual([
+      {
+        objective: 'screen',
+        field: 'medium.label',
+        from: link.recordId,
+        revision: link.recordRevision,
+        to: pending.writes[0]!.recordId,
+      },
+    ]);
+    const decision = { ...pending.review, decision: 'approve' };
+    const original = design;
+    design += ' BIND screen.factor = 3;';
+    await expect(review.decide(decision)).rejects.toThrow();
+    expect(await store.list({ kind: 'material' })).toHaveLength(0);
+    design = original;
+    const accepted = await review.decide(decision);
+    expect(accepted).toMatchObject({
+      status: 'committed',
+      origin: { recordRevision: link.recordRevision },
+      recordId: pending.writes[0]!.recordId,
+    });
+    expect(await rows()).toHaveLength(1);
+    expect(await store.list({ kind: 'material' })).toHaveLength(1);
+  }));

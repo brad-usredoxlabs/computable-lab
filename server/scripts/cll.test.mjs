@@ -1196,3 +1196,15 @@ test('a symbolic label becomes eligible only after its answer is bound', () => {
   assert.deepEqual(result.inspections[0].entries, []);
   assert.equal(result.inspections[1].entries[0].name, 'RPMI');
 });
+
+test('console hands a complete insert to the native review as a private file only', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cll-review-'));
+  try {
+    const file = join(dir, 'review.cll');
+    const source = 'INSERT INTO equipment(name) VALUES ("Reader");';
+    assert.match(run(['console'], source + '\n.review ' + file + '\n.quit\n').stdout, /Authenticated review/);
+    assert.equal(readFileSync(file, 'utf8').trim(), source);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

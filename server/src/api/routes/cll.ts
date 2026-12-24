@@ -4,11 +4,39 @@ import { author, AuthorError, catalog, creationCatalog, installedContext } from 
 import { ResolutionError } from '../../cll/resolve.js';
 import { CllSyntaxError } from '../../cll/index.js';
 
+import type { AppContext } from '../../server.js';
+import { InsertReviewService } from '../../agent-runtime/InsertReviewService.js';
+
 export function registerCllRoutes(
   app: FastifyInstance,
   identity: (request: FastifyRequest) => Promise<string | null | undefined>,
   getModel: () => InquiryModel | undefined,
+  host?: AppContext,
 ) {
+  if (host)
+    for (const action of ['prepare', 'decide'] as const) {
+      app.post('/cll/review/' + action, { bodyLimit: 256 * 1024 }, async (req, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        const actor = await identity(req);
+        if (!actor) return reply.code(401).send({ message: 'Choose an authenticated lab user.' });
+        try {
+          const service = new InsertReviewService(host, actor, () => identity(req));
+          const result = await service[action](req.body);
+          if (actor !== (await identity(req)))
+            return reply.code(403).send({ message: 'Review identity changed.' });
+          return result;
+        } catch {
+          return reply
+            .code(409)
+            .send({
+              message:
+                action === 'prepare'
+                  ? 'Review unavailable. Check the proposal, access and attestation.'
+                  : 'Unable to confirm this decision. Retry the same review to recover a saved result, or inspect the current proposal.',
+            });
+        }
+      });
+    }
   const contexts = new Map<boolean, ReturnType<typeof installedContext>>();
   function publication(fixture: boolean) {
     if (!contexts.has(fixture)) contexts.set(fixture, installedContext(fixture));

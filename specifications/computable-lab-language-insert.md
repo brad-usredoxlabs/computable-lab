@@ -1,6 +1,6 @@
 # CLL provisional records and record changes
 
-Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning and a server-only provisional material writer are available. Permanent writes and later lifecycle operations are prospective. Existing CLL commands remain read-only with respect to laboratory records.
+Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning, scoped working material concepts and authenticated native review for permanent material and equipment creation are available. CLL text and console commands remain read-only with respect to laboratory records. UPDATE and later lifecycle operations are prospective.
 
 ## Decision
 
@@ -115,6 +115,17 @@ Use the native review path below. Show the full dependency graph and let the bio
 Prefer stable identities where the lifecycle supports promotion in place. Otherwise allocate permanent identities through the native adapter and retain a revision-bound mapping. Rebind only approved references and preserve historical drafts. Approval of a material concept confers no approval on an experiment, formulation, lot or execution. A newly permanent concept can still require vocabulary curation.
 
 **Exit test** — An authorized biologist reviews the complete diff and approves exactly one concept. Editing a dependency after review invalidates approval. Failure midway leaves no partial promotion. Retrying yields the original receipt. Repeat with the equipment example below.
+
+**Phase 6 implementation** — [InsertReviewService](../server/src/agent-runtime/InsertReviewService.ts) sends a single complete permanent INSERT to the registered local creation owner. Equipment also requires an explicit physical-existence attestation. The [native review](../server/src/drafts/FormDraftService.ts) stages the actual record and validates its schema, lint and active policy. The service checks the resulting payload against every authored field, server identity and creator. It refuses unplanned writes or updates. The two current contracts have scalar inputs only. Multi-row changes, uncommitted references and cycles cannot enter this path.
+
+1. In the offline console, use `.review reader.cll` after resolving the INSERT. This creates a new private file and prints the handoff instructions. No source is sent to a remote service.
+2. Open `/cll/author`, choose **Authenticated review**, and load the file or use the insert form with provisional mode unchecked. Select **Inspect plan**. The plan uses the offline catalog. Fixture and offline profiles have no acceptance controls.
+3. Select **Prepare review** to persist a native draft. Inspect the installation, actor, exact record, ownership, dependency graph, return projection and readable duplicate candidates. Choose an exact authorized match for reuse, discard and revise, or approve the enumerated creation. A decision never authorizes a run or a physical lot.
+4. The server checks the actor, installation, request key, draft revision and review hash. Inside the native acceptance transaction it checks the current contract, policy, active user, dependencies and duplicate candidates again. A failed owner assignment rolls the CLL transaction back. Retry the same decision to recover the native receipt. RETURNING requires current read access to the unchanged record. A restricted result can still report a committed transaction.
+
+**Promotion** — The trusted design host supplies a callback to `InsertReviewService` that calls `ProvisionalMaterialService.promotionOrigin` with the host-held field link and current design. `preparePromotion` generates a single material proposal. Only that relationship appears in the mapping. The native draft preserves its source, origin claims and revisions alongside the approved identity. Reuse stores the chosen identity and revision on the rejected creation draft. Historical designs stay intact. The scoped writer remains disabled by default. The browser routes accept direct INSERT reviews only and cannot supply working identities, grants or approval metadata in source.
+
+[Acceptance tests](../server/src/cll/insertReview.test.ts) cover concurrent attempts, rollback, replay, identity changes, generic approval refusal, equipment attestation and HTTP recovery. [Scoped promotion tests](../server/src/cll/ProvisionalMaterialService.test.ts) exercise stale designs and revision-bound mappings in disposable Git repositories.
 
 ### 7. Add UPDATE, history, retirement and expiry
 

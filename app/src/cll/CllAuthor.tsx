@@ -1,3 +1,4 @@
+import { InsertReview } from './InsertReview';
 import { useState } from 'react';
 import { request } from '../shared/api/client';
 import { parseReport, ReportView } from './CllInspector';
@@ -100,7 +101,7 @@ export function CllAuthor() {
     try {
       const result = await request<unknown>('/cll/author', {
         method: 'POST',
-        body: JSON.stringify({ kind, profile, ...input }),
+        body: JSON.stringify({ kind, profile: profile === 'host' ? 'offline' : profile, ...input }),
       });
       const raw = JSON.stringify(result);
       const report = await parseReport(raw);
@@ -160,6 +161,7 @@ export function CllAuthor() {
               }}
             >
               <option value="offline">Offline catalog</option>
+              <option value="host">Authenticated review</option>
               <option value="fixture">Synthetic fixtures</option>
             </select>
           </label>
@@ -362,7 +364,27 @@ export function CllAuthor() {
         {error && <p role="alert">{error}</p>}
         {draft && (
           <>
-            <p>Logical plan only · No records saved or events applied</p>
+            {profile !== 'host' && <p>Logical plan only · No records saved or events applied</p>}
+            {profile === 'host' &&
+              draft.report.insertOnly &&
+              draft.report.results.length === 1 &&
+              draft.report.results.map((r) => {
+                const { plan } = r.entries as { plan: { operation: string; ready: boolean; target: string } };
+                return plan.operation === 'INSERT' && plan.ready ? (
+                  <InsertReview
+                    key={draft.report.revision}
+                    source={draft.report.source}
+                    revision={draft.report.revision}
+                    physical={plan.target === 'equipment'}
+                    busy={setBusy}
+                    revise={() => {
+                      setSource(draft.report.source);
+                      setMode('source');
+                      clear();
+                    }}
+                  />
+                ) : null;
+              })}
             <div className="cll-tools">
               {mode !== 'source' && (
                 <button

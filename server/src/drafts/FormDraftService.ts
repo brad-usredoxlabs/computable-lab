@@ -30,7 +30,7 @@ export class DraftError extends Error {constructor(message:string,public status=
 const schemaId = 'https://computable-lab.com/schema/computable-lab/form-draft.schema.yaml';
 const pipelinePath = fileURLToPath(new URL('../../../schema/registry/compile-pipelines/form-draft-compile.yaml', import.meta.url));
 interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean; captureRevisionsOnUpdate?:boolean; sourceListingLimit?: number }
-interface DraftInput { adapter: string; intent: Record<string,unknown>; taskOwner?:{conversationId:string;taskId:string}; userRequest?: string; target?: { recordId: string; contentHash?: string; expectedSha?:string } }
+interface DraftInput { reuse?:{recordId:string;revision:string}; adapter: string; intent: Record<string,unknown>; taskOwner?:{conversationId:string;taskId:string}; userRequest?: string; target?: { recordId: string; contentHash?: string; expectedSha?:string } }
 interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
   status: 'review'|'incomplete'|'accepted'|'rejected'; input: DraftInput; compiled: CompiledDraft;
@@ -52,7 +52,8 @@ export class FormDraftService {
   // injectable-clock precedent is lab-sync/outbound/mint.ts:38. The default
   // preserves today's behavior byte-for-byte for every adapter WITHOUT the
   // hook (no adapter without onAccept ever reads this clock).
-  constructor(private ctx: AppContext, private actor: string, private clock: () => string = () => new Date().toISOString()) {}
+  constructor(private ctx: AppContext, private actor: string, private clock: () => string = () => new Date().toISOString(),
+    private readonly insertGuard?: (input:DraftInput, compiled:CompiledDraft)=>Promise<void>) {}
   private async authorizedRead(id:string,snapshot?:AclSnapshot) {
     const record=await this.ctx.store.get(id);
     if(!record)throw new DraftError(`Source ${id} changed or was removed.`,409);
@@ -118,6 +119,8 @@ export class FormDraftService {
         ...(body.taskOwner?{taskOwner:structuredClone(body.taskOwner) as NonNullable<DraftInput['taskOwner']>}:{}),
         ...(typeof body.userRequest==='string'?{userRequest:body.userRequest}:{}),
         ...(typeof target.recordId==='string'?{target:{recordId:target.recordId,...(typeof target.contentHash==='string'?{contentHash:target.contentHash}:{}),...(typeof target.expectedSha==='string'?{expectedSha:target.expectedSha}:{})}}:{})};
+      if (String(prior?.draft.input.intent.requestId).startsWith('cll-insert/'))
+        throw new DraftError('Prepare a new CLL review to revise this proposal.',409);
       if(prior && prior.draft.input.adapter!==input.adapter)throw new DraftError('Draft adapter changed. Start a new review.',409);
       if(prior && prior.draft.input.target?.recordId !== input.target?.recordId) throw new DraftError('Draft target changed. Start a new draft.',409);
       if(prior && contentHash(prior.draft.input.taskOwner)!==contentHash(input.taskOwner))throw new DraftError('Draft task owner changed. Start a new draft.',409);
@@ -331,6 +334,11 @@ export class FormDraftService {
       const compiled=await this.evaluate(draft,adapter,new Set(draft.compiled.writes.filter(w=>!baselines.has(w.recordId)).map(w=>w.recordId)),baselines);
       const semantic=(value:CompiledDraft)=>{const clean=(record:RecordEnvelope)=>{const copy=structuredClone(record);delete copy.meta;if(object(copy.payload).kind==='record-revision')delete (copy.payload as Record<string,unknown>).createdAt;return copy;};return contentHash({intent:value.normalizedIntent?.payload,projection:value.projection,writes:value.writes.map(clean),reads:value.reads,policy:value.policy,result:value.result,diagnostics:value.diagnostics,...(value.updates?{updates:value.updates.map(clean)}:{})});};
       if(!compiled.canAccept || compiled.reviewHash!==body.reviewHash && !(draft.status==='incomplete'&&semantic(compiled)===semantic(draft.compiled))) throw new DraftError('Draft or policy changed. Recompile and review before accepting.',409);
+      const insert = draft.input.adapter==='local-record-creation' && String(draft.input.intent.requestId).startsWith('cll-insert/');
+      if (insert) {
+        if (!this.insertGuard) throw new DraftError('Use the authenticated CLL review to approve this insert.',403);
+        await this.insertGuard(draft.input,compiled);
+      }
       // Adapter-level accept-time composition (architect ruling MATRESRECV
       // D1/D2 option (a)): the generic loop ASKS the adapter — invoked iff
       // the adapter declares the hook; no `adapter ===` or `kind ===` branch
@@ -406,6 +414,7 @@ export class FormDraftService {
           // fresh transaction identity (see acceptRequest) so it re-runs the
           // resume checks instead of replaying this partial receipt.
           if(this.ctx.authorizationService && !await this.ctx.authorizationService.ensureOwnerPolicy(write,this.actor)){
+            if (insert) throw new DraftError('Could not assign record ownership. Insert rolled back.',503);
             await this.persist({ ...draft, status: 'incomplete' }, env);
             return { ...draft, status: 'incomplete' };
           }
@@ -424,15 +433,19 @@ export class FormDraftService {
       });
     });
   }
-  async reject(raw: unknown) {
+  async reject(raw: unknown, reuse?:{recordId:string;revision:string}) {
     this.validate(raw, 'accept');
     const body = object(raw), id = String(body.draftId);
     return withRecordLock(this.ctx.store, id, async () => {
       const { env, draft } = await this.read(id);
       if (draft.revision !== body.revision || draft.compiled.reviewHash !== body.reviewHash) throw new DraftError('Draft changed. Review the current revision.', 409);
+      if (reuse && !String(draft.input.intent.requestId).startsWith('cll-insert/'))
+        throw new DraftError('Reuse requires a reviewed CLL proposal.',409);
+      if (draft.status === 'rejected' && contentHash(draft.input.reuse)!==contentHash(reuse))
+        throw new DraftError('The review already has a different decision.',409);
       if (draft.status === 'rejected') {const {settleNativeDraftTask}=await import('./NativeDraftTask.js');const agentTaskView=await settleNativeDraftTask(this.ctx,this.actor,draft);return {rejected:true,...(agentTaskView?{agentTaskView}:{})}}
       if (draft.status !== 'review') throw new DraftError('A saved or incomplete save cannot be rejected. Finish the existing save first.', 409);
-      await this.persist({ ...draft, status: 'rejected' }, env);
+      await this.persist({ ...draft, ...(reuse?{input:{...draft.input,reuse}}:{}), status: 'rejected' }, env);
       await this.ctx.actionProvenance?.recordExternal('cancelled',draft.id+'/'+draft.revision,{reason:'Native draft review rejected by its actor.'});
       const {settleNativeDraftTask}=await import('./NativeDraftTask.js'),agentTaskView=await settleNativeDraftTask(this.ctx,this.actor,{...draft,status:'rejected'});
       return { rejected: true,...(agentTaskView?{agentTaskView}:{}) };

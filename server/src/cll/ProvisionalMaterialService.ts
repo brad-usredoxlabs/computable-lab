@@ -261,6 +261,44 @@ export class ProvisionalMaterialService {
     );
   }
 
+  // The design host owns both callbacks. No provisional ID from a browser
+  // or a generated INSERT is sufficient to establish this relationship.
+  async promotionOrigin(
+    sources: SourceReadService,
+    currentSource: () => string,
+    link: Awaited<ReturnType<ProvisionalMaterialService['bindDependency']>>,
+  ) {
+    const { host, stamp } = this.access(true);
+    if (!(await this.dependencyCurrent(sources, currentSource, link))) return refuse();
+    const row = await this.read(sources, [], (view) => view.get(view.preview(), link.recordId));
+    const meta = row?.record.provisional;
+    if (!meta || row?.revision !== link.recordRevision) return refuse();
+    for (const claim of Object.values(meta.claims)) {
+      if (claim.origin !== 'reference') continue;
+      const source = await this.ctx.store.get(claim.sourceId);
+      if (
+        !source ||
+        token(source) !== claim.sourceRevision ||
+        !(await new AuthorizationService(this.ctx.store).canAccess(host.userId, 'read', source))
+      )
+        return refuse();
+    }
+    if (this.access(true).stamp !== stamp) return refuse();
+    const { recordId, recordRevision, designRevision, objective, field, name, domain } = link;
+    return {
+      recordId,
+      recordRevision,
+      designRevision,
+      objective,
+      field,
+      name,
+      domain,
+      scope: scopeOf(host),
+      expiresAt: meta.expiresAt,
+      claims: meta.claims,
+    };
+  }
+
   async create(input: unknown) {
     const { source, revision, requestKey } = createInput.parse(input);
     if (Buffer.byteLength(source) > 65536) return refuse();

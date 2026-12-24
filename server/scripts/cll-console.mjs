@@ -33,7 +33,7 @@ export function completion() {
   const words = [
     ...new Set([
       ...names,
-      ...'INSERT PROVISIONAL INTO VALUES RETURNING SHOW TYPES OPERATIONS DESCRIBE TYPE OPERATION EXPLAIN INTENT PLAN DESIGN USING BIND SELECT FROM WHERE OPEN USE PROJECT UNRESOLVED ASSUMPTIONS FACTS REQUIREMENTS DEPENDENCIES CHANGES CONFLICTS FOR .load .save .quit .diff .reset .help'.split(
+      ...'INSERT PROVISIONAL INTO VALUES RETURNING SHOW TYPES OPERATIONS DESCRIBE TYPE OPERATION EXPLAIN INTENT PLAN DESIGN USING BIND SELECT FROM WHERE OPEN USE PROJECT UNRESOLVED ASSUMPTIONS FACTS REQUIREMENTS DEPENDENCIES CHANGES CONFLICTS FOR .load .save .review .quit .diff .reset .help'.split(
         ' ',
       ),
     ]),
@@ -149,7 +149,7 @@ export async function runConsole(values, { designCommand, queryCommand }) {
         } else if (cmd === '.reset' && !path) buffer = '';
         else if (cmd === '.help' && !path)
           console.log(
-            '.load PATH   .diff   .save NEW_PATH   .reset (clear pending input)   .quit   .quit! (discard)',
+            '.load PATH   .diff   .save NEW_PATH   .review NEW_PATH   .reset (clear pending input)   .quit   .quit! (discard)',
           );
         else if (cmd === '.load' && path) {
           if (dirty()) throw new Error('Unsaved draft. Save it before loading another file.');
@@ -165,6 +165,23 @@ export async function runConsole(values, { designCommand, queryCommand }) {
             identifySource(source, context).revision,
             '· no commands dispatched',
           );
+        } else if (cmd === '.review' && path) {
+          if (values.fixture || pending() || !source || !path.endsWith('.cll'))
+            throw new Error('Finish one non-fixture INSERT and supply a new .cll file.');
+          const result = resolveSource(source, context);
+          const node = result.objectives[0]?.design;
+          if (
+            !result.complete ||
+            result.objectives.length !== 1 ||
+            node?.kind !== 'insert' ||
+            node.provisional ||
+            result.project ||
+            result.navigation.length
+          )
+            throw new Error('Review requires one complete permanent INSERT.');
+          writeFileSync(path, source, { flag: 'wx', mode: 0o600 });
+          baseline = source;
+          console.log('Open /cll/author, select Authenticated review and load', path, '· no draft submitted');
         } else if (cmd === '.save' && path) {
           if (pending() || !source) throw new Error('Finish a statement before saving.');
           writeFileSync(path, source, { flag: 'wx', mode: 0o600 });
