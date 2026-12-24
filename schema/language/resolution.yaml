@@ -39,3 +39,18 @@ previews:
       instrument: The pattern cannot enforce a channel count.
       environment: The pattern cannot enforce a bench assignment.
       operator: The pattern cannot enforce an operator assignment.
+
+# A label alone stays symbolic. Only these relationships justify a working concept.
+dependencies:
+  library:
+    argument: label
+    reason: A library label describes the source without identifying a physical plate.
+  material:
+    argument: label
+    relationship: medium
+    domain: media
+    reason: The design links its medium to the assay. The formulation remains unverified.
+  cell_count:
+    argument: material
+    domain: cell_line
+    reason: The per-well count constraint needs a shared cell identity across wells.

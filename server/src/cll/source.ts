@@ -109,6 +109,7 @@ export function creationContracts(
 
 type Names = Record<string, string>;
 type Rules = {
+  dependencies: ResolutionContext['dependencies'];
   operations: Record<string, { types?: Names; constraints?: Names }>;
   functions: Record<string, { args: Names; result: string }>;
   previews: Record<string, Resolver.PreviewContract>;
@@ -224,6 +225,7 @@ export function sourceTools(
     return {
       revision,
       operations,
+      dependencies: declaration.dependencies,
       creations,
       functions,
       references,

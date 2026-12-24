@@ -296,7 +296,7 @@ function parse(source: string) {
     }
     return { kind: 'design', name: id, operation, from: input, on, options, requirements, span: span(from) };
   }
-  // These are keywords only inside an insert statement. Existing identifiers stay valid.
+  // These are keywords only in specific statement positions. Existing identifiers stay valid.
   function word(expected: string, optional = false) {
     const token = current();
     if (!is('name') || token.raw.toUpperCase() !== expected) {
@@ -370,12 +370,14 @@ function parse(source: string) {
     }
     if (is('SHOW')) {
       take('SHOW');
-      const topic = take('TYPES', 'OPERATIONS', ...declarationTopics, ...referenceTopics).kind;
-      const target = declarationTopics.includes(topic)
-        ? (take('FOR'), name())
-        : referenceTopics.includes(topic)
-          ? (take('OF'), reference())
-          : null;
+      const extra = ['PROVISIONAL', 'DEPENDENCIES', 'CHANGES'].find((t) => word(t, true));
+      const topic = extra ?? take('TYPES', 'OPERATIONS', ...declarationTopics, ...referenceTopics).kind;
+      const target =
+        extra || declarationTopics.includes(topic)
+          ? (take('FOR'), name())
+          : referenceTopics.includes(topic)
+            ? (take('OF'), reference())
+            : null;
       return { kind: 'inspect', command: 'SHOW', topic, target, span: span(from) };
     }
     if (is('EXPLAIN') || is('DESCRIBE')) {

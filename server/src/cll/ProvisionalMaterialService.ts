@@ -172,6 +172,95 @@ export class ProvisionalMaterialService {
     return result;
   }
 
+  // Host selects a relationship in its current document. No model-supplied
+  // payload, grant, identity or revision is accepted as evidence.
+  async bindDependency(
+    sources: SourceReadService,
+    currentSource: () => string,
+    link: { objective: string; field: string; revision: string },
+  ) {
+    const { host, stamp, policy } = this.access(true);
+    const context = installedContext(false);
+    const source = currentSource();
+    const result = tools.resolveSource(source, context);
+    if (
+      result.revision !== link.revision ||
+      result.project ||
+      result.diagnostics.some((d) => d.severity === 'error') ||
+      result.objectives.some((o) => o.design.kind !== 'design')
+    )
+      return refuse();
+    const o = result.objectives.find((item) => item.objective === link.objective) ?? refuse();
+    const matches = resolver.planObjective(o).review.provisional.filter((c) => c.field === link.field);
+    const candidate = matches[0];
+    if (!candidate || matches.length !== 1 || host.sources.domain?.origin !== 'inferred') return refuse();
+    const { name, domain } = candidate;
+    // Require exact agreement on scope, concept, evidence, model and policy.
+    // Independent objectives can reuse the identity even after unrelated edits.
+    const identity = contentHash({
+      scope: scopeOf(host),
+      name,
+      domain,
+      claims: host.sources,
+      model: host.modelRevision,
+      policy,
+    });
+    const check = () => {
+      if (this.access(true).stamp !== stamp || currentSource() !== source) refuse();
+    };
+    const receipt = await this.decide(
+      'dependency/' + identity,
+      { operation: 'create', fields: { name, domain }, revision: identity },
+      check,
+    );
+    check();
+    // A historical receipt cannot revive an expired or discarded record.
+    const row = await this.read(sources, [], (view) => view.get(view.preview(), receipt.recordId));
+    check();
+    if (!row || row.revision !== receipt.revision || !row.record.provisional) return refuse();
+    return {
+      ...candidate,
+      status: 'provisional',
+      recordId: receipt.recordId,
+      recordRevision: row.revision,
+      designRevision: result.revision,
+      expiresAt: row.record.provisional.expiresAt,
+      claims: row.record.provisional.claims,
+      permanentUse: false,
+    };
+  }
+
+  // A downstream consumer checks its host-held link immediately before reuse.
+  // Recheck the document on both sides of the asynchronous scope read.
+  async dependencyCurrent(
+    sources: SourceReadService,
+    currentSource: () => string,
+    link: Awaited<ReturnType<ProvisionalMaterialService['bindDependency']>>,
+  ) {
+    const source = currentSource();
+    const result = tools.resolveSource(source, installedContext(false));
+    if (result.revision !== link.designRevision) return false;
+    const objective = result.objectives.find((o) => o.objective === link.objective);
+    if (
+      !objective ||
+      !resolver
+        .planObjective(objective)
+        .review.provisional.some(
+          (c) => c.field === link.field && c.name === link.name && c.domain === link.domain,
+        )
+    )
+      return false;
+    const row = await this.read(sources, [], (view) => view.get(view.preview(), link.recordId));
+    const parsed = envelope.safeParse(row?.record);
+    return (
+      parsed.success &&
+      currentSource() === source &&
+      row?.revision === link.recordRevision &&
+      parsed.data.payload.name === link.name &&
+      parsed.data.payload.domain === link.domain
+    );
+  }
+
   async create(input: unknown) {
     const { source, revision, requestKey } = createInput.parse(input);
     if (Buffer.byteLength(source) > 65536) return refuse();
@@ -208,6 +297,7 @@ export class ProvisionalMaterialService {
     change:
       | { operation: 'create'; fields: Record<string, string>; revision: string }
       | { operation: 'discard'; recordId: string; revision: string },
+    validateLink?: () => void,
   ): Promise<Receipt> {
     const { store } = this.ctx;
     if (!store.transactionRequest || store.activeTransaction() || store.preparingRecords()) return refuse();
@@ -224,6 +314,7 @@ export class ProvisionalMaterialService {
       },
     };
     const live = () => {
+      validateLink?.();
       const access = this.access(true);
       if (access.stamp !== stamp) return refuse();
       return access.host;

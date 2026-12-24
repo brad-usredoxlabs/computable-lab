@@ -38,6 +38,9 @@ export interface CreationContract {
 }
 type Pins = { sourceDigest: string; semanticDigest: string };
 export interface ResolutionContext {
+  dependencies?:
+    | Record<string, { argument: string; relationship?: string; domain?: string; reason: string }>
+    | undefined;
   creations?: Map<string, CreationContract>;
   revision: string;
   operations: Map<string, Contract>;
@@ -150,6 +153,7 @@ function objective(node: Design | Insert, statement: number, context: Resolution
   const slots = new Map<string, Slot>();
   const bindings = new Map<string, Binding>();
   const facts: Fact[] = [];
+  const concepts: { field: string; label: Expression; domain?: string; reason: string }[] = [];
   const conflicts: Issue[] = [];
   const references: { reference: Reference; id: string; revision: string; type: string }[] = [];
   const missing: Issue[] = [];
@@ -235,6 +239,27 @@ function objective(node: Design | Insert, statement: number, context: Resolution
         for (const [key, type] of signature.args) {
           const value = args.get(key) ?? invalid(e, 'Missing function argument ' + key);
           expression(value, type, field + '.' + key);
+        }
+        const rule = context.dependencies?.[e.name];
+        if (rule && !creation) {
+          const label = args.get(rule.argument);
+          const domain = rule.domain;
+          const material = context.creations?.get('material');
+          const eligible =
+            domain &&
+            (!rule.relationship || field === rule.relationship) &&
+            material?.provisional &&
+            material.constraints.domain?.choices?.includes(domain);
+          if (label)
+            concepts.push({
+              field: field + '.' + rule.argument,
+              label,
+              ...(eligible ? { domain } : {}),
+              reason:
+                rule.relationship && rule.relationship !== field
+                  ? 'A name alone does not require a working identity.'
+                  : rule.reason,
+            });
         }
         actual = signature.result;
         break;
@@ -401,6 +426,15 @@ function objective(node: Design | Insert, statement: number, context: Resolution
     return structuredClone({
       statement,
       objective: design.name,
+      concepts: concepts.flatMap(({ label, ...concept }) => {
+        let value: Expression | undefined = label;
+        while (value.kind === 'group') value = value.value;
+        if (value.kind === 'unknown') value = bindings.get(value.value)?.value;
+        while (value?.kind === 'group') value = value.value;
+        return value?.kind === 'string' && value.value.trim()
+          ? [{ ...concept, name: value.value, span: value.span }]
+          : [];
+      }),
       previewContract: contract.preview ?? null,
       revision: bindings.size + 1,
       design: node,
@@ -532,6 +566,12 @@ export function inspectObjective(o: ReturnType<ReturnType<typeof objective>['ins
       return o.unresolved;
     case 'CONFLICTS':
       return o.conflicts;
+    case 'DEPENDENCIES':
+      return planObjective(o).review;
+    case 'PROVISIONAL':
+      return planObjective(o).review.provisional;
+    case 'CHANGES':
+      return planObjective(o).review.changes;
     case 'PLAN':
       return planObjective(o);
     default:
@@ -643,7 +683,7 @@ function planInsert(o: Objective, node: Insert) {
 }
 
 // A logical mapping is not evidence that an event actually carries the field.
-export function planObjective(o: Objective) {
+function logicalPlan(o: Objective) {
   if (o.design.kind === 'insert') return planInsert(o, o.design);
   const contract = o.previewContract;
   const operation = o.design.operation.name;
@@ -794,4 +834,117 @@ export function planDiagnostics(plan: ReturnType<typeof planObjective>, revision
       severity:
         item.code === 'CLL_PRECONDITION' || item.code === 'CLL_STATE_UNVERIFIED' ? 'decision' : 'error',
     }));
+}
+
+// Planning is pure. A candidate is a relationship that could use a scoped
+// identity. Neither its label nor this report confers access to storage.
+export function planObjective(o: Objective) {
+  const plan = logicalPlan(o);
+  const link = (field: string) => ({ objective: o.objective, field });
+  const provisional = o.concepts.flatMap((c) =>
+    c.domain
+      ? [
+          {
+            ...link(c.field),
+            kind: 'material' as const,
+            name: c.name,
+            domain: c.domain,
+            inferred: ['domain'],
+            reason: c.reason,
+            span: c.span,
+            expiresAt: null,
+            status: 'pending-host' as const,
+          },
+        ]
+      : [],
+  );
+  if (
+    'supplied' in plan &&
+    plan.operation === 'INSERT PROVISIONAL' &&
+    plan.target === 'material' &&
+    plan.ready
+  )
+    provisional.push({
+      ...link('name'),
+      kind: 'material',
+      name: plan.supplied.name!,
+      domain: plan.supplied.domain!,
+      inferred: [],
+      reason: 'Explicit provisional material proposal.',
+      span: o.design.span,
+      expiresAt: null,
+      status: 'pending-host',
+    });
+  const openFields = new Set(o.unresolved.map((u) => u.slot));
+  const dependencies = [
+    ...o.references.map((r) => ({
+      ...link(
+        o.facts.find((f) => f.span.start <= r.reference.span.start && f.span.end >= r.reference.span.end)
+          ?.field ?? r.type,
+      ),
+      classification: 'existing-binding',
+      recordId: r.id,
+      revision: r.revision,
+      span: r.reference.span,
+    })),
+    ...o.concepts.map((c) => ({
+      ...link(c.field),
+      ...c,
+      classification: c.domain ? 'eligible-provisional' : 'symbolic-requirement',
+    })),
+    ...o.unresolved.map((u) => ({
+      ...link(u.slot),
+      classification: 'scientist-decision',
+      reason: u.reason,
+      span: u.span,
+    })),
+    ...plan.blockers
+      .filter((b) => !openFields.has(b.field))
+      .map((b) => ({
+        ...link(b.field),
+        classification:
+          b.code === 'CLL_STATE_UNVERIFIED'
+            ? 'symbolic-requirement'
+            : b.code === 'CLL_PRECONDITION'
+              ? 'scientist-decision'
+              : 'unsupported-operation',
+        reason: b.reason,
+        span: b.span,
+      })),
+  ];
+  const changes = [
+    { revision: 1, operation: plan.operation, objective: o.objective },
+    ...o.bindings.map((b) => ({
+      revision: b.revision,
+      operation: 'BIND',
+      ...link(b.slot),
+      value: b.value,
+      invalidates: [
+        ...new Set(
+          plan.obligations
+            .filter(
+              (item) =>
+                item.dependencies.includes(o.objective + '.answer.' + b.slot) || item.field === b.slot,
+            )
+            .map((item) => item.id),
+        ),
+      ],
+    })),
+  ];
+  const permanentBlockers = [
+    ...new Set(dependencies.filter((d) => d.classification !== 'existing-binding').map((d) => d.field)),
+    ...('gates' in plan ? plan.gates : ['biologist-approval']),
+  ];
+  const review = {
+    dependencies,
+    provisional,
+    changes,
+    permanentBlockers,
+    readiness: {
+      planning: !o.unresolved.some((i) => i.severity === 'error'),
+      simulation: plan.action !== null && plan.ready,
+      execution: false,
+    },
+  };
+  return { ...plan, review };
 }

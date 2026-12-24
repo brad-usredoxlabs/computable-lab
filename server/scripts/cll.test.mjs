@@ -1168,3 +1168,31 @@ test('the insert console stages questions, answers and a plan without a preview 
   assert.match(stdout, /domain bound "media"/);
   assert.match(stdout, /RETURNING id pending-host/);
 });
+
+test('dependency inspections preserve contextual keywords and invalidate affected inputs', () => {
+  const design = 'DESIGN changes USING serial_dilution WITH medium = material("RPMI"), factor = ?ratio;';
+  const source =
+    design +
+    'SHOW PROVISIONAL FOR changes; BIND changes.ratio = 3; SHOW CHANGES FOR changes; SHOW DEPENDENCIES FOR changes;';
+  roundtrip(source);
+  const [proposals, changes, review] = resolve(source).inspections.map((i) => i.entries);
+  assert.equal(proposals[0].field, 'medium.label');
+  assert.ok(changes[1].invalidates.includes('changes.field.factor'));
+  assert.deepEqual(review.readiness, { planning: true, simulation: false, execution: false });
+  for (const [topic, expected] of [
+    ['dependencies', review],
+    ['changes', changes],
+    ['provisional', proposals],
+  ]) {
+    const output = run(['show', topic, '--fixture', '--format', 'json', '-'], source);
+    assert.deepEqual(JSON.parse(output.stdout).results[0].entries, expected);
+  }
+});
+
+test('a symbolic label becomes eligible only after its answer is bound', () => {
+  const result = resolve(
+    'DESIGN assay USING serial_dilution WITH medium = material(?label); SHOW PROVISIONAL FOR assay; BIND assay.label = "RPMI"; SHOW PROVISIONAL FOR assay;',
+  );
+  assert.deepEqual(result.inspections[0].entries, []);
+  assert.equal(result.inspections[1].entries[0].name, 'RPMI');
+});

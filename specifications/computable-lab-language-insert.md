@@ -94,6 +94,20 @@ Add `SHOW PROVISIONAL FOR name`, `SHOW DEPENDENCIES FOR name` and `SHOW CHANGES 
 
 **Exit test** — Replay the empty-project screening request, a speculative conversation and an explicit registration request. The first yields a design with justified dependencies, the second creates nothing, and the third requires review. Repeating the design does not grow the record count.
 
+**Phase 5 implementation** — The [resolver](../server/src/cll/resolve.ts) produces the same dependency review for CLL source, the native authoring form and single-DESIGN model proposals. The [relationship rules](../schema/language/resolution.yaml) keep a library label symbolic. A medium relationship or per-well cell count can justify a working material concept. Its proposed domain is an inference. Neither relationship identifies a physical stock.
+
+```sh
+./scripts/cll show dependencies examples/cll/screening.cll
+./scripts/cll show provisional examples/cll/screening.cll
+./scripts/cll show changes examples/cll/screening.cll
+```
+
+In the console, load the example and use `SHOW DEPENDENCIES FOR screening;`, `SHOW PROVISIONAL FOR screening;` or `SHOW CHANGES FOR screening;`. Changes cover the declaration and its BIND revisions within the document. The report identifies affected obligations, open decisions and permanent-use blockers. Simulation readiness means that a logical action can be sent to the preview compiler. Execution remains unavailable.
+
+In chat, `/cll design` followed by a request asks the configured model for one DESIGN. `/cll source` followed by CLL inspects authored source, including explicit INSERT proposals for review. Ordinary discussion stays outside this adapter. These commands and the editor use offline planning. Their candidates have no assigned identity or expiry.
+
+A trusted design host can call `bindDependency` with its live design source, document revision, objective and field. The host must supply the project scope separately and omit USE PROJECT from this scoped document. The service derives the fields again and uses the authenticated transaction path. Reuse requires matching scope, evidence, model, policy, name and domain. The returned link pins the record revision, design revision, field, provenance and expiry. Hosts check `dependencyCurrent` before downstream use. A document edit invalidates the previous link, and rebinding can reuse the unchanged record. The shipped policy remains disabled. Neither chat nor the offline editor invokes this writer.
+
 ### 6. Approve promotion and permanent INSERT
 
 Use the native review path below. Show the full dependency graph and let the biologist choose reuse, revise, approve creation or discard. Permit one explicit approval for a clearly enumerated set of changes. Never promote a dependency by implication. Require every mandatory dependency to be resolved to an authorized permanent identity or included in the same approved transaction. Reject cycles that the adapter cannot commit safely.

@@ -291,3 +291,37 @@ it('keeps the operation unavailable without transactional durability', () =>
     );
     await expect(service.create(await proposal('non-atomic'))).rejects.toThrow();
   }));
+
+it('reuses the scoped material across design edits and rejects stale or expired links', () =>
+  asUser(async () => {
+    const { service, sources, rows } = await reopen();
+    let source = 'DESIGN screen USING serial_dilution WITH medium = material("RPMI");';
+    const request = async () => ({
+      revision: (await author({ kind: 'source', source }, context, () => undefined)).document.revision,
+      objective: 'screen',
+      field: 'medium.label',
+    });
+    const link = await request();
+    const bind = (l: typeof link) => service.bindDependency(sources, () => source, l);
+    const first = await bind(link);
+    expect(first).toMatchObject({
+      objective: link.objective,
+      field: link.field,
+      name: 'RPMI',
+      domain: 'media',
+      permanentUse: false,
+      expiresAt: expect.any(String),
+    });
+    expect(await bind(link)).toEqual(first);
+    expect(await service.dependencyCurrent(sources, () => source, first)).toBe(true);
+    source += ' BIND screen.factor = 3;';
+    expect(await service.dependencyCurrent(sources, () => source, first)).toBe(false);
+    await expect(bind(link)).rejects.toThrow();
+    const next = await request();
+    expect((await bind(next)).recordId).toBe(first.recordId);
+    await expect(bind({ ...next, field: 'source' })).rejects.toThrow();
+    expect(await rows()).toHaveLength(1);
+    host.now = new Date(first.expiresAt);
+    await expect(bind(next)).rejects.toThrow();
+    expect(await rows()).toHaveLength(0);
+  }));

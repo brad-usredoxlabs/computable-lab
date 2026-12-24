@@ -119,3 +119,19 @@ describe('answer intent — orchestrator-level behaviour (SEQ-ANSWER-CONTRACT-1)
     }
   });
 });
+
+it('keeps speculation conversational and previews explicit CLL registration without issuing tools', async () => {
+  const store = mutationTripwire();
+  const { client } = intentClient({ intent: 'answer', text: 'A hypothetical material.' });
+  const executeTool = vi.fn();
+  const agent = createAgentOrchestrator(client, { getToolDefinitions: () => [], executeTool },
+    { model: 'test-model', temperature: 0, maxTokens: 512 },
+    { maxTurns: 2, draftFlowMode: 'preflight-llm' }, { store: store as never });
+  const context = { labwares: [], eventSummary: '', vocabPackId: 'general', availableVerbs: [] };
+  await agent.run({ context, prompt: 'What if we studied a new conditioned medium?', forceDraftTool: true });
+  const result = await agent.run({ context, prompt: '/cll source INSERT INTO material(name,domain) VALUES ("Candidate","media");' });
+  expect(result.notes?.join(' ')).toContain('biologist-approval');
+  expect(client.completeStream).toHaveBeenCalledTimes(1);
+  for (const call of [client.complete, executeTool, store.create, store.update, store.delete])
+    expect(call).not.toHaveBeenCalled();
+});

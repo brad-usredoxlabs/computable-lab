@@ -1544,6 +1544,10 @@ export function createAgentOrchestrator(
 
   async function runTurn(request: AgentRequest, remember:(d:SurfaceDecision)=>void): Promise<AgentResult> {
       const { prompt, context, surface, toolFilter, onEvent, attachments, deterministicOnly, clarificationAnswers } = request;
+      if (/^\/cll(?:\s|$)/i.test(prompt.trim()) && !attachments?.length && !clarificationAnswers?.length) {
+        const { cllChat } = await import('../cll/chat.js');
+        return cllChat(prompt, deterministicOnly ? undefined : {client:inferenceClient, model:inferenceConfig.model});
+      }
       const level = request.chatThinkingLevel;
       const levels = inferenceConfig.chatThinkingBudgets;
       if (level && (!levels || !Object.hasOwn(levels, level))) {

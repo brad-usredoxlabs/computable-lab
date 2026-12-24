@@ -18,7 +18,7 @@ const usage = `CLL 0.1 — offline authoring
   Use INSERT [PROVISIONAL] INTO type (fields) VALUES (expressions) [AS name] [RETURNING fields] for read-only record plans.
   cll check [--syntax-only | --fixture] [--format json] PATH
   cll explain intent|plan [--name DESIGN] [--fixture] PATH
-  cll show facts|requirements|assumptions|unresolved|conflicts [--name DESIGN] [--fixture] PATH
+  cll show facts|requirements|assumptions|unresolved|conflicts|dependencies|provisional|changes [--name DESIGN] [--fixture] PATH
   cll bind PATH --answer 'BIND design_name.slot = value;' --out NEW_PATH [--revision ID] [--fixture]
   Semantic commands also accept --format json, --ref alias=key and --bindings PATH.
   Add --include-source to check/show/explain --format json for the local /cll inspector.
@@ -109,7 +109,16 @@ function options() {
     inspection &&
     !(command === 'explain'
       ? ['INTENT', 'PLAN'].includes(topic)
-      : ['FACTS', 'UNRESOLVED', 'CONFLICTS', 'ASSUMPTIONS', 'REQUIREMENTS'].includes(topic))
+      : [
+          'FACTS',
+          'UNRESOLVED',
+          'CONFLICTS',
+          'DEPENDENCIES',
+          'PROVISIONAL',
+          'CHANGES',
+          'ASSUMPTIONS',
+          'REQUIREMENTS',
+        ].includes(topic))
   )
     throw new UsageError(usage);
 
@@ -229,6 +238,10 @@ function printInspection(result, source) {
   const authored = ({ span }) => bytes.subarray(span.start, span.end).toString().trim();
   const { topic, objective, entries } = result;
   console.log(topic, objective);
+  if (['PROVISIONAL', 'DEPENDENCIES', 'CHANGES'].includes(topic)) {
+    console.log(JSON.stringify(entries, null, 2));
+    return;
+  }
   if (topic === 'PLAN') {
     const { plan, artifact } = entries;
     if (plan.purpose === 'record-proposal') {

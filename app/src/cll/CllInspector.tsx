@@ -205,6 +205,43 @@ export function ReportView({ report }: { report: Report }) {
                     {plan.ready ? 'Fields resolved' : 'Needs input'} · Host review pending
                   </p>
                 )}
+                {isRow(plan.review) && isRow(plan.review.readiness) && (
+                  <section aria-label="Dependency review">
+                    <p>
+                      {['planning', 'simulation', 'execution']
+                        .map(
+                          (stage) =>
+                            stage +
+                            (isRow(plan.review) &&
+                            isRow(plan.review.readiness) &&
+                            plan.review.readiness[stage]
+                              ? ' ready'
+                              : ' blocked'),
+                        )
+                        .join(' · ')}
+                    </p>
+                    {Array.isArray(plan.review.provisional) &&
+                      plan.review.provisional
+                        .filter(isRow)
+                        .map((c, i) => (
+                          <p key={i}>
+                            {label(
+                              c.name,
+                              c.field,
+                              Array.isArray(c.inferred) && c.inferred.includes('domain')
+                                ? 'Inferred domain'
+                                : 'Domain',
+                              c.domain,
+                              c.reason,
+                              c.expiresAt ? 'Expires ' + String(c.expiresAt) : 'Proposal only',
+                            )}
+                          </p>
+                        ))}
+                    {Array.isArray(plan.review.permanentBlockers) && (
+                      <p>Permanent use requires resolution of {plan.review.permanentBlockers.join(', ')}.</p>
+                    )}
+                  </section>
+                )}
                 {Array.isArray(plan.obligations) &&
                   plan.obligations.filter(isRow).map((o, j) => (
                     <button type="button" key={j} disabled={!o.span} onClick={() => select(o.span)}>
