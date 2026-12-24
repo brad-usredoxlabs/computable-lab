@@ -1,3 +1,4 @@
+import { assessProvisional } from './ProvisionalRecords.js';
 import { retrievalPolicy } from './RetrievalPolicy.js';
 import {paperEvidenceSources} from './paperEvidenceSources.js';
 import {knowledgeDependencyIds} from './knowledgeDependencies.js';
@@ -136,12 +137,14 @@ function parentIds(envelope: RecordEnvelope): string[] {
 }
 
 export class AuthorizationService {
+  static readonly assessProvisional = assessProvisional;
   constructor(
     private readonly store: RecordStore,
     private readonly ownershipPolicy?: OwnershipPolicyService,
   ) {}
 
   async canAccess(userId: string | null | undefined, action: AccessAction, record: RecordEnvelope, snapshot?: AclSnapshot): Promise<boolean> {
+    if ('provisional' in record) return false;
     if(this.store.withCommittedSnapshot)return this.store.withCommittedSnapshot(async store=>new AuthorizationService(store).canAccess(userId,action,(await store.get(record.recordId))??record,snapshot));
     // OWN-15 (OQ3 adjudication) — the ONE declared delegation rule: the owner of
     // the record an access-policy row references satisfies `admin` on that ACL
@@ -158,6 +161,7 @@ export class AuthorizationService {
     seen: Set<string>,
     readable = new Set<string>(),
   ): Promise<boolean> {
+    if ('provisional' in record) return false;
     if (action === 'read' && readable.has(record.recordId)) return true;
     if (seen.has(record.recordId) || seen.size > 64) return false;
     if (action === 'read') {

@@ -207,6 +207,12 @@ test('published lists round-trip through DESCRIBE and keep same-spelling contrac
   assert.notEqual(verb.source, registry.source);
 });
 
+test('only material concepts advertise provisional eligibility', () => {
+  const [concept, stock] = query(catalog, 'DESCRIBE TYPE material; DESCRIBE TYPE material_instance;');
+  assert.deepEqual(concept.entries[0].details.provisional, { scope: 'design', requiresHostGrant: true });
+  assert.equal(stock.entries[0].details.provisional, undefined);
+});
+
 test('type inspection preserves declared units, cardinality, graph evidence and missing mappings', () => {
   const [quantity, runType, material] = query(
     catalog,

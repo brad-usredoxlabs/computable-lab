@@ -14,6 +14,13 @@ type Setting = Exclude<keyof OperationConsentSettings,'analyticalPreRun'>|Compil
 interface ConsequenceRule {scope:ConsentScope;action:ConsentAction;requiresRequest:boolean;setting?:Setting;analyticalPreRun?:boolean}
 export interface OperationConsentPolicy {
  version:1;
+ provisionalRecords?: {
+  enabled:boolean;
+  material:{
+   scope:'design'; fields:['name','domain']; maxPerDesign:number; retentionHours:number;
+   consumers:('design'|'simulation')[]; promotionAdapter:'local-record-creation';
+  };
+ };
  defaults:OperationConsentSettings;
  consequences:Record<Consequence,ConsequenceRule>;
  effectRequirements:Record<string,Consequence[]>;

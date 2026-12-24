@@ -62,6 +62,8 @@ export interface RecordEnvelope<T = unknown> {
    * MUST NOT be confused with payload fields.
    */
   meta?: RecordMeta;
+  /** Host-only. Presence excludes the record from ordinary ACL and persistence paths. */
+  provisional?: import('../security/ProvisionalRecords.js').ProvisionalMetadata;
 }
 
 /**

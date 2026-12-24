@@ -6,6 +6,7 @@ additionalProperties: false
 required: [version, types, operations, relations, comparisons]
 properties:
   version: {const: 1}
+  provisionalConcepts: {const: [material]}
   types:
     type: object
     minProperties: 1

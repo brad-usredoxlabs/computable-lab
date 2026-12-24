@@ -1,0 +1,38 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/provisional-record.schema.yaml
+title: Host provenance for a provisional material concept
+type: object
+additionalProperties: false
+required: [version, installationId, projectId, designId, userId, agentId, modelRevision, policyRevision, createdAt, expiresAt, claims]
+properties:
+  version: {const: 1}
+  installationId: {$ref: '#/$defs/text'}
+  projectId: {$ref: '#/$defs/text'}
+  designId: {$ref: '#/$defs/text'}
+  userId: {$ref: '#/$defs/text'}
+  agentId: {$ref: '#/$defs/text'}
+  modelRevision: {$ref: '#/$defs/text'}
+  policyRevision: {type: string, pattern: '^[a-f0-9]{64}$'}
+  createdAt: {type: string, format: date-time}
+  expiresAt: {type: string, format: date-time}
+  claims:
+    type: object
+    required: [name, domain]
+    additionalProperties: false
+    properties:
+      name: {$ref: '#/$defs/claim'}
+      domain: {$ref: '#/$defs/claim'}
+$defs:
+  text: {type: string, pattern: '\S'}
+  claim:
+    type: object
+    additionalProperties: false
+    required: [origin, sourceId, sourceRevision, citations, standing]
+    properties:
+      origin: {enum: [scientist, inferred, reference]}
+      sourceId: {$ref: '#/$defs/text'}
+      sourceRevision: {$ref: '#/$defs/text'}
+      citations:
+        type: array
+        items: {$ref: '#/$defs/text'}
+      standing: {const: unverified}

@@ -49,6 +49,8 @@ Deny automatic creation of physical inventory, receipts, observations, grants, a
 
 **Exit test** — Exercise a permission matrix across authorized and unrelated users, designs, installations and record kinds. A forged payload or privileged initiating user cannot grant the agent permanent write access.
 
+**Phase 1 implementation** — `AuthorizationService.assessProvisional` checks a host-supplied grant against the installation, project, design, initiating user and generating agent. The shipped policy is disabled. Its configurable example limits are 25 material concepts per design and 168 hours of retention. Only `name` and `domain` are accepted. An eligible result contains an in-memory envelope with [versioned provenance](../schema/workflow/provisional-record.schema.yaml). Ordinary access, serialization and writes reject marked envelopes. [Permission tests](../server/src/security/ProvisionalRecords.test.ts) cover this boundary. Persistence awaits isolation and the scoped writer.
+
 ### 2. Enforce isolation before enabling writes
 
 Require the host to pass authenticated scope and purpose into read, resolve and write services. Enforce visibility before ranking, joining, aggregating or caching. Cover direct ID lookup, graph traversal, search, autocomplete, exports, AI retrieval, duplicate detection, background indexing, reporting and instrument adapters. Include scope and revision in cache keys. Explicit design views may combine permanent and provisional data with visible provenance. Ordinary queries exclude provisional records. A private name or count must not leak to another design.

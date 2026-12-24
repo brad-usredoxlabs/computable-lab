@@ -21,6 +21,7 @@ interface Schema {
 export interface CatalogSources {
   manifest: {
     version: 1;
+    provisionalConcepts?: string[];
     types: Record<string, string>;
     operations: { verbs: string[]; registry: string[] };
     relations: string[];
@@ -117,7 +118,11 @@ function projectType(
           return typeof dimension === 'string' && units ? [{ dimension, units }] : [];
         })
       : [];
-  return { properties, unitsByDimension, relations, graphMapping: node?.id ?? null };
+  const provisional = manifest.provisionalConcepts?.includes(name) &&
+    schema.properties.kind?.const === name && schema.properties.name && schema.properties.domain
+    ? { provisional: { scope: 'design', requiresHostGrant: true } }
+    : {};
+  return { ...provisional, properties, unitsByDimension, relations, graphMapping: node?.id ?? null };
 }
 
 type Entry = {

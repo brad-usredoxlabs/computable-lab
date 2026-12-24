@@ -688,6 +688,7 @@ export class RecordStoreImpl implements RecordStore {
   }
 
   async create(options: CreateRecordOptions): Promise<StoreResult> {
+    if ('provisional' in options.envelope) return { success: false, error: 'Provisional writes are disabled' };
     if (this.transactions) {
       const scoped = this.transactions.current();
       return scoped ? scoped.create(options) : this.transactions.standalone('create', options);
@@ -840,6 +841,7 @@ export class RecordStoreImpl implements RecordStore {
    * Update an existing record.
    */
   async update(options: UpdateRecordOptions): Promise<StoreResult> {
+    if ('provisional' in options.envelope) return { success: false, error: 'Provisional writes are disabled' };
     if (this.transactions) {
       const scoped = this.transactions.current();
       return scoped ? scoped.update(options) : this.transactions.standalone('update', options);

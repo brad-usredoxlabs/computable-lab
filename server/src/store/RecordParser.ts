@@ -186,6 +186,7 @@ export function serializeRecord(
   envelope: RecordEnvelope, 
   options: SerializeOptions = {}
 ): string {
+  if ('provisional' in envelope) throw new Error('Cannot serialize provisional metadata as an ordinary record');
   const {
     includeMetaComments = false,
     indent = 2,

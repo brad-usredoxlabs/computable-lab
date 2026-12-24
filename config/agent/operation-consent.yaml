@@ -1,6 +1,16 @@
 version: 1
 # Policy, not a second writer/runner. All existing authorization, source checks
 # and scientific business rules still apply after this consent decision.
+# Disabled until installation opt-in AND an authenticated design grant.
+provisionalRecords:
+  enabled: false
+  material:
+    scope: design
+    fields: [name, domain]
+    maxPerDesign: 25
+    retentionHours: 168
+    consumers: [design, simulation]
+    promotionAdapter: local-record-creation
 defaults:
   scientificCommitment: confirm
   regulatedRelease: confirm

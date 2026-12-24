@@ -1,6 +1,7 @@
 # Installed, public definition metadata only. No grant to read records or execute.
 # Keys are CLL aliases. Values resolve relative to the schema root.
 version: 1
+provisionalConcepts: [material]
 types:
   material: lab/material.schema.yaml
   material_spec: lab/material-spec.schema.yaml

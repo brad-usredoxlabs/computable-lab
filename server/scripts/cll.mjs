@@ -164,6 +164,7 @@ function printCatalog(results) {
       if (!details) continue;
       if (schemaRef) console.log('  ' + schemaRef);
       if (kind === 'type') {
+        if (details.provisional) console.log('  Provisional concept · design only · requires a host grant');
         for (const p of details.properties) {
           const range = p.cardinality.min + '..' + (p.cardinality.max ?? '*');
           console.log(
