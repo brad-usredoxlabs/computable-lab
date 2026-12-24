@@ -119,3 +119,38 @@ it('allows partial CLL answers and shows one remaining decision after reload', (
   fireEvent.click(screen.getByRole('button',{name:'Submit answers'}))
   expect(submit.mock.calls[1]?.[1]).toEqual([{requestId:'cll-revision-plate',value:'assay',label:'assay'}])
 })
+
+it('offers deck names, definition search and editable stages without auto-answering or binding records', async () => {
+  const { apiClient } = await import('../shared/api/client')
+  const search = vi.spyOn(apiClient, 'searchLabwareDefinitions').mockResolvedValue({
+    hits: [{ recordId: 'definition-id', label: 'Study format', kind: 'labware-definition' }], total: 1,
+  })
+  const submit = vi.fn()
+  const questions: AiClarificationRequest[] = [
+    { id:'destination', kind:'parameter', menuProvider:'choice', options:[], prompt:'Which plate?', cllDecision:{
+      revision:'revision', field:'destination', expected:'labware', suggestions:['Deck plate'],
+    }},
+    { id:'when', kind:'parameter', menuProvider:'choice', options:[], prompt:'When?', cllDecision:{
+      revision:'revision', field:'when', expected:'milestone', suggestions:['At review'],
+    }},
+  ]
+  try {
+    render(<ChatLog {...props} messages={[{id:'choices',role:'assistant',content:'Design',timestamp:1,
+      clarificationRequests:questions}]} onClarificationSubmit={submit} />)
+    const button = screen.getByTestId('chat-clarification-submit') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.click(screen.getByText('Deck plate'))
+    const plate = screen.getByLabelText('Which plate?') as HTMLInputElement
+    expect(plate.value).toBe('Deck plate')
+    fireEvent.change(plate, {target:{value:'Study'}})
+    fireEvent.click(await screen.findByText('Study format'))
+    fireEvent.click(screen.getByText('At review'))
+    fireEvent.change(screen.getByLabelText('When?'),{target:{value:'At another stage'}})
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(submit.mock.calls[0]?.[1]).toEqual([
+      {requestId:'destination',value:'Study format',label:'Study format'},
+      {requestId:'when',value:'At another stage',label:'At another stage'},
+    ])
+  } finally { search.mockRestore() }
+})

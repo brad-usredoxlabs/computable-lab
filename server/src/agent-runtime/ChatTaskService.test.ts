@@ -575,7 +575,7 @@ it('recompiles partial CLL answers across reloads without a model call', async (
  const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'decisions',title:'Decisions'});
  await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
  const binding={endpoint:'browser' as const,scope:id,threadId:'cll-questions'};
- const page={labwares:[],availableVerbs:[],eventSummary:'',studyId:id,recordId:id,
+ const page={labwares:[{labwareId:"plate-1",labwareType:"plate",name:"Study plate"}],availableVerbs:[],eventSummary:'',studyId:id,recordId:id,
    journeyThread:{...binding,messageId:'original',originRoute:'/project/'+id}};
  const draft=await modelProposal({cll:'DESIGN sample USING read(labware=?plate, mode=?mode);'});
  const questions=draft.clarificationRequests!;
@@ -593,6 +593,7 @@ it('recompiles partial CLL answers across reloads without a model call', async (
  expect(partial.cllDesign?.source).toContain('BIND sample.mode = "alpha";');
  const remaining=partial.clarificationRequests!;
  expect(remaining.map(q=>q.cllDecision?.field)).toEqual(['plate']);
+ expect(remaining[0]!.cllDecision?.suggestions).toEqual(['Study plate']);
  expect(remaining[0]!.id).not.toBe(questions[0]!.id);
  const thread=await new AiThreadStore({rootDir:f.root}).getThread(f.actor,'browser',id,binding.threadId);
  expect(thread.messages[1]?.content).toContain('DESIGN sample');

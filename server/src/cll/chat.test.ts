@@ -116,3 +116,53 @@ it('keeps invalid answers open, isolates siblings and rejects stale or injected 
   );
   await expect(reviseDesign(result.cllDesign!, [answer('scale', '4')])).rejects.toThrow(/current/);
 });
+
+it('grounds the questions in the source, destination and required state regardless of slot names', async () => {
+  const { modelProposal, reviseDesign } = await import('./chat.js');
+  const draft = await modelProposal({
+    cll: `DESIGN screen USING serial_dilution
+    FROM column_of(column=?start, library=library("Cayman Natural Compounds Library"))
+    ON ?destination WITH points=?length, volumeUl=?amount
+    REQUIRE EACH w IN wells(?destination) SATISFIES cell_count(w, "HepG2") = 30000 AT ?when;`,
+  });
+  const q = (slot: string) => draft.clarificationRequests!.find((r) => r.cllDecision!.field === slot)!;
+  expect(q('start').prompt).toContain('Which column of Cayman Natural Compounds Library');
+  expect(q('destination').prompt).toBe(
+    'Which plate should receive the dilution series from Cayman Natural Compounds Library?',
+  );
+  expect(q('destination').cllDecision?.expected).toBe('labware');
+  expect(q('length').prompt).toContain('How many points');
+  expect(q('when').prompt).toBe('When should each well contain 30,000 HepG2 cells?');
+  expect(q('when').cllDecision?.suggestions).toContain('At compound addition');
+  const revised = await reviseDesign(draft.cllDesign!, [
+    { requestId: q('when').id, value: 'At review' },
+    { requestId: q('amount').id, value: '12 µL' },
+  ]);
+  expect(revised.cllDesign?.source).toContain('BIND screen.when = milestone("At review");');
+  expect(revised.cllDesign?.source).toContain('BIND screen.amount = 12[uL];');
+  expect(revised.clarificationRequests?.some((r) => r.prompt === q('destination').prompt)).toBe(true);
+});
+
+it('uses bound labels, keeps shared milestone requirements together and never guesses cell identity', async () => {
+  const result = await cllChat(`/cll source DESIGN screen USING serial_dilution
+ FROM column_of(library(?collection),?column) ON ?plate
+ REQUIRE EACH w IN wells(?plate) SATISFIES cell_count(w,"Line A cells")=1200 AT ?time
+ REQUIRE EACH w IN wells(?plate) SATISFIES cell_count(w,"Line B")=400 AT ?time;
+ BIND screen.collection="Collection B";`);
+  const prompts = result.clarificationRequests!.map((q) => q.prompt);
+  expect(prompts.some((p) => p.includes('Which column of Collection B'))).toBe(true);
+  expect(prompts.filter((p) => p.includes('each well'))).toEqual([
+    'When should each well contain 1,200 Line A cells and 400 Line B cells?',
+  ]);
+});
+
+it('distinguishes nested input roles and retains non-equality predicates without changing their meaning', async () => {
+  const result = await cllChat(`/cll source DESIGN sample USING serial_dilution
+ FROM column_of(library(?origin),?whereFrom) ON ?plate WITH instrument=pipette(?width)
+ REQUIRE EACH w IN wells(?plate) SATISFIES cell_count(w,"Line Δ") >= 25 AT ?time;`);
+  const q = (slot: string) => result.clarificationRequests!.find((r) => r.cllDecision?.field === slot)!;
+  expect(q('origin').prompt).toContain('Which library');
+  expect(q('width').prompt).toContain('channels');
+  expect(q('time').prompt).toContain('cell_count(w,"Line Δ") >= 25');
+  expect(q('time').cllDecision?.suggestions).toBeUndefined();
+});

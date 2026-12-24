@@ -312,7 +312,7 @@ export interface JourneyCheckpointRef {
 }
 
 export interface AiClarificationRequest {
-  cllDecision?: { revision: string; field: string }
+  cllDecision?: { revision: string; field: string; role?: string; expected?: string; suggestions?: string[] }
   pendingCheckpoint?: JourneyCheckpointRef
   id: string
   kind: AiClarificationKind

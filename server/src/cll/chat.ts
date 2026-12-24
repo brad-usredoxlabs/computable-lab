@@ -1,7 +1,7 @@
 import { author, AuthorError, installedContext } from './author.js';
 import { parseCll, CllSyntaxError } from './index.js';
 import { ResolutionError } from './resolve.js';
-import type { AgentClarificationRequest } from '../ai/types.js';
+import { designQuestions } from './questions.js';
 import type { InquiryModel } from '../knowledge/InquiryRead.js';
 
 // Explicit chat commands only. Ordinary conversation never invokes this adapter.
@@ -16,13 +16,9 @@ export async function cllChat(prompt: string, model?: InquiryModel) {
   const input =
     kind !== 'source' ? { kind: 'model', prompt: command[2] } : { kind: 'source', source: command[2] };
   try {
-    const report = await author(
-      input,
-      installedContext(false),
-      () => model,
-      kind === 'insert' ? 'insert' : 'design',
-    );
-    return present(report);
+    const context = installedContext(false);
+    const report = await author(input, context, () => model, kind === 'insert' ? 'insert' : 'design');
+    return present(report, context);
   } catch {
     return { success: false, error: 'Unable to validate the CLL proposal. No changes were made.' };
   }
@@ -59,41 +55,11 @@ function snapshot(report: Awaited<ReturnType<typeof author>>) {
 
 export type CllDesign = NonNullable<ReturnType<typeof snapshot>>;
 
-// Labels describe the decision. The compiler alone determines which fields are open.
-const questions = new Map([
-  ['source_column', 'Which source column should the design use?'],
-  ['target', 'Which target should receive the series?'],
-  ['factor', 'What dilution factor should each step use?'],
-  ['points', 'How many dilution points should the series contain?'],
-  ['volumeUl', 'What volume should the series use, in µL?'],
-  ['replicates', 'How many replicates should the design include?'],
-  ['milestone', 'At what stage must the required well state hold?'],
-]);
-
-function designQuestions(design: CllDesign): AgentClarificationRequest[] {
-  const serial = design.statement.operation.name === 'serial_dilution';
-  return design.decisions.map(({ field }) => {
-    const label =
-      field === 'volumeUl'
-        ? 'volume (µL)'
-        : field
-            .replace(/([a-z])([A-Z])/g, '$1 $2')
-            .replaceAll('_', ' ')
-            .toLowerCase();
-    return {
-      id: 'cll-' + design.revision + '-' + field,
-      cllDecision: { revision: design.revision, field },
-      entityType: label,
-      kind: 'parameter',
-      origin: 'harness',
-      menuProvider: 'choice',
-      options: [],
-      prompt: (serial && questions.get(field)) || 'What should the design use for ' + label + '?',
-    };
-  });
-}
-
-function present(report: Awaited<ReturnType<typeof author>>, errors = new Map<string, string>()) {
+function present(
+  report: Awaited<ReturnType<typeof author>>,
+  context: ReturnType<typeof installedContext>,
+  errors = new Map<string, string>(),
+) {
   const notes = ['CLL proposal only. No records or events were created.', report.document.source];
   for (const issue of report.diagnostics) {
     const field = issue.objective + '.' + issue.slot;
@@ -125,7 +91,7 @@ function present(report: Awaited<ReturnType<typeof author>>, errors = new Map<st
   }
   const cllDesign = snapshot(report);
   if (!cllDesign) return { success: true, notes, proseDeliverable: true };
-  const requests = designQuestions(cllDesign);
+  const requests = designQuestions(cllDesign, context);
   for (const request of requests) {
     const error = errors.get(request.cllDecision!.field);
     if (error) {
@@ -181,24 +147,18 @@ export async function reviseDesign(
   if (design.revision !== prior.revision) {
     for (const d of design.decisions)
       errors.set(d.field, 'The compiler context changed. Please confirm again.');
-    return present(report, errors);
+    return present(report, context, errors);
   }
-  const requests = designQuestions(design);
+  const requests = designQuestions(design, context);
   const values = new Map(answers.map((a) => [a.requestId, a.value]));
   if (values.size !== answers.length || answers.some((a) => !requests.some((q) => q.id === a.requestId)))
     throw new AuthorError('Only current, distinct design decisions can be answered.');
-  const op = context.operations.get(design.statement.operation.name)!;
   for (const request of requests) {
     const raw = values.get(request.id);
     if (raw === undefined) continue;
     const slot = request.cllDecision!.field;
-    const issue = report.diagnostics.find((d) => d.slot === slot && d.code === 'CLL_DECISION');
-    const expected =
-      issue && 'expected' in issue && typeof issue.expected === 'string' ? issue.expected : op.args.get(slot);
-    const field =
-      [...design.statement.options, ...design.statement.operation.args].find(
-        (a) => a.value.kind === 'unknown' && a.value.value === slot,
-      )?.name ?? slot;
+    const { expected, role } = request.cllDecision!;
+    const field = role ?? slot;
     try {
       const value = answerExpression(raw, expected ?? '', field);
       report = await compile({
@@ -217,7 +177,7 @@ export async function reviseDesign(
       errors.set(slot, error instanceof AuthorError ? error.message : 'That value could not be verified.');
     }
   }
-  return present(report, errors);
+  return present(report, context, errors);
 }
 
 // Model-authored source has no authority to navigate, bind, approve or combine statements.
@@ -231,12 +191,9 @@ export async function modelProposal(args: Record<string, unknown>) {
       throw Error();
     const doc = parseCll(args.cll);
     if (doc.statements.length !== 1 || !['design', 'insert'].includes(doc.statements[0]!.kind)) throw Error();
-    const report = await author(
-      { kind: 'source', source: args.cll },
-      installedContext(false),
-      () => undefined,
-    );
-    return present(report);
+    const context = installedContext(false);
+    const report = await author({ kind: 'source', source: args.cll }, context, () => undefined);
+    return present(report, context);
   } catch (error) {
     const detail =
       error instanceof CllSyntaxError

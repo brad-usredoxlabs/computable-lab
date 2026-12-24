@@ -651,7 +651,7 @@ export interface JourneyCheckpointRef {
 }
 
 export interface AgentClarificationRequest {
-  cllDecision?: { revision: string; field: string }
+  cllDecision?: { revision: string; field: string; role?: string; expected?: string; suggestions?: string[] }
   /** Issued by the controller to resolve a conflicting answer. */
   conflictWithTurn?: string;
   pendingCheckpoint?: JourneyCheckpointRef;

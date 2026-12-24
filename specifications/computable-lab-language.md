@@ -337,6 +337,10 @@ Inspection is read-only. It may explain a blocked plan without applying it. An e
 
 Every diagnostic has a stable code, severity, document revision, source span or node ID, affected objective and slot, expected type, reason, blocked purpose and permitted next actions. For example, a missing target may block a concrete preview while still allowing inspection. A versioned answer binds to the slot, never the question's display order.
 
+The [chat question renderer](../server/src/cll/questions.ts) follows each open variable to its argument or requirement and uses the current revision’s bound values. A destination question names the source library when known. A milestone question includes the state to be checked, preserving the original predicate when a paraphrase could change its meaning. Multiple requirements sharing a milestone receive one question. Rendering and answering these questions require no model call.
+
+The [design card](../app/src/agent/CllDecisionInput.tsx) offers editable suggestions. Deck names and matching labware definitions supply descriptive labels only. Suggested stages carry no evidence that the required state holds. No suggestion is preselected. Submission sends the edited value under the original revision-scoped request ID for compiler validation.
+
 Group independent decisions. Preserve the rest of the declaration when asking a question. Deduplicate by scientific subject, field, scope and time. A parser defect, unavailable implementation or invalid generated envelope belongs to the system. It must not become a request for the scientist to repair YAML.
 
 | Outcome | Permitted behavior |

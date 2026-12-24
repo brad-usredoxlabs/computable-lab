@@ -36,6 +36,7 @@ import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pan
 // card's existing `record(request, answer)` sink — no new state, no new
 // Submit, no change to `allAnswered`.
 import { ClarifyAssumedChip } from './ClarifyAssumedChip'
+import { CllDecisionInput } from './CllDecisionInput'
 import { ClarifyWellTargetSlot } from './ClarifyWellTargetSlot'
 import { labwareCreateHref } from './labwareCreation'
 import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './journeyDoorHref'
@@ -351,6 +352,13 @@ function QuestionGroup({
                   )
                 })}
               </ol>
+            ) : request.cllDecision ? (
+              <CllDecisionInput
+                decision={request.cllDecision}
+                label={fieldLabel}
+                disabled={!!disabled}
+                onChange={value => record(request, value ? {requestId: request.id, value, label: value} : undefined)}
+              />
             ) : (
               <input
                 type="text"

@@ -398,6 +398,17 @@ export class ChatTaskService {
       }
      }
      if(nativeSnapshot?.readOnly===true&&(result.nativeProposal||result.gcReviewProposal||result.sequenceProposal||hasNativeTaskProposal(result)))throw new AgentRuntimeError('This saved producer is read-only. Choose a declared next step or explicitly reopen its native review.',422);
+     // Only suggest names from this task's captured deck. A label is never a record binding.
+     if(result.cllDesign && result.clarificationRequests?.length){
+       const deck=object(current.context.editorContext).labwares;
+       if(Array.isArray(deck)){
+         const names=[...new Set(deck.map(item=>object(item).name)
+           .filter((name):name is string=>typeof name==='string' && !!name.trim() && !name.trim().startsWith('@'))
+           .map(name=>name.trim()))].slice(0,8);
+         if(names.length)result={...result,clarificationRequests:result.clarificationRequests.map(q=>
+           q.cllDecision?.expected==='labware'?{...q,cllDecision:{...q.cllDecision,suggestions:names}}:q)};
+       }
+     }
      // Some answer drivers return only success after streaming their prose.
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.
