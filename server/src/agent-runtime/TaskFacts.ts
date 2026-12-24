@@ -49,7 +49,7 @@ export function taskFacts(task: RuntimeTask, exclude?: string) {
     }
     if (turn.phase !== 'responded' || !turn.delivery || turn.mode === 'dialogue') continue;
     const result = turn.delivery.result;
-    if (result.shorthand) {
+    if (result.shorthand || result.cllDesign) {
       draft = turn;
       invalidated = false;
     }

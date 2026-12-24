@@ -183,3 +183,21 @@ it('isolates project deck design from legacy instructions and retries a stale YA
  expect(result.notes?.join(' ')).toContain('30000');
  for(const call of [examples,executeTool,store.create,store.update,store.delete])expect(call).not.toHaveBeenCalled();
 });
+
+it('includes the task design source on revision without copying the compiler report', async () => {
+  const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
+  const {modelProposal}=await import('../cll/chat.js');
+  const source='DESIGN prior_read USING read WITH mode = ?mode;';
+  const prior=await modelProposal({cll:source});
+  if(!prior.cllDesign) throw Error(prior.error);
+  const {client}=intentClient({intent:'cll_proposal',cll:source.replace('prior_read','renamed')});
+  const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+    {model:'qwen-test',temperature:0,maxTokens:512},{maxTurns:2,draftFlowMode:'preflight-llm'});
+  const result=await agent.run({context:{labwares:[],eventSummary:'',vocabPackId:'general',availableVerbs:['read'],
+    [projectUse]:{projectId:'STU-DEMO',preview:true,onDeck:true,priorDesign:prior.cllDesign}},
+    surface:'event-editor',prompt:'Rename it to renamed',forceDraftTool:true});
+  const message=vi.mocked(client.completeStream).mock.calls[0]?.[0].messages.at(-1)?.content;
+  expect(message).toContain(source);
+  expect(message).not.toContain('Permanent use blocked');
+  expect(result.cllDesign?.statement.name).toBe('renamed');
+});

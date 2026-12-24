@@ -539,3 +539,32 @@ it('withholds a pending question and its warm prefix after a source revision cha
  await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/i);
  await expect(f.make().nextChatPrefix(f.actor,state)).rejects.toThrow(/changed/i);
 });
+
+it('restores a CLL draft and revises it on the same task without creating events', async () => {
+ const f=await setup(), id='STU-CLL';
+ const {projectUse}=await import('./ScientificIntent.js');
+ const {modelProposal}=await import('../cll/chat.js');
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'cll',title:'CLL'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const binding={endpoint:'browser' as const,scope:id,threadId:'cll-draft'};
+ const page={labwares:[],availableVerbs:[],eventSummary:'',studyId:id,recordId:id,
+   journeyThread:{...binding,messageId:'original',originRoute:'/project/'+id}};
+ const draft=await modelProposal({cll:'DESIGN original USING read WITH mode = ?mode;'});
+ expect(draft.success,draft.error).toBe(true);
+ await f.make().run(f.actor,'Draft a design','event-editor',page,async()=>draft,vi.fn());
+ const view=(await f.make().attach(f.actor,binding))!;
+ expect(view.projection.turnPurpose).toBe('revise');
+ expect(view.projection.delivery?.payload.result.cllDesign).toEqual(draft.cllDesign);
+ const next={...page,journeyThread:{...page.journeyThread,messageId:'revision'},
+   agentTaskTurn:{conversationId:view.state.conversationId,taskId:view.state.activeTaskId!,purpose:'revise' as const,expectedRevision:view.state.revision}};
+ await f.make().run(f.actor,'Rename to revised','event-editor',next,async(_,__,ctx)=>{
+   expect(ctx?.[projectUse]?.priorDesign).toEqual(draft.cllDesign);
+   return modelProposal({cll:'DESIGN revised USING read WITH mode = ?mode;'});
+ },vi.fn());
+ const restored=(await f.make().attach(f.actor,binding))!;
+ expect(restored.state.tasks).toHaveLength(1);
+ expect(restored.projection.delivery?.mode).toBe('preview');
+ expect(restored.projection.delivery?.payload.result.cllDesign?.statement.name).toBe('revised');
+ expect(restored.projection.delivery?.payload.result.events).toBeUndefined();
+ expect(restored.state.tasks[0]?.chatTurn?.delivery?.result.cllDesign?.statement.name).toBe('original');
+});

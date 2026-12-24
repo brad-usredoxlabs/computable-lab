@@ -81,7 +81,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
   return payload?{...payload,...(sources?{originRecordRevisions:sources.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))}:{})}:undefined;
  };
  const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal),journeyDefinition=taskJourneyDefinition(task);
- const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).requirementsReview||(proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
+ const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).cllDesign||(proposal.result as AgentResult).requirementsReview||(proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
  const nextIntake=independentAfterIntake(task.composition,task.actions,action);
  return {state,projection:{...(nextIntake?{nextAfterIntake:nextIntake.query}:{}),route:url.pathname+url.search+url.hash,originRoute,binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
@@ -107,7 +107,7 @@ export async function readAgentTask(ctx:AppContext,root:string,actor:string,id:s
   if(task?.status==='active'&&delivery){
    if(task.composition?.status==='completed'){const {verifyComposition}=await import('./CompositionCompiler.js');await verifyComposition(ctx,state,task,{completed:true,checkSources:false});}
    const result=delivery.result as AgentResult,events=result.events??[],ref=task.context.checkpoint as unknown as JourneyCheckpointRef|undefined;
-   if (!task.actions.length && !events.length && (result.clarificationRequests?.length || result.requirementsReview || result.shorthand)) {
+   if (!task.actions.length && !events.length && (result.clarificationRequests?.length || result.requirementsReview || result.cllDesign || result.shorthand)) {
      for (const pin of taskFacts(task).sources) {
        if (token(await read(pin.recordId))!==pin.revision)
          throw new AgentRuntimeError('The original working records changed. Restart this review with the current records.');

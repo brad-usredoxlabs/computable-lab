@@ -108,6 +108,7 @@ export class ObjectiveLoop implements ObjectivePrompt {
     let outcome: ObjectiveOutcome
     if (!result.success || result.error) outcome = { status: 'failed' }
     else if (result.refusal) outcome = { status: 'blocked' }
+    else if (result.cllDesign) outcome = { status: 'review' }
     else if (result.clarification || result.clarificationRequests?.length || result.clarificationNeeded)
       outcome = { status: 'waiting' }
     else if (expected === 'preview' && intent === 'event_shorthand' && !result.events?.length &&

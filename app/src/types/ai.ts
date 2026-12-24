@@ -716,6 +716,7 @@ export interface AiAgentResult {
    * the turn carried no shorthand, never `undefined`.
    */
   shorthand?: string
+  cllDesign?: CllDesign
 }
 
 export interface AiAssuranceFinding {
@@ -824,6 +825,7 @@ export interface ChatMessage {
    * it through `metadata.shorthand` so the card survives a reload.
    */
   shorthand?: string
+  cllDesign?: CllDesign
   /**
    * L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2): the requestId-keyed
    * structured answers this USER message recorded — the SAME
@@ -1041,4 +1043,15 @@ export interface KnowledgeExtractionResult {
   error?: string
   clarificationNeeded?: string
   usage?: AiAgentResult['usage']
+}
+
+/** Read-only compiler snapshot. Revisions are based on the server's turn log. */
+export interface CllDesign {
+  version: 1
+  applied: false
+  source: string
+  sourceDigest: string
+  statement: { kind: 'design'; name: string; operation: { name: string } }
+  decisions: Array<{ objective: string; field: string; reason: string }>
+  diagnostics: Array<{ code: string; slot: string; reason: string }>
 }

@@ -2693,6 +2693,12 @@ export function createAgentOrchestrator(
         const {designContract}=await import('../cll/chat.js');
         const contract={source:'CLL design contract',text:designContract()};
         const evidence=userParts.filter(p=>['Accepted editor state','Objective','User request','Document library','Resolved context','Record facets','Run evidence','Original request','Scientist revisions','Paired answers'].includes(p.source));
+        // Only the authorized task snapshot supplies prior CLL. Retain it on repair too.
+        if (previewScope?.priorDesign) {
+          const prior = {source:'Prior CLL design', text:'Revise this draft using the scientist’s changes. Preserve unrelated constraints.\n'+previewScope.priorDesign.source};
+          evidence.unshift(prior);
+          facts.push(prior);
+        }
         userParts.splice(0,userParts.length,contract,...evidence);
         messages=isolatedMessages(userParts);
         toolDefs=[designTool(toolDefs[0]!)];

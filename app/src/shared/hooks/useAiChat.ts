@@ -1398,6 +1398,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
               // intent card survives a reload (key ABSENT when never
               // persisted — never undefined).
               ...(Array.isArray(m.metadata?.sourceCitations)?{sourceCitations:m.metadata.sourceCitations as ChatMessage['sourceCitations']}:{}),
+              ...(isCllDesign(m.metadata?.cllDesign) ? { cllDesign: m.metadata.cllDesign } : {}),
               ...(typeof m.metadata?.shorthand === 'string' ? { shorthand: m.metadata.shorthand } : {}),
               // L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2 persist leg,
               // read side): ride the requestId-keyed structured answers back so
@@ -1533,6 +1534,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
       // L2-CHAT-UI-1 LEG A (A3): persist the shorthand so the intent card
       // survives a reload (the hydration ride below reads it back).
       if (m.sourceCitations?.length) metadata.sourceCitations=m.sourceCitations
+      if (m.cllDesign) metadata.cllDesign = m.cllDesign
       if (m.shorthand) metadata.shorthand = m.shorthand
       if (m.materialSelectionLabel) metadata.materialSelectionLabel = m.materialSelectionLabel
       if (m.executionScalePlan) metadata.executionScalePlan = m.executionScalePlan
@@ -1647,7 +1649,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
     if(answer)persistedIdsRef.current.add(answerId)
     persistedIdsRef.current.add(delivery.deliveryId)
     const observation:ChatMessage|undefined=answer?{id:answerId,role:'user',content:`Use ${answer.label}.`,materialSelectionLabel:answer.label,clarificationAnswers:[answer],timestamp:Date.now()}:undefined
-    const proposal:ChatMessage={...(result.sourceCitations?.length?{sourceCitations:result.sourceCitations}:{}),id:delivery.deliveryId,role:'assistant',content:result.error||result.clarificationNeeded||result.notes?.join('\n')||'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
+    const proposal:ChatMessage={...(result.sourceCitations?.length?{sourceCitations:result.sourceCitations}:{}),id:delivery.deliveryId,role:'assistant',content:result.error||result.clarificationNeeded||result.notes?.join('\n')||'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.cllDesign?{cllDesign:result.cllDesign}:{}),...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
     setMessages(previous=>{
       const messages=previous.map(message=>observation&&message.id===answerId?observation:message.id===delivery.deliveryId?proposal:message)
       if(observation&&!messages.some(message=>message.id===answerId))messages.push(observation)
@@ -2393,6 +2395,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
                       // assistant turn renders the intent card. Conditional
                       // spread: key ABSENT when the turn carried no shorthand,
                       // never undefined.
+                      ...(result.cllDesign ? { cllDesign: result.cllDesign } : {}),
                       ...(result.shorthand !== undefined ? { shorthand: result.shorthand } : {}),
                       isStreaming: false,
                       docDiscussion:
@@ -2479,7 +2482,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
                 deckLayoutDelivered = false
               }
             }
-            if (result.success && !result.sequenceProposal && !isConfirm && !hasEvents) {
+            if (result.success && !result.cllDesign && !result.sequenceProposal && !isConfirm && !hasEvents) {
               // A turn that asked a question or surfaced an error delivered
               // something the pane shows — the wall ("asked no questions")
               // must not fire beside it. L2-CHAT-1 FIX3 D4b: typed
@@ -3677,4 +3680,12 @@ function rewriteEventRefs(event: PlateEvent, resolutions: Map<string, RecordRef>
   }
 
   return changed ? { ...event, details: detailsCopy as PlateEvent['details'] } : event
+}
+
+function isCllDesign(value: unknown): value is NonNullable<ChatMessage['cllDesign']> {
+  const draft = value as ChatMessage['cllDesign']
+  return draft?.version === 1 && draft.applied === false && typeof draft.source === 'string'
+    && draft.statement?.kind === 'design' && typeof draft.statement.name === 'string'
+    && Array.isArray(draft.decisions) && draft.decisions.every(d => typeof d?.field === 'string')
+    && Array.isArray(draft.diagnostics)
 }

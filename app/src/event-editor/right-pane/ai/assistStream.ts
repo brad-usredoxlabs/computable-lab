@@ -191,6 +191,7 @@ export interface AssistDraftResult {
    * drift pin (AiTabPanel.honestWall) asserts the client ⊇ server
    * relationship including this term — SAME commit as the server stamp.
    */
+  cllDesign?: import("../../../types/ai").CllDesign
   proseDeliverable?: boolean
   clarification?: { prompt?: string }
   clarificationRequests?: AiClarificationRequest[]

@@ -113,3 +113,12 @@ describe('useAiChat — L2-P1-EMPTY-TURN-CARD-1 u1: zero-events turn with no del
     expect(String(assistant.content)).toContain('No events generated.')
   })
 })
+
+it('delivers a CLL design without an empty draft warning or changes bubble', async () => {
+  const cllDesign = { version: 1, applied: false, statement: {kind:'design', name:'draft', operation:{name:'read'}},
+    source:'DESIGN draft USING read;', sourceDigest:'test', decisions:[], diagnostics:[] }
+  const hook = await drive([{type:'done', result:{success:true, cllDesign, notes:['Design draft']}}])
+  expect(hook.current.honestWall).toBeNull()
+  expect(hook.current.messages.find(m => m.role==='assistant')?.cllDesign).toEqual(cllDesign)
+  expect(hook.current.messages.some(m => m.content.includes('did not propose'))).toBe(false)
+})

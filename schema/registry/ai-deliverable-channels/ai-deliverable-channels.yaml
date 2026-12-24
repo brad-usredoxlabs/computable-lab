@@ -33,3 +33,6 @@ channels:
   - id: instrumentJob
     meaning: "An instrument appliance job the draft proposes to run on lab equipment."
     treatment: wall
+  - id: cllDesign
+    meaning: "A read-only CLL design draft with unresolved decisions and compiler diagnostics."
+    treatment: card

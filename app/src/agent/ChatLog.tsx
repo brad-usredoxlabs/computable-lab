@@ -677,6 +677,20 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
           {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.kind==='historical-capture'?message.sourceCitations[0]!.locator.sourceId:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
           {message.role === 'user' && promptActions?.(message)}
           {message.role === 'assistant' && !message.isStreaming && responseActions?.(message)}
+          {message.cllDesign && (
+            <section className="chat-log-intent-card" aria-label="CLL design draft">
+              <strong>Design draft · {message.cllDesign.statement.name}</strong>
+              <p>No records or events were created.</p>
+              {message.cllDesign.decisions.length > 0 && (
+                <p>Open decisions · {message.cllDesign.decisions.map(d => d.field).join(', ')}</p>
+              )}
+              <pre className="chat-log-intent-card__body">{message.cllDesign.source}</pre>
+              <details>
+                <summary>Compiler report ({message.cllDesign.diagnostics.length} diagnostics)</summary>
+                <pre className="chat-log-intent-card__body">{message.content}</pre>
+              </details>
+            </section>
+          )}
           {message.shorthand !== undefined && (
             // L2-CHAT-UI-1 LEG A (A2): the scientist-intent shorthand —
             // VERBATIM in a <pre>, marked off above the content, read-only
@@ -705,7 +719,7 @@ export function ChatLog({ renderContent, messages, isStreaming, composerDisabled
               so printing it here too would be the double-print. Every other
               bubble (loop escalation, a prose answer, a non-verbatim content)
               prints as-is. */}
-          {!bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
+          {!message.cllDesign && !bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
           {!!message.sourceCitations?.length && <ChatPassages citations={message.sourceCitations} text={message.content}/>}
           {message.role === 'assistant' && <LiveModelOutput id={message.id} streaming={!!message.isStreaming}/>}
           {message.role === 'assistant' && <PromptInspector id={message.id} />}

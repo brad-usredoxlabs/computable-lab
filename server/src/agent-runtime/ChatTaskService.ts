@@ -390,7 +390,7 @@ export class ChatTaskService {
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
-     if(followup&&currentTurn.mode==='preview'&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
+     if(followup&&currentTurn.mode==='preview'&&!result.cllDesign&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
      const reviewPolicy=effectivePolicy.nativeReview,proposal=reviewPolicy?object(result)[reviewPolicy.proposalField]:undefined;
      if(nativeContract&&result.success){
       await this.checkSources(actor,current,currentTurn);
@@ -485,8 +485,8 @@ export class ChatTaskService {
       }
     }
    }
-   if(!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
+   if(!currentTurn.delivery?.result.cllDesign&&!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);
    emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -525,6 +525,7 @@ export class ChatTaskService {
          ...(answerTurns.length ? {answerTurns} : {}),
          ...(draftObservation ? {draftObservation} : {}),
          projectId:project.recordId,
+         ...(prior?.delivery?.result.cllDesign ? {priorDesign:prior.delivery.result.cllDesign} : {}),
          ...(priorDraft && priorDraft.length <= 16000 ? {priorDraft} : {}),
          ...(preview?{preview:true}:{}),
          ...(currentTurn.scientificIntent?{current:currentTurn.scientificIntent}:{})
@@ -537,7 +538,7 @@ export class ChatTaskService {
        if(task.taskId===current.taskId) return index;
        const last=task.turns?.at(-1)??task.chatTurn;
        return last && (last.phase!=='responded' || last.delivery?.result.clarificationRequests?.length
-         || last.delivery?.result.shorthand) ? i : index;
+         || last.delivery?.result.cllDesign || last.delivery?.result.shorthand) ? i : index;
      },-1);
      const restart=current.context.surface==='event-editor' || boundary>=0;
      const historyState=restart?{...state,tasks:current.context.surface==='event-editor'

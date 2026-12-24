@@ -220,6 +220,7 @@ export function draftProducedNothingOnServer(result: {
   labwareRequirements?: unknown[];
   recordCreations?: unknown[];
   deckLayout?: unknown;
+  cllDesign?: unknown;
 }): boolean {
   return (
     !(result.events?.length ?? 0) &&
@@ -228,6 +229,7 @@ export function draftProducedNothingOnServer(result: {
     !(result.labwareAdditions?.length ?? 0) &&
     !(result.labwareRequirements?.length ?? 0) &&
     !(result.recordCreations?.length ?? 0) &&
+    !result.cllDesign &&
     !result.deckLayout
   );
 }
@@ -275,6 +277,7 @@ const GUARD_COUNTED: readonly string[] = Object.freeze([
   'labwareRequirements',
   'recordCreations',
   'deckLayout',
+  'cllDesign',
 ]);
 /**
  * Field-name -> declared channel id where the done-payload field name is NOT

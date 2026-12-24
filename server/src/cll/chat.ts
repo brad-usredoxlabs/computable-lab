@@ -27,6 +27,30 @@ export async function cllChat(prompt: string, model?: InquiryModel) {
   }
 }
 
+// A design is a versioned, read-only snapshot on the conversation turn.
+// Only single-statement designs can be carried into an ordinary chat revision.
+function snapshot(report: Awaited<ReturnType<typeof author>>) {
+  const { statements } = parseCll(report.document.source);
+  const statement = statements[0];
+  if (statements.length !== 1 || statement?.kind !== 'design') return;
+  const review = report.results[0]!.entries.plan.review;
+  const decisions = review.dependencies.flatMap(d =>
+    d.classification === 'scientist-decision' && 'reason' in d
+      ? [{ objective: d.objective, field: d.field, reason: d.reason, span: d.span }]
+      : []);
+  return {
+    version: 1 as const,
+    applied: false as const,
+    ...report.document,
+    statement,
+    decisions,
+    diagnostics: report.diagnostics,
+    review,
+  };
+}
+
+export type CllDesign = NonNullable<ReturnType<typeof snapshot>>;
+
 function present(report: Awaited<ReturnType<typeof author>>) {
   const notes = ['CLL proposal only. No records or events were created.', report.document.source];
   for (const issue of report.diagnostics) {
@@ -57,7 +81,8 @@ function present(report: Awaited<ReturnType<typeof author>>) {
       notes.push([d.field, d.classification, 'reason' in d ? d.reason : ''].filter(Boolean).join(' · '));
     notes.push('Permanent use blocked · ' + plan.review.permanentBlockers.join(', '));
   }
-  return { success: true, notes, proseDeliverable: true };
+  const cllDesign = snapshot(report);
+  return cllDesign ? { success: true, notes, cllDesign } : { success: true, notes, proseDeliverable: true };
 }
 
 // Model-authored source has no authority to navigate, bind, approve or combine statements.

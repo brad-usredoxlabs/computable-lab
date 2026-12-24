@@ -51,6 +51,7 @@ const draftEmptinessSrc = src('app/src/event-editor/right-pane/ai/draftEmptiness
  */
 const HANDLER_MAP: Record<string, string | { file: string; needle: string }> = {
   events: 'app/src/shared/hooks/useAiChat.ts',
+  cllDesign: { file: 'app/src/agent/ChatLog.tsx', needle: 'message.cllDesign' },
   proseDeliverable: 'app/src/shared/hooks/useAiChat.ts',
   clarification: { file: 'app/src/agent/ChatLog.tsx', needle: 'message.clarification' },
   labwareAdditions: {
@@ -105,11 +106,11 @@ const { channels } = loadDefaultAiDeliverableChannels(SCHEMA_DIR);
 const TREATMENTS = new Set(['card', 'mount', 'navigate', 'wall', 'answer']);
 
 describe('TEST A — coverage: every declared channel has a treatment and a findable handler', () => {
-  it('loads the declaration with exactly the 11 expected channels', () => {
-    expect(channels).toHaveLength(11);
+  it('loads the declaration with exactly the 12 expected channels', () => {
+    expect(channels).toHaveLength(12);
     expect(channels.map((c) => c.id).sort()).toEqual(
       ['events', 'clarification', 'recordCreations', 'labwareAdditions', 'equipmentRequirements',
-        'labwareRequirements', 'deckLayout', 'sequenceProposal', 'protocolEdit', 'proseDeliverable', 'instrumentJob'].sort(),
+        'labwareRequirements', 'deckLayout', 'sequenceProposal', 'protocolEdit', 'proseDeliverable', 'cllDesign', 'instrumentJob'].sort(),
     );
   });
 
@@ -167,6 +168,7 @@ const FIELD_TO_CHANNEL: Record<string, string> = {
   equipmentRequirements: 'equipmentRequirements',
   recordCreations: 'recordCreations',
   deckLayout: 'deckLayout',
+  cllDesign: 'cllDesign',
   sequenceProposal: 'sequenceProposal',
   protocolEdit: 'protocolEdit',
   proseDeliverable: 'proseDeliverable',
@@ -206,6 +208,7 @@ const SERVER_DELIVERABLE_FIELDS = Object.freeze({
   labwareRequirements: 'labwareRequirements',
   recordCreations: 'recordCreations',
   deckLayout: 'deckLayout',
+  cllDesign: 'cllDesign',
   sequenceProposal: 'sequenceProposal',
   protocolEdit: 'protocolEdit',
   instrumentApplianceJobs: 'instrumentJob',
@@ -263,11 +266,13 @@ function interfaceFieldNames(source: string, iface: string): string[] {
 
 /** The channel-shaped fields each client type carries (stale-entry guard). */
 const ASSIST_DRAFT_RESULT_MAPPED_FIELDS = [
+  'cllDesign',
   'events', 'labwareAdditions', 'labwareRequirements', 'equipmentRequirements',
   'recordCreations', 'deckLayout', 'sequenceProposal', 'protocolEdit',
   'proseDeliverable', 'clarification', 'clarificationRequests',
 ];
 const AI_AGENT_RESULT_MAPPED_FIELDS = [
+  'cllDesign',
   'sequenceProposal', 'events', 'clarification', 'clarificationRequests',
   'labwareAdditions', 'labwareRequirements', 'equipmentRequirements',
   'recordCreations', 'instrumentApplianceJobs',

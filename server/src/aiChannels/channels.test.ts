@@ -1,6 +1,6 @@
 /**
  * AI-deliverable-channels registry — coverage tripwire (u1declare).
- * Guards the declaration: the REAL file loads with exactly the 11 declared
+ * Guards the declaration: the REAL file loads with exactly the 12 declared
  * channels (each an enum treatment), the schema rejects a missing treatment
  * and treatment "ignore", assertChannelTreated names an undeclared id, and
  * the treatment map is consistent (≥1 wall, nothing outside the enum).
@@ -18,7 +18,7 @@ const REAL_SCHEMA = resolve(SCHEMA_DIR, 'registry/ai-deliverable-channels/ai-del
 
 const EXPECTED_IDS = [
   'events', 'clarification', 'recordCreations', 'labwareAdditions', 'equipmentRequirements',
-  'labwareRequirements', 'deckLayout', 'sequenceProposal', 'protocolEdit', 'proseDeliverable', 'instrumentJob',
+  'labwareRequirements', 'deckLayout', 'sequenceProposal', 'protocolEdit', 'proseDeliverable', 'cllDesign', 'instrumentJob',
 ];
 const TREATMENTS = new Set(['card', 'mount', 'navigate', 'wall', 'answer']);
 
@@ -43,11 +43,11 @@ async function writeTempRegistry(yaml: string): Promise<string> {
 }
 
 describe('real registry', () => {
-  it('loads exactly the 11 declared channel ids, no duplicates', () => {
+  it('loads exactly the 12 declared channel ids, no duplicates', () => {
     const { channels } = loadAiDeliverableChannels(SCHEMA_DIR);
-    expect(channels).toHaveLength(11);
+    expect(channels).toHaveLength(12);
     expect(channels.map((c) => c.id).sort()).toEqual([...EXPECTED_IDS].sort());
-    expect(new Set(channels.map((c) => c.id)).size).toBe(11);
+    expect(new Set(channels.map((c) => c.id)).size).toBe(12);
   });
 
   it('every channel carries an enum treatment and a meaning ≥10 chars', () => {
@@ -60,7 +60,7 @@ describe('real registry', () => {
 
   it('loadDefaultAiDeliverableChannels resolves the default registry path', () => {
     const { channels } = loadDefaultAiDeliverableChannels(SCHEMA_DIR);
-    expect(channels).toHaveLength(11);
+    expect(channels).toHaveLength(12);
     expect(channels.some((c) => c.id === 'events')).toBe(true);
   });
 });

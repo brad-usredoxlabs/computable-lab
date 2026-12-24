@@ -82,3 +82,16 @@ describe('ANSWER-CHANNEL: the structured clarification answer rides the turn', (
     expect(screen.queryByRole('button', { name: /Thermo DMEM/ })).toBeNull()
   })
 })
+
+it('renders a restored CLL draft and retains the compiler report without offering Apply', () => {
+  const message: ChatMessage = {
+    id:'draft', role:'assistant', timestamp:1, restored:true, content:'Compiler details',
+    cllDesign:{version:1, applied:false, source:'DESIGN draft USING read;', sourceDigest:'fixture',
+      statement:{kind:'design', name:'draft', operation:{name:'read'}},
+      decisions:[{objective:'draft', field:'target', reason:'Explicit unknown.'}], diagnostics:[]},
+  }
+  render(<ChatLog {...props} messages={[message]} />)
+  expect(screen.getByLabelText('CLL design draft').textContent).toContain('Open decisions · target')
+  expect(screen.getByText('Compiler details').closest('details')).toBeTruthy()
+  expect(screen.queryByRole('button',{name:'Apply'})).toBeNull()
+})
