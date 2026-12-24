@@ -37,8 +37,11 @@ function readFile(file: File): Promise<string> {
 export function ProtocolWorkbenchPage() {
   const task=useAgentTask(),[params]=useSearchParams(),id=params.get('agentConversation')
   const current=task?.view?.state.tasks.find(t=>t.taskId===task.view?.state.activeTaskId),action=current?.actions.find(a=>a.actionId===current.currentActionId)
-  if(id&&(!task?.interaction||task.view?.state.conversationId!==id||action?.adapterId!=='protocol-workbench'))return <AppShell brand="Protocol workbench" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={<p role="status">Restoring protocol task…</p>} />
-  if(id&&task?.interaction)return <CreationFieldsProvider values={(task.interaction.workingValues.fields??{}) as Record<string,unknown>} change={async(key,value)=>{task.beginEdit();await task.update(values=>({fields:{...(values.fields as Record<string,unknown>??{}),[key]:value}}))}}><ProtocolWorkbenchContent key={task.interaction.actionId} owned /></CreationFieldsProvider>
+  // Chat bookmarks also carry agentConversation. Only a native action owns
+  // the workbench fields and needs a restored interaction.
+  const native = id && (params.has('agentAction') || (task?.view?.state.conversationId===id && action?.adapterId==='protocol-workbench'))
+  if(native&&(!task?.interaction||task.view?.state.conversationId!==id||action?.adapterId!=='protocol-workbench'))return <AppShell brand="Protocol workbench" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={<p role="status">Restoring protocol task…</p>} />
+  if(native&&task?.interaction)return <CreationFieldsProvider values={(task.interaction.workingValues.fields??{}) as Record<string,unknown>} change={async(key,value)=>{task.beginEdit();await task.update(values=>({fields:{...(values.fields as Record<string,unknown>??{}),[key]:value}}))}}><ProtocolWorkbenchContent key={task.interaction.actionId} owned /></CreationFieldsProvider>
   return <ProtocolWorkbenchContent />
 }
 function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
@@ -118,6 +121,30 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
       .catch(reason => { if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Could not open this run') })
     return () => { cancelled = true; mounted.current = false; operation.current++ }
   }, [runId, reviewSource, reviewDraft, owned])
+  const state=task?.view?.state
+  const active=state?.tasks.find(t=>t.taskId===state.activeTaskId)
+  const delivery=(active?.turns?.at(-1)??active?.chatTurn)?.delivery
+  const draft=delivery?.result.procedureDraft
+  const [loadedReply,setLoadedReply]=useState<string>()
+  useEffect(()=>{
+    if(owned || reviewDraft || busy || authoringBusy || authoring?.unsavedEdits ||
+       !delivery || loadedReply===delivery.deliveryId || !draft || draft.runId!==runId ||
+       state?.binding.scope!==runId) return
+    let cancelled=false
+    void apiClient.getProtocolSource(runId).then(({workbench})=>{
+      if(cancelled || workbench?.sourceId!==draft.sourceId || workbench.status!=='ready')return
+      setCheckpoint(workbench)
+      setChoosing(false)
+      setLoadedReply(delivery.deliveryId)
+      if(params.get('stage')==='source' && workbench.authoring){
+        const next=new URLSearchParams(params)
+        next.set('stage','draft')
+        setParams(next,{replace:true})
+      }
+    }).catch(reason=>{if(!cancelled)setError((reason as Error).message)})
+    return ()=>{cancelled=true}
+  },[owned,reviewDraft,busy,authoringBusy,authoring?.unsavedEdits,delivery,draft,loadedReply,runId,state?.binding.scope,params,setParams,setChoosing])
+
   useEffect(()=>{
     if(!owned||!nativeState?.revision||busy)return
     let active=true
@@ -320,7 +347,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
               <button type="button" disabled={busy} onClick={() => acquire({ method: 'url', url: result.url, ...(result.title ? { title: result.title } : {}), ...(result.vendor ? { vendor: result.vendor } : {}), query: query.trim() })}>Use this source</button>
             </article>)}</div>
           </section>}
-          {drafting && checkpoint?.sourceId && !busy && <ProtocolDraftingPanel key={`${runId}:${checkpoint.sourceId}`} runId={runId} owned={owned} reviewingLocal={reviewingLocal} onGotoPage={gotoPage} onContext={setAuthoring} onBusy={setAuthoringBusy} />}
+          {drafting && checkpoint?.sourceId && !busy && <ProtocolDraftingPanel key={`${runId}:${checkpoint.sourceId}:${loadedReply??""}`} runId={runId} owned={owned} reviewingLocal={reviewingLocal} onGotoPage={gotoPage} onContext={setAuthoring} onBusy={setAuthoringBusy} />}
           {checkpoint?.status === 'ready' && !source && !error && <p role="status">Loading saved source…</p>}
           {source && checkpoint?.sourceId && <section data-testid="protocol-source-preview">
             <div className="protocol-workbench__source-heading"><div><h2>{source.title ?? 'Selected document'}</h2><p>Saved source · {source.source?.vendor ?? source.source?.originalFileName ?? source.file?.file_name ?? checkpoint.sourceId}</p></div>

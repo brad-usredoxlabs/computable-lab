@@ -162,7 +162,7 @@ it('separates HTTP compile, accept and pinned attachment and retains the source 
   expect((await h.ctx.store.get(id))?.payload).toEqual(run.payload)
 });
 
-it('uses a saved Markdown source in run chat, retains its draft and bypasses navigation and upload',async()=>{
+it.each(['analysis','ingestion','run-workspace'] as const)('uses a saved Markdown source from %s without navigation or upload',async(surface)=>{
   const {ChatTaskService}=await import('../../agent-runtime/ChatTaskService.js')
   const actor='USR-CONTRACT',runId='RUN-ONE',recordId='VPDF-ONE',title='examplelabs-sample-prep.md'
   const source=await create(h.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId,title,state:'ingested',source:{engine:'upload',mediaKind:'text',originalFileName:title,url:'https://example.org/example.md',ingestedAt:'2026-11-18T00:00:00Z'},extractedText:pages})
@@ -172,8 +172,9 @@ it('uses a saved Markdown source in run chat, retains its draft and bypasses nav
   const original=await h.ctx.store.get(runId)
   const service=new ChatTaskService(h.ctx,h.root+'/var/ai-threads')
   const execute=vi.fn(async()=>({success:true}))
-  const send=(messageId:string)=>service.run(actor,'Attach the Example Labs sample prep protocol','run-workspace',{
-    runId,labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{endpoint:'event-editor',scope:runId,threadId:'run-docs',messageId,originRoute:'/runs/'+runId}
+  const originRoute='/runs/'+runId+(surface==='run-workspace'?'':'/protocol?prefillName=&agentConversation=prior')
+  const send=(messageId:string)=>service.run(actor,'attach the example labs sample prep protocol\n\n',surface,{
+    runId,labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{endpoint:'event-editor',scope:runId,threadId:'run-docs',messageId,originRoute}
   },execute,vi.fn())
   const result=await send('initial')
   expect(result.procedureDraft).toMatchObject({sourceId:recordId,runId})

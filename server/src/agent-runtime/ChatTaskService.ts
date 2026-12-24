@@ -267,7 +267,13 @@ export class ChatTaskService {
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     const procedure=surface==='run-workspace' && context.runId && !interaction && !current.currentActionId &&
+     // The standalone workbench publishes ingestion, or analysis during
+     // restoration. Bind to the actual run route in both cases.
+     const workbenchRun = context.runId && (surface==='analysis' || surface==='ingestion') &&
+       state.binding.scope===context.runId &&
+       origin.pathname.replace(/\/$/,'')===loadDefaultSurfacesRegistry(this.ctx.schemaDir)
+         .get('protocol-workbench')?.path.replace(':runId',encodeURIComponent(context.runId));
+     const procedure=(surface==='run-workspace' || workbenchRun) && context.runId && !interaction && !current.currentActionId &&
        currentTurn.mode!=='dialogue' && !waiting.length && !designAnswers?.length && !mapChoice &&
        await resolveRunProcedure(this.ctx,actor,context.runId,prompt,currentTurn,previous,signal,
          message=>emit({type:'status',message}));

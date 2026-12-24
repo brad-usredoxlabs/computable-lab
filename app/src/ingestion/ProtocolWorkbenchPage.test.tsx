@@ -160,3 +160,23 @@ it('keeps a newer edit after a cancelled search resolves', async () => {
   expect(field.value).toBe('Harbour')
   expect(screen.queryByText('Late result')).toBeNull()
 })
+
+const chat = vi.hoisted(() => vi.fn())
+vi.mock('../agent/AgentTaskProvider', () => ({ useAgentTask: chat }))
+vi.mock('./ProtocolDraftingPanel', () => ({ProtocolDraftingPanel: () => <p>Procedure review</p>}))
+it('loads a draft delivered from ordinary run chat on a bookmarked workbench without a native action',async()=>{
+  const path='/runs/RUN-ONE/protocol?agentConversation=conversation&agentTask=task&stage=source'
+  const page=<MemoryRouter initialEntries={[path]}><Routes><Route path="/runs/:runId/protocol" element={<ProtocolWorkbenchPage/>}/></Routes></MemoryRouter>
+  const state={conversationId:'conversation',activeTaskId:'task',binding:{scope:'RUN-ONE'},tasks:[{taskId:'task',actions:[]}]}
+  chat.mockReturnValue({view:{state}})
+  const first=render(page)
+  await screen.findByText('Original run')
+  api.getProtocolSource.mockResolvedValue({workbench:{...saved,authoring:{phase:'review'}}})
+  const delivery={deliveryId:'reply',result:{procedureDraft:{runId:'RUN-ONE',sourceId:'VPDF-ONE',sourceToken:'version'}}}
+  chat.mockReturnValue({view:{state:{...state,tasks:[{...state.tasks[0],chatTurn:{delivery}}]}}})
+  first.rerender(<MemoryRouter initialEntries={[path]}><Routes><Route path="/runs/:runId/protocol" element={<ProtocolWorkbenchPage/>}/></Routes></MemoryRouter>)
+  await screen.findByText('Procedure review')
+  expect(screen.queryByLabelText('Choose a protocol source')).toBeNull()
+  expect(api.acquireProtocolSource).not.toHaveBeenCalled()
+  chat.mockReset()
+})
