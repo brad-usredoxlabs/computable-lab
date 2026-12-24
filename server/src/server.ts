@@ -1,3 +1,4 @@
+import { reportValidation } from './ai/inferenceDiagnostics.js';
 import {PaperClaimDrafts} from './knowledge/paper/PaperClaimDraft.js';
 import {PaperSourceWorkbench} from './knowledge/paper/PaperSourceWorkbench.js';
 import {paperExtractor,type PaperExtractor} from './knowledge/paper/PaperClaimExtraction.js';
@@ -2013,7 +2014,7 @@ export async function createServer(
         semantic: async (candidateRecordId, draftRecordId) => {
           if (!semanticPassRunner) throw new Error('Protocol drafting is not configured');
           const result = await semanticPassRunner({ candidateRecordId, draftRecordId, stream: true });
-          if (!result.ok) throw new Error(result.message);
+          if (!result.ok) { reportValidation(result.message); throw new Error(result.message); }
           return result.recordId;
         },
       });

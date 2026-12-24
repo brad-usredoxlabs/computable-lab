@@ -1,3 +1,4 @@
+import { JobOutput } from './JobOutput'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell/AppShell'
@@ -184,6 +185,7 @@ export default function WorkspacePage() {
                   Protocol extraction · {child.state}
                 </button>
               ))}
+            {j.kind === 'protocol' && j.attempts > 0 && <JobOutput id={j.id} state={j.state} key={j.id} />}
             {j.state === 'completed' && <Findings id={j.id} />}
           </>
         )}
@@ -310,6 +312,7 @@ export default function WorkspacePage() {
                           {n.kind} · {n.state}
                         </strong>
                         {n.stage}{' '}
+                        <JobOutput id={n.id} state={n.state} />
                         {n.output && <Link to={'/record/' + encodeURIComponent(n.output)}>Open extraction</Link>}
                       </article>
                     ))}

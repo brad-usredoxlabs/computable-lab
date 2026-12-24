@@ -48,7 +48,7 @@ export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: App
         const task=state.tasks.find(task=>task.taskId===request.body.task!.taskId);
         if(task?.taskId!==state.activeTaskId||task?.currentActionId!==request.body.task.actionId)throw new Error('The material intake no longer belongs to the active task');
       }
-      const run=async(stage?:(value:string)=>void)=>{
+      const run=async(stage?:(value:string)=>void,jobId?:string)=>{
         const perform=async()=>{
           const inference = ctx.appConfig?.ai ? resolveAiProfile(ctx.appConfig.ai)?.inference : undefined;
           if (!inference?.baseUrl) throw new Error('Configure AI inference before extracting a vendor product.');
@@ -90,7 +90,10 @@ export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: App
           const selection = await captureProductSelection(ctx, actorId, {...request.body, ...(snippet !== undefined ? {snippet} : {})});
           acquired.sources = [...new Map([...acquired.sources, selection].map(source => [`${source.id}:${source.documentKind}`, source])).values()];
           stage?.('Extracting facts from '+acquired.sources.length+' sources');
-          const extracted = await extractProductCandidate(ctx, actorId, request.body, acquired.sources, { client: createInferenceClient({ ...inference, streamMaxMs:inference.streamMaxMs??300_000 }), inference }, reviewedMappings ? { mappings: reviewedMappings, facts: previousFacts } : undefined);
+          const extract = () => extractProductCandidate(ctx, actorId, request.body, acquired.sources, { client: createInferenceClient({ ...inference, streamMaxMs:inference.streamMaxMs??300_000 }), inference }, reviewedMappings ? { mappings: reviewedMappings, facts: previousFacts } : undefined);
+          const extracted=jobId && ctx.scientificWorkspace
+            ? await ctx.scientificWorkspace.jobs.diagnostics.run(actorId,jobId,1,acquired.sources.map(s=>s.id),extract)
+            : await extract();
           // Labware owns its definition-backed save. Never stage a second,
           // material-backed product for the same catalog selection.
           if(request.body.labwareDraft)return {...extracted,requiresReview:true,warnings:acquired.warnings};

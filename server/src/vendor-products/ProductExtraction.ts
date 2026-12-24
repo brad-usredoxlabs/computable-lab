@@ -94,7 +94,7 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
   };
   let failure = 'No extraction returned';
   for (let attempt = 0; attempt < (prompt.metadata.max_attempts ?? 1); attempt++) {
-    const response = await completionText(ai.client, request);
+    const response = await completionText(ai.client, request, ai.inference, `Product extraction · attempt ${attempt+1}`);
     if (response.finishReason === 'length') throw new Error('Product extraction was truncated. Increase the configured AI output budget and retry.');
     try {
       const json = extractJsonObject(response.content);
@@ -152,6 +152,7 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       return { extractionId: recordId, candidate, sources, policy, ontologyLinks, suggestedMappings, ...(requiresReview ? { requiresReview } : {}) };
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
+      response.diagnostic?.(failure);
       request.messages.push({ role: 'assistant', content: response.content }, { role: 'user', content: `Correct the complete extraction using only the supplied source pages. Exact evidence and missing facts matter.\n${failure}` });
     }
   }

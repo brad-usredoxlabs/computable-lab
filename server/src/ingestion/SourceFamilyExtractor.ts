@@ -40,7 +40,7 @@ export async function extractSourceFamily(deps: {
   };
   let failure = 'Source extraction returned no valid candidate';
   for (let attempt = 0; attempt < (prompt.metadata.max_attempts ?? 1); attempt++) {
-    const result = await completionText(deps.client, request);
+    const result = await completionText(deps.client, request, deps.inference, `Source extraction · attempt ${attempt+1}`);
     if (result.finishReason === 'length') throw new Error('Source extraction was truncated. Increase the configured token budget and retry.');
     try {
       const json = extractJsonObject(result.content);
@@ -56,6 +56,7 @@ export async function extractSourceFamily(deps: {
       return bindSourceAxes(raw);
     } catch (error) {
       failure = error instanceof Error ? error.message : 'Candidate validation failed';
+      result.diagnostic?.(failure);
       request.messages.push({ role: 'assistant', content: result.content }, { role: 'user', content: `The candidate was refused before any write. Correct these validation findings and return the COMPLETE candidate, preserving all source alternatives and copying exact quotations from the supplied pages. Do not invent missing facts.\n${failure}` });
     }
   }

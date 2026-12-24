@@ -1,3 +1,4 @@
+import { localOutputEnabled, traceOutput } from './inferenceDiagnostics.js';
 import { deckInspection } from '../agent-runtime/editorInspection.js';
 import { reconcileProposal, type Derivation } from './compilerFeedback.js';
 import { revisionBudget, recoveryMessage } from './shorthandRepair.js';
@@ -1576,8 +1577,7 @@ export function createAgentOrchestrator(
       // progress, repeated attempts and whether a task exceeds the model's ability.
       // Preserve the opt-in stream to both chat and the terminal monitor through
       // refactors. Keep it separate from recorded events and chat exports.
-      const liveOutput = inferenceConfig.liveQwenOutput && inferenceConfig.provider === 'openai-compatible'
-        && /^qwen/i.test(inferenceConfig.model)
+      const liveOutput = localOutputEnabled(inferenceConfig)
         ? request.onLocalModelOutput : undefined;
       const inspector = liveOutput ? request.onPromptInspection : undefined;
       const parts = new Map<number,PromptPart[]>();
@@ -2868,19 +2868,13 @@ export function createAgentOrchestrator(
               : updates ? `${stage} · ${updates} updates` : stage;
             onEvent?.({ type: 'status', message: `${phase}… ${elapsed}s` });
           });
-          let section = '';
-          function display(label: string, text: unknown) {
-            if (!liveOutput || typeof text !== 'string' || !text) return;
-            liveOutput(section === label ? text : '\n── ' + label + ' ──\n' + text);
-            section = label;
-          }
+          const trace = liveOutput ? traceOutput(liveOutput, job.kind+' · attempt '+(turn+1)) : undefined;
           for await (const chunk of stream) {
             if (chunk.id) lastId = chunk.id;
             lastChunkAt = Date.now();
             updates++;
             const delta = chunk.choices?.[0]?.delta;
-            display('Thinking', delta?.reasoning_content || delta?.reasoning);
-            display('Response', delta?.content);
+            trace?.chunk(chunk);
             if (delta?.tool_calls?.length) stage = 'Preparing a tool request';
             else if (delta?.content) stage = 'Generating response';
             else if (delta?.reasoning_content || delta?.reasoning) stage = 'Model is thinking';
@@ -2923,8 +2917,6 @@ export function createAgentOrchestrator(
             if (Array.isArray(deltaToolCalls)) {
               for (const tcDelta of deltaToolCalls) {
                 const idx = tcDelta.index ?? 0;
-                display('Tool ' + (idx + 1), tcDelta.function?.name);
-                display('Arguments ' + (idx + 1), tcDelta.function?.arguments);
                 const entry = toolCallAcc.get(idx) ?? {};
                 if (tcDelta.id) entry.id = tcDelta.id;
                 if (tcDelta.type) entry.type = tcDelta.type;
@@ -2960,6 +2952,8 @@ export function createAgentOrchestrator(
               finishReason = choice.finish_reason;
             }
           }
+
+          trace?.finish(true);
 
           // KV-cache observability (llama.cpp only): how much of this turn's
           // prompt was served from cache. The compiled-context warmer's whole

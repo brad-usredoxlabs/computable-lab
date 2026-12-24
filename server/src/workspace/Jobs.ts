@@ -1,3 +1,4 @@
+import { JobDiagnostics } from './JobDiagnostics.js'
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { cancelTaskInference, withTaskInference } from '../ai/taskInference.js'
@@ -42,6 +43,7 @@ export const conflict = (message: string) => Object.assign(Error(message), { sta
 // One worker per API. SQLite owns state, including the last completed chunk.
 // Publication, child scheduling and notification are a single commit.
 export class Jobs {
+  readonly diagnostics = new JobDiagnostics()
   private active: { job: Job; task: string } | undefined
   private worker: Promise<void> | undefined
   private timer?: ReturnType<typeof setInterval>
@@ -132,6 +134,7 @@ export class Jobs {
     clearInterval(this.timer)
     this.interrupt('queued', 'Waiting to resume')
     await this.worker
+    this.diagnostics.clear()
   }
   // Native operators own replay and their review artifacts. Mirror only lifecycle metadata.
   observe(
@@ -221,12 +224,17 @@ export class Jobs {
     this.active = { job, task }
     this.worker = withTaskInference(task, async (signal) => {
       try {
-        const output = await this.handlers[job.kind]!.run(job, signal, (progress, stage, data) => {
-          signal.throwIfAborted()
-          this.db
-            .prepare("UPDATE work SET progress=?,stage=?,checkpoint=?,updated=? WHERE id=? AND state='running'")
-            .run(progress, stage, JSON.stringify(data), Date.now(), job.id)
-        })
+        const handler = this.handlers[job.kind]!
+        const run = () =>
+          handler.run(job, signal, (progress, stage, data) => {
+            signal.throwIfAborted()
+            this.db
+              .prepare("UPDATE work SET progress=?,stage=?,checkpoint=?,updated=? WHERE id=? AND state='running'")
+              .run(progress, stage, JSON.stringify(data), Date.now(), job.id)
+          })
+        const output = handler.inference
+          ? await this.diagnostics.run(job.actor, job.id, job.attempts, [job.source], run)
+          : await run()
         signal.throwIfAborted()
         this.db.transaction(() => {
           if (

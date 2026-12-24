@@ -66,11 +66,14 @@ function RequestView({capture, index}: {capture:PromptCapture; index:number}) {
 
 export function PromptInspector({id}:{id:string}) {
   const entries = useSyncExternalStore(subscribe, () => captures.get(id))
+  return <PromptList entries={entries} retention="until the next message"/>
+}
+export function PromptList({entries,retention}:{entries?:PromptCapture[];retention:string}) {
   const [open,setOpen] = useState(false)
   if (!entries?.length) return null
   return <details onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary style={{cursor:'pointer'}}>Prompt inspector · {entries.length} {entries.length===1?'request':'requests'}</summary>
-    <p>Available until the next message. Check for private lab data before sharing.</p>
+    <p>Available {retention}. Check for private lab data before sharing.</p>
     {open && entries.map((capture,index)=><RequestView key={capture.id} capture={capture} index={index}/>)}
   </details>
 }

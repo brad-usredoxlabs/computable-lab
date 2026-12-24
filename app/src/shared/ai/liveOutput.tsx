@@ -34,6 +34,12 @@ export function clearLiveOutput() {
 
 export function LiveModelOutput({ id, streaming }: { id: string, streaming?: boolean }) {
   const text = useSyncExternalStore(subscribe, () => buffers.get(id))
+  return <ModelOutput text={text} snapshot={() => buffers.get(id)} streaming={!!streaming} retention="until next message" key={id}/>
+}
+
+export function ModelOutput({text, snapshot, streaming, retention}:{
+  text?:string; snapshot:()=>string|undefined; streaming:boolean; retention:string
+}) {
   const body = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   useLayoutEffect(() => {
@@ -41,8 +47,8 @@ export function LiveModelOutput({ id, streaming }: { id: string, streaming?: boo
   }, [text])
   if (!text) return null
   return <details open style={{ marginBlock: '0.5rem' }}>
-    <summary style={{ cursor: 'pointer' }}>Qwen output · {streaming ? 'live' : 'until next message'}</summary>
-    <CopyOutput key={id} id={id} streaming={!!streaming} />
+    <summary style={{ cursor: 'pointer' }}>Qwen output · {streaming ? 'live' : retention}</summary>
+    <CopyOutput read={snapshot} streaming={streaming} />
     <div ref={body} aria-live="off" style={{
       userSelect: 'text', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', overflowY: 'auto',
       maxHeight: '14rem', fontSize: '0.9em', padding: '0.5rem', borderLeft: '2px solid currentColor',
@@ -52,15 +58,15 @@ export function LiveModelOutput({ id, streaming }: { id: string, streaming?: boo
   </details>
 }
 
-function CopyOutput({ id, streaming }: { id: string, streaming: boolean }) {
+function CopyOutput({ read, streaming }: { read: ()=>string|undefined, streaming: boolean }) {
   const [status, setStatus] = useState('')
   const [manual, setManual] = useState('')
   async function copy() {
     // Include fragments that arrived since the last batched render.
-    const snapshot = buffers.get(id)
+    const snapshot = read()
     if (!snapshot) return
     const copied = await copyPlainText(snapshot)
-    if (!buffers.has(id)) return
+    if (!read()) return
     setManual(copied ? '' : snapshot)
     setStatus(copied ? (streaming ? 'Copied output so far.' : 'Output copied.') : 'Select and copy the text below.')
   }

@@ -1,3 +1,4 @@
+import { canInspectPrompts, withInferenceDiagnostics } from '../../ai/inferenceDiagnostics.js';
 import { createConnection, type Socket } from 'node:net';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -271,7 +272,7 @@ function liveModelSink(request: FastifyRequest, reply: FastifyReply, actor: stri
   let monitor: Socket | undefined;
   let checked = false;
   const inspect = request.headers['x-cl-prompt-inspection'] === '1' &&
-    process.env.CL_PROMPT_INSPECTORS?.split(',').some(id => id.trim() === actor)
+    canInspectPrompts(actor)
   return {
     ...(inspect ? {onPromptInspection(frame: import('../../ai/promptInspection.js').PromptFrame) {
       if (!reply.raw.destroyed && !reply.raw.writableEnded)
@@ -449,7 +450,8 @@ export function createAIHandlers(
         const execute = async (forward=sendEvent,discussion?:string,effectiveContext=context,readTool?:NativeReadTools['execute']) => {forwardEvent=forward;discussionInstruction=discussion;nativeReadTool=readTool;return actor && journeyCheckpoints&&!discussion
           ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', effectiveContext, compile, clarificationAnswers)
           : await compile(effectiveContext)};
-        const result = actor && chatTasks ? await chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent,clarificationAnswers) : await execute();
+        const result = await withInferenceDiagnostics(liveSink, 'Turn ' + (context.journeyThread?.messageId ?? ''), () =>
+          actor && chatTasks ? chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent,clarificationAnswers) : execute());
 
         sendEvent({ type: 'done', result });
       } catch (err) {
@@ -622,6 +624,7 @@ export function createAIHandlers(
         if ((editorContext.journeyReturn || editorContext.materialReturn) && (!ledgerActor || !journeyCheckpoints))
           throw new Error('The creation return requires a resolved user and checkpoint storage.');
         let forwardEvent=sendEvent,discussionInstruction:string|undefined,nativeReadTool:NativeReadTools['execute']|undefined;
+        const liveSink = ledgerActor && editorContext.journeyThread ? liveModelSink(request, reply, ledgerActor) : {};
         const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
           context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
@@ -632,7 +635,7 @@ export function createAIHandlers(
           ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           ...(ledgerActor !== null ? { ledgerActor } : {}),
-          ...(ledgerActor && editorContext.journeyThread ? liveModelSink(request, reply, ledgerActor) : {}),
+          ...liveSink,
           ...(typeof request.headers['x-cl-thinking-level'] === 'string'
             ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
           onEvent: event=>forwardEvent(event),
@@ -645,7 +648,8 @@ export function createAIHandlers(
             ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, effectiveContext, compile, clarificationAnswers)
             : await compile(effectiveContext);
         };
-        const result = ledgerActor && chatTasks ? await chatTasks.run(ledgerActor,prompt,surface as AiSurface,editorContext,execute,sendEvent,clarificationAnswers) : await execute();
+        const result = await withInferenceDiagnostics(liveSink, 'Turn ' + (editorContext.journeyThread?.messageId ?? ''), () =>
+          ledgerActor && chatTasks ? chatTasks.run(ledgerActor,prompt,surface as AiSurface,editorContext,execute,sendEvent,clarificationAnswers) : execute());
 
         sendEvent({ type: 'done', result });
       } catch (err) {

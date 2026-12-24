@@ -1,3 +1,4 @@
+import { canInspectPrompts } from '../ai/inferenceDiagnostics.js'
 import type Database from 'better-sqlite3'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { AppContext } from '../server.js'
@@ -313,6 +314,37 @@ export class ScientificWorkspace {
         ),
       }
     })
+    app.get<{ Params: { id: string }; Querystring: { offset?: string; frames?: string } }>(
+      '/workspace/jobs/:id/diagnostics',
+      async (req, res) => {
+        res.header('Cache-Control', 'private, no-store')
+        const actor = await user(req)
+        const id = req.params.id
+        const entry = this.jobs.diagnostics.get(actor, id)
+        if (!entry) return res.code(404).send({ error: 'Diagnostics unavailable' })
+        const offset = Number(req.query.offset ?? 0),
+          frames = Number(req.query.frames ?? 0)
+        if (![offset, frames].every((n) => Number.isSafeInteger(n) && n >= 0))
+          throw conflict('Invalid diagnostic cursor')
+        const job = this.db.prepare('SELECT * FROM work WHERE actor=? AND id=?').get(actor, id) as Job | undefined
+        if (job) await this.document(job)
+        else {
+          if (!entry.sources.length || !isActiveUser(await this.ctx.store.get(actor)))
+            throw conflict('Source unavailable')
+          for (const source of entry.sources) {
+            const record = await this.ctx.store.get(source)
+            if (!record || !(await this.ctx.authorizationService.canAccess(actor, 'read', record)))
+              throw conflict('Source unavailable')
+          }
+        }
+        const inspect = canInspectPrompts(actor) && req.headers['x-cl-prompt-inspection'] === '1'
+        return {
+          text: entry.output.slice(offset),
+          frames: inspect ? entry.prompts.slice(frames) : [],
+          active: !entry.expiry,
+        }
+      },
+    )
     app.get<{ Params: { id: string } }>('/workspace/jobs/:id', async (req, res) => {
       res.header('Cache-Control', 'no-store')
       const actor = await user(req)

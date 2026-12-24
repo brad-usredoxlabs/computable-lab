@@ -124,8 +124,18 @@ it('mines an authorized source, gates results by owner and revision, and persist
     expect((await get('')).json().owned).toEqual([{ recordId: 'own', kind: 'material' }])
     expect((await get('', 'bob')).json().owned).toEqual([])
     expect((await get('')).json().jobs).toHaveLength(2)
+    await jobs.diagnostics.run('alice', id, 1, ['doc'], async () => {})
+    const path = '/jobs/' + id + '/diagnostics'
+    expect((await get(path, 'bob')).statusCode).toBe(404)
+    const response = await get(path)
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['cache-control']).toContain('no-store')
+    record.meta.contentSha = 'stale'
+    expect((await get(path)).statusCode).toBe(409)
+    record.meta.contentSha = 'v1'
     await app.close()
     app = await setup()
+    expect((await get(path)).statusCode).toBe(404)
     expect((await get('/unread')).json().count).toBe(1)
     const through = (await get('')).json().notices[0].id
     await app.inject({ url: '/workspace/read', method: 'POST', headers, payload: { through } })

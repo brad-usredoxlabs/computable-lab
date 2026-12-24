@@ -211,7 +211,7 @@ export async function runSemanticFamilyPass(
     ...(chatTemplateKwargs !== undefined ? { chat_template_kwargs: chatTemplateKwargs } : {}),
     ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
   };
-  const streamed = input.stream ? await completionText(client, request) : null;
+  const streamed = input.stream ? await completionText(client, request, inference, 'Protocol draft · attempt 1') : null;
   const response = streamed ? { choices: [{ finish_reason: streamed.finishReason, message: { content: streamed.content } }] } : await client.complete(request);
   const choice = response.choices?.[0];
 

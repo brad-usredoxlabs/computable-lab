@@ -19,7 +19,7 @@ export class ProductJobs {
   }
   private readonly jobs = new Map<string, Job>();
 
-  start(actor:string,key:string,work:(stage:(value:string)=>void)=>Promise<unknown>) {
+  start(actor:string,key:string,work:(stage:(value:string)=>void,id:string)=>Promise<unknown>) {
     const running = [...this.jobs].filter(([,job])=>job.actor===actor && !job.finished);
     const existing = running.find(([,job])=>job.key===key);
     if(existing) return existing[0];
@@ -27,7 +27,7 @@ export class ProductJobs {
     const id=randomUUID();
     const job:Job={actor,key,stage:'Queued',started:Date.now()};
     this.jobs.set(id,job);this.publish(id,job);
-    void Promise.resolve().then(()=>work(stage=>{job.stage=stage;this.publish(id,job)})).then(
+    void Promise.resolve().then(()=>work(stage=>{job.stage=stage;this.publish(id,job)},id)).then(
       result=>{job.result=result},
       error=>{job.error=error instanceof Error?error.message:'Product intake failed'}
     ).finally(()=>{
