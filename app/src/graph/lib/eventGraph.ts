@@ -1276,6 +1276,13 @@ function formatWellVolume(volume_uL: number, total_uL: number): string {
 }
 
 export function formatMaterialVolume(material: MaterialEntry, total_uL: number): string | undefined {
+  // Dissolved molar components contribute negligible extra volume. A separately
+  // dispensed solution still contributes its recorded liquid volume.
+  const c = material.concentration
+  if (material.volumeIsCarrier && !material.concentrationUnknown && c &&
+      (c.basis ?? inferConcentrationBasis(c.unit)) === 'molar') {
+    return '≈' + formatWellVolume(0, total_uL)
+  }
   const volume = material.volumeIsCarrier ? material.componentVolume_uL : material.volume_uL
   return volume === undefined ? material.fractionOfMixture : formatWellVolume(volume, total_uL)
 }

@@ -80,6 +80,8 @@ describe('WellTooltip (event-editor focus)', () => {
     const { container } = render(<WellTooltip wellId="E2" state={state} clientX={10} clientY={10} />)
     expect(container.querySelector('.well-tooltip__volume')).toHaveTextContent('101.0 µL')
     expect(Array.from(container.querySelectorAll('.well-tooltip__material-name')).map(row => row.textContent).sort()).toEqual(['Bezafibrate · solute', 'DMEM', 'Ethanol · solvent'])
+    const solute = Array.from(container.querySelectorAll('.well-tooltip__material')).find(row => row.textContent?.includes('Bezafibrate'))
+    expect(solute?.querySelector('.well-tooltip__material-vol')?.textContent).toBe('≈0.0 µL')
     expect(JSON.stringify(events)).toBe(before)
   })
 
@@ -222,6 +224,7 @@ describe('WellTooltip (event-editor focus)', () => {
     const concCell = clofibrateRow?.querySelector('.well-tooltip__material-conc')?.textContent
     // LADDERED value from convention: 0.003268 mM -> 3.268 uM
     expect(concCell).toBe('3.268 uM')
+    expect(clofibrateRow?.querySelector('.well-tooltip__material-vol')?.textContent).toBe('1.0 µL')
     // Raw declared-unit literal must NOT appear
     expect(concCell).not.toContain('0.003268 mM')
   })
