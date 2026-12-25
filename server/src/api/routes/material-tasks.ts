@@ -1,3 +1,4 @@
+import { matchingReview } from '../../agent-runtime/matchingReview.js'
 import {registerChatCorpus} from '../../corpus/ChatCorpus.js';
 import {readAgentTask} from '../../agent-runtime/TaskProjection.js';
 import {resolveWorkflow} from "../../agent-runtime/WorkflowAdmission.js";
@@ -80,6 +81,20 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
     }
   };
   app.post('/agent/material-tasks/start', async (request, reply) => run(request, reply, service => service.start(request.body)));
+  app.get<{Params:{id:string;requestId:string}}>('/agent/chat-tasks/:id/pending-review/:requestId', async (request,reply) => {
+    reply.header('Cache-Control','no-store')
+    const {userId}=await ctx.localIdentityService.resolveRequestUser(request)
+    if (!userId) return reply.code(401).send({error:'Select a lab user.'})
+    const runtime=new AgentTaskRuntime(ctx,root,userId)
+    const current=await runtime.get(request.params.id)
+    const {binding}=current
+    if (!binding.scope || !['browser','event-editor'].includes(binding.endpoint)) return null
+    const other=await runtime.findByBinding({...binding,endpoint:binding.endpoint==='browser'?'event-editor':'browser'})
+    if (!other || !matchingReview(current,other,request.params.requestId)) return null
+    const view=await readAgentTask(ctx,root,userId,other.conversationId)
+    const match=matchingReview(current,view.state,request.params.requestId)
+    return match ? {route:view.projection.route,title:match.title} : null
+  })
   app.post<{Body:{binding:ConversationBinding}}>('/agent/chat-tasks/attach', async (request,reply) => {
     try{
       const actor=await ctx.localIdentityService.resolveRequestUser(request);

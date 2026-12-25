@@ -868,8 +868,8 @@ describe('Editable grouped clarification answers', () => {
     }
     render(<ChatLog {...props} messages={[turn]} onClarificationSubmit={submit} />)
     const button = screen.getByTestId('chat-clarification-submit') as HTMLButtonElement
-    const first = screen.getByLabelText(/Step 2 .*Blue/)
-    const second = screen.getByLabelText(/Step 3 .*Green/)
+    const first = screen.getByLabelText(/Action 2 .*Blue/)
+    const second = screen.getByLabelText(/Action 3 .*Green/)
     fireEvent.change(first, { target: { value: '20' } })
     expect(button.disabled).toBe(true)
     fireEvent.change(second, { target: { value: '30' } })

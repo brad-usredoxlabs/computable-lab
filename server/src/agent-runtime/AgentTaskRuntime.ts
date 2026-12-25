@@ -130,6 +130,11 @@ export class AgentTaskRuntime {
     return withFileLock(`${path}.lock`, operation);
   }
 
+  // Look up an existing thread without creating a second conversation on a miss.
+  async findByBinding(binding: ConversationBinding) {
+    return (await this.load(this.id(binding)))?.state
+  }
+
   async attach(raw: unknown): Promise<AgentTaskState> {
     const { binding: supplied } = this.validate<{ binding: ConversationBinding }>(raw, 'attach');
     const binding = structuredClone(supplied);

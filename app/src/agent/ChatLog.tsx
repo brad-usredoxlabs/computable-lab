@@ -1,3 +1,4 @@
+import {PendingMaterialReview,journeyLabel,journeyPrompt} from './PendingMaterialReview'
 import { TemplateAnswer } from '../collections/LabwareTemplates'
 import { InventoryLink } from './InventoryLink'
 import {PromptInspector} from '../shared/ai/PromptInspector'
@@ -46,7 +47,7 @@ import { JourneyDoorLink } from './JourneyDoorLink'
 import { MaterialResumeButton } from './MaterialResumeButton'
 import { LabwareResumeButton } from './LabwareResumeButton'
 import { labwareCreateHref } from './labwareCreation'
-import { journeyDoorHref, journeyDoorLabel, journeyDoorSummary, useJourneyDoorSurfaces } from './journeyDoorHref'
+import { journeyDoorHref, journeyDoorSummary, useJourneyDoorSurfaces } from './journeyDoorHref'
 import { ANSWER_KIND_WORD } from '../shared/taptab/slashMenu/tokens'
 import './ChatLog.css'
 
@@ -443,7 +444,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
     // The DECLARED journey the fact carries (unbound material noun only).
     const journey = request.journey
     return <div className="chat-log-clarification" key={`req-${messageId}-${request.id}`} data-testid={`chat-log-request-${request.id}`}>
-      {!promptAlreadyShown && <p>{request.prompt}</p>}
+      {!promptAlreadyShown && <p>{journeyPrompt(request)}</p>}
       {/* Exactly ONE answer surface per request (the grouped card's law,
           ChatClarificationCard.tsx:193-249): the DECLARED slot control first
           (TARGET-1's quantity chip / target-well slot), then the numbered
@@ -485,7 +486,9 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
           {request.kind === 'labware' && onClarificationPick && <TemplateAnswer request={request}
             disabled={composerDisabled || isStreaming}
             onPick={answer => onClarificationPick(clarificationAnswerPrompt(answer, request), answer, request)} />}
-          {request.absence && <p className="chat-clarification-card__absent-reason">{request.absence.reason}</p>}
+          {request.kind==='material' && request.journey?.doors.length ? (
+                <PendingMaterialReview request={request}/>
+              ) : request.absence && <p className="chat-clarification-card__absent-reason">{request.absence.reason}</p>}
           {/* L2-NOUN-CREATION-JOURNEY-1 (u1journey c2 FIX 2): an unbound
               MATERIAL noun carries the DECLARED journey on the fact. This
               single-fact arm must render the SAME doors the grouped card
@@ -516,7 +519,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
                     aria-disabled={href === null ? true : undefined}
                     title={href !== null ? summary : `${summary} (no declared route is available)`}
                   >
-                    {journeyDoorLabel(door.id)}
+                    {journeyLabel(request,door)}
                   </JourneyDoorLink>
                 </li>
                 )
@@ -689,7 +692,9 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
             ?? message.content.split('\n').filter(line => line.startsWith('Demoted unstated quantity:'))
           const diagnosticReply = Boolean(message.shorthand && rendersGroupedCard && diagnostics.length
             && diagnostics.join('\n') === message.content)
-          const bubbleIsOwnedPrompt = typedCardRendersOwnedPrompt || diagnosticReply
+          const journeyRetry = message.content.startsWith('clarification_loop:') &&
+            message.clarificationRequests?.some(r=>r.kind==='material' && r.journey?.doors.length && r.pendingCheckpoint)
+          const bubbleIsOwnedPrompt = journeyRetry || typedCardRendersOwnedPrompt || diagnosticReply
             || (rendersGroupedCard && message.content === 'The request is ready for review.')
           return <div key={message.id} className={bubbleClass}>
           <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>

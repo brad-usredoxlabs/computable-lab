@@ -150,3 +150,18 @@ describe('ChatLog — single-fact arm renders the DECLARED journey doors (AC2)',
     })
   })
 })
+
+it('directs a repeated unresolved material to the full journey without the loop warning', async () => {
+  const mod = await import(JOURNEY_MOD)
+  const journey = mod.nounCreateJourneyForCandidate(NOUN)
+  const request = {
+    id:'missing', kind:'material', prompt:'Which material?', menuProvider:'/m', options:[], journey,
+    absence:{mention:NOUN,reason:'No match'},pendingCheckpoint:{checkpointId:'c',endpoint:'browser',threadId:'t'},
+  } as AiClarificationRequest
+  render(<ChatLog {...props} onClarificationPick={vi.fn()} messages={[{
+    id:'repeat',role:'assistant',content:'clarification_loop: choose again',timestamp:1,clarificationRequests:[request],
+  }]}/>)
+  expect(await screen.findByText('Open material journey')).toBeTruthy()
+  expect(screen.queryByText(/clarification_loop/)).toBeNull()
+  expect(screen.queryByText('None of these — search…')).toBeNull()
+})

@@ -1,3 +1,4 @@
+import {PendingMaterialReview,journeyLabel,journeyPrompt} from './PendingMaterialReview'
 import { TemplateAnswer } from '../collections/LabwareTemplates'
 /**
  * ChatClarificationCard — the chat-host analogue of the deck's ClarificationPanel
@@ -41,7 +42,7 @@ import { CllFields } from './CllFields'
 import { CllDecisionInput } from './CllDecisionInput'
 import { ClarifyWellTargetSlot } from './ClarifyWellTargetSlot'
 import { labwareCreateHref } from './labwareCreation'
-import { journeyDoorHref, journeyDoorLabel, journeyDoorSummary, useJourneyDoorSurfaces } from './journeyDoorHref'
+import { journeyDoorHref, journeyDoorSummary, useJourneyDoorSurfaces } from './journeyDoorHref'
 
 export interface ChatClarificationCardProps {
   /** The unresolved facts for ONE sentence (the message), in wire order. */
@@ -187,7 +188,7 @@ function QuestionGroup({
         const repeated = requests.some((r) => r.id !== request.id && r.prompt === request.prompt)
         const context =
           step !== undefined
-            ? ['Step ' + (step + 1), location?.action?.replaceAll('_', ' '), ...new Set(contents)]
+            ? ['Action ' + (step + 1), location?.action?.replaceAll('_', ' '), ...new Set(contents)]
                 .filter(Boolean)
                 .join(' · ')
             : repeated
@@ -240,7 +241,7 @@ function QuestionGroup({
                 {request.slot}
               </span>
             ) : null}
-            {!promptAlreadyShown ? <p className="chat-clarification-card__prompt">{request.prompt}</p> : null}
+            {!promptAlreadyShown ? <p className="chat-clarification-card__prompt">{journeyPrompt(request)}</p> : null}
             {/* Exactly ONE answer surface per slot (spec item 2): the DECLARED
                 ABSENCE first (CREATE-DOOR-1: the server's named miss + the ONE
                 create row to the existing /lab/labware/new surface — an ANCHOR,
@@ -255,7 +256,9 @@ function QuestionGroup({
               <div className="chat-clarification-card__absent">
                 {request.kind === 'labware' && onClarificationSubmit && <TemplateAnswer request={request}
                   disabled={!!disabled} onPick={declaredAnswer} />}
-                {absence && <p className="chat-clarification-card__absent-reason">{absence.reason}</p>}
+                {request.kind==='material' && request.journey?.doors.length ? (
+                <PendingMaterialReview request={request}/>
+              ) : absence && <p className="chat-clarification-card__absent-reason">{absence.reason}</p>}
                 {/* L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): an unbound
                     MATERIAL noun is created through the DECLARED journey —
                     ONE door per `journey.doors[]` alternative, read from
@@ -296,7 +299,7 @@ function QuestionGroup({
                                 : `${summary} (no declared route is available)`
                             }
                           >
-                            {journeyDoorLabel(door.id)}
+                            {journeyLabel(request,door)}
                           </JourneyDoorLink>
                         </li>
                       )

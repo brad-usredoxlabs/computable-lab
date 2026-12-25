@@ -7,6 +7,8 @@ const path=(id:string)=>'/agent/interactions/'+encodeURIComponent(id)
 const reviewRef=(review:TaskReview)=>({draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash})
 type NativeCompiled=Awaited<ReturnType<typeof import('./client').apiClient.compileWorkstateDraft>>
 export const agentTaskApi={
+  pendingReview:(id:string,requestId:string)=>request<{route:string;title:string}|null>(
+    '/agent/chat-tasks/'+encodeURIComponent(id)+'/pending-review/'+encodeURIComponent(requestId)),
   openGcAnalysis:(runId:string,conversationId?:string,fromActionId?:string)=>request<AgentTaskView>('/runs/'+encodeURIComponent(runId)+'/gc-analysis/open',{method:'POST',body:JSON.stringify({conversationId,fromActionId})}),
   openGcReview:(runId:string,conversationId?:string)=>request<AgentTaskView>('/runs/'+encodeURIComponent(runId)+'/gc-review/open',{method:'POST',body:JSON.stringify(conversationId?{conversationId}:{})}),
   workingEvidence:(id:string,window?:GcEvidenceWindow,signal?:AbortSignal)=>{
