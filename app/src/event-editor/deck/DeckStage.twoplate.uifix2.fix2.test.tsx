@@ -14,7 +14,7 @@
  * variant with none.
  *
  * THE FIX (data, not TS): declare the overflow bench on manual_single_plate
- * in config/platforms/manual.yaml — a `surface` (primary; 340×280mm compact
+ * in config/platforms/manual.yaml — a `surface` (primary; 900×600mm
  * spare bench), NOT a sideLawn (sideLawn placements are stamped
  * surfaceId 'side' on drop and never carry the committed default 'primary').
  * ts-x --watch does NOT reload YAML → the lane stack needs a restart to pick
@@ -31,7 +31,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { parse } from 'yaml'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DeckStage } from './DeckStage'
 import { createLabware } from '../../types/labware'
@@ -109,6 +109,7 @@ const placements = [
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
 })
 
 describe('DeckStage — L2-SUITE-A-uifix2 FIX2 [D3]: the manual_single_plate overflow bench renders the committed lawn placement', () => {
@@ -119,11 +120,11 @@ describe('DeckStage — L2-SUITE-A-uifix2 FIX2 [D3]: the manual_single_plate ove
 
     // Data guard: the overflow bench this lock exists to protect — declared,
     // primary-scoped (committed lawn placements default to surfaceId
-    // 'primary'), sized 340×280mm.
+    // 'primary'), sized 900×600mm.
     expect(variant!.surface, 'manual_single_plate must declare an overflow `surface` (primary) in config/platforms/manual.yaml').toMatchObject({
       kind: 'lawn',
-      widthMm: 340,
-      heightMm: 280,
+      widthMm: 900,
+      heightMm: 600,
     })
 
     mocks.state = {
@@ -143,6 +144,14 @@ describe('DeckStage — L2-SUITE-A-uifix2 FIX2 [D3]: the manual_single_plate ove
       selection: null,
     } as unknown as EventEditorState
 
+    let resize!: (width: number, height: number) => void
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: (entries: unknown[]) => void) {
+        resize = (width, height) => callback([{ contentRect: { width, height } }])
+      }
+      observe() {}
+      disconnect() {}
+    })
     const { container } = render(<DeckStage />)
 
     // The primary overflow bench is present at its declared size.
@@ -156,5 +165,15 @@ describe('DeckStage — L2-SUITE-A-uifix2 FIX2 [D3]: the manual_single_plate ove
     const lawnTiles = container.querySelectorAll('.lawn--primary .lawn__tile-anchor')
     expect(lawnTiles.length).toBe(1)
     expect(container.querySelectorAll('.tile').length).toBe(2)
+    const surface = container.querySelector<HTMLElement>('.bench-frame .lawn__surface')!
+    const tile = surface.querySelector<HTMLElement>('.tile')!
+    act(() => resize(450, 500))
+    expect(surface.style.width).toBe('450px')
+    expect(surface.style.height).toBe('300px')
+    expect(tile.style.width).toBe('64px')
+    act(() => resize(1200, 600))
+    expect(surface.style.width).toBe('900px')
+    expect(tile.style.width).toBe('127px')
+    expect(tile.parentElement!.style.left).toBe('16px')
   })
 })

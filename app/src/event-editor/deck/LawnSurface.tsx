@@ -1,5 +1,5 @@
 import {inspectionWellStatuses} from '../protocol/inspectionView'
-import { useCallback, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { useLayoutEffect, useCallback, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { useEventEditor } from '../EventEditorContext'
 import { getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
 import { resolveOrientation, validatePlacement } from '../lib/placementRules'
@@ -24,28 +24,37 @@ interface LawnSurfaceProps {
   heightMm: number
   title: string
   primary?: boolean
+  fit?: boolean
   /** Which freebench surface this is; lawn placements are scoped to it. */
   surfaceId?: LawnSurfaceId
 }
 
-// Physical footprint (mm) for placement math comes from
-// types/labwareFootprint.ts (stamped dims → definition vendor dims → pitch
-// derivation → documented legacy SBS fallback). Positions are real-world mm;
-// tiles themselves are NOT an SBS plate by definition anymore.
-// Lawn/bench tiles *render* at the same fixed pixel footprint as robot-deck
-// slot tiles (LabwareTile SLOT_* sizes) so the labware schematics stay equally
-// legible on freeform surfaces. Only the tile position is scaled to physical
-// mm (left/top below); the tile size is not, otherwise a fit-the-bench scale
-// shrinks them to ~half the deck tiles and 96- vs 384-well becomes unreadable.
-// Tile geometry + mm-per-pixel live in types/labwareFootprint.ts so the deck and
-// the preview/drag math cannot disagree about how big a tile is.
+// Fixed-size tiles remain available for robot side strips and design previews.
 const LAWN_TILE_LANDSCAPE = LAWN_TILE_LANDSCAPE_PX
 const LAWN_TILE_PORTRAIT = LAWN_TILE_PORTRAIT_PX
 
-export function LawnSurface({ widthMm, heightMm, title, primary = false, surfaceId = DEFAULT_LAWN_SURFACE_ID }: LawnSurfaceProps) {
+export function LawnSurface({ widthMm, heightMm, title, fit = false, primary = false, surfaceId = DEFAULT_LAWN_SURFACE_ID }: LawnSurfaceProps) {
   const { state, actions } = useEventEditor()
   const design = state.preview?.designReferences
-  const scale = primary ? MM_PER_PIXEL_PRIMARY : MM_PER_PIXEL_SIDE
+  const frame = useRef<HTMLDivElement>(null)
+  const [available, setAvailable] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    if (!fit || !frame.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      setAvailable({ width: contentRect.width, height: contentRect.height })
+    })
+    observer.observe(frame.current)
+    return () => observer.disconnect()
+  }, [fit])
+
+  // Fit the whole physical surface, including unoccupied space for new placements.
+  const scale = fit && available.width && available.height
+    ? Math.max(widthMm / available.width, heightMm / available.height)
+    : primary ? MM_PER_PIXEL_PRIMARY : MM_PER_PIXEL_SIDE
+  function sizeFor(orientation: string, footprint: { length: number; width: number }) {
+    if (!fit) return orientation === 'portrait' ? LAWN_TILE_PORTRAIT : LAWN_TILE_LANDSCAPE
+    return { w: Math.round(footprint.length / scale), h: Math.round(footprint.width / scale) }
+  }
   const widthPx = Math.round(widthMm / scale)
   const heightPx = Math.round(heightMm / scale)
   const gridPx = Math.round(50 / scale)
@@ -238,6 +247,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
       <div className="lawn__title">
         <span>{title}</span>
       </div>
+      <div ref={frame} className={fit ? 'bench-frame' : undefined} style={fit ? { '--bench-aspect': widthMm / heightMm } as React.CSSProperties : { display: 'contents' }}>
       <div
         ref={surfaceRef}
         className="lawn__surface"
@@ -265,8 +275,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
           if (placement.entityKind === 'equipment') {
             const equipment = state.equipments[placement.equipmentId ?? placement.labwareId]
             if (!equipment) return null
-            const isPortrait = placement.orientation === 'portrait'
-            const tileSize = isPortrait ? LAWN_TILE_PORTRAIT : LAWN_TILE_LANDSCAPE
+            const tileSize = sizeFor(placement.orientation, equipmentFootprintMm(equipment, placement.orientation, primary ? 'primary' : 'side'))
             return (
               <div
                 key={placement.placementId}
@@ -291,8 +300,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
           }
           const labware = state.labwares[placement.labwareId]
           if (!labware) return null
-          const isPortrait = placement.orientation === 'portrait'
-          const tileSize = isPortrait ? LAWN_TILE_PORTRAIT : LAWN_TILE_LANDSCAPE
+          const tileSize = sizeFor(placement.orientation, labwareFootprintMm(labware, placement.orientation === 'portrait' ? 'portrait' : 'landscape'))
           const leftPx = Math.round(placement.location.xMm / scale)
           const topPx = Math.round(placement.location.yMm / scale)
           const affected = previewIndex.byLabware.has(placement.labwareId)
@@ -345,8 +353,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
           if (placement.entityKind === 'equipment') {
             const equipment = state.preview?.previewEquipments?.[placement.equipmentId ?? placement.labwareId]
             if (!equipment) return null
-            const isPortrait = placement.orientation === 'portrait'
-            const tileSize = isPortrait ? LAWN_TILE_PORTRAIT : LAWN_TILE_LANDSCAPE
+            const tileSize = sizeFor(placement.orientation, equipmentFootprintMm(equipment, placement.orientation, primary ? 'primary' : 'side'))
             return (
               <div
                 key={`ghost-${placement.placementId}`}
@@ -373,8 +380,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
             ?? state.labwares[placement.labwareId]
             ?? null
           if (!labware) return null
-          const isPortrait = placement.orientation === 'portrait'
-          const tileSize = isPortrait ? LAWN_TILE_PORTRAIT : LAWN_TILE_LANDSCAPE
+          const tileSize = sizeFor(placement.orientation, labwareFootprintMm(labware, placement.orientation === 'portrait' ? 'portrait' : 'landscape'))
           const leftPx = Math.round(placement.location.xMm / scale)
           const topPx = Math.round(placement.location.yMm / scale)
           const ghostAffectedWells = design?.[placement.labwareId]?.wells ?? eventWellIndex.get(placement.labwareId) ?? EMPTY_WELL_SET
@@ -409,6 +415,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
             {error}
           </div>
         ) : null}
+      </div>
       </div>
       {!design && <AddToDeckDialog
         open={dialogState.open}

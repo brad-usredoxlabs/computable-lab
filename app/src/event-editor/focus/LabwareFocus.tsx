@@ -539,8 +539,8 @@ export function LabwareFocus() {
             type="button"
             className="focus__btn focus__btn--ghost"
             onClick={() => actions.setFocus(null)}
-            title="Close (Esc)"
-          >{state.inspection ? 'Bench' : 'Close'}</button>
+            title="Back to bench (Esc)"
+          >Back to bench</button>
         </header>
         <div className={`focus__body${meaningOpen ? ' focus__body--meaning' : ''}`}>
         <div className="focus__stage" ref={stageRef} onContextMenu={handleStageContextMenu}>

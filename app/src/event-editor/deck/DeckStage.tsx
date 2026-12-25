@@ -45,14 +45,16 @@ export function DeckStage() {
     )
   }
 
+  const overview = !design && surface && !sideLawn && variant.slots.length <= 1
   return (
-    <main className="stage" aria-label="Deck stage">
+    <main className={overview ? 'stage stage--overview' : 'stage'} aria-label="Deck stage">
       {hasSlots ? <DeckGrid variant={variant} title={platform.label} /> : null}
       {surface ? (
         <LawnSurface
           widthMm={surface.widthMm}
           heightMm={design ? Math.max(surface.heightMm, Math.ceil((state.preview?.previewPlacements.length ?? 0) / 4) * 200) : surface.heightMm}
-          title={variant.title}
+          title={overview ? 'Bench' : variant.title}
+          fit={overview}
           primary
           surfaceId="primary"
         />

@@ -6435,3 +6435,71 @@
   background: var(--cl-bg-elev);
   color: var(--cl-text);
 }
+
+/* Manual overview. Keep the dedicated plate slot accessible underneath the
+   free bench, including its drag target and tile controls. */
+.event-editor .stage.stage--overview {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 12px 4%;
+}
+
+.event-editor .stage--overview .lawn {
+  order: -1;
+  width: 96%;
+  min-height: 210px;
+  z-index: 1;
+  flex: 0 1 auto;
+}
+
+.event-editor .stage--overview .lawn__title {
+  margin-bottom: 8px;
+}
+
+.event-editor .bench-frame {
+  width: 100%;
+  flex: 0 1 auto;
+  aspect-ratio: var(--bench-aspect);
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.event-editor .bench-frame .lawn__surface {
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+}
+
+.event-editor .stage--overview .deck {
+  flex: none;
+  width: min(85%, 470px);
+  margin-top: -14px;
+}
+
+.event-editor .stage--overview .deck__title {
+  display: none;
+}
+
+.event-editor .stage--overview .deck__grid {
+  width: 100%;
+  padding: 24px 10px 10px;
+}
+
+.event-editor .stage--overview .deck .slot {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 94px;
+  border-radius: 10px;
+}
+
+.event-editor .stage--overview .slot__add {
+  font-size: 14px;
+}
+
+.event-editor .stage--overview .deck .slot[data-occupied='true'] .tile {
+  height: calc(100% - 8px) !important;
+  width: calc(100% - 8px) !important;
+  border-radius: 8px;
+}
