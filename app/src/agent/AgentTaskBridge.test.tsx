@@ -73,3 +73,30 @@ it('recovers an ingestion canvas only in its own project editor',async()=>{
    expect(receive).toHaveBeenCalledWith(payload,{conversationId:'CNV-one',taskId:'TASK-one'},'preview')
  }finally{task.view=original}
 })
+
+it('returns a protocol preview to its own run and waits for the editor before staging once',async()=>{
+  const original=task.view
+  const receive=vi.fn().mockResolvedValue(undefined)
+  const session={chat:{threadId:'original',previewEvents:[],receiveTaskContinuation:receive}} as unknown as SurfaceChat
+  const state={conversationId:'CNV-one',activeTaskId:'TASK-one',binding:{endpoint:'browser',scope:'RUN-one',threadId:'original'},
+    tasks:[{taskId:'TASK-one',status:'active',actions:[]}]}
+  const payload={deliveryId:'D',result:{events:[{eventId:'event'}]},originRecordRevisions:[{record_id:'RUN-one',revision:'r1'}]}
+  const projection={originRoute:'/runs/RUN-one/protocol',taskId:'TASK-one',delivery:{mode:'preview',payload}}
+  function show(runId:string){
+    return <MemoryRouter initialEntries={['/runs/RUN-one/protocol?agentConversation=CNV-one&agentTask=TASK-one']}>
+      <AgentTaskBridge session={session} ready options={{endpoint:'browser',scope:'RUN-one',
+        aiContext:{surface:'run-workspace',summary:'',surfaceContext:{runId}},
+        ...(runId?{onProposalDrafted:vi.fn(),onPreviewAccept:vi.fn()}:{})}}/>
+    </MemoryRouter>
+  }
+  try{
+    Object.assign(task,{view:{state,projection}})
+    const {rerender}=render(show(''))
+    rerender(show('RUN-other'))
+    expect(receive).not.toHaveBeenCalled()
+    rerender(show('RUN-one'))
+    await waitFor(()=>expect(receive).toHaveBeenCalledTimes(1))
+    rerender(show('RUN-one'))
+    expect(receive).toHaveBeenCalledTimes(1)
+  }finally{task.view=original}
+})

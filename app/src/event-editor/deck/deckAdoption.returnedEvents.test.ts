@@ -28,3 +28,19 @@ it('persists the reviewed returned vessel identity through chat Apply without th
   expect(saved.events[0]?.details).toMatchObject({ labwareId: 'placed', labwareType: 'definition' })
   expect(commit.mock.calls[0]?.[0][0]?.details).toMatchObject({ labwareId: 'placed' })
 })
+
+it('validates and saves a chat move using the reviewed placement, without a create event', async () => {
+  const preview = {
+    previewEvents: [{eventId:'move',event_type:'move_labware',details:{labwareId:'LW-test',from:'equipment:EQP-A',to:'bench'}}],
+    previewLabwares:{placed:{labwareId:'placed',sourceRecordId:'LW-test',labwareType:'definition'}},
+    previewPlacements:[{placementId:'p',labwareId:'placed',location:{kind:'lawn'}},
+      {placementId:'e',labwareId:'device',entityKind:'equipment',location:{kind:'lawn'}}],
+    previewEquipments:{device:{recordId:'EQP-A',name:'Device'}},
+  }
+  const state = {eventGraphId:null,runId:'RUN-test',events:[],labwares:{},equipments:{},placements:[],
+    platformId:'manual',variantId:'test',platforms:[{id:'manual',variants:[{id:'test',surface:{},slots:[]}]}]}
+  const commit=vi.fn()
+  await adoptStagedPreview(preview as never,state as never,{termDecisions:{},commit})
+  expect(commit.mock.calls[0]?.[0][0]?.details).toMatchObject({labwareId:'placed',from:'equipment:EQP-A',to:'bench'})
+  expect(preview.previewEvents[0]?.details.labwareId).toBe('LW-test')
+})

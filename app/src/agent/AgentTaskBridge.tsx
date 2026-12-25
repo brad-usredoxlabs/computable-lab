@@ -1,3 +1,4 @@
+import { pendingRunReview } from './runReview'
 import {useEffect,useRef} from 'react'
 import {pendingProjectCanvas} from './projectEditorRequest'
 import {useLocation,useNavigate} from 'react-router-dom'
@@ -62,7 +63,18 @@ export function AgentTaskBridge({session,options,ready,retained=false}:{session:
       navigate(canvas.project+'?'+params)
       return
     }
-    const atOrigin=location.pathname===origin.pathname || Boolean(canvas && location.pathname===canvas.project &&
+    const reviewPath = pendingRunReview(task.view)
+    const params = new URLSearchParams(location.search)
+    const reviewing = reviewPath && params.get('agentConversation') === state.conversationId &&
+      params.get('agentTask') === active.taskId && !params.has('agentInspect')
+    if (reviewing && location.pathname === origin.pathname && !options.onProposalDrafted) {
+      const query = new URLSearchParams({mode:'plan',runView:'bench',agentConversation:state.conversationId,agentTask:active.taskId})
+      navigate(reviewPath + '?' + query, {replace:true})
+      return
+    }
+    const atOrigin=Boolean(reviewing && location.pathname === reviewPath && options.onPreviewAccept &&
+      options.aiContext.surfaceContext.runId === binding.scope && (params.get('mode') ?? 'plan') === 'plan') ||
+      location.pathname===origin.pathname || Boolean(canvas && location.pathname===canvas.project &&
       options.aiContext.surface==='event-editor' && !options.aiContext.surfaceContext.eventGraphId &&
       !options.aiContext.surfaceContext.runId)
     const result=delivery.result

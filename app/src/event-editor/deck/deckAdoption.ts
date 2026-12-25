@@ -176,13 +176,18 @@ export async function adoptStagedPreview(
   }
 
   // Check the projected layout before any creations, on both acceptance paths.
-  if (preview.previewEvents.some(e=>e.event_type==='move_labware')) {
+  // Chat keeps the original definition references. Validate the same
+  // placement identities the editor renders and the graph will persist.
+  const reviewedEvents = bindReturnedPlacementEvents(
+    preview.previewEvents, preview.previewLabwares, preview.previewPlacements,
+  )
+  if (reviewedEvents.some(e=>e.event_type==='move_labware')) {
     const view=workspaceAt({
       platforms:state.platforms??[],platformId:state.platformId??'',variantId:state.variantId??'',
       placements:[...state.placements,...preview.previewPlacements],
       labwares:{...state.labwares,...preview.previewLabwares},
       equipments:{...state.equipments,...preview.previewEquipments},
-    },[...state.events,...preview.previewEvents])
+    },[...state.events,...reviewedEvents])
     if(view.errors.length) throw new Error(view.errors.join(' '))
   }
 
@@ -273,7 +278,7 @@ export async function adoptStagedPreview(
 
   // 4. Rewrite the accepted events' ontology refs to the minted records.
   const acceptedEvents = rewriteAcceptedOntologyRefs(
-    bindReturnedPlacementEvents(preview.previewEvents, preview.previewLabwares, preview.previewPlacements), materialized,
+    reviewedEvents, materialized,
   )
 
   // 5. Durable persist of the whole graph (events + labwares + placements).

@@ -1,3 +1,4 @@
+import { pendingRunReview } from './runReview'
 import { ConversationDraftHost } from '../event-editor/projects/DraftLayout'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {parse} from 'yaml'
@@ -50,6 +51,11 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     task?.view?.state.conversationId === requestedOwner && !!taskBinding
   const savedChat = ownerReady && workspaceConversation?.endpoint === taskBinding.endpoint && workspaceConversation.scope === taskBinding.scope
     ? workspaceConversation : undefined
+  const reviewPath = pendingRunReview(task?.view)
+  const reviewingRun = reviewPath && reviewPath === location.pathname &&
+    routeParams.get('agentConversation') === task?.view?.state.conversationId &&
+    routeParams.get('agentTask') === task?.view?.state.activeTaskId &&
+    !routeParams.has('agentInspect') && (routeParams.get('mode') ?? 'plan') === 'plan'
   const chatBinding = savedChat ?? taskBinding
   const independentChat = savedChat?.threadId !== taskBinding?.threadId ? savedChat : undefined
   const setConversation = tabs?.setConversation
@@ -125,6 +131,11 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   const boundFocus = useRef(false)
   const boundOwner = useRef<symbol | null>(null)
   const publish = useCallback((owner: symbol, next: UseAiChatOptions, focus?: FocusProtocolStep, priority = 1) => {
+    if (reviewingRun && chatBinding?.endpoint === 'browser' && next.endpoint === 'event-editor' &&
+        next.scope === chatBinding.scope && next.aiContext.surfaceContext.runId === chatBinding.scope &&
+        next.aiContext.surface === 'run-workspace' && next.onPreviewAccept && next.onProposalDrafted) {
+      next = { ...next, endpoint: chatBinding.endpoint }
+    }
     publishers.current.set(owner, { options: next, priority, ...(focus ? { focus } : {}) })
     const incumbent = active.current && publishers.current.get(active.current.owner)
     if (active.current?.owner !== owner && incumbent && incumbent.priority >= priority) return
@@ -175,7 +186,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
         const handler = active.current.options[key] as ((...args: unknown[]) => unknown) | undefined
         return handler?.(...args)
       }])) })
-  }, [updateOptions,chatBinding,workspaceConversation,initialThread,workspaceId,setConversation])
+  }, [updateOptions,reviewingRun,chatBinding,workspaceConversation,initialThread,workspaceId,setConversation])
   const release = useCallback((owner: symbol) => {
     publishers.current.delete(owner)
     if (active.current?.owner !== owner) return

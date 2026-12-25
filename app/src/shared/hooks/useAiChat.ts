@@ -2336,6 +2336,11 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
               revisionTrailRef.current = []
               stagedSourceRef.current = null
             }
+            // The browser transcript received the turn but has no deck.
+            // Keep task ownership through settlement checks above, then allow
+            // the run editor to stage this delivery once its handlers mount.
+            if (endpoint === 'browser' && normalizedPreviewEvents.length && !onProposalDraftedRef.current)
+              deliveredTasks.current.delete(assistantId)
             setPreviewEvents(normalizedPreviewEvents)
             setPreviewLabwareAdditions(isConfirm ? [] : (result.labwareAdditions ?? []))
             // Initialize preview event states to 'pending' for all new events
