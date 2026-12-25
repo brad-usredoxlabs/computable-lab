@@ -570,6 +570,9 @@ export interface LabwareSummary {
   /** Grid addressing — may be a structured object or flat rows/columns. */
   addressing?: {
     type?: 'grid' | 'linear' | 'single';
+    linearLabels?: string[];
+    rowLabels?: string[];
+    columnLabels?: string[];
     rows?: string[] | number;
     columns?: string[] | number;
   };

@@ -135,6 +135,7 @@ import {
 // the scientist's OWN turn never stated, so the existing declared machinery
 // (missing-required-argument sweep + assumed-value stamp) raises it
 // deterministically.
+import { soleAddress } from './deckAddresses.js';
 import { protocolFormulation, requestedPassage, withProtocolVolume, describeProtocolRoles, groundEquipment, proposeEquipment, protocolRequirements, hasVerifiedProtocol } from './protocolEquipment.js';
 import { demoteUnstatedQuantities } from './demoteUnstatedQuantities.js';
 // Canonical shorthand re-serialization (the carryShorthandIdentity /
@@ -1205,16 +1206,19 @@ export interface AgentOrchestratorDeps extends ResolveMentionDeps {
 export function withSingleTarget(doc: import('../compiler/scientistIntent/types.js').ScientistIntent, context:EditorContext) {
   let changed=false
   const actions=doc.actions.map(action=>{
-    if (typeof action.labware!=='string' || action.targetWells!==undefined || 'wells' in action ||
-        action.target!==undefined || action.source!==undefined || action.sourceWells!==undefined ||
+    const target=action.target ?? action.labware
+    if (typeof target!=='string' || action.targetWells!==undefined || 'wells' in action ||
+        (action.target!==undefined && action.labware!==undefined && action.target!==action.labware) ||
+        (action.target===undefined && (action.source!==undefined || action.sourceWells!==undefined)) ||
         (action.params && ('targetWells' in action.params || 'wells' in action.params)) ||
         !defaultScientistIntentVocabulary().argContracts(action.action).some(c=>c.name==='targetWells' && c.required)) return action
-    const matches=deckLabwareExactMatches(context.labwares,action.labware)
-    const row=context.labwares?.find(item=>item.labwareId===matches[0]?.recordId)
-    if (matches.length!==1 || row?.addressing?.type!=='single' || row.wellIds?.length!==1 ||
-        typeof row.wellIds[0]!=='string' || !row.wellIds[0].trim()) return action
+    const matches=deckLabwareExactMatches(context.labwares,target)
+    if(matches.length!==1)return action
+    const rows=context.labwares.filter(item=>item.labwareId===matches[0]?.recordId)
+    const address=rows.length===1 && soleAddress(rows[0]!)
+    if(!address)return action
     changed=true
-    return {...action,targetWells:[row.wellIds[0]]}
+    return {...action,targetWells:[address]}
   })
   return changed ? {...doc,actions} : doc
 }

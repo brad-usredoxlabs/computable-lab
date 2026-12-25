@@ -1871,3 +1871,20 @@ it('offers the pinned formulation first for a role ID and rejects altered table 
     expect(protocolFormulation(doc,await load())).toBeUndefined()
   }finally{spy.mockRestore()}
 })
+
+it('uses a single placement address for a flask, tube, reservoir or custom one-location layout',async()=>{
+ const {withSingleTarget}=await import('./AgentOrchestrator.js')
+ const {savedDeckSummaries}=await import('./deckAddresses.js')
+ const doc=parseScientistIntent(JSON.stringify({intentId:'one',actions:[{action:'add_material',labware:'Sample',material:'Blue'}]}))
+ for(const [labwareType,addressing,id] of [
+   ['flask_t25',{type:'single'},'1'],['tube',{type:'single'},'1'],['reservoir_1',{type:'single'},'1'],
+   ['custom',{type:'linear',linearLabels:['port']},'port'],
+   ['custom',{type:'grid',rowLabels:['A'],columnLabels:['1']},'A1'],
+   ['custom',{type:'linear',linearLabels:['1','2']},undefined],
+   ['custom',{type:'grid',rows:8,columns:12,rowLabels:['A'],columnLabels:['1']},undefined],
+ ] as const){
+   const labwares=savedDeckSummaries([{labwareId:'lw-1',name:'sample',labwareType,addressing}])
+   const result=withSingleTarget(doc,{...RUN_CHAT_REQUEST.context,labwares})
+   expect(result.actions[0]?.targetWells).toEqual(id?[id]:undefined)
+ }
+})

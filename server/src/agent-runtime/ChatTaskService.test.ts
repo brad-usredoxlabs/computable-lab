@@ -692,3 +692,21 @@ it('recovers the authorized attachment when the run thread submits from a page w
   expect(observed?.attachedProtocol).toMatchObject({recordId:ref.id,revisionRef:{id:revisionRef.id},
     steps:[{stepId:'first',ordinal:1}]})
 })
+
+it('pins the saved deck for a run question started on an empty material search',async()=>{
+ const f=await setup()
+ const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!
+ const flask={labwareId:'lw-1',name:'T25 Flask',labwareType:'flask_t25',addressing:{type:'single'},geometry:{}}
+ await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,labwares:[flask]}}})
+ const context={...f.context,journeyThread:{...f.context.journeyThread!,originRoute:'/ingestion/materials?prefillName=blue'}}
+ delete context.eventGraphId
+ delete context.selectedWells
+ let seen:EditorContext|undefined
+ await f.make().run(f.actor,'implement step 6','analysis',context,async(_send,_instruction,effective)=>{
+   seen=effective
+   return f.result
+ },vi.fn())
+ expect(seen?.labwares).toEqual([{labwareId:'lw-1',name:'T25 Flask',labwareType:'flask_t25',addressing:{type:'single'},wellIds:['1']}])
+ const saved=await f.make().attach(f.actor,f.binding)
+ expect(saved!.state.tasks[0]!.chatTurn!.sources.map(s=>s.recordId)).toContain(graph.recordId)
+})

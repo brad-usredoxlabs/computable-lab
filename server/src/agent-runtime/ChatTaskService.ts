@@ -1,3 +1,4 @@
+import {savedDeckSummaries} from '../ai/deckAddresses.js';
 import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareAssociation, pendingAssociation,
         libraryComponent, prefetchLibrary} from './UniversalController.js';
 import {loadProtocolEquipment} from '../ai/protocolEquipment.js';
@@ -90,6 +91,22 @@ export class ChatTaskService {
    if(!record||!revision)throw new AgentRuntimeError(`The original working record ${id} is unavailable.`);
    if(!await this.ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError(`Original working record access denied: ${id}.`,403);
    sources.push({recordId:id,revision,...(object(record.payload).kind==='run'?{placementSnapshot:object(record.payload)}:{})});
+  }
+  // A run-bound conversation can start on a material page without a mounted
+  // deck. Pin its graph before capturing the task and any creation checkpoint.
+  if(context.runId && context.runId===state.binding.scope && !context.eventGraphId &&
+     !context.activeDeckScope && !context.labwares?.length && surface!=='run-workspace' && surface!=='event-editor'){
+   const graphId=sources.find(s=>s.recordId===context.runId)?.placementSnapshot?.methodEventGraphId;
+   if(typeof graphId==='string' && graphId){
+    const graph=await this.ctx.store.get(graphId),revision=graph&&token(graph);
+    if(graph&&revision&&object(graph.payload).kind==='event-graph'&&await this.ctx.authorizationService.canAccess(actor,'read',graph)){
+     const labwares=savedDeckSummaries(object(graph.payload).labwares);
+     if(labwares.length){
+      context={...context,eventGraphId:graphId,labwares};
+      if(!sources.some(s=>s.recordId===graphId))sources.push({recordId:graphId,revision});
+     }
+    }
+   }
   }
   const origin=new URL(thread.originRoute,'http://task.invalid');
   if(!thread.originRoute.startsWith('/')||thread.originRoute.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
