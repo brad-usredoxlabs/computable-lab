@@ -144,3 +144,21 @@ it('binds a new named equipment endpoint via the instrument resolver', async () 
     to: 'bench',
   })
 })
+
+it('checks the seeded incubator rule on the first origin and rejects unrelated vessels', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { parse } = await import('yaml')
+  const load = (path: string) => ({ payload: parse(readFileSync(new URL('../../../records/seed/' + path + '.yaml', import.meta.url), 'utf8')) })
+  const store = { list: async ({ kind }: { kind: string }) =>
+    kind === 'equipment' ? [load('equipment/eqp-incubator')] :
+    kind === 'equipment-capability' ? [load('equipment-capability/ecp-incubator')] : []
+  } as unknown as RecordStore
+  const graph = {
+    labwares: [{ labwareId: 'a', definitionId: 'flask_t25' }],
+    editorLayout: { placements: anchors, equipments: [{ recordId: 'EQP-INCUBATOR' }] },
+    events: [move('equipment:EQP-INCUBATOR', 'bench')],
+  }
+  expect(await validateMoves(graph, store)).toBeUndefined()
+  graph.labwares[0]!.definitionId = 'other'
+  expect(await validateMoves(graph, store)).toMatch(/flask/)
+})

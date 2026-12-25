@@ -80,7 +80,7 @@ export function labwarePhysicalFacts(labware: LabwareLike): ItemPhysicalFacts {
   if (definition?.design_family) {
     facts.designFamily = definition.design_family;
   }
-  if (/flask/i.test(labware.labwareType ?? '')) {
+  if (definition?.render_hints?.profile === 'flask' || /flask/i.test(labware.labwareType ?? '')) {
     facts.isFlask = true;
   }
   return facts;
