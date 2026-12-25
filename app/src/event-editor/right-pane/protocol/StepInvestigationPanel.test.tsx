@@ -233,6 +233,29 @@ describe('StepInvestigationPanel step-scoped realization (F1/run-34 regression)'
   // list into each step graph. The realization must commit ONLY what the
   // biologist composed for THIS step.
 
+  it('sends equivalent manual and AI step events to persistence with the same order and scope', async () => {
+    const earlier = { eventId: 'earlier', event_type: 'wash', details: { cycles: 1 } }
+    const stepEvents = [
+      { eventId: 'first', event_type: 'wash', details: { cycles: 2 } },
+      { eventId: 'repeat', event_type: 'wash', details: { cycles: 2 } },
+    ]
+    const manualSave = vi.fn()
+    mocks.editorState = { events: [earlier], previewEvents: [] }
+    const manual = renderPanel({ onSaveRealization: manualSave })
+    fireEvent.click(screen.getByTestId('step-investigate-edit-hand'))
+    mocks.editorState.events.push(...structuredClone(stepEvents))
+    fireEvent.click(screen.getByTestId('step-investigate-manual-save'))
+    expect(manualSave.mock.calls).toEqual([[stepEvents, {}]])
+    manual.unmount()
+
+    const aiSave = vi.fn()
+    mocks.editorState = { events: [earlier], previewEvents: structuredClone(stepEvents) }
+    renderPanel({ onSaveRealization: aiSave })
+    fireEvent.click(screen.getByTestId('step-investigate-accept'))
+    await waitFor(() => expect(mocks.commitPreview).toHaveBeenCalledOnce())
+    expect(aiSave.mock.calls).toEqual(manualSave.mock.calls)
+  })
+
   it('manual save commits only the events added since manual mode opened, not the whole deck', async () => {
     const save = vi.fn()
     mocks.editorState = {

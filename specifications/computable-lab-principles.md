@@ -2,7 +2,7 @@
 
 > The foundational principles that distinguish computable-lab from laboratory information management hacks. These principles govern how the system is designed, how data is captured, and how the AI reasons over experimental knowledge.
 
-**Last Updated:** 2026-12-24
+**Last Updated:** 2026-12-25
 **Author:** Brad (computable-lab founder)
 **Status:** Canonical — these are the principles that define the project.
 
@@ -85,6 +85,8 @@ Every record type has three YAML specs: schema (structural validation), lint (bu
 **In every workflow, the user should be able to tell the AI what they want, and the AI should be able to invoke the appropriate workflow and redraw the screen around that request.** This is foundational to computable-lab. It applies to page navigation, page composition, forms, event graphs, protocol editing, sequence analysis, tool setup, and every other AI-driven interaction. A request can span pages and operations, independently of the page currently open.
 
 The AI expresses the requested page invocation, context, layout, proposed values, and actions as declarative structured intent. The system's UI and operation definitions describe what can be invoked and rendered. New capabilities extend those definitions so both human and AI interactions can use them. The AI can select and compose the screens needed to fulfill the user's request; the deterministic compiler determines their valid interpretation.
+
+**Scientific rules must work independently of a model or conversation.** Once intent is explicit, chat, direct controls and automation must use the same deterministic services for resolution, calculation, validation and policy decisions. With equivalent intent, actor, source revisions, bindings, workspace state and policy, each path must produce the same scientific outcome or explain the same missing requirements. Keep scientific rules out of prompts, chat repair handlers and view components.
 
 **Every AI return that invokes a page or proposes an action must pass through the deterministic compiler before it is applied or projected.** This applies equally to navigation and scientific operations. The compiler resolves references and context, normalizes intent, validates schemas and lint, applies policy, and produces the page projection and action plan. A schema-valid AI response alone grants no execution authority. Missing capabilities or facts become visible compiler diagnostics. Deterministic validation is a machine responsibility; it is not itself a reason to ask the biologist for confirmation.
 
@@ -194,6 +196,8 @@ Operation schemas declare who supplies each value and when it matters. Ask scien
 
 For example, a scientist can specify a destination format before a physical plate exists. Final well volume and transfer volume have distinct meanings. A preview implementation that requires a replicate count may block that preview while the experimental design remains open.
 
+**A plan can depend on a measurement that does not yet exist.** Record its expected type, unit where applicable, producing step and consumers. Preserve dependent expressions and identify the point at which each value is required. Save and reload the plan with these dependencies intact. A missing measurement remains unknown, even when a preview needs a number. Block the dependent operation when it requires the value. Recheck affected calculations when an input changes and preserve the history of earlier observations.
+
 A declaration alone grants no authority to create inventory, claim evidence, or execute a design.
 
 ## 17. Working with a Scientific Object Is Separate from Approving It
@@ -217,6 +221,23 @@ Chat and direct controls must use the same declared capabilities for resolution,
 Manual and robotic workspaces share one location model. A manual workspace gives the bench the primary view. A robotic workspace can show the deck alongside a compact supporting bench. Surface and equipment definitions declare valid locations, capacity, compatibility and supported operations. Chat, direct controls and the compiler must use those same declarations.
 
 Record physical moves as events with the object's identity, origin, destination and provenance. Derive the workspace, equipment occupants and labware views from the same initial state and event history at the selected time. Preserve unknown locations explicitly. Keep planned moves distinct from observed moves. Zooming, rearranging the display or navigating the timeline never records a physical move.
+
+## 19. Scientific Intent and Its Realization Are Traceable
+
+**Preserve the connection between an instruction and what it produced.** For each protocol-derived event, persist the source revision, stable step identity and occurrence within the run. Preserve the parent and child path for nested procedures. A step may produce several events, and the same procedure may be invoked more than once. Keep those occurrences distinct across reordering, edits and retries.
+
+From a saved run alone and its authorized records, a scientist must be able to find the events for an instruction, trace an event back to its instruction and identify downstream dependencies. Chat history, display order and label matching cannot establish identity. Mark uncertain historical links as unresolved until reviewed. Keep independently authored events distinguishable.
+
+## Engineering acceptance checks
+
+For each changed scientific capability, provide evidence for the applicable checks in review. Identify the code path and test for each claim. Explain any limits on coverage.
+
+1. **Model independence.** Submit explicit intent to the shared service with model access disabled.
+2. **Equivalent outcomes.** Hold inputs fixed and compare direct and AI entry points, including bindings, quantities, repeated events, diagnostics and policy decisions. Check both success and refusal.
+3. **Durable provenance.** Reload without chat history. Trace both directions after reordering steps and invoking a child procedure twice. Verify that retrying a save creates no duplicates.
+4. **Deferred values.** Save and reopen a plan with a missing measurement. Verify that the dependent operation waits, independent work remains available and supplying the result resolves the dependency.
+
+Run `npm run test:scientific-contracts` for the baseline checks on step save payloads, event identity, revision inspection and preview requirements. Extend coverage for the changed behavior. Passing this subset alone does not demonstrate end-to-end compliance.
 
 ## Examples
 
