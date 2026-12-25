@@ -263,3 +263,27 @@ it('escapes the focus backdrop so fixed coordinates remain relative to the viewp
  expect(tooltip.closest('.event-editor')).not.toBeNull();
  expect(tooltip.closest('.focus')).toBeNull();
 });
+
+it('shows the earlier product alongside the rounded shares of the later mixture',()=>{
+  const plate=createLabware('plate_96','test')
+  const details={labwareId:plate.labwareId,wells:['A1'],volume:{value:2000,unit:'uL'}}
+  const events=[
+    {eventId:'first',event_type:'add_material',details:{...details,vendor_product_ref:{kind:'record',id:'VPR-first'},composition_snapshot:[
+      {component_ref:{kind:'record',id:'VPR-first',label:'Earlier product (0.25%)'},role:'other'},
+    ]}},
+    {eventId:'second',event_type:'add_material',details:{...details,composition_snapshot:[90.909091,9.090909].map((value,index)=>({
+      component_ref:{kind:'record',id:'part-'+index,label:'Part '+index},role:'other',concentration:{value,unit:'% v/v',basis:'volume_fraction'},
+    }))}},
+  ] as unknown as PlateEvent[]
+  const state=computeLabwareStates(events,new Map([[plate.labwareId,plate]])).get(plate.labwareId)!.get('A1')!
+  const before=JSON.stringify(state)
+  const {container}=render(<WellTooltip wellId="A1" state={state} clientX={10} clientY={10}/>)
+  const rows=Array.from(container.querySelectorAll('.well-tooltip__material'))
+  expect(rows).toHaveLength(3)
+  for(const [name,share,volume] of [['Earlier product','50 % v/v','2.00 mL'],['Part 0','45.45 % v/v','1.82 mL'],['Part 1','4.55 % v/v','181.8 µL']] as const){
+    const row=rows.find(row=>row.textContent?.includes(name))
+    expect(row?.querySelector('.well-tooltip__material-conc')?.textContent).toBe(share)
+    expect(row?.querySelector('.well-tooltip__material-vol')?.textContent).toBe(volume)
+  }
+  expect(JSON.stringify(state)).toBe(before)
+})

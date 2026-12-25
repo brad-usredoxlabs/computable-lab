@@ -5,11 +5,12 @@ import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import {describeProjectedGrowth} from '../../graph/lib/cellStateProjection'
 import { createPortal } from 'react-dom'
 import type { WellId } from '../../types/plate'
-import { formatVolume, type WellComputedState } from '../../graph/lib/eventGraph'
+import { formatMaterialVolume, formatVolume, type WellComputedState } from '../../graph/lib/eventGraph'
 import { describeCellTotal, formatComputedConcentration, formatComputedCount } from '../../shared/lib/formHelpers'
 import {
   loadConcentrationDisplayConvention,
   formatLadderedConcentration,
+  wellVolumePercentFormatter,
 } from '../../graph/lib/mixtureShareFormat'
 
 interface WellTooltipProps {
@@ -83,6 +84,8 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
 }
 
 function WellStateContents({wellId,state,isTubeRack}:{wellId:WellId;state:WellComputedState;isTubeRack:boolean}){
+  const volumePercentLabel = wellVolumePercentFormatter(state)
+  const concentrationDisplay = loadConcentrationDisplayConvention()
  const empty=state.volume_uL===0&&state.materials.length===0&&!state.harvested
  const emptyLabel=state.tube?'Empty tube':isTubeRack?'No tube':'Empty'
  const rows=state.materials.slice(0,MAX_ROWS),overflow=state.materials.length-rows.length
@@ -106,15 +109,13 @@ function WellStateContents({wellId,state,isTubeRack}:{wellId:WellId;state:WellCo
         <table className="well-tooltip__materials">
           <tbody>
             {rows.map((m, idx) => {
-              const conc = formatLadderedConcentration(m.concentration, loadConcentrationDisplayConvention(), m.concentrationUnknown)
+              const conc = volumePercentLabel(m) || formatLadderedConcentration(m.concentration, concentrationDisplay, m.concentrationUnknown)
               const projectedGrowth = describeProjectedGrowth(m.count, m.growthProjections, m.growthNotModelled)
               const count = formatComputedCount(m.count)
               const densityValue = formatComputedConcentration(m.counterDensity)
               const density = densityValue && m.counterDensityOrigin ? `${densityValue} (${m.counterDensityOrigin})` : densityValue
-              // SH-QA-4: a carrier-marked row (multi-entry composition_snapshot)
-              // makes NO own-volume claim — the header above is the tooltip's
-              // single volume assertion. The row states what the snapshot
-              // actually carries: its share of the mixture, plus count/density.
+              // A carrier row can show a derived ingredient volume only when
+              // the snapshot establishes its volume fraction.
               const isCarrier = Boolean(m.volumeIsCarrier)
               // CELLRATE-1: the per-well total is DISPLAY truth over the declared
               // data. The helper derives it ONLY from a declared rate x a declared
@@ -134,9 +135,7 @@ function WellStateContents({wellId,state,isTubeRack}:{wellId:WellId;state:WellCo
               const concCell = projectedGrowth ? count ?? '—' : isCarrier
                 ? [conc, ...amountParts].filter(Boolean).join(' · ') || '—'
                 : conc ?? amountParts.find(Boolean) ?? '—'
-              const volCell = isCarrier
-                ? m.fractionOfMixture ?? '—'
-                : formatVolume(m.volume_uL)
+              const volCell = formatMaterialVolume(m) ?? '—'
               return (
                 <Fragment key={idx}><tr className="well-tooltip__material">
                   <td className="well-tooltip__material-name" title={m.sourceContributions?.map(source=>`${source.sourceLabel}: ${formatVolume(source.volume_uL)}`).join('; ') ?? m.materialRef}>

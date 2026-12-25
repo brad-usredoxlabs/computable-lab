@@ -11,6 +11,7 @@
  */
 import conventionRaw from '../../../../config/drafting/composition-fraction-convention.yaml?raw'
 import { parse as parseYaml } from 'yaml'
+import type { MaterialEntry, WellComputedState } from './eventGraph'
 import type { ConcentrationValue } from '../../types/material'
 import { formatComputedConcentration } from '../../shared/lib/formHelpers'
 
@@ -250,4 +251,28 @@ export function formatMixtureShare(
   const pct = (numeratorUl / denominatorUl) * 100
   const decimals = Math.round(Math.log10(roundingFactor))
   return `${formatVolume(numeratorUl)} / ${formatVolume(denominatorUl)} (${pct.toFixed(decimals)} %)`
+}
+
+// Only presentation uses the rounded shares. A separately added product's
+// share describes the volume of that product, not its active ingredients.
+export function wellVolumePercentFormatter(state: Pick<WellComputedState,'volume_uL'|'materials'>) {
+  const convention = loadMixtureShareConvention()
+  const policy = convention?.componentVolumeAggregation
+  const total = state.volume_uL
+  if (!policy || !convention || !Number.isFinite(total) || total <= 0 ||
+      !state.materials.some(row => row.concentration?.unit === policy.unit)) return () => undefined
+  const decimals = Math.round(Math.log10(convention.displayRoundingFactor))
+  const display = new Intl.NumberFormat('en-US', {maximumFractionDigits: decimals})
+  return (row: MaterialEntry): string | undefined => {
+    if (row.concentrationUnknown || policy.excludedRoles.includes(row.role ?? '')) return
+    let percent = row.concentration?.unit === policy.unit ? row.concentration.value : undefined
+    if (percent === undefined && !row.concentration && !row.volumeIsCarrier &&
+        row.count === undefined && !row.counterDensity && row.volume_uL > 0 && row.volume_uL <= total) {
+      percent = row.volume_uL / total * 100
+    }
+    if (percent === undefined || !Number.isFinite(percent)) return
+    const value = percent > 0 && percent < 1 / convention.displayRoundingFactor
+      ? '<' + display.format(1 / convention.displayRoundingFactor) : display.format(percent)
+    return value + ' ' + policy.unit
+  }
 }

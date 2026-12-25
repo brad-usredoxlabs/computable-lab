@@ -30,7 +30,7 @@ import {
 import { compileMacroProgram } from './macroPrograms'
 import { resolvePlacedVesselAttribution } from './placedVesselAttribution'
 import { loadParticipationConvention } from '../../shared/lib/participationConvention'
-import { loadMixtureShareConvention, formatMixtureShare } from './mixtureShareFormat'
+import { loadMixtureShareConvention, formatMixtureShare, wellVolumePercentFormatter } from './mixtureShareFormat'
 import { coversWholeLabware } from '../../shared/lib/labwareOperations'
 import {cellStatePolicy, retainedCell, projectGrowth, type GrowthProjection} from './cellStateProjection'
 
@@ -50,6 +50,8 @@ export interface MaterialEntry {
    * multi-entry composition_snapshot row — NOT this material's own volume.
    * Presentation must not publish it as a per-component volume. */
   volumeIsCarrier?: boolean
+  /** Attributable volume from a declared volume fraction, before display rounding. */
+  componentVolume_uL?: number
   /** SH-QA-4: proportion share generically parsed from the snapshot entry's
    * `source` string (e.g. "50%"); absent when the source does not parse. */
   fractionOfMixture?: string
@@ -521,6 +523,10 @@ function deriveMaterialEntry(
     ...(component.materialInstanceRef ? { materialInstanceRef: component.materialInstanceRef } : {}),
     ...(component.vendorProductRef ? { vendorProductRef: component.vendorProductRef } : {}),
     volume_uL: component.carrierVolume_uL,
+    ...(component.volumeIsCarrier && concentration?.basis === 'volume_fraction' &&
+        component.canonicalAmountKind === 'uL' && component.canonicalAmountValue !== undefined &&
+        component.canonicalAmountValue >= 0 && component.canonicalAmountValue <= component.carrierVolume_uL
+      ? {componentVolume_uL: component.canonicalAmountValue} : {}),
     ...(component.volumeIsCarrier ? { volumeIsCarrier: true } : {}),
     ...(component.fractionOfMixture ?? derivedFractionOfMixture ? { fractionOfMixture: component.fractionOfMixture ?? derivedFractionOfMixture } : {}),
     ...(component.counterDensity ? { counterDensity: component.counterDensity } : {}),
@@ -1262,12 +1268,21 @@ export function formatVolume(volume_uL: number): string {
   return `${volume_uL.toFixed(1)} µL`
 }
 
+export function formatMaterialVolume(material: MaterialEntry): string | undefined {
+  if (!material.volumeIsCarrier) return formatVolume(material.volume_uL)
+  if (material.componentVolume_uL !== undefined) return formatVolume(material.componentVolume_uL)
+  return material.fractionOfMixture
+}
+
 export function getMaterialsSummary(state: WellComputedState): string {
   if (state.materials.length === 0) return 'Empty'
   if (state.harvested) return 'Harvested'
 
+  const percentage = wellVolumePercentFormatter(state)
   return state.materials
     .map((material) => {
+      const share = percentage(material)
+      if (share) return [material.materialRef + ' @ ' + share, formatMaterialVolume(material)].filter(Boolean).join(' · ')
       if (material.concentrationUnknown) return `${material.materialRef} @ unknown`
       if (material.concentration) return `${material.materialRef} @ ${material.concentration.value} ${material.concentration.unit}`
       if (typeof material.count === 'number') return `${material.materialRef} @ ${material.count.toFixed(0)} count`

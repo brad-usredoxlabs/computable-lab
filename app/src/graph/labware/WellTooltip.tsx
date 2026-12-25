@@ -12,6 +12,7 @@ import {
   type LabwareStates,
   getWellState,
   getWellEvents,
+  formatMaterialVolume,
   formatVolume,
 } from '../lib/eventGraph'
 import {
@@ -22,6 +23,7 @@ import {
 } from '../../shared/lib/formHelpers'
 import {
   formatLadderedConcentration,
+  wellVolumePercentFormatter,
   loadConcentrationDisplayConvention,
 } from '../lib/mixtureShareFormat'
 
@@ -81,6 +83,8 @@ export function WellTooltip({
     )
   }
 
+  const volumePercentLabel = wellVolumePercentFormatter(state)
+  const concentrationDisplay = loadConcentrationDisplayConvention()
   const volumePercent = Math.min(100, (state.volume_uL / maxVolume) * 100)
   const scientificSummary = formatScientificStateSummary(state.materials.length, formatVolume(state.volume_uL))
   const displayedMaterials = state.materials.slice(0, 4)
@@ -113,7 +117,7 @@ export function WellTooltip({
               // must not repeat the mixture's volume — the header/summary above
               // is the single volume assertion. The row states its share of the
               // mixture plus count/density. Non-carrier rows render as before.
-              const conc = formatLadderedConcentration(m.concentration, loadConcentrationDisplayConvention(), m.concentrationUnknown) || 'no concentration'
+              const conc = volumePercentLabel(m) || formatLadderedConcentration(m.concentration, concentrationDisplay, m.concentrationUnknown) || 'no concentration'
               const densityValue = formatComputedConcentration(m.counterDensity)
               const density = densityValue && m.counterDensityOrigin ? `${densityValue} (${m.counterDensityOrigin})` : densityValue
               // CELLRATE-1: the per-well total is DISPLAY truth over the declared
@@ -129,7 +133,7 @@ export function WellTooltip({
               const countLabel = formatComputedCount(m.count)
               const amountParts = density ? [countLabel, density, cellTotal] : [cellTotal ?? countLabel]
               const metaParts = m.volumeIsCarrier
-                ? [conc, m.fractionOfMixture, ...amountParts].filter(Boolean)
+                ? [conc, formatMaterialVolume(m), ...amountParts].filter(Boolean)
                 : [conc, formatVolume(m.volume_uL), ...amountParts].filter(Boolean)
               return (
                 <li key={idx}>

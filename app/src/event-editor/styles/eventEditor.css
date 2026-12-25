@@ -3955,11 +3955,8 @@
 /* ---- Well tooltip ---- */
 
 .event-editor .well-tooltip {
-  /* Resolve panel width so fixed-layout table columns don't collapse
-     (content-box budget = 260 - 2×10px padding - 2×1px border = 238px). */
-  width: 260px;
-  min-width: 120px;
-  max-width: 260px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
   /* Fixed (viewport-relative) + flipped in JS so the scrollable focus stage's
      overflow can't clip it at the right/bottom edges (column 12 / row H). */
   position: fixed;
@@ -4032,9 +4029,8 @@
   color: var(--cl-text);
   max-width: 130px;
   padding-right: 6px; /* D-2: gutter before concentration cell */
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .event-editor .well-tooltip__material-role {
@@ -4050,7 +4046,7 @@
 }
 
 .event-editor .well-tooltip__material-conc {
-  width: 60px;
+  width: 78px;
   padding-left: 6px;
   text-align: right;
   white-space: normal;
