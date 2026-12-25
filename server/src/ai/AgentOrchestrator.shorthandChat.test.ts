@@ -202,6 +202,20 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
     expect(compileSpy).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['delete event #6','delete'],
+    ['set the duration on the last incubation to 2 minutes','update'],
+    ['undo the last accepted batch','undo_batch'],
+    ['drop my erroneous entry','delete'],
+  ])('proposes a saved event change without appending events: %s',async(prompt,operation)=>{
+    const model=stubModel([{toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'event_edit',eventEdit:{operation:'delete',target:'evt-test'}}}]}])
+    const orchestrator=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:2},orchestratorDeps())
+    const result=await orchestrator.run({...RUN_CHAT_REQUEST,context:{...RUN_CHAT_REQUEST.context,eventGraphId:'EVG-test'},prompt})
+    expect(result.savedEventEdit).toMatchObject({operation,graphId:'EVG-test'})
+    expect(result.events?.length??0).toBe(0)
+  })
+
   it('carries NO shorthand key at all when the turn carries none (exactOptionalPropertyTypes)', async () => {
     const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'deck_layout', variantId: 'manual_freeform' } }] }]);
     const orchestrator = createAgentOrchestrator(
@@ -653,7 +667,7 @@ actions:
       properties: { intent: { enum: string[] }; shorthand?: { type: string } };
     };
     expect(params.properties.intent.enum).toEqual([
-      'event_graph', 'deck_layout', 'create_record', 'protocol_edit',
+      'event_graph', 'deck_layout', 'create_record', 'event_edit', 'protocol_edit',
       'workspace_action', 'run_execution', 'gc_review', 'protocol_method',
       'compose_workstate', 'compose_analysis',
       'query_workstate_history', 'event_shorthand',

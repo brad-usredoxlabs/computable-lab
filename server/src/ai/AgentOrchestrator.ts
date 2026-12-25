@@ -1,3 +1,4 @@
+import {editCommand,proposeSavedEdit} from './savedEventEdit.js'
 import { guardedCompletion, thinkingAllowance } from './reasoningGuard.js';
 import { localOutputEnabled, traceOutput } from './inferenceDiagnostics.js';
 import { deckInspection } from '../agent-runtime/editorInspection.js';
@@ -1016,6 +1017,7 @@ function buildForcedDraftJsonPrompt(originalPrompt: string, antiEchoClause?: str
     'For a deck layout change, use intent "deck_layout" with variantId (e.g. "manual_freeform") and leave the event fields empty.',
     // PROTO-AI-9: the retry prompt must know the protocol_edit envelope too, or
     // a protocol-edit turn can never be recovered by the slow path.
+    'To delete or update a SAVED plan event or undo the last accepted event batch use event_edit with eventEdit. Never append a correction. Use only values explicitly supplied by the user, including units. Ask for missing values.',
     'For edits to the ATTACHED PROTOCOL (add/delete/reorder/modify its steps), use intent "protocol_edit" with ops:[...] — cite ONLY stepIds/roleIds from the ATTACHED PROTOCOL block; this proposes an edit and writes nothing.',
     // SH-QC-1S R1 (architect D2): the repeat-prompt echo rode the coerce slow
     // path because the retry re-sent the polluted history with NO anti-echo
@@ -1794,6 +1796,10 @@ export function createAgentOrchestrator(
       let emptyShorthandRepairAsked = false;
 
       const draftingPolicy = shorthandSurface || context[projectUse]?.preview ? loadShorthandDraftingPolicy() : null;
+      if (shorthandSurface && !attachments?.length && !clarificationAnswers?.length) {
+        const edit=editCommand(prompt)
+        if (edit) return proposeSavedEdit(context.eventGraphId,edit)
+      }
       const passage = requestedPassage(context, prompt, draftingPolicy?.protocolStepRequest);
       const compositionDrafting = shorthandSurface ? draftingPolicy?.compositionDrafting : undefined;
       const conversationKey = deriveContextCacheKey(surface, context);
@@ -4648,6 +4654,14 @@ export function createAgentOrchestrator(
             // VERBATIM. Structurally NOTHING else runs: no compiler, no store
             // read-modify-write, no event draft. Accept applies (PROTO-AI-8);
             // until then this turn has written nothing (PROTO-AI-7).
+            if (agentIntent.intent === 'event_edit') {
+              const proposal=proposeSavedEdit(shorthandSurface ? context.eventGraphId : undefined,submitArgs.eventEdit)
+              if ('savedEventEdit' in proposal && proposal.savedEventEdit.value &&
+                  !prompt.toLowerCase().includes(proposal.savedEventEdit.value.toLowerCase())) {
+                return {success:false,error:'Specify the replacement value exactly, including units.'}
+              }
+              return proposal
+            }
             if (agentIntent.intent === 'protocol_edit') {
               const payload: Record<string, unknown> = {
                 ops: agentIntent.ops ?? [],

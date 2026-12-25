@@ -292,6 +292,7 @@ export type FixItSessionSnapshot = Pick<
 >
 
 export interface EventEditorState {
+  savedEditEvents?: PlateEvent[]
   inspection?:ProtocolReplayProjection|null
   loadState: LoadState
   loadError: string | null
@@ -462,6 +463,7 @@ export type EventEditorAction =
   | { type: 'rename_labware'; labwareId: string; name: string }
   | { type: 'set_focus'; placementId: string | null }
   | { type: 'set_selection'; selection: WellSelection | null }
+  | { type: 'saved_edit'; graphId:string; before:PlateEvent[]; events:PlateEvent[] }
   | { type: 'append_event'; event: PlateEvent }
   | { type: 'set_tip'; tipState: TipState }
   | { type: 'dispense_commit'; destLabwareId: string; destWells: WellId[] }
@@ -1005,6 +1007,9 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
     }
     case 'set_selection':
       return { ...state, selection: action.selection }
+    case 'saved_edit':
+      if (state.eventGraphId!==action.graphId || state.events!==action.before) return state
+      return {...state, events:action.events, savedEditEvents:action.events, eventGraphSave:null}
     case 'append_event':
       return { ...state, events: [...state.events, action.event] }
     case 'set_tip':
@@ -1389,6 +1394,7 @@ export interface EventEditorActions {
     destWells: WellId[]
   }) => void
   clearTip: () => void
+  savedEdit: (graphId:string, before:PlateEvent[], events:PlateEvent[]) => void
   appendEvent: (event: PlateEvent) => void
   setInspection:(inspection:ProtocolReplayProjection)=>void
   clearInspection:(scopeKey:string)=>void
@@ -1701,6 +1707,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       setFocus: (placementId) => dispatch({ type: 'set_focus', placementId }),
       setSelection: (selection) => dispatch({ type: 'set_selection', selection }),
       clearSelection: () => dispatch({ type: 'set_selection', selection: null }),
+      savedEdit: (graphId,before,events) => dispatch({type:"saved_edit",graphId,before,events}),
       appendEvent: (event) => dispatch({ type: 'append_event', event }),
       applyAddMaterial: ({ labwareId, wells, materialRef, volume_uL, role, concentration, compositionSnapshot, count, biological_type, count_estimate, condition_refs, counter_density }) => {
         const emit = (ref: Ref) => dispatch({

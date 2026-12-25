@@ -478,7 +478,7 @@ export class ChatTaskService {
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
-     if(followup&&currentTurn.mode==='preview'&&!result.workingLink&&!result.procedureDraft&&!result.cllDesign&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
+     if(followup&&currentTurn.mode==='preview'&&!result.savedEventEdit&&!result.workingLink&&!result.procedureDraft&&!result.cllDesign&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
      const reviewPolicy=effectivePolicy.nativeReview,proposal=reviewPolicy?object(result)[reviewPolicy.proposalField]:undefined;
      if(nativeContract&&result.success){
       await this.checkSources(actor,current,currentTurn);

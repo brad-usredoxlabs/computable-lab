@@ -990,6 +990,7 @@ export interface AgentResult {
    * The op shape is schema-owned DATA, so `ops` stays an opaque validated
    * array here rather than a hand-rolled TypeScript mirror of the union.
    */
+  savedEventEdit?: import('./savedEventEdit.js').SavedEventEdit
   protocolEdit?: { ops: unknown[]; protocolId?: string };
   /** Semantic interpretation of the parsed prompt — operations, materials, parameters. */
   interpretation?: {

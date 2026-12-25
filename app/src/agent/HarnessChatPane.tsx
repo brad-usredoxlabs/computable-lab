@@ -1,3 +1,4 @@
+import {SavedEventReview} from './SavedEventReview'
 import { savedAnswerQuestions } from '../../../server/src/ai/closingQuestions'
 import {ChatCorpus} from './ChatCorpus'
 import { savedSourceMap } from '../event-editor/projects/DraftMixture'
@@ -375,6 +376,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
             !selection?.through && chat.messages.at(-1)?.id===message.id
           const examples=turn.capture?.examples
           return <>
+            {delivery?.result.savedEventEdit && turn===settledTurn && !displayedTask?.currentActionId &&
+              !selection?.through && !chat.isStreaming && chat.messages.at(-1)?.id===message.id &&
+              <SavedEventReview key={message.id} edit={delivery.result.savedEventEdit}
+                revision={turn.sources?.find(s=>s.recordId===delivery.result.savedEventEdit?.graphId)?.revision}
+                tasks={state.tasks} />}
             {!!derived?.length && <details className="chat-log-intent-card">
               <summary>Restored fields ({derived.length})</summary>
               <ul>{derived.map(field=><li key={field.path}>

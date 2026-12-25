@@ -14,7 +14,7 @@
  * one answer is possible.
  */
 
-export type AgentIntentName = 'event_graph' | 'create_record' | 'deck_layout' | 'protocol_edit' | 'event_shorthand' | 'sequence_action';
+export type AgentIntentName = 'event_graph' | 'create_record' | 'deck_layout' | 'event_edit' | 'protocol_edit' | 'event_shorthand' | 'sequence_action';
 
 const INTENT_KEYS: Record<AgentIntentName, readonly string[]> = {
   // COERCION-PINS (ruling A, l2t1145): the `event_graph` this table INFERs is a
@@ -31,6 +31,7 @@ const INTENT_KEYS: Record<AgentIntentName, readonly string[]> = {
   // PROTO-AI-7 gave the forced-draft flow `protocol_edit`; PROTO-AI-9 taught the
   // recovery paths the same. `ops` is its signature key — deliberately narrow:
   // `protocolId` alone is not a draft (it is an optional target, not content).
+  event_edit: ['eventEdit'],
   protocol_edit: ['ops'],
   // SHORTHAND-CHAT (OQ2): the shorthand signature key. `shorthand` alone is a
   // complete answer (the YAML document IS the draft); it deliberately shares no

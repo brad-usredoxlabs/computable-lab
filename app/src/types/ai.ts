@@ -683,6 +683,7 @@ export interface AiAgentResult {
   sourceCitations?: import('../../../server/src/retrieval/types').ChatCitation[]
   componentTransition?:{transitionId:string}
   workstateProposal?:Record<string,unknown>
+  savedEventEdit?: import('../../../server/src/ai/savedEventEdit').SavedEventEdit
   protocolEdit?: {protocolId?:string;ops:unknown[]}
   gcReviewProposal?:Record<string,unknown>
   runExecutionProposal?:Record<string,unknown>

@@ -67,6 +67,7 @@ interface HistoryAction {
  * whole edit run, not one character).
  */
 const UNDOABLE: Record<string, (action: HistoryAction) => string | null> = {
+  saved_edit: () => null,
   append_event: () => null,
   place_new_labware: () => null,
   move_placement: () => null,

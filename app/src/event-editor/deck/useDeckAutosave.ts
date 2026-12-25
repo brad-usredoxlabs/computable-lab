@@ -31,6 +31,7 @@ export interface DeckAutosaveOptions {
 export function useDeckAutosave(options: DeckAutosaveOptions = {}): void {
   const { state } = useEventEditor()
   const lastSignature = useRef<string | null>(null)
+  const observed = useRef<typeof state.events | undefined>(undefined)
   const saving = useRef(false)
   // Latest callbacks without re-arming the debounce on every render.
   const optionsRef = useRef(options)
@@ -43,7 +44,7 @@ export function useDeckAutosave(options: DeckAutosaveOptions = {}): void {
     labwares: Object.keys(state.labwares).sort(),
     placements: state.placements,
     equipments: state.equipments,
-    events: state.events.map((e) => e.eventId),
+    events: state.events,
     platform: state.platformId,
     variant: state.variantId,
   })
@@ -58,6 +59,14 @@ export function useDeckAutosave(options: DeckAutosaveOptions = {}): void {
     // mock with no loadState is treated as loaded.
     const loadState = (state as { loadState?: string }).loadState
     if (loadState !== undefined && loadState !== 'ready') return
+    // A reviewed correction has already saved the events, but placement
+    // changes may still be waiting for their debounce. Keep those dirty.
+    if (state.savedEditEvents && state.savedEditEvents !== observed.current) {
+      observed.current = state.savedEditEvents
+      if (lastSignature.current && state.savedEditEvents === state.events) {
+        lastSignature.current = JSON.stringify({ ...JSON.parse(lastSignature.current), events: state.events })
+      }
+    }
     if (lastSignature.current === null) {
       // First observation of the loaded graph = baseline, not an edit.
       lastSignature.current = signature

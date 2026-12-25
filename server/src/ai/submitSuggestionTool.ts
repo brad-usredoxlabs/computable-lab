@@ -448,9 +448,14 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
       additionalProperties: false,
       required: ['intent'],
       properties: {
+        eventEdit: {
+          type:'object', description:'event_edit only. Propose changing already saved plan events. Target an event ID, event #N, last event or last incubation. Include units in value.',
+          additionalProperties:false,required:['operation'],
+          properties:{operation:{type:'string',enum:['delete','update','undo_batch']},target:{type:'string'},field:{type:'string',enum:['duration','temperature','volume','notes']},value:{type:'string'}},
+        },
         intent: {
           type: 'string',
-          enum: ['event_graph', 'deck_layout', 'create_record', 'protocol_edit', 'workspace_action', 'run_execution', 'gc_review', 'protocol_method', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer'],
+          enum: ['event_graph', 'deck_layout', 'create_record', 'event_edit', 'protocol_edit', 'workspace_action', 'run_execution', 'gc_review', 'protocol_method', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer'],
           description:
             'event_graph: compile a draft event graph (ghostable events / clarification gaps). deck_layout: change the run deck layout — set platformId/variantId and leave the event fields empty. protocol_edit: propose edits to the attached protocol via `ops` — cite only stepIds/roleIds from the ATTACHED PROTOCOL block; the server validates the envelope and PROPOSES it (it writes nothing). workspace_action: propose a workspace action (focus | open-surface) via the `action` envelope — VERBS AND TERMS ONLY; the server resolves your terms through the lab spine + surface registry and REJECTS invented ids (it writes nothing). compose_workstate: propose the workspace tabs to open via the `workstate` envelope (operation + tabs {surface, target:{term|recordId}} + optional activeTab) — VERBS AND TERMS ONLY; the server compiles it into a review card the user must accept, and writes nothing. compose_analysis: propose opening an analysis run, or a new QUEUED run against an analysis method the lab already has, via the `analysis` envelope (operation + target {revision|run} + optional newRun/focus/open) — VERBS AND TERMS ONLY; the server compiles it into a review card the user must accept; Accept creates at most a QUEUED run record, and it NEVER executes and NEVER promotes. query_workstate_history: ask the server for the user\'s stored WORKSTATE HISTORY of a run/study/record — VERBS AND TERMS ONLY via `ledgerQuery` ({term} or {recordId}); the SERVER supplies the time anchor from its own audit clock and answers honestly, including "no workstate history exists for that time". event_shorthand: draft events onto the deck by writing a SCIENTIST-INTENT YAML document in `shorthand` (SHORTHAND-CHAT) — high-level verbs with natural-language noun labels ONLY; the deterministic compiler expands it into the event graph, so you NEVER write events, wells grids, labware ids, or deck slots yourself. compose_record_draft: propose a NEW record for human review via the `recordDraft` envelope (operation \"compose-record\" + `kind` + `fields` — fields the target schema declares ONLY, e.g. title/materialType for a training-material) — the server COMPILES this into a review card via POST /api/drafts/compile: it resolves the kind through the schema corpus, DERIVES the record id from the declared pattern of that schema (never supply an id), validates the fields against the target schema, and NOTHING is written until the user accepts; Accept creates exactly ONE governed DRAFT record. answer: respond to a direct question with a short `text` — cite only surface facts from the injected context; never invent ids. You never supply a timestamp and never invent an id.',
         },
@@ -877,7 +882,7 @@ export function interactiveIntentTool(definition: ToolDefinition): ToolDefinitio
 }
 
 export interface AgentIntentArgs {
-  intent: 'event_graph' | 'deck_layout' | 'create_record' | 'protocol_edit' | 'workspace_action' | 'run_execution' | 'gc_review' | 'protocol_method' | 'compose_workstate' | 'compose_analysis' | 'query_workstate_history' | 'event_shorthand' | 'compose_record_draft' | 'compose_receiving' | 'compose_execute_chain' | 'sequence_action' | 'answer' | 'unknown';
+  intent: 'event_graph' | 'deck_layout' | 'create_record' | 'event_edit' | 'protocol_edit' | 'workspace_action' | 'run_execution' | 'gc_review' | 'protocol_method' | 'compose_workstate' | 'compose_analysis' | 'query_workstate_history' | 'event_shorthand' | 'compose_record_draft' | 'compose_receiving' | 'compose_execute_chain' | 'sequence_action' | 'answer' | 'unknown';
   platformId?: string;
   variantId?: string;
   /**
@@ -974,7 +979,7 @@ export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntent
     }
     return { intent: 'unknown' };
   }
-  if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'protocol_method' || intent === 'run_execution' || intent === 'gc_review' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
+  if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'event_edit' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'protocol_method' || intent === 'run_execution' || intent === 'gc_review' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
     return {
       intent,
       ...(intent === 'gc_review' && typeof args.text === 'string' && args.text.trim() ? {text:args.text} : {}),

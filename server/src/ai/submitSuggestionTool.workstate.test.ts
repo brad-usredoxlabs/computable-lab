@@ -36,6 +36,7 @@ describe('agent_intent — compose_workstate intent (PB-CH-4)', () => {
       'event_graph',
       'deck_layout',
       'create_record',
+      'event_edit',
       'protocol_edit',
       'workspace_action',
       'run_execution',

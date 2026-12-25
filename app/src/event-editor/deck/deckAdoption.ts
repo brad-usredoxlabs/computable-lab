@@ -1,3 +1,4 @@
+import {acceptedBatch} from '../../agent/savedEventPlan'
 import {parse} from 'yaml'
 import recoveryYaml from '../../../../config/agent/placement-recovery.yaml?raw'
 import {samePlacementOrigin,type PlacementRecoveryPolicy} from '../../../../server/src/run-workspace/placementRecovery'
@@ -277,9 +278,9 @@ export async function adoptStagedPreview(
   )
 
   // 4. Rewrite the accepted events' ontology refs to the minted records.
-  const acceptedEvents = rewriteAcceptedOntologyRefs(
+  const acceptedEvents = acceptedBatch(rewriteAcceptedOntologyRefs(
     reviewedEvents, materialized,
-  )
+  ))
 
   // 5. Durable persist of the whole graph (events + labwares + placements).
   const persisted = await persistAcceptedEventGraph({
