@@ -22,6 +22,35 @@ type Evidence = {
 }
 type Context = EditorContext & { [evidence]?: Evidence }
 
+// Compare the entire formulation, retaining solute order and concentrations.
+function materialKey(label: string) {
+  return label.trim().toLowerCase().replace(/\s+(?:with|plus|\+)\s+/g,' plus ').replace(/\s+/g,' ')
+}
+
+function matchesMaterial(action: ScientistIntent['actions'][number], material: string, roleId: unknown) {
+  const composition = action.params?.composition ?? object(action).composition
+  if (composition === undefined) {
+    return typeof action.material === 'string' &&
+      (action.material === roleId || materialKey(action.material) === materialKey(material))
+  }
+  if (action.material !== undefined || !Array.isArray(composition) || composition.length < 2) return false
+  const parts: string[] = []
+  const components = rows(composition)
+  const solvents = components.filter(component => component.role === 'solvent')
+  if (solvents.length !== 1) return false
+  for (const component of [...solvents, ...components.filter(item => item.role !== 'solvent')]) {
+    const {material: name, role, concentration} = component
+    if (typeof name !== 'string' || !name.trim() || (parts.length && role !== 'solute') || component.fraction !== undefined) return false
+    if (concentration === undefined) parts.push(name.trim())
+    else {
+      const {value, unit} = object(concentration)
+      if (typeof value !== 'number' || unit !== '%') return false
+      parts.push(String(value)+'% '+name.trim())
+    }
+  }
+  return materialKey(parts.join(' plus ')) === materialKey(material)
+}
+
 // Only the authorized revision and its matching source may supply step facts.
 // Candidate data alone is mutable and cannot authorize a default quantity.
 function protocolPassages(protocol: unknown, candidate: unknown, source: string) {
@@ -42,7 +71,7 @@ function protocolPassages(protocol: unknown, candidate: unknown, source: string)
     const bound = object(volumes[0]?.bound)
     const unit = typeof bound.unit === 'string' && volumeUnitDefinition(bound.unit)
     const material = roles[0]?.description
-    const stated = typeof material === 'string' && material.trim() ? extractQuantity(quote,material) : null
+    const stated = typeof material === 'string' && material.trim() ? extractQuantity(materialKey(quote),materialKey(material)) : null
     const volumeUl = step.realizationMode !== 'documentation-only' && !step.subGraphRef &&
       rows(row.actions).length === 1 && !rows(row.branches).length && roles.length === 1 &&
       volumes.length === 1 && volumes[0]?.bindingKind === 'vendor_default' && bound.dimension === 'volume' &&
@@ -65,8 +94,8 @@ export function withProtocolVolume(doc: ScientistIntent, passage: ReturnType<typ
   const action = doc.actions[0]
   if (!passage?.volumeUl || !Number.isFinite(passage.volumeUl) || !action || doc.actions.length !== 1 ||
       action.action !== passage.kind || action.volume !== undefined || action.volumeUl !== undefined ||
-      action.count !== undefined || typeof action.material !== 'string' || typeof passage.material !== 'string' ||
-      (action.material !== passage.roleId && action.material.trim().toLowerCase() !== passage.material.trim().toLowerCase()) ||
+      action.count !== undefined || typeof passage.material !== 'string' ||
+      !matchesMaterial(action, passage.material, passage.roleId) ||
       !defaultScientistIntentVocabulary().argContracts(action.action).some(c => c.name === 'volumeUl' && c.kind === 'quantity')) return doc
   return {...doc,actions:[{...action,volumeUl:passage.volumeUl}]}
 }

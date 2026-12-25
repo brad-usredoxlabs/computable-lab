@@ -1,53 +1,48 @@
 import type { Labware } from '../types/labware'
+import { getLabwareDefinitionById } from '../types/labwareDefinition'
 import { LABWARE_TYPE_LABELS } from '../types/labware'
 
 function normalizedName(name: string | undefined): string {
   return (name ?? '').trim().toLowerCase()
 }
 
-export function labwareHandlePrefix(labware: Labware): string {
-  const haystack = `${labware.labwareType} ${labware.name} ${labware.definitionId ?? ''} ${labware.renderProfile ?? ''}`.toLowerCase()
-  if (haystack.includes('tiprack') || haystack.includes('tip rack')) return 'tiprack'
-  if (haystack.includes('reservoir')) return 'res'
-  if (haystack.includes('deepwell') || haystack.includes('deep well')) return 'dw'
-  if (haystack.includes('tube') || haystack.includes('tubeset')) return haystack.includes('rack') || haystack.includes('set') ? 'rack' : 'tube'
-  if (haystack.includes('plate')) return 'plate'
-  return 'labware'
+const placeholder = /^labware\s*\d*$/i
+
+function descriptiveName(item: Labware) {
+  const name = item.name?.trim()
+  const label = LABWARE_TYPE_LABELS[item.labwareType]
+  const definition = getLabwareDefinitionById(item.definitionId)
+  if (name && !placeholder.test(name) && name !== label && name !== item.definitionId && name !== definition?.display_name) return name
+  if (definition?.display_name && item.labwareType === 'definition') return definition.display_name
+  if (label && item.labwareType !== 'definition') return label.replace(/ \([^)]*\)$/, '')
+  return (item.definitionId || item.renderProfile || 'Vessel').replace(/[_-]+/g, ' ')
 }
 
-function looksLikeAutoHandle(name: string): boolean {
-  return /^(plate|res|dw|tube|rack|tiprack|labware)\d+$/.test(name.trim().toLowerCase())
+function uniqueName(base: string, used: Set<string>) {
+  let name = base
+  for (let n = 2; used.has(normalizedName(name)); n++) name = base + ' ' + n
+  return name
 }
 
-function looksGeneric(labware: Labware): boolean {
-  const name = normalizedName(labware.name)
-  if (!name) return true
-  if (looksLikeAutoHandle(name)) return false
-  const typeLabel = normalizedName(LABWARE_TYPE_LABELS[labware.labwareType])
-  if (typeLabel && name === typeLabel) return true
-  const definitionLabel = normalizedName(labware.definitionId)
-  if (definitionLabel && name === definitionLabel) return true
-  return /\b\d+[- ]?well\b.*\bplate\b/.test(name)
-    || /\bplate\b.*\b\d+[- ]?well\b/.test(name)
-    || /\breservoir\b/.test(name)
-    || /\btip\s*rack\b/.test(name)
-    || /\btube\s*(rack|set)?\b/.test(name)
-}
-
-export function nextLabwareHandle(labware: Labware, existing: Iterable<Labware>): string {
-  const prefix = labwareHandlePrefix(labware)
-  const used = new Set(Array.from(existing, (item) => normalizedName(item.name)).filter(Boolean))
-  let n = 1
-  while (used.has(`${prefix}${n}`)) n += 1
-  return `${prefix}${n}`
+// Show meaningful labels for legacy placeholders without editing the stored graph.
+export function visibleLabwares(items: Record<string, Labware>) {
+  const used = new Set(Object.values(items).map(item => normalizedName(item.name)))
+  let result = items
+  for (const [id, item] of Object.entries(items)) {
+    if (!placeholder.test(item.name?.trim() ?? '')) continue
+    if (result === items) result = {...items}
+    const name = uniqueName(descriptiveName(item), used)
+    used.add(normalizedName(name))
+    result[id] = {...item, name}
+  }
+  return result
 }
 
 export function assignVisibleLabwareHandle(labware: Labware, existing: Iterable<Labware>): Labware {
-  const existingNames = new Set(Array.from(existing, (item) => normalizedName(item.name)).filter(Boolean))
-  const name = normalizedName(labware.name)
-  const needsHandle = looksGeneric(labware) || (name.length > 0 && existingNames.has(name))
-  if (!needsHandle) return labware
-  return { ...labware, name: nextLabwareHandle(labware, existing) }
+  const byId = Object.fromEntries(Array.from(existing, item => [item.labwareId, item]))
+  const used = new Set(Object.values(visibleLabwares(byId)).map(item => normalizedName(item.name)))
+  const name = uniqueName(descriptiveName(labware), used)
+  return name === labware.name ? labware : {...labware, name}
 }
 
 /**

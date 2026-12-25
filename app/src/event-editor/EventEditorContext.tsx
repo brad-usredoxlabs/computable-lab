@@ -2,7 +2,7 @@ import type {ProtocolReplayProjection} from './protocol/protocolReplay'
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { apiClient } from '../shared/api/client'
 import { isRunDeckLock, writeRunDeckMemory, loadAcceptedEventGraph, type RunDeckMemory, type SavedEventGraphCommit } from './eventGraphPersistence'
-import { assignVisibleLabwareHandle, assignVisibleLabwareHandles, findLabwareNameConflict } from './labwareHandles'
+import { visibleLabwares, assignVisibleLabwareHandle, assignVisibleLabwareHandles, findLabwareNameConflict } from './labwareHandles'
 import { EMPTY_HISTORY, withEditorHistory, type EditorHistory, type UndoableSnapshot } from './editorHistory'
 import { persistEditorHistory, loadEditorHistory, snapshotFingerprint } from './editorHistoryStorage'
 import type { PlatformManifest } from '../types/platformRegistry'
@@ -982,7 +982,7 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
       // Duplicate names break the AI's labware-ref repair (it requires a
       // unique name match), so reject them here too — the rename UI shows
       // the error; this guard is defense in depth.
-      if (findLabwareNameConflict(name, Object.values(state.labwares), action.labwareId)) return state
+      if (findLabwareNameConflict(name, Object.values(visibleLabwares(state.labwares)), action.labwareId)) return state
       return {
         ...state,
         labwares: { ...state.labwares, [action.labwareId]: { ...target, name } },
@@ -1794,7 +1794,10 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
   )
 
   const ready = state.loadState === 'ready' && (!eventGraphId || state.eventGraphId === eventGraphId)
-  const value = useMemo<ContextValue>(() => ({ state, actions, ready }), [state, actions, ready])
+  const labwares = useMemo(() => visibleLabwares(state.labwares), [state.labwares])
+  const value = useMemo<ContextValue>(() => ({
+    state: labwares === state.labwares ? state : {...state, labwares}, actions, ready,
+  }), [state, labwares, actions, ready])
 
   return <EventEditorContext.Provider value={value}>{children}</EventEditorContext.Provider>
 }

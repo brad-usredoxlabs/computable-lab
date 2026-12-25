@@ -112,6 +112,7 @@ import {
   dropAnsweredRequestIds,
   heldReextractionContext,
   malformedShorthandRepairPrompt,
+  deckLabwareExactMatches,
   emptyShorthandRepairPrompt,
   parseShorthandForChat,
   factRequestId,
@@ -1208,9 +1209,9 @@ export function withSingleTarget(doc: import('../compiler/scientistIntent/types.
         action.target!==undefined || action.source!==undefined || action.sourceWells!==undefined ||
         (action.params && ('targetWells' in action.params || 'wells' in action.params)) ||
         !defaultScientistIntentVocabulary().argContracts(action.action).some(c=>c.name==='targetWells' && c.required)) return action
-    const matches=context.labwares?.filter(item=>item.labwareId===action.labware)
-    const row=matches?.[0]
-    if (matches?.length!==1 || row?.addressing?.type!=='single' || row.wellIds?.length!==1 ||
+    const matches=deckLabwareExactMatches(context.labwares,action.labware)
+    const row=context.labwares?.find(item=>item.labwareId===matches[0]?.recordId)
+    if (matches.length!==1 || row?.addressing?.type!=='single' || row.wellIds?.length!==1 ||
         typeof row.wellIds[0]!=='string' || !row.wellIds[0].trim()) return action
     changed=true
     return {...action,targetWells:[row.wellIds[0]]}

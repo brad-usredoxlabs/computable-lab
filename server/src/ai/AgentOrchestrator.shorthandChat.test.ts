@@ -1787,6 +1787,52 @@ it('does not invent a target for a grid, unmatched placement, or explicit select
   for(const row of [{...single,addressing:{type:'grid' as const}},{...single,labwareId:'other'},{...single,wellIds:['1','2']}]) {
     expect(withSingleTarget(doc,{...context,labwares:[row]})).toBe(doc)
   }
+  const named = {...doc,actions:[{...doc.actions[0]!,labware:'labware1'}]}
+  const placement = {...single,name:'Labware1'}
+  expect(withSingleTarget(named,{...context,labwares:[placement]}).actions[0]?.targetWells).toEqual(['1'])
+  expect(withSingleTarget(named,{...context,labwares:[placement,{...placement,labwareId:'other'}]})).toBe(named)
   doc.actions[0]!.targetWells=['A1']
   expect(withSingleTarget(doc,context)).toBe(doc)
+})
+
+it('retains the pinned volume and unique single address through a composition repair', async () => {
+  const view = await import('../protocol/RunProtocolView.js')
+  const {loadProtocolEquipment, requestedPassage, withProtocolVolume} = await import('./protocolEquipment.js')
+  const recordId = 'PRT-blend', revisionRef = {id:'REV-blend'}
+  const sourceText = 'Finish by adding 2 mls of DMEM with 10% Test Reagent'
+  const material = 'DMEM plus 10% Test Reagent'
+  const payload = {steps:[{kind:'add_material',stepId:'s6',ordinal:6,intent:{materialNeeds:[{need:'blend'}],
+    constraints:[{class:'volume',bindingKind:'vendor_default',bound:{dimension:'volume',value:2,unit:'mL'}}]}}],
+    roles:{materialRoles:[{roleId:'blend',description:material}]},source:{ingestion:{candidateId:'CAN-a'}}}
+  const spy = vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+    protocol:{recordId,payload},protocolId:recordId,revisionRef,sourceContext:{text:sourceText}
+  } as never)
+  try {
+    const flask = {...RUN_CHAT_REQUEST.context.labwares[0]!,name:'T25 Flask',addressing:{type:'single' as const},wellIds:['1']}
+    const context:AgentRequest['context'] = {...RUN_CHAT_REQUEST.context,labwares:[flask],attachedProtocol:{recordId,revisionRef,steps:[]}}
+    const candidate = {payload:{steps:[{id:'s6',sourceText,actions:[{}]}]}}
+    await loadProtocolEquipment({store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true}} as never,'actor',context)
+    const prompt = 'implement step 6.'
+    const passage = requestedPassage(context,prompt,(await import('./shorthandDrafting.js')).loadShorthandDraftingPolicy()?.protocolStepRequest)
+    expect(passage?.volumeUl).toBe(2000)
+    const draft = (value:number) => JSON.stringify({intentId:'blend',actions:[{action:'add_material',labware:'T25 Flask',
+      params:{composition:[{name:'DMEM',role:'solvent'},{name:'Test Reagent',role:'solute',concentration:{value,unit:'%'}}]}}]})
+    const {parseShorthandForChat} = await import('./shorthandChat.js')
+    const other = parseShorthandForChat(draft(20))
+    expect(withProtocolVolume(other,passage)).toBe(other)
+    const model = stubModel([
+      {toolCalls:[shorthandCall(JSON.stringify({intentId:'blend',actions:[{action:'add_material',labware:'T25 Flask',material,volumeUl:2000}]}))]},
+      {toolCalls:[shorthandCall(draft(10))]},
+    ])
+    const agent = createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model'},{maxTurns:2},orchestratorDeps())
+    const result = await agent.run({...RUN_CHAT_REQUEST,context,prompt})
+    expect(model.callCount()).toBe(2)
+    expect(result.shorthand).toContain('volumeUl: 2000')
+    expect(result.shorthand).toContain('targetWells:')
+    expect(result.events?.[0]?.details).toMatchObject({
+      volumeUl:2000,wells:['1'],labwareId:flask.labwareId,
+      composition_snapshot:[{role:'solvent'},{role:'solute',concentration:{value:10,unit:'%'}}],
+    })
+  } finally { spy.mockRestore() }
 })

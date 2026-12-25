@@ -656,6 +656,18 @@ export function parseShorthandForChat(yamlText: string): ScientistIntent {
     );
   }
   const lifted = liftScientistIntent(raw ?? {});
+  // Model retries sometimes spell a component's material as "name".
+  // Canonicalize before validation so the resolver sees individual nouns.
+  for (const action of Array.isArray(lifted.actions) ? lifted.actions : []) {
+    const components = action?.params?.composition
+    if (!Array.isArray(components)) continue
+    for (const entry of components) {
+      if (typeof entry?.name === 'string' && entry.name.trim() && entry.material === undefined) {
+        entry.material = entry.name
+        delete entry.name
+      }
+    }
+  }
   // Report placeholders alongside schema faults so a retry won't lock them
   // as confirmed labware names when another field fails validation.
   const placeholders = Array.isArray(lifted.actions) ? lifted.actions.flatMap((action, index) =>

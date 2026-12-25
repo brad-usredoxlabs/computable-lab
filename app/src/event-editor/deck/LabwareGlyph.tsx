@@ -163,49 +163,20 @@ function FlaskSvg({ color }: GlasswareSvgProps) {
   )
 }
 
-/**
- * Side-view SVG of a rectangular cell-culture (T-) flask: tapered neck + cap at
- * the top, flat rectangular body, rounded back corner. Distinct from the
- * Erlenmeyer so a T25/T75 reads instantly as a culture flask.
- */
+/** Flat culture flask with a raised, capped neck and graduated side. */
 function CultureFlaskSvg({ color }: GlasswareSvgProps) {
   return (
-    <svg
-      className="tile__glyph"
-      viewBox="0 0 50 50"
-      preserveAspectRatio="xMidYMid meet"
-      aria-hidden
-    >
-      {/* Neck */}
-      <path
-        d="M 17 3 L 17 10 L 26 14 L 26 8 Z"
-        fill={color}
-        fillOpacity={0.18}
-        stroke={color}
-        strokeWidth={1.3}
-      />
-      {/* Cap (vented lid) */}
-      <rect x={15} y={1} width={12} height={4} rx={1} fill={color} fillOpacity={0.35} stroke={color} strokeWidth={1} />
-      {/* Rectangular body with angled shoulder + rounded back */}
-      <path
-        d="M 26 8 L 26 14 L 14 14 L 8 30 L 44 30 L 44 44 L 8 44 L 8 40 L 14 40 Z"
-        fill={color}
-        fillOpacity={0.22}
-        stroke={color}
-        strokeWidth={1.5}
-      />
-      {/* Base line */}
-      <path
-        d="M 8 42 L 44 42"
-        stroke={color}
-        strokeWidth={1.6}
-      />
-      {/* Culture surface fill hint (flat floor) */}
-      <path
-        d="M 12 32 L 40 32 L 40 40 L 12 40 Z"
-        fill={color}
-        fillOpacity={0.12}
-      />
+    <svg className="tile__glyph" viewBox="0 0 76 42" aria-hidden>
+      <g stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M7 12H45Q49 12 52 10L60 5L66 15L58 20L52 34Q51 37 47 37H7Q3 37 3 33V16Q3 12 7 12Z"
+          fill={color} fillOpacity=".09" />
+        <path d="M6 26Q17 23 28 26T52 26L48 34H6Z" fill={color} fillOpacity=".32" stroke="none" />
+        <path d="M11 17H16M11 21H14M11 25H16M11 29H14M6 34H48" fill="none" />
+        <g transform="translate(59 5) rotate(-30)">
+          <rect y="-1" width="9" height="15" rx="1.5" fill={color} />
+          <path d="M3 2V11M6 2V11" stroke="white" strokeOpacity=".6" strokeWidth="1" />
+        </g>
+      </g>
     </svg>
   )
 }

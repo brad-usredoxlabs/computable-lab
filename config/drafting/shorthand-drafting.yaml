@@ -41,7 +41,8 @@ compositionDrafting:
   guidance: >-
     A stated concentration of a solute in a solvent is a composition, just like
     a ratio or a medium with additives. Emit each named component in composition
-    (or params.composition): the solute with role: solute and its stated
+    (or params.composition). Use material for each component name. Include
+    the solute with role: solute and its stated
     concentration: {value: <number>, unit: <unit>}, and the solvent with role:
     solvent. Keep the addition's volumeUl separate from the solute concentration.
     Do not put the complete solution phrase in material as the only noun.

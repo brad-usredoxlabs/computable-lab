@@ -830,14 +830,24 @@
   display: block;
 }
 
-.event-editor .tile__name {
-  font-size: 10px;
+.event-editor .tile:has(> .tile__name) {
+  box-sizing: border-box;
+}
+
+.event-editor .tile > .tile__name {
+  flex: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  font-weight: 600;
   text-align: center;
   line-height: 1.2;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   color: var(--cl-text);
 }
 
