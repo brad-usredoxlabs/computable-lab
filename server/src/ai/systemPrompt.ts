@@ -356,6 +356,11 @@ export function formatAttachedProtocol(context: EditorContext): string | null {
   for (const step of protocol.steps) {
     lines.push(`  ${step.ordinal} | ${step.stepId} | ${step.kind ?? '-'} | ${step.label}`);
   }
+  for (const child of protocol.procedures ?? []) {
+    lines.push(`- Step ${child.parentStepId} references a separate protocol: ${child.title} (${child.recordId}, ${child.revisionRef.id}).`,
+      'These are nested source instructions. Keep their numbering local. A parent step alone does not request separate events for every nested instruction.',
+      ...child.steps.map(s=>`    ${s.ordinal} | ${s.stepId} | ${s.label}`));
+  }
   if (protocol.readOnly) lines.push('- This is a saved, pinned procedure. Plan events from it; do not edit its head or imply the immutable source changed.');
   if (protocol.sourceContext) {
     const source = protocol.sourceContext;

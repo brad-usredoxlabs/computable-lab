@@ -76,7 +76,20 @@ export async function readProtocolMethod(ctx:AppContext,actor:string,protocolId:
   const materials=[];
   for(const substitution of effective?.substitutions??[]){const ref=substitution.material_ref;if(ref.kind!=='record'){materials.push({...substitution,label:ref.label??ref.id,material:{reference:ref}});continue}const record=await snapshot(ctx,actor,ref.id,ref.revisionRef as RevisionRef|undefined);const payload=object(record.payload);materials.push({...substitution,label:String(payload.name??payload.title??record.recordId),material:payload})}
   if(effective)protocol={...protocol,payload:effective.protocol};
-  return {protocol,...(sourceContext?{sourceContext}:{}),...(local?{localProtocol:local,localMethod:{...effective,rationale:String(object(object(local.payload).method).rationale??''),materials}}:{})};
+  const procedures = [];
+  const steps = object(protocol.payload).steps;
+  for (const step of Array.isArray(steps) ? steps : []) {
+    const ref = object(step.procedureRef);
+    if (!ref.id) continue;
+    if (ref.type !== 'protocol' || typeof ref.id !== 'string' || !object(ref.revisionRef).id)
+      throw new Error('A referenced procedure needs a saved revision.');
+    const child = await snapshot(ctx, actor, ref.id, ref.revisionRef as RevisionRef);
+    const data = object(child.payload);
+    if (data.kind !== 'protocol' || !Array.isArray(data.steps)) throw new Error('Referenced procedure unavailable.');
+    procedures.push({parentStepId:String(step.stepId), recordId:ref.id, revisionRef:ref.revisionRef as RevisionRef,
+      title:String(data.title), steps:data.steps.map(item=>({stepId:String(item.stepId),label:String(item.label),ordinal:Number(item.ordinal)}))});
+  }
+  return {protocol,...(procedures.length?{procedures}:{}),...(sourceContext?{sourceContext}:{}),...(local?{localProtocol:local,localMethod:{...effective,rationale:String(object(object(local.payload).method).rationale??''),materials}}:{})};
 }
 
 /** Resolve a typed run-tab request against existing attachment and save

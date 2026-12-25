@@ -40,6 +40,9 @@ export interface ProtocolAuthoringView {
   stale: boolean
   preview: {
     draft: ProtocolBranchDraft
+    related?: Array<{sectionId:string; draft:ProtocolBranchDraft; calls:Array<{stepId:string;sectionId:string}>}>
+    calls?: Array<{stepId:string;sectionId:string}>
+    formulations?: Array<{tableId:string;name:string;sourceText:string;page:number;materialId?:string;saved?:{name:string;recordId:string;recipeId:string}}>
     sourceSteps: Array<{ id: string; sourceText: string; provenance: { pageStart: number } }>
     materials: ProtocolSourceResource[]
     equipment: ProtocolSourceResource[]
@@ -65,6 +68,7 @@ export interface ProtocolSaveReview {
   result: {
     localMethodReview?: LocalMethodReview
     sourceId?: string; familyId?: string; familyTitle?: string; familyStepCount?: number; familyRevisionRef?: { id: string }
+    relatedProtocols?: Array<{id:string;revisionRef:{id:string};label:string}>
     procedureId?: string; procedureTitle?: string; procedureStepCount?: number; procedureRevisionRef?: { id: string }
     runId?: string; runTitle?: string
     localProtocolId?:string;localProtocolRevisionRef?:{id:string};localProtocolTitle?:string;localProtocolStepCount?:number
@@ -77,7 +81,15 @@ export interface LocalMethodReview {
  supersedesId?:string
  originId?:string
 }
+export interface ReferencedProcedure {
+  parentStepId:string
+  recordId:string
+  revisionRef:{id:string}
+  title:string
+  steps:Array<{stepId:string;ordinal:number;label:string}>
+}
 export interface ProtocolMethodView {
+ procedures?:ReferencedProcedure[]
  protocol:{recordId:string;payload:ProtocolBranchDraft}
  localProtocol?:{recordId:string;payload:Record<string,unknown>}
  localMethod?:{omittedStepIds:string[];requiresReview:boolean;diagnostics:string[];rationale?:string;stepOrigins:Array<{stepId:string;origin:string;sourceStepId?:string}>;materials:Array<LocalMethodReview['substitutions'][number]&{label:string;material:Record<string,unknown>}>}

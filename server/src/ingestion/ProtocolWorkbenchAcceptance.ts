@@ -42,6 +42,9 @@ export class ProtocolWorkbenchAcceptance {
     const latest = drafts[0];
     if (!latest) return { status: 'none', runToken: token(run), attached: false };
     const { draft, compiled } = await this.review(latest.recordId);
+    // A prior single-procedure acceptance cannot approve a new split review.
+    if (draft.status !== 'incomplete' && view.preview?.related.length && !compiled.result.relatedProtocols)
+      return { status: 'none', runToken: token(run), attached: false };
     const ref = protocolRefsOf(object(run.payload)).find(ref => ref.id === (compiled.result.localProtocolId ?? compiled.result.procedureId));
     return { status: draft.status, compiled, runToken: token(run), attached: draft.status === 'accepted' && object(ref?.revisionRef).id === object(compiled.result.localProtocolRevisionRef ?? compiled.result.procedureRevisionRef).id };
   }

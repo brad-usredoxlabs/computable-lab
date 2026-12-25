@@ -843,6 +843,15 @@ $defs:
       # The concept → realization model: a step ("wash the cells") points at the
       # specific event series that actualizes it. Target may be a reusable
       # graph-component-instance OR a committed event-graph realization.
+      procedureRef:
+        description: "Pinned instructions in another protocol. This is a source citation, independent of executable graph review."
+        allOf:
+        - $ref: "./datatypes/ref.schema.yaml"
+        - type: object
+          required: [kind, type, id, revisionRef]
+          properties:
+            kind: { const: record }
+            type: { const: protocol }
       subGraphRef:
         allOf:
         - $ref: "./datatypes/ref.schema.yaml"
@@ -972,6 +981,7 @@ $defs:
       plannedOffset: { $ref: "#/$defs/ProtocolStep/properties/plannedOffset" }
       phaseId: { $ref: "#/$defs/ProtocolStep/properties/phaseId" }
       phase: { $ref: "#/$defs/ProtocolStep/properties/phase" }
+      procedureRef: { $ref: "#/$defs/ProtocolStep/properties/procedureRef" }
       subGraphRef: { $ref: "#/$defs/ProtocolStep/properties/subGraphRef" }
       settings: { $ref: "#/$defs/ProtocolStep/properties/settings" }
       executionMeta: { $ref: "#/$defs/ProtocolStep/properties/executionMeta" }

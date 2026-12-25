@@ -66,9 +66,24 @@ function StepLinks({
       name && id ? (summary.includes(id) ? summary.replace(id, () => name) : summary + ' · ' + name) : summary
     return events.indexOf(e) + 1 + ' · ' + title
   }
-  const stepLabel = (id: string) => steps.find((s) => s.stepId === id)?.label ?? id
+  const stepLabel = (id: string) =>
+    step.procedure?.steps.find((s) => s.stepId === id)?.label ??
+    steps.find((s) => s.stepId === id)?.label ??
+    id
   return (
     <div className="step-plan">
+      {step.procedure && (
+        <details>
+          <summary>
+            {step.procedure.title} · {step.procedure.steps.length} instructions
+          </summary>
+          <ol>
+            {step.procedure.steps.map((s) => (
+              <li key={s.stepId}>{s.label}</li>
+            ))}
+          </ol>
+        </details>
+      )}
       {preview?.previewEvents.map((event) => {
         const origin = originFor(preview.previewEvents, event)
         if (

@@ -1,3 +1,4 @@
+import {sourceRecipe,matchSourceRecipe} from './SourceRecipe.js'
 import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import { createHash } from 'node:crypto';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
@@ -44,7 +45,7 @@ export class ProtocolWorkbenchDrafting {
     return record;
   }
 
-  async get(actor: string, runId: string) {
+  async get(actor: string, runId: string, includeSavedRecipes = false) {
     const checkpoint = await this.deps.sourceWorkbench.get(actor, runId);
     if (!checkpoint?.sourceId || checkpoint.status !== 'ready') throw new Error('Choose a saved source before extraction');
     const envelope = await this.read(actor, checkpoint.recordId);
@@ -69,7 +70,21 @@ export class ProtocolWorkbenchDrafting {
     }
     const choices = authoring?.choices ?? {};
     const preview = !stale && candidate && family && complete(candidate, choices) ? projectProtocolBranch(candidate, family, choices) : null;
-    if (preview && authoring?.branchDraft) preview.draft = authoring.branchDraft;
+    if (preview && authoring?.branchDraft) {
+      const previous = authoring.branchDraft
+      const childIds = new Set(preview.related.flatMap(part=>part.draft.steps.map(step=>step.stepId)))
+      const flattened = previous.steps.some(step=>childIds.has(step.stepId))
+      if (flattened && authoring.edited) stale = true
+      if (!flattened) preview.draft = previous
+    }
+    if (includeSavedRecipes && preview?.formulations.length && candidate) {
+      const text = (sourcePayload.extractedText ?? []).map(page=>page.text).join('\n\n')
+      for(const item of preview.formulations){
+        const recipe = sourceRecipe(candidate,text,item.name)
+        const match = recipe && await matchSourceRecipe(recipe,this.deps.store,record=>this.deps.visible(actor,record))
+        if (match) Object.assign(item,{saved:match.saved})
+      }
+    }
     return { checkpoint, token: token(envelope)!, sourceToken, source: { id: source.recordId, title: sourcePayload.title ?? source.recordId, fileName: sourcePayload.file?.file_name ?? source.recordId, pages: sourcePayload.extractedText ?? [] },
       authoring, candidate, family, sourceContext: candidate ? unmappedSourceContext(candidate, sourcePayload.extractedText ?? []) : [], questions: candidate ? sourceQuestions(candidate, choices).filter(item => item.state === 'active').map(item => item.axis) : [], choices, preview, stale, complete: !!candidate && complete(candidate, choices) };
   }

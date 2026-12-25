@@ -127,3 +127,18 @@ it('retains later local review fields while earlier controller saves are delayed
  expect(screen.getByLabelText('Local origin')).toHaveProperty('value','RUN-ORIGIN');
  await act(async()=>{release();await pending});
 });
+
+it('shows referenced procedures and saved formulations separately from the editable procedure',async()=>{
+  api.getProtocolAuthoring.mockResolvedValue({...base,complete:true,preview:{
+    draft:{title:'Main', steps:[{stepId:'step',label:'Inspect'}]},
+    calls:[{stepId:'step',sectionId:'sub'}],
+    related:[{sectionId:'sub',draft:{title:'Inspection',steps:[{stepId:'detail',label:'Check label'}]}}],
+    formulations:[{tableId:'recipe',name:'Buffer',page:1,sourceText:'Original recipe',saved:{recordId:'MSP-B',recipeId:'RCP-B'}}],
+    materials:[],equipment:[],labware:[],sourceSteps:[]
+  }})
+  render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={vi.fn()}/>)
+  await screen.findByText('Editable steps: 1')
+  expect(screen.getByText('Referenced by Main · Inspect')).toBeTruthy()
+  expect(screen.getByText('Check label')).toBeTruthy()
+  expect(screen.getByText('Buffer · Saved formulation and recipe')).toBeTruthy()
+})

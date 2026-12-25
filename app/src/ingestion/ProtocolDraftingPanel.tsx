@@ -199,6 +199,25 @@ export function ProtocolDraftingPanel({ runId, owned=false, reviewingLocal=false
         <a href="#method-save" onClick={event => { event.preventDefault(); document.getElementById('method-save')?.scrollIntoView() }}>Review save and attachment</a>
       </nav>}
       <h3>Draft for the selected procedure</h3>
+      {!!view.preview.related?.length && <section aria-label="Source protocols">
+        <h3>Protocols in this document</h3>
+        <p>{view.preview.draft.title} · {view.preview.draft.steps.length} steps · selected for this run</p>
+        {view.preview.related.map(part => <details key={part.sectionId}>
+          <summary>{part.draft.title} · {part.draft.steps.length} steps</summary>
+          {[view.preview!, ...view.preview!.related!].flatMap(parent => (parent.calls ?? []).filter(call => call.sectionId === part.sectionId).map(call =>
+            <p key={call.stepId}>Referenced by {parent.draft.title} · {parent.draft.steps.find(s => s.stepId === call.stepId)?.label}</p>))}
+          <ol>{part.draft.steps.map(s=><li key={s.stepId}>{s.label}</li>)}</ol>
+        </details>)}
+      </section>}
+      {!!view.preview.formulations?.length && <section aria-label="Source formulations">
+        <h3>Formulations</h3>
+        {view.preview.formulations.map(recipe=><details key={recipe.tableId}>
+          <summary>{recipe.name} · {recipe.saved ? 'Saved formulation and recipe' : 'Source recipe'}</summary>
+          {recipe.saved && <p>{recipe.saved.recordId} · {recipe.saved.recipeId}</p>}
+          <pre style={{whiteSpace:'pre-wrap'}}>{recipe.sourceText}</pre>
+          <button type="button" onClick={()=>onGotoPage(recipe.page)}>Source page {recipe.page}</button>
+        </details>)}
+      </section>}
       <p className="protocol-drafting__notice">{owned?'Working draft — edits are retained in this conversation.':saveStatus === 'accepted' && !dirty ? 'Saved procedure — immutable reviewed snapshot available below.' : 'Draft — review and save before attaching to the run.'}</p>
       <p>{workingDraft.steps.length} {view.authoring?.edited || dirty ? 'draft steps (edited)' : 'selected steps'}. The reusable family retains all {view.family?.steps.length ?? 0} extracted steps and its alternatives.</p>
       <details><summary>Source materials, equipment and labware</summary>{(['materials', 'equipment', 'labware'] as const).map(kind => <section key={kind} aria-label={kind}><h4>{kind === 'materials' ? 'Materials' : kind === 'equipment' ? 'Equipment' : 'Labware'}</h4>

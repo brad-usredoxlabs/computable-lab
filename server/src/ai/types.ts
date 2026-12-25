@@ -384,6 +384,7 @@ export interface AttachedProtocolContext {
   sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string};
   sha?: string;
   steps: AttachedProtocolStep[];
+  procedures?: Array<{parentStepId:string; recordId:string; revisionRef:{id:string}; title:string; steps:AttachedProtocolStep[]}>;
   labwareRoles?: AttachedProtocolLabwareRole[];
   instrumentRoles?: AttachedProtocolInstrumentRole[];
 }

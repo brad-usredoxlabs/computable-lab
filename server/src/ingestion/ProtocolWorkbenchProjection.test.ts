@@ -52,3 +52,24 @@ describe('source-backed protocol projection', () => {
     expect(result.ok && result.activeStepIds).toEqual(['step-1', 'step-2']);
   });
 });
+
+it('keeps independently numbered procedures separate, including when cited from a parent step',()=>{
+  const provenance = {documentId:'VPDF-TEST',pageStart:1}
+  const sections = ['main','detail'].map(id=>({id,title:id,kind:'protocol' as const,provenance}))
+  const doc = {...candidate,branchAxes:[],sections,
+    steps:candidate.steps.map((step,i)=>({...step,sectionId:sections[Math.floor(i/2)]!.id,stepNumber:1+i%2})),
+    tables:[{id:'recipe',title:'Formulation: Buffer',headers:['Component','Amount'],rows:[{Component:'A',Amount:'1'}],sourceText:'source',provenance}]}
+  const steps = family.steps.map((step,i)=>({...step,intent:{...step.intent,provenance:(i===1?sections:[sections[Math.floor(i/2)]!]).map(section=>({...step.intent.provenance[0]!,sectionId:section.id}))}}))
+  const project = ()=>projectProtocolBranch(doc,{...family,steps},{})
+  const view=project()
+  expect(view.draft.title).toBe('main')
+  expect(view.draft.steps.map(s=>s.stepId)).toEqual(['step-1','step-2'])
+  expect(view.related[0]?.draft.steps.map(s=>s.ordinal)).toEqual([1,2])
+  expect(view.calls).toEqual([{stepId:'step-2',sectionId:'detail'}])
+  expect(view.formulations).toMatchObject([{tableId:'recipe',materialId:'mat-buffer'}])
+  steps[1]!.intent.provenance.pop()
+  expect(project().calls).toEqual([])
+  expect(project().related).toHaveLength(1)
+  doc.steps[1]!.sectionId='unassigned'
+  expect(project().draft.steps).toHaveLength(4)
+})

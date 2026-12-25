@@ -83,6 +83,12 @@ export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, localM
       {compiled.diagnostics.map((diagnostic, i) => <p key={i} role={diagnostic.severity === 'error' ? 'alert' : 'status'}>{diagnostic.message}</p>)}
       {plan?.localProtocolId&&<p>Local method: {plan.localProtocolTitle} ({plan.localProtocolStepCount} steps). Its reviewed edits and material pins are saved separately from the source.</p>}
       {plan?.familyId && <p>{plan.familyStepCount} family steps in <strong>{plan.familyTitle}</strong>; {plan.procedureStepCount} reviewed procedure steps in <strong>{plan.procedureTitle}</strong>. Both save as draft protocols with immutable snapshots.</p>}
+      {!!plan?.relatedProtocols?.length && <section>
+        <h4>Additional protocols</h4>
+        <ul>{plan.relatedProtocols.map(child=><li key={child.id}>
+          {view?.status === 'accepted' ? <Link to={`/record/${encodeURIComponent(child.revisionRef.id)}`}>{child.label}</Link> : child.label}
+        </li>)}</ul>
+      </section>}
       {(view?.status === 'review' || view?.status === 'incomplete') && review && <>
         {view.status === 'incomplete' && <p role="alert">Save incomplete. Retry to finish the same records before attaching or changing the draft.</p>}
         <button type="button" disabled={disabled || !compiled.canAccept} onClick={() => perform({ operation: 'accept', ...review })}>{view.status === 'incomplete' ? 'Retry save' : 'Accept and save'}</button>{' '}

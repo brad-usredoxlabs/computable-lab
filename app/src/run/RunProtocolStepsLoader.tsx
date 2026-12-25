@@ -164,7 +164,7 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
           sel?.setLabwareBindings(labwareBindingsFromPayload({ bindings: view.bindings }))
           sel?.setResources(protocolResourceSummaries(payload))
           const steps = (Array.isArray(payload.steps) ? payload.steps : []) as Array<Record<string, unknown>>
-          const summaries = steps.map((step, i) => ({ ...sourceSections(step), stepId: String(step.stepId), label: String(step.label ?? step.stepId), ordinal: typeof step.ordinal === 'number' ? step.ordinal : i + 1,
+          const summaries = steps.map((step, i) => ({ ...sourceSections(step), procedure:view.procedures?.find(child=>child.parentStepId===step.stepId), stepId: String(step.stepId), label: String(step.label ?? step.stepId), ordinal: typeof step.ordinal === 'number' ? step.ordinal : i + 1,
             ...(typeof step.description === 'string' ? { description: step.description } : {}), ...(typeof step.kind === 'string' ? { kind: step.kind } : {}), ...executionFields(step) }))
           sel?.setSteps(summaries); sel?.setVisibleSteps(summaries.map(step => step.stepId))
           if(view.inspection)sel?.setInspection(view.inspection)

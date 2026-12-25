@@ -1,3 +1,4 @@
+import {protocolDocument} from './ProtocolDocument.js';
 import type { ProtocolCandidate } from './vendor-protocol/types.js';
 import { materializeBranchCandidate } from '../protocol-intake/materializeBranchCandidate.js';
 
@@ -113,10 +114,25 @@ export function projectProtocolBranch(candidate: ProtocolCandidate, family: Prot
   for (const key of Object.keys(choices)) if (!(candidate.branchAxes ?? []).some(axis => axis.axisId === key)) throw new Error(`Unknown branch axis ${key}`);
   if (!choicesComplete(candidate, choices)) throw new Error('Answer every applicable source question');
   const selected = materializeBranchCandidate(candidate, sourceQuestions(candidate, choices).filter(item => item.state === 'active').map(item => item.axis), choices);
-  const selectedIds = new Set(selected.steps.map(step => step.id));
   const familyIds = new Set(family.steps.map(step => step.stepId));
   for (const step of selected.steps) if (!familyIds.has(step.id)) throw new Error(`Family draft is missing source step ${step.id}`);
-  const used = (key: 'materials' | 'equipment' | 'labware') => new Set(selected.steps.flatMap(step => step[key]).map(label => normalized(label).toLowerCase()));
+  const full = procedureProjection(candidate, family, selected.steps)
+  const document = protocolDocument(selected, full.draft)
+  const procedures = document.procedures.map(section => {
+    const ids = new Set(section.steps.map(step=>step.stepId))
+    const part = procedureProjection(candidate, family, selected.steps.filter(step=>ids.has(step.id)))
+    part.draft.title = section.title
+    return {...part, sectionId:section.sectionId, calls:section.calls}
+  })
+  const called = new Set(procedures.flatMap(part=>part.calls.map(call=>call.sectionId)))
+  const primary = procedures.find(part=>!called.has(part.sectionId)) ?? procedures[0]
+  const related = procedures.filter(part=>part!==primary)
+  return { ...(primary ?? full), formulations:document.formulations, related, calls: primary?.calls ?? [] }
+}
+
+function procedureProjection(candidate: ProtocolCandidate, family: ProtocolPreview, steps: ProtocolCandidate['steps']) {
+  const selectedIds = new Set(steps.map(step=>step.id))
+  const used = (key: 'materials' | 'equipment' | 'labware') => new Set(steps.flatMap(step => step[key]).map(label => normalized(label).toLowerCase()));
   const resources = (key: 'materials' | 'equipment' | 'labware') => candidate[key].filter(item => used(key).has(normalized(item.label).toLowerCase()) || used(key).has(item.id));
   const draft: ProtocolPreview = { ...structuredClone(family), steps: family.steps.filter(step => selectedIds.has(step.stepId)).map((step, i) => ({ ...structuredClone(step), ordinal: i + 1 })) };
   const roles = draft.roles as Record<string, Array<{ roleId: string }>> | undefined;
@@ -130,5 +146,5 @@ export function projectProtocolBranch(candidate: ProtocolCandidate, family: Prot
   // The preview is a selected branch, while the full family remains in its
   // own draft. Keeping axes here would falsely promise discarded steps.
   delete draft.branch_axes;
-  return { draft, sourceSteps: selected.steps, materials: resources('materials'), equipment: resources('equipment'), labware: resources('labware') };
+  return { draft, sourceSteps: steps, materials: resources('materials'), equipment: resources('equipment'), labware: resources('labware') };
 }

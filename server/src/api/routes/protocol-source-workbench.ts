@@ -60,7 +60,7 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     const actor = await authorize(request, reply);
     if (!actor) return;
     if (!engine) return reply.code(503).send({ error: 'DRAFTING_UNAVAILABLE' });
-    try { return await engine.get(actor, request.params.runId); }
+    try { return await engine.get(actor, request.params.runId, true); }
     catch (error) { return reply.code(409).send({ error: 'PROTOCOL_SOURCE_UNAVAILABLE', message: error instanceof Error ? error.message : 'Source is unavailable' }); }
   });
   fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-acceptance', async (request, reply) => {

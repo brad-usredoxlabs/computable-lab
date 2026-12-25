@@ -52,7 +52,9 @@ export async function stageProtocolWorkbench(ctx: AppContext, actor: string, int
   if (view.authoring.edited && !intent.localMethod && !policy.allowEditedSource) throw new Error(policy.editedSourceMessage);
   const sourceBranch=projectProtocolBranch(view.candidate,view.family,view.choices);
   const familyId = `${policy.familyPrefix}${contentHash([actor, view.source.id, view.authoring.candidateToken, view.authoring.familyDraftToken]).slice(0, 24)}`;
-  const procedureId = `${policy.procedurePrefix}${contentHash([actor, familyId, sourceBranch.draft]).slice(0, 24)}`;
+  const identity = [actor, familyId, sourceBranch.draft];
+  if (sourceBranch.related.length) identity.push({steps:sourceBranch.related.flatMap(part=>part.draft.steps), calls:sourceBranch.calls});
+  const procedureId = `${policy.procedurePrefix}${contentHash(identity).slice(0, 24)}`;
   const snapshotId = `${policy.snapshotPrefix}${contentHash([familyId, procedureId]).slice(0, 24)}`;
   const schemaMap = new Map([['protocol', policy.protocolSchema]]);
   const validator = { validate(draft: unknown, schema: string) {
@@ -97,18 +99,46 @@ export async function stageProtocolWorkbench(ctx: AppContext, actor: string, int
   const savedFamily = await save({ recordId: familyId, schemaId: policy.protocolSchema, payload: family.record });
   const familyRevision = await revisions.capture(savedFamily, actor, policy.revisionPurpose);
   const familyRevisionRef = revisionRef(familyRevision.recordId);
-  const procedure = promote({ ...sourceBranch.draft, createdBy: actor,
-    source: { type: policy.procedureSourceType, ref: { kind: 'record', type: 'protocol', id: familyId, revisionRef: familyRevisionRef }, ingestion: { candidateId: view.authoring.candidateId, branches } },
-  }, procedureId, 1);
+  const source = { type: policy.procedureSourceType, ref: { kind: 'record', type: 'protocol', id: familyId, revisionRef: familyRevisionRef }, ingestion: { candidateId: view.authoring.candidateId, branches } };
+  // The staging store captures children first so parents reference immutable
+  // revisions. Receipt indices stay in document order regardless of traversal.
+  const remaining = [...sourceBranch.related];
+  const related = new Map<string, {id:string; revisionRef:ReturnType<typeof revisionRef>; label:string}>();
+  const children: ReturnType<typeof promote>[] = [];
+  const linked = (part: Pick<typeof sourceBranch,'draft'|'calls'>) => ({
+    ...part.draft, createdBy: actor, source,
+    steps: part.draft.steps.map(step => {
+      const call = part.calls.find(item=>item.stepId===step.stepId);
+      if (!call) return step;
+      const child = related.get(call.sectionId);
+      if (!child) throw new Error('Review circular or unresolved procedure references before saving.');
+      return {...step, procedureRef: {kind:'record',type:'protocol',...child}};
+    }),
+  });
+  while (remaining.length) {
+    const part = remaining.find(item=>item.calls.every(call=>related.has(call.sectionId)));
+    if (!part) throw new Error('Review circular procedure references before saving.');
+    const index = sourceBranch.related.indexOf(part);
+    const draft = linked(part);
+    const id = policy.procedurePrefix + contentHash([actor,familyId,part.sectionId,draft]).slice(0,24);
+    const child = promote(draft,id,index+2);
+    const record = await save({recordId:id,schemaId:policy.protocolSchema,payload:child.record});
+    const revision = await revisions.capture(record, actor, policy.revisionPurpose);
+    related.set(part.sectionId,{id,revisionRef:revisionRef(revision.recordId),label:String(child.record.title)});
+    children[index]=child;
+    remaining.splice(remaining.indexOf(part),1);
+  }
+  const procedure = promote(linked(sourceBranch), procedureId, 1);
   const savedProcedure = await save({ recordId: procedureId, schemaId: policy.protocolSchema, payload: procedure.record });
   const procedureRevision = await revisions.capture(savedProcedure, actor, policy.revisionPurpose);
+  const promoted = [family,procedure,...children];
   await save({ recordId: snapshotId, schemaId: policy.draftSchema, payload: { kind: 'extraction-draft', recordId: snapshotId,
     source_artifact: { kind: 'file', id: view.source.id }, status: 'promoted', createdAt: now(),
-    candidates: [family, procedure].map(outcome => ({ target_kind: 'protocol', draft: outcome.record, confidence: 1, status: 'promoted' })),
+    candidates: promoted.map(outcome => ({ target_kind: 'protocol', draft: outcome.record, confidence: 1, status: 'promoted' })),
   } }, ['createdAt']);
-  for (const outcome of [family, procedure]) await save({ recordId: outcome.promotion.recordId, schemaId: policy.promotionSchema, payload: outcome.promotion }, ['promoted_at']);
+  for (const outcome of promoted) await save({ recordId: outcome.promotion.recordId, schemaId: policy.promotionSchema, payload: outcome.promotion }, ['promoted_at']);
   const local=intent.localMethod?await stageLocalMethod(ctx,actor,{sourceId:procedureId,sourceRevision:revisionRef(procedureRevision.recordId),source:sourceBranch.draft,working:view.preview.draft,review:object(intent.localMethod),runId:run.recordId,roles:sourceBranch.materials.map(resource=>({role:resource.id,label:resource.label,stepIds:sourceBranch.sourceSteps.filter(step=>view.candidate!.steps.find(candidate=>candidate.id===step.id)?.materials.some(material=>material===resource.id||material===resource.label)).map(step=>step.id)}))},now):{};
-  return { familyId, familyRevisionRef, familyTitle: family.record.title, familyStepCount: view.family.steps.length,
+  return { ...(related.size ? {relatedProtocols:[...related.values()]} : {}), familyId, familyRevisionRef, familyTitle: family.record.title, familyStepCount: view.family.steps.length,
     procedureId, procedureRevisionRef: revisionRef(procedureRevision.recordId), procedureTitle: procedure.record.title, procedureStepCount: sourceBranch.draft.steps.length,...local,
     runId: run.recordId, runTitle: object(run.payload).title ?? run.recordId, sourceId: view.source.id, sourceContextCount: view.sourceContext.length, snapshotId,
   };

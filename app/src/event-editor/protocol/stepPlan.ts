@@ -22,6 +22,7 @@ export function sourceSections(step: Record<string, unknown>) {
 }
 
 export function relatedProcedures(step: ProtocolStepSummary, steps: ProtocolStepSummary[]) {
+  if (step.procedure) return [step.procedure.steps]
   return (step.sections ?? []).slice(1).flatMap((section) => {
     const members = steps.filter(
       (s) => s.stepId !== step.stepId && s.sections?.length === 1 && s.sections[0] === section,

@@ -5,6 +5,7 @@ import { contentHash, object, token, RecordRevisionService } from '../revisions/
 import { ProtocolSourceWorkbench } from './ProtocolSourceWorkbench.js';
 import { ProtocolWorkbenchDrafting } from './ProtocolWorkbenchDrafting.js';
 import { ProtocolWorkbenchAcceptance } from './ProtocolWorkbenchAcceptance.js';
+import { readRunProtocolView } from '../protocol/RunProtocolView.js';
 import { candidate, family, pages } from './__fixtures__/sourceFamily.js';
 
 let h: Awaited<ReturnType<typeof recordHarness>>;
@@ -21,12 +22,26 @@ beforeEach(async () => {
     await h.ctx.authorizationService.ensureOwnerPolicy(source, actor);
     return { recordedArtifact: { recordId: source.recordId } };
   });
+  await prepareDraft(workbench,runId,false);
+});
+async function prepareDraft(workbench: ProtocolSourceWorkbench, runId:string, nested:boolean) {
+  const documentId = nested ? 'VPDF-NESTED' : 'VPDF-TEST';
+  const sections = ['primary','detail'].map(id=>({id,title:id,kind:'protocol' as const,provenance:{documentId,pageStart:1}}));
   engine = new ProtocolWorkbenchDrafting({ extractionVersion: '2', store: h.ctx.store, sourceWorkbench: workbench, validate: h.ctx.validator.validate.bind(h.ctx.validator), visible: async () => true,
     onCreated: async (who, record) => { await h.ctx.authorizationService.ensureOwnerPolicy(record, who); },
-    extract: async () => structuredClone(candidate), semantic: async (candidateId, id) => {
+    extract: async () => {
+      const copy = structuredClone(candidate)
+      if (!nested) return copy
+      copy.source.documentId = documentId
+      for (const row of [...copy.materials,...copy.steps,...copy.steps.flatMap(s=>s.actions)]) row.provenance.documentId=documentId
+      return {...copy,sections,steps:copy.steps.map((step,i)=>({...step,sectionId:i===0?'primary':'detail'}))}
+    }, semantic: async (candidateId, id) => {
       const draft = structuredClone(family);
       for (const step of draft.steps) step.intent.provenance[0]!.id = candidateId;
-      const saved = await h.ctx.store.create({ envelope: { recordId: id, schemaId: 'https://computable-lab.com/schema/computable-lab/workflow/extraction-draft.schema.yaml', payload: { kind: 'extraction-draft', recordId: id, source_artifact: { kind: 'file', id: 'VPDF-TEST' }, status: 'pending_review', candidates: [{ target_kind: 'protocol', draft, confidence: 1 }] } } });
+      if(nested) draft.steps.forEach((step,i)=>{
+        step.intent.provenance=(i===0?sections:sections.slice(1)).map(section=>({...step.intent.provenance[0]!,sectionId:section.id}));
+      });
+      const saved = await h.ctx.store.create({ envelope: { recordId: id, schemaId: 'https://computable-lab.com/schema/computable-lab/workflow/extraction-draft.schema.yaml', payload: { kind: 'extraction-draft', recordId: id, source_artifact: { kind: 'file', id: documentId }, status: 'pending_review', candidates: [{ target_kind: 'protocol', draft, confidence: 1 }] } } });
       if (!saved.success) throw Error(JSON.stringify(saved));
       return id;
     } });
@@ -35,7 +50,7 @@ beforeEach(async () => {
     await engine.run(actor, runId, { operation, sourceId: view.source.id, sourceToken: view.sourceToken, expectedToken: view.token, ...(operation === 'choose' ? { choices: { 'cell-type': 'adherent', 'cell-state': 'live' } } : {}) });
   }
   service = new ProtocolWorkbenchAcceptance(h.ctx, actor, runId);
-});
+}
 afterEach(async () => { vi.restoreAllMocks(); await h.close(); });
 async function compile() {
   const view = await engine.get(actor, runId);
@@ -183,3 +198,23 @@ it('timestamps promotion at acceptance rather than when review was compiled', as
   expect(receipts).toHaveLength(2);
   expect(receipts.map(record => object(record.payload).promoted_at)).toEqual([acceptedAt, acceptedAt]);
 });
+
+it('promotes linked procedures independently and resolves only their pinned instructions',async()=>{
+  const id='RUN-NESTED'
+  const run=await create(h.ctx,'run',{kind:'run',recordId:id,title:'Nested',status:'planned'})
+  await h.ctx.authorizationService.ensureOwnerPolicy(run,actor)
+  const workbench=new ProtocolSourceWorkbench(h.ctx.store)
+  const source=await create(h.ctx,'vendor-pdf',{...object((await h.ctx.store.get('VPDF-TEST'))!.payload),recordId:'VPDF-NESTED'})
+  await h.ctx.authorizationService.ensureOwnerPolicy(source,actor)
+  await workbench.acquire(actor,id,{method:'url',url:'https://example.test/detail.pdf'},async()=>({recordedArtifact:{recordId:source.recordId}}))
+  await prepareDraft(workbench,id,true)
+  const view=await engine.get(actor,id)
+  const compiled=await service.compile(view.token,true)
+  expect(compiled.canAccept,JSON.stringify(compiled.diagnostics)).toBe(true)
+  const result=object(await service.accept(approval(compiled)))
+  await service.attach(approval(compiled),token(run)!)
+  const pinned=await readRunProtocolView(h.ctx,actor,id,String(result.procedureId))
+  expect(object(pinned.protocol.payload).steps).toHaveLength(1)
+  expect(pinned.procedures).toMatchObject([{parentStepId:'step-1',title:'detail',steps:[{ordinal:1,stepId:'step-2'}]}])
+  expect(result.relatedProtocols).toMatchObject([{id:pinned.procedures![0]!.recordId,revisionRef:pinned.procedures![0]!.revisionRef}])
+})

@@ -32,6 +32,7 @@ export interface ProtocolStepGraph {
 
 /** Minimal step identity for the left navigation rail (concepts/steps). */
 export interface ProtocolStepSummary {
+  procedure?: import('../../types/protocolWorkbench').ReferencedProcedure
   sections?: string[]
   stepId: string
   label: string
