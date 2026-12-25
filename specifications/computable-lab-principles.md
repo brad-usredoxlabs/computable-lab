@@ -2,7 +2,7 @@
 
 > The foundational principles that distinguish computable-lab from laboratory information management hacks. These principles govern how the system is designed, how data is captured, and how the AI reasons over experimental knowledge.
 
-**Last Updated:** 2026-12-22
+**Last Updated:** 2026-12-24
 **Author:** Brad (computable-lab founder)
 **Status:** Canonical — these are the principles that define the project.
 
@@ -196,6 +196,18 @@ For example, a scientist can specify a destination format before a physical plat
 
 A declaration alone grants no authority to create inventory, claim evidence, or execute a design.
 
+## 17. Working with a Scientific Object Is Separate from Approving It
+
+**When a scientist asks to use something, bring it into the work at hand.** Resolve the source and destination, ask only for choices that matter, and show the object in the native workspace as soon as the available evidence permits. Where policy allows, a scientist can plan with a source before deciding whether to adopt it as a reusable lab standard.
+
+A provisional association records which source and revision the plan uses. Keep that association visible, revisable and recoverable. Preserve the source evidence and unresolved choices. A later source revision must never silently replace the one the scientist chose.
+
+**The existing QMS governs lifecycle states, transitions, approvals and signatures.** “Provisional” describes the association in this plan. It creates no new lifecycle state. Linking an object to a plan neither changes its governed status nor authorizes execution. Apply the existing rules at each operation, including any restriction on planning itself. If policy blocks an action, explain what is blocked and why. Never require publication or an extra save solely to move between screens.
+
+For example, when a scientist asks to attach a protocol to a planned run, show one numbered list of steps. Preserve subprocedures in context. Make each step’s source passage available on hover, keyboard focus or tap, and offer a link to the protocol editor. Keep uncertainties beside the affected steps. When the association changes, update that same view without duplicating the procedure or its review history.
+
+Chat and direct controls must use the same declared capabilities for resolution, association, provenance and policy checks. Object-specific definitions supply scientific structure and validation. A new object type must not require a separate conversation flow or approval system.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?
@@ -245,6 +257,7 @@ The conditioned medium **is** the context. You can't describe the material witho
 9. **Compile every proposed invocation before applying or projecting it**; distinguish requested exploration from scientific commitment, and obtain only the consent required for the actual consequence
 10. **Design around biologist intent** — one coherent workflow per journey surface, a stable purpose in free-form editors, evidence before analytical choices, and an obvious next meaningful action
 11. **Keep AI troubleshooting local** — let authorized users inspect and copy model-emitted reasoning alongside the corresponding tool calls and compiler diagnostics.
+12. **Separate planning from approval** — show the chosen revision and its evidence in the current task, and defer to existing QMS rules for governed actions.
 
 ---
 
