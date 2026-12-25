@@ -1,6 +1,8 @@
 import { stringify } from 'yaml'
 import { loadQuantityPolicy } from './reconcileDraftQuantities.js'
 import { parseShorthandForChat } from './shorthandChat.js'
+import { protocolRefsOf } from '../protocol/runProtocolList.js'
+import type { ChatTurn } from '../agent-runtime/types.js'
 import type { AppContext } from '../server.js'
 import type { AgentResult, EditorContext } from './types.js'
 import type { ScientistIntent } from '../compiler/scientistIntent/types.js'
@@ -10,7 +12,12 @@ import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vo
 const rows = (value: unknown) => (Array.isArray(value) ? value.map(object) : [])
 // Only the controller can supply this evidence. Never trust browser excerpts or model notes.
 const evidence = Symbol('attached protocol equipment')
-type Evidence = { protocolId: string; revision: string; steps: ReturnType<typeof equipmentSteps> }
+type Evidence = {
+  benchRun?: string
+  protocolId: string
+  revision: string
+  steps: ReturnType<typeof equipmentSteps>
+}
 type Context = EditorContext & { [evidence]?: Evidence }
 
 export function equipmentSteps(protocol: unknown, candidate: unknown, source: string) {
@@ -50,17 +57,71 @@ export function equipmentSteps(protocol: unknown, candidate: unknown, source: st
   })
 }
 
-export async function loadProtocolEquipment(ctx: AppContext, actor: string, context: Context) {
+function roleSummaries(input: unknown) {
+  return rows(input).flatMap(({ roleId, description }) =>
+    typeof roleId === 'string' ? [{ roleId, ...(typeof description === 'string' ? { description } : {}) }] : [],
+  )
+}
+
+export function hasVerifiedProtocol(context: Context) {
+  return !!context[evidence] && context[evidence].protocolId === context.attachedProtocol?.recordId
+}
+
+// A run-scoped conversation can travel to a page without a mounted editor.
+// Recover only the authorized turn's single revision pin. Never select by title or route.
+export async function loadProtocolEquipment(
+  ctx: AppContext,
+  actor: string,
+  context: Context,
+  sources: ChatTurn['sources'] = [],
+) {
   const { runId, attachedProtocol: attached } = context
-  if (!runId || !attached?.revisionRef?.id) return
+  if (!runId) return
+  const run = sources.find((s) => s.recordId === runId && s.placementSnapshot?.kind === 'run')?.placementSnapshot
+  const refs = run ? protocolRefsOf(run) : []
+  const sole = refs.length === 1 ? refs[0] : undefined
+  const idToRead = attached?.recordId ?? sole?.id
+  const pin = attached ? attached.revisionRef?.id : object(sole?.revisionRef).id
+  if (!idToRead || typeof pin !== 'string' || !pin) return
   const { readRunProtocolView } = await import('../protocol/RunProtocolView.js')
-  const view = await readRunProtocolView(ctx, actor, runId, attached.recordId)
-  if (view.localProtocol || view.revisionRef?.id !== attached.revisionRef.id) return
+  const view = await readRunProtocolView(ctx, actor, runId, idToRead)
+  if (view.localProtocol || view.revisionRef?.id !== pin) return
   const payload = object(view.protocol.payload)
+  if (!attached) {
+    const roles = object(payload.roles)
+    context.attachedProtocol = {
+      recordId: idToRead,
+      revisionRef: { id: pin },
+      readOnly: true,
+      ...(view.sourceContext ? { sourceContext: view.sourceContext } : {}),
+      steps: rows(payload.steps).flatMap(({ stepId, ordinal, label, kind }) =>
+        typeof stepId === 'string' && typeof ordinal === 'number' && typeof label === 'string'
+          ? [{ stepId, ordinal, label, ...(typeof kind === 'string' ? { kind } : {}) }]
+          : [],
+      ),
+      instrumentRoles: roleSummaries(roles.instrumentRoles),
+      labwareRoles: roleSummaries(roles.labwareRoles),
+    }
+  }
+  // Only offer the bench when the run's manifest supports it. Keep the live
+  // editor's restrictions authoritative and never infer an occupied slot.
+  let benchRun: string | undefined
+  if (run && !context.activeDeckScope && ctx.platformRegistry) {
+    const lock = object(run.methodDeckLock)
+    const platformId = String(lock.platformId ?? run.methodPlatform ?? 'manual')
+    const variant =
+      typeof lock.variantId === 'string'
+        ? ctx.platformRegistry.getVariant(platformId, lock.variantId)
+        : ctx.platformRegistry.getDefaultVariant(platformId)
+    if (variant && (variant.sideLawn || variant.surface?.kind === 'lawn')) {
+      benchRun = runId
+    }
+  }
   const id = object(object(payload.source).ingestion).candidateId
   const candidate = typeof id === 'string' ? await ctx.store.get(id) : undefined
   const readable = candidate && (await ctx.authorizationService.canAccess(actor, 'read', candidate))
   context[evidence] = {
+    ...(benchRun ? { benchRun } : {}),
     protocolId: view.protocolId,
     revision: view.revisionRef.id,
     steps: equipmentSteps(payload, readable ? candidate.payload : null, view.sourceContext?.text ?? ''),
@@ -90,17 +151,24 @@ export function groundEquipment(context: Context, doc: ScientistIntent, verified
   }
 }
 
+function canPreviewBench(context: Context) {
+  const deck = context.activeDeckScope
+  return (
+    !!context.runId &&
+    (deck
+      ? deck.runId === context.runId && deck.allowedSurfaces.includes('lawn')
+      : context[evidence]?.benchRun === context.runId)
+  )
+}
+
 export function proposeEquipment(
   context: Context,
   grounded: ReturnType<typeof groundEquipment>,
   result: AgentResult,
 ) {
-  const deck = context.activeDeckScope
   if (
     !grounded ||
-    !context.runId ||
-    deck?.runId !== context.runId ||
-    !deck.allowedSurfaces.includes('lawn') ||
+    !canPreviewBench(context) ||
     !result.success ||
     result.error ||
     result.events?.length ||
@@ -145,7 +213,7 @@ export function proposeEquipment(
 // projection as an event. A resolved instrument still needs the full step.
 export function protocolRequirements(context: Context, prompt: string, pattern?: string) {
   const verified = context[evidence]
-  if (!verified || !pattern || !context.runId || context.activeDeckScope?.runId !== context.runId) return
+  if (!verified || !pattern || !canPreviewBench(context)) return
   const number = new RegExp(pattern, 'i').exec(prompt)?.[1]
   if (!number) return
   const matches = verified.steps.filter((step) => step.ordinal === Number(number))

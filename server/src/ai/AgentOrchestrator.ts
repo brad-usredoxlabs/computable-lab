@@ -133,7 +133,7 @@ import {
 // the scientist's OWN turn never stated, so the existing declared machinery
 // (missing-required-argument sweep + assumed-value stamp) raises it
 // deterministically.
-import { groundEquipment, proposeEquipment, protocolRequirements } from './protocolEquipment.js';
+import { groundEquipment, proposeEquipment, protocolRequirements, hasVerifiedProtocol } from './protocolEquipment.js';
 import { demoteUnstatedQuantities } from './demoteUnstatedQuantities.js';
 // Canonical shorthand re-serialization (the carryShorthandIdentity /
 // foldAnswersIntoShorthand shape — one serialization home in shorthandChat).
@@ -1440,7 +1440,7 @@ export function createAgentOrchestrator(
           args.context.nativeInteraction?.lifecycle as import('../agent-runtime/ComponentContinuation.js').ComponentLifecycle | undefined));
       }
     } else if (args.sources) {
-      const editor = surfaceDraftsShorthand(args.surface) || !args.surface;
+      const editor = surfaceDraftsShorthand(args.surface) || !args.surface || hasVerifiedProtocol(args.context);
       if (editor || args.context.attachedProtocol) {
         buildShorthandPrompt(args.context, args.sources);
         if (forceDraftTool && editor) add('Compiler contract', TASK_SHORTHAND_INSTRUCTION);
@@ -1754,7 +1754,7 @@ export function createAgentOrchestrator(
        * shorthand surfaces is DATA (config/drafting/shorthand-drafting.yaml).
        */
       const projectReturn = surfaceName==='analysis' && projectJourneyResume.has(context);
-      const shorthandSurface = !nativeDialogue&&(surfaceDraftsShorthand(surfaceName)||projectReturn);
+      const shorthandSurface = !nativeDialogue&&(surfaceDraftsShorthand(surfaceName)||projectReturn||hasVerifiedProtocol(context));
       // SH-QC-1S R1: the forced-tool compliance policy DATA is loaded PER
       // call (the shorthand-drafting.yaml convention, never process-cached) —
       // the compliance arm and the coerce anti-echo clause both read it.
@@ -1894,7 +1894,7 @@ export function createAgentOrchestrator(
       // modes stay as-is for the surfaces not yet moved.
       // Resolve a pinned step's equipment requirement before spending an inference turn.
       // Only a blocked draft can leave here. Full events still need all step operands.
-      if (shorthandSurface && context.activeDeckScope && !attachments?.length && !clarificationAnswers?.length &&
+      if (shorthandSurface && hasVerifiedProtocol(context) && !attachments?.length && !clarificationAnswers?.length &&
           !context.draftRevision && !chatScope?.job?.original && !context[projectUse]?.preview && deps.store) {
         const step = protocolRequirements(context, prompt, draftingPolicy?.protocolStepRequest);
         if (step) {

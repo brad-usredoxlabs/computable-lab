@@ -874,7 +874,7 @@ actions:
       expect.stringMatching(/^Unknown gold .*How much/),
     ]));
   });
-  it('checks a pinned step against inventory without a model call or a partial event', async () => {
+  it.each(['analysis','run-workspace'] as const)('checks a pinned step from %s without a model call or a partial event', async (surface) => {
     const view = await import('../protocol/RunProtocolView.js');
     const {loadProtocolEquipment, protocolRequirements} = await import('./protocolEquipment.js');
     const {loadShorthandDraftingPolicy} = await import('./shorthandDrafting.js');
@@ -893,7 +893,19 @@ actions:
         activeDeckScope:{runId:'RUN-shorthand-test',allowedSurfaces:['lawn'],allowedSlots:[],
           allowedLabwareIds:[],platformId:'manual',variantId:'manual_single_plate'}};
       const candidate = {payload:{steps:[{id:step.stepId,sourceText,actions:[{}]}]}};
-      await loadProtocolEquipment({store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true}} as never,'actor',context);
+      if(surface==='analysis'){
+        delete context.attachedProtocol;
+        delete context.activeDeckScope;
+        context.availableVerbs=[];
+        context.vocabPackId='general';
+      }
+      const services={store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true},
+        platformRegistry:{getDefaultVariant:()=>({sideLawn:{}}),getVariant:()=>({sideLawn:{}})}};
+      const run = {kind:'run',localProtocolRefs:[{kind:'record',type:'protocol',id:recordId,revisionRef}]};
+      const sources=[{recordId:context.runId!,revision:'pinned',placementSnapshot:run}];
+      await loadProtocolEquipment(services as never,'actor',context,sources);
+      expect(context.attachedProtocol?.recordId).toBe(recordId);
+      if(surface==='analysis')expect(context.activeDeckScope).toBeUndefined();
       const pattern = loadShorthandDraftingPolicy()?.protocolStepRequest;
       for(const prompt of ['implement step 1 and change the settings','explain step 1','implement step 2']){
         expect(protocolRequirements(context,prompt,pattern)).toBeUndefined();
@@ -901,7 +913,7 @@ actions:
       const model = stubModel([]);
       const orchestrator = createAgentOrchestrator(model.client, {getToolDefinitions:()=>[],executeTool:vi.fn()},
         {model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:2},orchestratorDeps());
-      const result = await orchestrator.run({...RUN_CHAT_REQUEST,context,prompt:'implement step 1\n'});
+      const result = await orchestrator.run({...RUN_CHAT_REQUEST,surface,context,prompt:'implement step 1\n'});
       expect(model.callCount()).toBe(0);
       expect(result.alsoPlace).toEqual({surface:'lawn'});
       expect(result.shorthand).toContain('temperatureC: 23');

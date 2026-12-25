@@ -667,8 +667,11 @@ export class ChatTaskService {
      const contextSources=effectivePolicy.contextSources??['protocolLibrary','runExecution'];
      if(!contextSources.includes('protocolLibrary'))delete effectiveContext.protocolLibrary;
      if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
+     if (!interaction && context.runId && currentTurn.mode!=='dialogue') {
+       await loadProtocolEquipment(this.ctx,actor,effectiveContext,currentTurn.sources).catch(()=>undefined);
+     }
      if(contextSources.includes('protocolLibrary')&&policy.protocolLibraryContext&&context.runId){
-      try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
+      try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,effectiveContext.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
      }
      if (!interaction && context.runId && effectiveContext.protocolLibrary && !effectiveContext.protocolLibrary.unavailable) {
        const links=await this.ctx.scientificWorkspace?.associations.read(actor,context.runId).catch(()=>undefined)
@@ -682,7 +685,6 @@ export class ChatTaskService {
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
      // Only registry decisions may cross a task boundary. Working dialogue
      // and prefix warmup always use the current task's authorized turns.
-     if (!interaction && effectiveContext.attachedProtocol) await loadProtocolEquipment(this.ctx,actor,effectiveContext).catch(()=>undefined);
      const scope=await this.committedScope(actor,{...state,tasks:[current]},currentTurn.messageId);
      // Even an empty authorized history takes precedence over the browser transcript.
      scope.hasCommittedTurns=true;

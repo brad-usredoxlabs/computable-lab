@@ -671,3 +671,24 @@ it('keeps closing questions from a final answer attached to the same task, inclu
  expect(bindDecisions(task,2,[{requestId:id,value:'Example'}]).answers).toEqual([{requestId:id,value:'Example',question:prompt}])
  expect(bindDecisions(task,2,[{requestId:id+'x',value:'Example'}]).answers).toEqual([])
 })
+
+it('recovers the authorized attachment when the run thread submits from a page without a deck', async () => {
+  const f = await setup()
+  const revisionRef = {kind:'record', type:'record-revision', id:'REV-0123456789ABCDEF0123456789ABCDEF'}
+  const ref = {kind:'record',type:'protocol',id:'PRT-attached',revisionRef}
+  const runId = 'RUN-attached'
+  await create(f.ctx,'run',{kind:'run',recordId:runId,title:'Run with attachment',status:'planned',
+    localProtocolRefs:[ref],createdBy:f.actor})
+  const view = await import('../protocol/RunProtocolView.js')
+  vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+    protocolId:ref.id,revisionRef,protocol:{payload:{steps:[{stepId:'first',label:'Check equipment',ordinal:1}]}},
+  } as never)
+  let observed:EditorContext|undefined
+  await f.make().run(f.actor,'implement step 1','analysis',{
+    labwares:[],eventSummary:'',vocabPackId:'general',availableVerbs:[],
+    journeyThread:{...f.context.journeyThread!,scope:runId,originRoute:'/workspace?view=Jobs'},
+  },async (_forward,_instruction,ctx)=>{observed=ctx;return f.result},vi.fn())
+  expect(observed?.runId).toBe(runId)
+  expect(observed?.attachedProtocol).toMatchObject({recordId:ref.id,revisionRef:{id:revisionRef.id},
+    steps:[{stepId:'first',ordinal:1}]})
+})
