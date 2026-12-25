@@ -9,6 +9,8 @@ import { resolveMaterial } from '../../shared/taptab/slashMenu/resolvers'
 import type { SlashSuggestion } from '../../shared/taptab/slashMenu/types'
 import {vendorProductApi} from '../../shared/api/vendorProductClient'
 
+const controller=vi.hoisted(()=>vi.fn())
+vi.mock('../../agent/AgentTaskProvider',()=>({useAgentTask:controller}))
 vi.mock('../../shared/surfaces/registry', () => ({ useSurfaceRegistry: () => [{ id: 'material-acquisition', selectableKinds: ['material', 'vendor-product'] }] }))
 vi.mock('../../shared/taptab/slashMenu/resolvers', () => ({ resolveMaterial: vi.fn() }))
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks() })
@@ -127,4 +129,15 @@ it('keeps confirmation present but disabled until a result is reviewed, and rese
   fireEvent.change(screen.getByRole('textbox', { name: 'Search materials' }), { target: { value: 'water' } })
   expect(screen.getByRole('button', { name: 'Use material and return' })).toHaveProperty('disabled', true)
   expect(create).not.toHaveBeenCalled()
+})
+
+it('returns a finished material bookmark to the projected run without another save',async()=>{
+ const query='?agentConversation=CNV-1&agentTask=TASK-1'
+ const view={state:{conversationId:'CNV-1',tasks:[{taskId:'TASK-1',actions:[{status:'consumed'}]}]},projection:{taskId:'TASK-1',route:'/runs/RUN-1'+query}}
+ controller.mockReturnValue({view,loading:false})
+ try{
+  render(<MemoryRouter initialEntries={['/ingestion/materials'+query]}><MaterialAcquisition/><Location/></MemoryRouter>)
+  await waitFor(()=>expect(screen.getByTestId('location')).toHaveTextContent('/runs/RUN-1'+query))
+  expect(screen.queryByText(/Restoring your material task/)).toBeNull()
+ }finally{controller.mockReset()}
 })

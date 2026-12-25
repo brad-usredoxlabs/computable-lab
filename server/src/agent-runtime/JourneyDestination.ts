@@ -29,7 +29,16 @@ export function journeyDestination(ctx: Pick<AppContext, 'schemaDir'>, state: Ag
   const run = object(task.context.editorContext).runId;
   const nativeRun = ['run-workspace', 'event-editor'].includes(String(task.context.surface)) &&
     typeof run === 'string' && task.chatTurn?.sources.some(source => source.recordId === run);
-  const id = study ?? (nativeRun ? run : undefined);
+  // Chat may have been started on a material search left open by an earlier
+  // request. Once the review returns, that page has no interaction to restore.
+  const materialReturn = task.context.surface === 'analysis' && typeof run === 'string' &&
+    state.binding.scope === run && task.chatTurn?.sources.some(source =>
+      source.recordId === run && source.placementSnapshot?.kind === 'run') &&
+    task.actions.some(action => !action.parent && action.status === 'consumed' &&
+      (action.adapterId === 'formulation-preparation' || action.adapterId === 'material-acquisition')) &&
+    ['material-acquisition','formulation-create'].some(id =>
+      loadDefaultSurfacesRegistry(ctx.schemaDir).get(id)?.path === new URL(original,'http://task.invalid').pathname);
+  const id = study ?? (nativeRun || materialReturn ? run : undefined);
   if (!id) return original;
   const surface = loadDefaultSurfacesRegistry(ctx.schemaDir).get(study ? 'project' : 'run-design');
   const parameter = study ? 'studyId' : 'runId';

@@ -42,6 +42,12 @@ it.each(['plan','prepared'])('returns the verified %s source once under the same
  const saved=await f.controller().dispatch(id,'save',{taskId:task.taskId,actionId:action,expectedRevision:review.view.state.revision,review:{draftId:review.compiled.draftId,revision:review.compiled.revision,reviewHash:review.compiled.reviewHash}}) as typeof f.view;
  await expectControllerJourney(f.ctx,f.root,f.actor,saved,'formulation-preparation');
  expect(saved.state.activeTaskId).toBe(task.taskId);expect(saved.projection.route).toContain('/runs/RUN-PREP');expect((saved.projection.delivery!.payload.result as AgentResult).events).toHaveLength(16);
+ const restored=structuredClone(saved.state),origin=restored.tasks[0]!;
+ origin.context.surface='analysis';
+ origin.context.originRoute='/ingestion/materials?prefillName=old';
+ expect(projectAgentTask(f.ctx,restored).projection.route).toMatch(/^\/runs\/RUN-PREP\?agentConversation=/);
+ restored.binding.scope='RUN-unrelated';
+ expect(projectAgentTask(f.ctx,restored).projection.originRoute).toBe(origin.context.originRoute);
  expect(await f.ctx.store.list({kind:'material-instance'})).toHaveLength(purpose==='prepared'?1:0);expect(await f.ctx.store.list({kind:'material-derivation'})).toHaveLength(purpose==='prepared'?1:0);
  expect(f.compile).toHaveBeenCalledTimes(1);expect((await f.service().get(id)).state).toEqual(saved.state);expect(f.compile).toHaveBeenCalledTimes(1);expect((await f.ctx.store.get('EVG-PREP'))!.payload.events).toEqual([]);
 });

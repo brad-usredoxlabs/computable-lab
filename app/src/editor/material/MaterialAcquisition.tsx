@@ -2,7 +2,7 @@ import { SavedProductChoice } from './SavedProductChoice'
 import type { ProductReview } from '../../types/vendorProductIntake'
 import {CatalogPicker,categoryPath} from './CatalogPicker'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../shared/api/client'
 import { useCreationField } from '../../collections/useCreationField'
 import { materialJourneyCheckpoint, materialReturnBinding, materialReturnHref } from '../../agent/materialCreation'
@@ -25,6 +25,7 @@ export interface AcquiredMaterial {
 export function MaterialAcquisition({initialQuery,onResolved}:{initialQuery?:string;onResolved?:(result:AcquiredMaterial)=>void|Promise<void>}={}) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const checkpoint = materialJourneyCheckpoint(params)
   const task=useAgentTask(),taskMode=params.has('agentConversation')||params.has('taskAdapter')
   const interaction=taskMode?task?.interaction:undefined
@@ -83,6 +84,17 @@ export function MaterialAcquisition({initialQuery,onResolved}:{initialQuery?:str
       if(interaction){setBusy(true);task!.beginEdit();await task!.update({query,selection:JSON.parse(JSON.stringify(item)),vendorCandidate:item.vendorCandidate??null,nativeReview:null})}
       setSelected(item);setSavedSelection({key:item.key,label:item.label});if(item.vendorCandidate)setVendorReview(item.vendorCandidate)
     }catch(cause){setError((cause as Error).message)}finally{setBusy(false)}
+  }
+  const view=task?.view
+  if(view&&!interaction&&!task?.loading&&!task?.error&&!params.has('agentInspect')&&
+      params.get('agentConversation')===view.state.conversationId&&params.get('agentTask')===view.projection.taskId){
+    const owner=view.state.tasks.find(item=>item.taskId===view.projection.taskId)
+    if(owner&&!owner.currentActionId&&owner.actions.some(item=>item.status==='consumed')){
+      const target=new URL(view.projection.route,window.location.origin)
+      if(target.origin===window.location.origin&&target.pathname!==location.pathname)
+        return <Navigate replace to={view.projection.route}/>
+      return <section className="material-acquisition"><p role="status">Material review finished. Continue in the conversation.</p></section>
+    }
   }
   if(taskMode&&(!interaction||task?.loading))return <section className="material-acquisition"><div className="material-acquisition__content"><p role="status">{task?.error?'The original request needs attention.':'Restoring your material task…'}</p>{task?.error&&<p>{task.error}</p>}</div></section>
   async function accept() {

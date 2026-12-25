@@ -121,7 +121,8 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     // synchronously while the next GET revalidates (identity-scoped, bounded).
     viewCache.put(getCurrentUserId()??'',next.state.conversationId,next)
     const previous=current.current
-    const changed=previous?.state.conversationId!==next.state.conversationId||previous.state.revision!==next.state.revision
+    const changed=previous?.state.conversationId!==next.state.conversationId||previous.state.revision!==next.state.revision||
+      previous.projection.route!==next.projection.route
     const keepBookmark=mode!=='command' && inspectingGcBookmark(route.current,next) &&
       (mode==='restore' || !previous || previous.state.conversationId!==next.state.conversationId || inspectingGcBookmark(route.current,previous))
     if(changed){current.current=next;setView(next)}
