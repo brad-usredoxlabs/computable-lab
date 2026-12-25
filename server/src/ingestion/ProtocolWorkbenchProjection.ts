@@ -47,7 +47,7 @@ export function unmappedSourceContext(candidate: ProtocolCandidate, pages: Sourc
   for (const axis of candidate.branchAxes ?? []) for (const evidence of axis.evidence ?? []) {
     if (evidence.page) anchors.push({ text: normalized(evidence.quote), start: evidence.page, end: evidence.page });
   }
-  return pages.flatMap(page => page.text.split(/\n\s*\n/u).flatMap(text => {
+  return pages.flatMap(page => page.text.split(/\n\s*\n|\n(?=\s*\d+[.)]\s)/u).flatMap(text => {
     const paragraph = normalized(text);
     if (!/[\p{L}]/u.test(paragraph)) return [];
     const quotes = anchors.filter(anchor => anchor.start <= page.pageNumber && anchor.end >= page.pageNumber && anchor.text);

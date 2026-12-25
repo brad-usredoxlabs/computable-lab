@@ -1,3 +1,4 @@
+import { prefix, roles, type Role } from '../workspace/associationRoles.js'
 import type { AppContext } from '../server.js'
 import type { AgentResult } from '../ai/types.js'
 import type { ChatTurn } from '../agent-runtime/types.js'
@@ -5,9 +6,9 @@ import { object, token } from '../revisions/RecordRevisionService.js'
 import { ProtocolWorkbenchAcceptance } from './ProtocolWorkbenchAcceptance.js'
 import { loadWorkstateTabKindMapping } from '../drafts/workstateCompile.js'
 
-import { compact, procedureQuery, titleKey } from '../ai/procedureQuery.js'
+import { compact, associationQuery, titleKey } from '../ai/procedureQuery.js'
 
-export async function resolveRunProcedure(
+export async function resolveRunAssociation(
   ctx: AppContext,
   actor: string,
   runId: string | undefined,
@@ -18,18 +19,19 @@ export async function resolveRunProcedure(
   status: (s: string) => void,
   held?: AgentResult['procedureSource'],
   projectId?: string,
+  role: Role = 'protocol',
 ): Promise<AgentResult | undefined> {
   const services = ctx.protocolAuthoring
-  if (!services || !ctx.sourceReads) return
+  if ((role === 'protocol' && !services) || !ctx.sourceReads) return
   const question = previous?.delivery?.result.clarificationRequests?.find(
-    (q) => q.id === 'procedure-source-' + previous.messageId,
+    (q) => q.id === prefix(role) + '-source-' + previous.messageId,
   )
   const answer = question && turn.answers?.find((a) => a.requestId === question.id)
   const titleQuestion = previous?.delivery?.result.clarificationRequests?.find(
-    (q) => q.id === 'procedure-title-' + previous.messageId,
+    (q) => q.id === prefix(role) + '-title-' + previous.messageId,
   )
   const titleAnswer = titleQuestion && turn.answers?.find((a) => a.requestId === titleQuestion.id)
-  const query = titleAnswer ? titleKey(titleAnswer.value) : procedureQuery(prompt)
+  const query = titleAnswer ? titleKey(titleAnswer.value, role) : associationQuery(prompt)?.query
   if (!held && !answer && !titleAnswer && (query === undefined || turn.answers?.length)) return
   if (runId) {
     const run = await ctx.store.get(runId)
@@ -37,7 +39,8 @@ export async function resolveRunProcedure(
     if (
       !run ||
       !revision ||
-      !loadWorkstateTabKindMapping('protocol-workbench')[String(object(run.payload).kind)] ||
+      loadWorkstateTabKindMapping(roles[role].destination)[String(object(run.payload).kind)]?.idField !==
+        'runId' ||
       (held && projectId && object(run.payload).studyId !== projectId) ||
       !(await ctx.authorizationService.canAccess(actor, 'read', run))
     )
@@ -45,15 +48,43 @@ export async function resolveRunProcedure(
     if (!turn.sources.some((s) => s.recordId === runId))
       turn.sources.push({ recordId: runId, revision, placementSnapshot: object(run.payload) })
   }
-  const { workbench, engine } = services
-  status('Looking for the procedure in your library…')
-  const current = runId ? await workbench.get(actor, runId) : undefined
+
+  status('Looking for the ' + role + ' in your library…')
+  const checkpoint = runId ? await services?.workbench.get(actor, runId) : undefined
+  const current = role === 'protocol' ? checkpoint : undefined
   const inventory = await ctx.sourceReads.view({ userId: actor })
   const docs = [...inventory.entries.values()].filter(
     (d) => d.kind === 'vendor-pdf' && inventory.ids.has(d.recordId),
   )
   const selected = answer && question?.options?.find((o) => o.label === answer.value || o.id === answer.value)
   if (answer && !selected) throw new Error('Choose a document from the offered sources.')
+  const workspace = ctx.scientificWorkspace
+  const sections =
+    query && !selected && !held
+      ? await workspace?.associations.matchingSections(actor, role, inventory.ids, (name) =>
+          titleKey(name, role).includes(query),
+        )
+      : undefined
+  // Documents linked before discovery indexing can still supply a named section.
+  if (
+    sections &&
+    query &&
+    checkpoint?.sourceId &&
+    inventory.ids.has(checkpoint.sourceId) &&
+    !sections.has(checkpoint.sourceId)
+  ) {
+    const doc = await ctx.store.get(checkpoint.sourceId)
+    if (doc && token(doc) && (await ctx.authorizationService.canAccess(actor, 'read', doc))) {
+      const pages = object(doc.payload).extractedText
+      if (
+        Array.isArray(pages) &&
+        workspace?.associations
+          .outline(actor, checkpoint.sourceId, token(doc)!, pages)
+          [role].some((row) => titleKey(row.section, role).includes(query))
+      )
+        sections.add(checkpoint.sourceId)
+    }
+  }
   const matches = docs.filter((d) =>
     held
       ? d.recordId === held.sourceId
@@ -61,7 +92,10 @@ export async function resolveRunProcedure(
         ? d.recordId === selected.id
         : !query && current?.sourceId
           ? d.recordId === current.sourceId
-          : !query || compact(d.recordId) === query || titleKey(d.title ?? '').includes(query),
+          : !query ||
+            compact(d.recordId) === query ||
+            titleKey(d.title ?? '', role).includes(query) ||
+            sections?.has(d.recordId),
   )
   const note = (text: string): AgentResult => ({ success: true, notes: [text] })
   if (!matches.length)
@@ -69,13 +103,13 @@ export async function resolveRunProcedure(
       'I could not match a readable saved document. Use the document filename or check the library upload.',
     )
   if (matches.length > 24) {
-    const message = 'Which saved protocol should I use? Enter its filename or a distinctive part of its title.'
+    const message = 'Which saved document should I use? Enter its filename or a distinctive part of its title.'
     return {
       success: true,
       clarificationNeeded: message,
       clarificationRequests: [
         {
-          id: 'procedure-title-' + turn.messageId,
+          id: prefix(role) + '-title-' + turn.messageId,
           kind: 'general',
           origin: 'harness',
           menuProvider: 'choice',
@@ -86,13 +120,13 @@ export async function resolveRunProcedure(
     }
   }
   if (matches.length > 1) {
-    const message = 'Which saved document should supply the procedure for this run?'
+    const message = 'Which saved document should supply the ' + role + ' for this run?'
     return {
       success: true,
       clarificationNeeded: message,
       clarificationRequests: [
         {
-          id: 'procedure-source-' + turn.messageId,
+          id: prefix(role) + '-source-' + turn.messageId,
           kind: 'general',
           origin: 'harness',
           menuProvider: 'choice',
@@ -113,6 +147,18 @@ export async function resolveRunProcedure(
   if (!turn.sources.some((s) => s.recordId === sourceId))
     turn.sources.push({ recordId: sourceId, revision: sourceToken })
   if (!runId) return { success: true, procedureSource: { sourceId, sourceToken, title } }
+  const workingLink = { role, runId, sourceId, sourceToken }
+  signal.throwIfAborted()
+  if (role !== 'protocol') {
+    if (!workspace) throw new Error('Personal workspace unavailable.')
+    await workspace.associations.link(actor, runId, workingLink)
+    return {
+      ...note(title + ' · Linked as a provisional ' + role + ' in this run. No records were created.'),
+      workingLink,
+    }
+  }
+  if (!services) return
+  const { workbench, engine } = services
   if (current && (current.sourceId !== sourceId || current.status !== 'ready'))
     return note(
       'This run already has another source or an unfinished intake. I left it intact. Review it in the Protocol pane before switching to ' +
@@ -136,46 +182,18 @@ export async function resolveRunProcedure(
     const checkpoint = await ctx.store.get(saved.recordId)
     if (checkpoint) await ctx.authorizationService.ensureOwnerPolicy(checkpoint, actor)
   }
-  const reply = (text: string): AgentResult => ({
-    ...note(title + ' · ' + text),
-    procedureDraft: { runId, sourceId, sourceToken },
-  })
-  let view = await engine.get(actor, runId)
+  const view = await engine.get(actor, runId)
   if (view.source.id !== sourceId || view.sourceToken !== sourceToken || view.stale)
-    return reply('The source or draft changed. Review it before continuing.')
-  if (!view.source.pages.some((page) => page.text?.trim()))
-    return reply('The saved document has no readable text yet. Check its extraction in the library.')
-  const advance = async (operation: 'extract' | 'draft') => {
-    signal.throwIfAborted()
-    status(
-      operation === 'extract' ? 'Reading the procedure and checking source passages…' : 'Preparing the run draft…',
-    )
-    view = await engine.run(actor, runId, { operation, sourceId, sourceToken, expectedToken: view.token })
-    if (view.source.id !== sourceId || view.sourceToken !== sourceToken || view.stale)
-      throw new Error('Source changed')
-  }
-  try {
-    if (!view.candidate) await advance('extract')
-    if (!view.complete)
-      return reply(
-        'Choose the applicable conditions in the Protocol pane to finish the draft. Nothing has been attached.',
-      )
-    if (!view.preview) await advance('draft')
-  } catch {
-    signal.throwIfAborted()
-    return reply(
-      'I linked the saved source, but could not finish the draft. The Protocol pane has the source and retry controls. No run events changed.',
-    )
-  }
-  if (!view.preview) return reply('The source needs further review in the Protocol pane.')
-  const review = await acceptance.get()
-  if (review.attached) return reply('The reviewed procedure is already attached to this run.')
-  if (review.status === 'accepted') return reply('The saved procedure is ready to attach from the Protocol pane.')
-  return reply(
-    'Review the ' +
-      view.preview.draft.steps.length +
-      ' draft steps in the Protocol pane. Nothing has been published, attached or executed.',
-  )
+    return note('The source or draft changed. Review it before continuing.')
+  signal.throwIfAborted()
+  await workspace?.associations.link(actor, runId, workingLink)
+  const review = view.preview ? await acceptance.get() : undefined
+  const message = review?.attached
+    ? 'The reviewed procedure is already attached.'
+    : !view.source.pages.some((page) => page.text?.trim())
+      ? 'No readable text yet. Check extraction in the library.'
+      : 'Provisional source linked. Review the steps in the Protocol pane. No run events changed.'
+  return { ...note(title + ' · ' + message), workingLink, procedureDraft: { runId, sourceId, sourceToken } }
 }
 
 // The draft is evidence for discussion, never a replacement for the immutable

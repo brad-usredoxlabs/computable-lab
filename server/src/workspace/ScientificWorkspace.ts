@@ -1,3 +1,4 @@
+import { WorkingAssociations } from './WorkingAssociations.js'
 import { canInspectPrompts } from '../ai/inferenceDiagnostics.js'
 import type Database from 'better-sqlite3'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -49,6 +50,7 @@ export function scanChunk(doc: SourceDocument, scan: Scan, selected: string[]) {
   } else scan.offset = end
 }
 export class ScientificWorkspace {
+  readonly associations: WorkingAssociations
   readonly jobs: Jobs
   constructor(
     private db: Database.Database,
@@ -56,6 +58,7 @@ export class ScientificWorkspace {
     private extractor?: Extraction,
     idleMs = 15000,
   ) {
+    this.associations = new WorkingAssociations(db, ctx)
     this.jobs = new Jobs(
       db,
       {
@@ -86,6 +89,8 @@ export class ScientificWorkspace {
               }
             }
             await this.document(job)
+            if (selected.some((s: string) => s === 'protocol' || s === 'formulation'))
+              this.associations.index(job.actor, job.source, job.revision, doc.pages)
             const protocol =
               selected.includes('protocol') &&
               (manual || scan.findings.some((f) => f.category === 'protocol') || patterns[0]!.test(doc.title))
@@ -277,6 +282,23 @@ export class ScientificWorkspace {
     }
   }
   routes(app: FastifyInstance, user: (request: FastifyRequest) => Promise<string>) {
+    app.get<{ Params: { run: string } }>('/workspace/links/:run', async (req, res) => {
+      res.header('Cache-Control', 'no-store')
+      return this.associations.read(await user(req), req.params.run)
+    })
+    app.post<{ Params: { run: string }; Body: Parameters<WorkingAssociations['remove']>[2] }>(
+      '/workspace/links/:run/remove',
+      async (req) => {
+        const actor = await user(req)
+        if (
+          !req.body ||
+          ![req.body.sourceId, req.body.sourceToken, req.body.role].every((v) => typeof v === 'string')
+        )
+          throw conflict('Missing link')
+        this.associations.remove(actor, req.params.run, req.body)
+        return { ok: true }
+      },
+    )
     app.get('/workspace/unread', async (req, res) => {
       res.header('Cache-Control', 'no-store')
       return { count: this.unread(await user(req)) }

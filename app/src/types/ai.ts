@@ -657,6 +657,7 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  workingLink?: {role:'protocol'|'formulation';runId:string;sourceId:string;sourceToken:string}
   procedureDraft?: {runId:string; sourceId:string; sourceToken:string}
   /** Diagnostic evidence only. Never a compiled proposal. */
   derivations?: Array<{path:string; rule:string; input:string; value:number}>

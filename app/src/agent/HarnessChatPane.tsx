@@ -246,7 +246,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       && !turn.delivery?.result.clarificationRequests?.some(q => q.inspectionChoice))
     : undefined
   const openTab = useOptionalOpenTabs()?.openTab
-  const procedure = layoutTurn && layoutTurn === settledTurn ? layoutTurn.delivery?.result.procedureDraft : undefined
+  const procedure = layoutTurn && layoutTurn === settledTurn ? layoutTurn.delivery?.result.workingLink ?? layoutTurn.delivery?.result.procedureDraft : undefined
   const deck = useConversationDeck(task?.view?.state.binding.scope)
   const mixture = layoutTurn && deck?.review.messageId === layoutTurn.messageId ? deck?.mixture : undefined
   const design = layoutTurn?.delivery?.result.cllDesign
@@ -467,7 +467,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
                 if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
                 const { runId } = procedure
                 openTab?.({ id: 'run:' + runId, kind: 'run', runId, title: runId }, true)
-              }}>Review procedure in run</Link>
+              }}>Review source in run</Link>
             </p>}
           {task?.view?.projection.creationRequests?.map(request=><p key={request.creationIndex} className="chat-log-msg"><button type="button" disabled={task.loading||chat.isStreaming} onClick={()=>void task.launchCreation(request.adapterId,request.creationIndex).catch(()=>{})}>Review {request.name}</button></p>)}
           {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}

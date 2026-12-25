@@ -1,3 +1,4 @@
+import { ProcedureList, type Evidence } from '../../../run/ProcedureList'
 import {LocalMethodSummary} from '../../../shared/protocol/LocalMethodSummary'
 /**
  * ProtocolNavPanel — the left navigation rail of the three-pane agent harness.
@@ -25,6 +26,7 @@ import './AttachProtocolPanel.css'
 import './ProtocolNavPanel.css'
 
 export interface ProtocolNavPanelProps {
+  evidence?:Evidence
   /** Surface label to lead the rail (e.g. the run title). */
   title?: string
   /** The run this rail belongs to — needed to attach a protocol when none is. */
@@ -41,7 +43,7 @@ interface StepTip {
   y: number
 }
 
-export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProps) {
+export function ProtocolNavPanel({ title, runId, studyId, evidence }: ProtocolNavPanelProps) {
   const navigate = useNavigate()
   const sel = useProtocolSelection()
   const steps = sel?.steps ?? []
@@ -317,8 +319,25 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
         open={equipmentOpen}
         onToggle={() => setEquipmentOpen((o) => !o)}
       />
-      <ol className="protocol-nav__list" data-testid="protocol-nav-list">
-        {steps.map((step) => {
+      <details className="protocol-readiness">
+        <summary>Readiness</summary>
+        {steps.map(step=>{
+          const realization=sel?.inspection?.steps.find(row=>row.stepId===step.stepId)
+          const documentationOnly=step.realizationMode==='documentation-only'
+          const stepStatus = documentationOnly ? 'Documentation-only' : step.bound ? 'Executable (bound)' : 'Executable (unbound)'
+          return <div key={step.stepId}>{step.ordinal}. {step.label}
+
+                <span
+                  className={`protocol-nav__step-status protocol-nav__step-status--${documentationOnly ? 'doc' : step.bound ? 'bound' : 'unbound'}`}
+                  data-testid={`protocol-nav-status-${step.stepId}`}
+                >
+                  {stepStatus}
+                </span>
+                {realization&&<small className="protocol-nav__readiness">{realization.status.replace(/-/g,' ')}</small>}
+          </div>
+        })}
+      </details>
+      <ProcedureList attached steps={steps} evidence={evidence} focused={focusedStep?.stepId} render={(step) => {
           const focused = focusedStep?.stepId === step.stepId
           const realization=sel?.inspection?.steps.find(row=>row.stepId===step.stepId)
           const hasRealization = realization?realization.status==='reviewed':Boolean(stepGraphs[step.stepId])
@@ -327,9 +346,10 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
           // record (declared realizationMode + pinned subGraphRef). Never inferred
           // from inspection status — that stays the separate readiness chip.
           const documentationOnly = step.realizationMode === 'documentation-only'
-          const stepStatus = documentationOnly ? 'Documentation-only' : step.bound ? 'Executable (bound)' : 'Executable (unbound)'
+          const source = evidence?.[step.stepId]
+          const tip = source ? 'Page '+source.page+' · '+source.quote : step.description?.trim()
           return (
-            <li key={step.stepId} className={focused ? 'protocol-nav__item protocol-nav__item--active' : 'protocol-nav__item'}>
+            <>
               <button
                 type="button"
                 className="protocol-nav__step"
@@ -338,12 +358,12 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
                 aria-pressed={focused}
                 aria-describedby="protocol-nav-tooltip"
                 onMouseEnter={(e) => {
-                  const desc = step.description?.trim()
+                  const desc = tip
                   if (desc) showTip(e.currentTarget, desc)
                 }}
                 onMouseLeave={hideTip}
                 onFocus={(e) => {
-                  const desc = step.description?.trim()
+                  const desc = tip
                   if (desc) showTip(e.currentTarget, desc)
                 }}
                 onBlur={hideTip}
@@ -352,16 +372,10 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
               >
                 <span className="protocol-nav__ordinal">{step.ordinal}</span>
                 <span className="protocol-nav__label">{step.label}</span>
-                <span
-                  className={`protocol-nav__step-status protocol-nav__step-status--${documentationOnly ? 'doc' : step.bound ? 'bound' : 'unbound'}`}
-                  data-testid={`protocol-nav-status-${step.stepId}`}
-                >
-                  {stepStatus}
-                </span>
-                {realization&&<small className="protocol-nav__readiness">{realization.status.replace(/-/g,' ')}</small>}
                 {hasRealization ? <span className="protocol-nav__realized" title="Has a committed realization">✓</span> : null}
                 {!visible ? <span className="protocol-nav__hidden" title="Hidden from deck">⊘</span> : null}
               </button>
+
               {sel?.protocol && !sel.protocol.revisionRef ? (
                 <div className="protocol-nav__actions">
                 {!documentationOnly && !step.bound ? (
@@ -401,10 +415,9 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
                 </button>
                 </div>
               ) : null}
-            </li>
+            </>
           )
-        })}
-      </ol>
+        }} />
       {editingStep && sel?.protocol ? (
         <ProtocolStepEditModal protocolId={sel.protocol.recordId} step={editingStep.step} mode={editingStep.mode}
           onClose={() => setEditingStep(null)}

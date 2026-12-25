@@ -3546,6 +3546,13 @@ export const apiClient = {
   async getNativeDraft(draftId:string):Promise<{status:string;input:{adapter:string;intent:Record<string,unknown>};compiled:NativeDraftCompileResponse;accepted?:NativeDraftAcceptResponse}>{return request(`/drafts/${encodeURIComponent(draftId)}`)},
   async rejectNativeDraft(identity:{draftId:string;revision:number;reviewHash:string}):Promise<{rejected:boolean;agentTaskView?:import('../../types/agentTask').AgentTaskView}>{return request('/drafts/reject',{method:'POST',body:JSON.stringify(identity)})},
 
+  async workingLinks(runId:string):Promise<Array<{role:'protocol'|'formulation';sourceId:string;sourceToken:string;title:string;stale:boolean;pending:boolean;limited:boolean;rows:Array<{stepId:string;label:string;page:number;quote:string;section:string}>}>>{
+    return request('/workspace/links/'+encodeURIComponent(runId))
+  },
+  async removeWorkingLink(runId:string,link:{role:string;sourceId:string;sourceToken:string}){
+    const {role,sourceId,sourceToken}=link
+    return request('/workspace/links/'+encodeURIComponent(runId)+'/remove',{method:'POST',body:JSON.stringify({role,sourceId,sourceToken})})
+  },
   async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)
   },

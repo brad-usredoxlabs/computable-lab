@@ -18,7 +18,7 @@ const definition = z.strictObject({
   permission: text,
   presentation: text,
   guidance: text,
-  requires: z.enum(['library','procedure','inspection','project', 'preview', 'intent', 'components', 'notes']),
+  requires: z.enum(['library','procedure','formulation','inspection','project', 'preview', 'intent', 'components', 'notes']),
   goals: z.array(text.refine(isIntendedUse)).min(1).optional(),
   secondary: z.boolean().optional(),
   intent: text.optional(),
@@ -70,6 +70,7 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
         case 'library':
           return capabilities ? capabilities.library==='ready' : !!project?.projectId;
         case 'inspection':
+        case 'formulation':
         case 'procedure':
           return !!capabilities && capabilities[entry.requires]!=='unavailable';
         case 'project':
@@ -85,9 +86,9 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
       }
     })
     .map(entry => ({...entry, owner:'conversation',version:hash(entry),prerequisites:entry.requires,
-      ...(entry.requires==='procedure' && capabilities?.procedure==='needs-run' ? {guidance:'Find the saved document first. Ask which readable run should receive it.'}:{}),
+      ...((entry.requires==='procedure'||entry.requires==='formulation') && capabilities?.[entry.requires]==='needs-run' ? {guidance:'Find the saved document first. Ask which readable run should receive it.'}:{}),
       ...(entry.requires==='inspection' && capabilities?.inspection==='needs-plate' ? {guidance:'Ask which plate or draft to inspect. Do not infer well contents.'}:{}),
-      effects:entry.requires==='procedure'?'Prepares a source draft for native review':entry.intent?'Proposal subject to compiler and controller review':'Read-only discovery'}));
+      effects:(entry.requires==='procedure'||entry.requires==='formulation')?'Links a provisional source for review':entry.intent?'Proposal subject to compiler and controller review':'Read-only discovery'}));
 
   // Read the installed contracts at most once per turn. Never cache an
   // actor's effective menu or infer readiness from installation.

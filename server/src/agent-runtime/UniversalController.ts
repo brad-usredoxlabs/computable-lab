@@ -1,3 +1,4 @@
+import { roleNames, prefix } from '../workspace/associationRoles.js'
 import type { AppContext } from '../server.js'
 import type { AgentResult, EditorContext } from '../ai/types.js'
 import type { ChatTurn } from './types.js'
@@ -5,8 +6,8 @@ import { projectUse } from './ScientificIntent.js'
 import { deckInspection } from './editorInspection.js'
 import { object, token } from '../revisions/RecordRevisionService.js'
 import { retrievalAdmission } from '../retrieval/SourceRollout.js'
-import { procedureQuery } from '../ai/procedureQuery.js'
-import { resolveRunProcedure } from '../ingestion/resolveRunProcedure.js'
+import { associationQuery } from '../ai/procedureQuery.js'
+import { resolveRunAssociation } from '../ingestion/resolveRunProcedure.js'
 
 // Normalize observations before ChatTaskService authorizes and pins the records.
 // The same input is then used for tool dispatch, model context and warm replay.
@@ -49,6 +50,12 @@ export function controllerWorkspace(
       retrievalAdmission(services, { transport: 'native', component, componentVersion: '1.0.0' }).indexEnabled
         ? 'ready'
         : 'unavailable',
+    formulation:
+      reviewing || !services.scientificWorkspace || !services.sourceReads
+        ? 'unavailable'
+        : run
+          ? 'ready'
+          : 'needs-run',
     procedure:
       reviewing || !services.protocolAuthoring || !services.sourceReads
         ? 'unavailable'
@@ -78,23 +85,26 @@ export function libraryComponent(projectId?: string, scope?: string) {
 
 export function prefetchLibrary(prompt: string, component: ReturnType<typeof libraryComponent>) {
   return (
-    procedureQuery(prompt) === undefined &&
+    associationQuery(prompt) === undefined &&
     (component !== 'universal-chat' || /\b(?:library|corpus|documents?|pdfs?|uploaded files?)\b/i.test(prompt))
   )
 }
 
-const questions = ['procedure-source-', 'procedure-title-', 'procedure-run-']
-export function pendingProcedure(turn?: ChatTurn) {
+const questions = roleNames.flatMap((role) =>
+  ['source', 'title', 'run'].map((key) => prefix(role) + '-' + key + '-'),
+)
+export function pendingAssociation(turn?: ChatTurn) {
   return turn?.delivery?.result.clarificationRequests?.find((q) =>
     questions.some((prefix) => q.id === prefix + turn.messageId),
   )
 }
 
-function procedureRequested(prompt: string, turn: ChatTurn, previous?: ChatTurn) {
-  const question = pendingProcedure(previous)
-  return turn.answers?.length
-    ? !!question && turn.answers.some((a) => a.requestId === question.id)
-    : procedureQuery(prompt) !== undefined
+function associationRequested(prompt: string, turn: ChatTurn, previous?: ChatTurn) {
+  const question = pendingAssociation(previous)
+  if (!turn.answers?.length) return associationQuery(prompt)?.role
+  if (question && turn.answers.some((a) => a.requestId === question.id))
+    return roleNames.find((r) => question.id.startsWith(prefix(r) + '-'))
+  return undefined
 }
 
 // Explicit decisions and native reviews own their turns. Only a new command or
@@ -107,12 +117,12 @@ export function controllerRoute(
   heldDecision: boolean,
 ) {
   if (workspace.reviewing || heldDecision) return 'resume'
-  if (workspace.capabilities.procedure !== 'unavailable' && procedureRequested(prompt, turn, previous))
-    return 'procedure'
+  const role = associationRequested(prompt, turn, previous)
+  if (role && workspace.capabilities[prefix(role)] !== 'unavailable') return 'association'
   return 'model'
 }
 
-export async function prepareProcedure(
+export async function prepareAssociation(
   ctx: AppContext,
   actor: string,
   workspace: ControllerWorkspace,
@@ -123,8 +133,10 @@ export async function prepareProcedure(
   status: (s: string) => void,
 ): Promise<AgentResult | undefined> {
   const held = previous?.delivery?.result.procedureSource
-  const question = pendingProcedure(previous)
+  const question = pendingAssociation(previous)
   const answer = question && turn.answers?.find((a) => a.requestId === question.id)
+  const role = associationRequested(prompt, turn, previous)
+  if (!role) return
   let runId = workspace.runId
   let source: typeof held
   if (answer && held) {
@@ -134,7 +146,7 @@ export async function prepareProcedure(
     runId = option.id
     source = held
   }
-  const result = await resolveRunProcedure(
+  const result = await resolveRunAssociation(
     ctx,
     actor,
     runId,
@@ -145,6 +157,7 @@ export async function prepareProcedure(
     status,
     source,
     workspace.projectId,
+    role,
   )
   if (!result?.procedureSource) return result
   const options = []
@@ -169,7 +182,7 @@ export async function prepareProcedure(
     clarificationNeeded: message,
     clarificationRequests: [
       {
-        id: 'procedure-run-' + turn.messageId,
+        id: prefix(role) + '-run-' + turn.messageId,
         kind: 'general',
         origin: 'harness',
         entityType: 'run',

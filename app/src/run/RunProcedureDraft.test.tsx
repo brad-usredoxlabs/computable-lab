@@ -77,7 +77,7 @@ it('restores a linked document, asks about branches and uses the fresh revision 
     </MemoryRouter>,
   )
   expect(await screen.findByText('Which method?')).toBeInTheDocument()
-  await waitFor(()=>expect(m.open).toHaveBeenCalledWith('protocol'))
+  await waitFor(() => expect(m.open).toHaveBeenCalledWith('protocol'))
   expect(m.updateProtocolAuthoring).not.toHaveBeenCalled()
   expect(screen.getByText('Full original text')).toBeInTheDocument()
   fireEvent.click(screen.getByText('Method A'))
@@ -95,7 +95,7 @@ it('restores a linked document, asks about branches and uses the fresh revision 
     sourceToken: 'version',
     expectedToken: 'two',
   })
-  expect(screen.getByText('Review controls')).toBeInTheDocument()
+  expect(screen.queryByText('Review controls')).toBeNull()
   expect(screen.getByRole('link')).toHaveAttribute('href', '/runs/run/protocol?stage=draft')
 })
 it('does not offer save or branch selection for stale evidence', async () => {
@@ -109,4 +109,29 @@ it('does not offer save or branch selection for stale evidence', async () => {
   expect(await screen.findByText(/Source changed/)).toBeInTheDocument()
   expect(screen.queryByText('Review controls')).toBeNull()
   expect(screen.queryByText('Method A')).toBeNull()
+})
+
+it('shows source steps and separate sections immediately without an authoring request', async () => {
+  m.getProtocolSource.mockResolvedValue({ workbench: { status: 'ready' } })
+  m.getProtocolAuthoring.mockResolvedValue({
+    ...view,
+    questions: [],
+    candidate: null,
+    source: {
+      ...view.source,
+      pages: [{ pageNumber: 4, text: '## Main\n1. Begin\n2. Finish\n## Appendix\n1. Verify' }],
+    },
+  })
+  render(
+    <MemoryRouter>
+      <TestPanel />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Begin')).toBeVisible()
+  expect(screen.getByText('Verify')).not.toBeVisible()
+  fireEvent.click(screen.getByText('Appendix (1)'))
+  expect(screen.getByText('Verify')).toBeVisible()
+  fireEvent.click(screen.getAllByText('Source · p. 4')[0]!)
+  expect(screen.getByText('1. Begin')).toBeVisible()
+  expect(m.updateProtocolAuthoring).not.toHaveBeenCalled()
 })

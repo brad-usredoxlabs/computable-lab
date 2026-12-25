@@ -1,4 +1,4 @@
-import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareProcedure, pendingProcedure,
+import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareAssociation, pendingAssociation,
         libraryComponent, prefetchLibrary} from './UniversalController.js';
 import {runProcedureContext} from '../ingestion/resolveRunProcedure.js';
 import {closingQuestions} from '../ai/closingQuestions.js';
@@ -287,13 +287,13 @@ export class ChatTaskService {
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     const procedure=route==='procedure' &&
-       await prepareProcedure(this.ctx,actor,workspace,prompt,currentTurn,previous,signal,
+     const association=route==='association' &&
+       await prepareAssociation(this.ctx,actor,workspace,prompt,currentTurn,previous,signal,
          message=>emit({type:'status',message}));
-     if(procedure){
+     if(association){
        delete capture.model;
-       result=procedure;
-       streamedAnswer=procedure.notes?.join('\n')??'';
+       result=association;
+       streamedAnswer=association.notes?.join('\n')??'';
        if(streamedAnswer && !loop && !library && !nativeContract && !facets.facets.length)emit({type:'text_delta',delta:streamedAnswer});
      }else if(designAnswers?.length){
        const prior=taskFacts(current,currentTurn.messageId).draft?.delivery?.result.cllDesign;
@@ -420,7 +420,7 @@ export class ChatTaskService {
        const proposal = await proposalsFor(this.ctx.store).compileChat(study,actor,result.reasoningIntent.model,result.reasoningIntent.fields,read);
        result = {success:true, inquiryProposal:proposal, notes:['Review the proposed reasoning entry below. Nothing has been saved.']};
      }
-     if(library || procedure)await this.checkSources(actor,current,currentTurn);
+     if(library || association)await this.checkSources(actor,current,currentTurn);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      // Persist the durable chat-objective plan BEFORE any navigation. The plan
@@ -477,7 +477,7 @@ export class ChatTaskService {
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
-     if(followup&&currentTurn.mode==='preview'&&!result.procedureDraft&&!result.cllDesign&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
+     if(followup&&currentTurn.mode==='preview'&&!result.workingLink&&!result.procedureDraft&&!result.cllDesign&&!result.requirementsReview&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
      const reviewPolicy=effectivePolicy.nativeReview,proposal=reviewPolicy?object(result)[reviewPolicy.proposalField]:undefined;
      if(nativeContract&&result.success){
       await this.checkSources(actor,current,currentTurn);
@@ -574,8 +574,8 @@ export class ChatTaskService {
    }
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
    // A source decision or a prepared procedure already owns its continuation.
-   const procedureResult=currentTurn.delivery?.result.procedureDraft || pendingProcedure(currentTurn);
-   if(!procedureResult&&!currentTurn.delivery?.result.cllDesign&&!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
+   const associationResult=currentTurn.delivery?.result.workingLink || currentTurn.delivery?.result.procedureDraft || pendingAssociation(currentTurn);
+   if(!associationResult&&!currentTurn.delivery?.result.cllDesign&&!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);
    emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -670,6 +670,8 @@ export class ChatTaskService {
       try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
      }
      if (!interaction && context.runId && effectiveContext.protocolLibrary && !effectiveContext.protocolLibrary.unavailable) {
+       const links=await this.ctx.scientificWorkspace?.associations.read(actor,context.runId).catch(()=>undefined)
+       if(links?.length)Object.assign(effectiveContext.protocolLibrary,{workingSources:links.map(link=>({...link,rows:link.rows.slice(0,40).map(r=>({page:r.page,section:r.section.slice(0,120),quote:r.quote.slice(0,240)}))}))})
        const draft=await runProcedureContext(this.ctx,actor,context.runId).catch(()=>undefined);
        if(draft) effectiveContext.protocolLibrary.provisionalProcedure=draft;
      }

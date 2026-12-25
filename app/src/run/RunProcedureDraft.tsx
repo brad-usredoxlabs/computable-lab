@@ -1,8 +1,8 @@
-import { procedureQuery } from '../../../server/src/ai/procedureQuery'
+import { sourceOutline } from '../../../server/src/workspace/sourceOutline'
+import { ProcedureList, type Evidence } from './ProcedureList'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAgentTask } from '../agent/AgentTaskProvider'
-import { ProtocolAcceptancePanel } from '../ingestion/ProtocolAcceptancePanel'
 import { apiClient } from '../shared/api/client'
 import { usePlateTools } from '../shared/shell/PlateWorkspace'
 import type { ProtocolAuthoringView } from '../types/protocolWorkbench'
@@ -14,13 +14,10 @@ export function useRunProcedure(runId?: string) {
   const active = task?.tasks.find((t) => t.taskId === task.activeTaskId)
   const turn = active?.turns?.at(-1) ?? active?.chatTurn
   const delivery = turn?.delivery
-  const request = delivery?.result.procedureDraft
-  const pending =
-    !!runId &&
-    task?.binding.scope === runId &&
-    turn?.phase === 'compiling' &&
-    (procedureQuery(active?.prompt ?? '') !== undefined ||
-      !!turn.answers?.some((a) => /^procedure-(source|title)-/.test(a.requestId)))
+  const request = delivery?.result.workingLink ?? delivery?.result.procedureDraft
+  const [links, setLinks] = useState<Awaited<ReturnType<typeof apiClient.workingLinks>>>([])
+  const linked = links.find((link) => link.role === 'protocol')
+  const formulation = links.find((link) => link.role === 'formulation')
   const [view, setView] = useState<ProtocolAuthoringView>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,6 +26,7 @@ export function useRunProcedure(runId?: string) {
   const opened = useRef<string | undefined>(undefined)
   const serial = useRef(0)
   useEffect(() => {
+    setLinks([])
     setView(undefined)
     setError('')
     setBusy(false)
@@ -36,14 +34,24 @@ export function useRunProcedure(runId?: string) {
   }, [runId])
   useEffect(() => {
     if (!runId || !apiClient.getProtocolSource) return
+
     let timer: ReturnType<typeof setTimeout>
     const generation = ++serial.current
     async function read(id: string) {
       try {
+        const loaded = apiClient.workingLinks ? await apiClient.workingLinks(id) : []
+        if (generation !== serial.current) return
+        setLinks(loaded)
+        if (loaded.some((link) => link.pending)) timer = setTimeout(() => void read(id), 5000)
         const { workbench } = await apiClient.getProtocolSource(id)
         if (generation !== serial.current) return
         const next = workbench?.status === 'ready' ? await apiClient.getProtocolAuthoring(id) : undefined
         if (generation !== serial.current) return
+        if (next?.preview && apiClient.getProtocolAcceptance) {
+          const acceptance = await apiClient.getProtocolAcceptance(id).catch(() => undefined)
+          if (acceptance) next.acceptance = acceptance
+          if (generation !== serial.current) return
+        }
         setView(next)
         setError('')
       } catch (e) {
@@ -52,30 +60,31 @@ export function useRunProcedure(runId?: string) {
           setError((e as Error).message)
         }
       }
-      if (pending && generation === serial.current) timer = setTimeout(() => void read(id), 3000)
     }
     void read(runId)
     return () => {
-      serial.current++
       clearTimeout(timer)
+      serial.current++
     }
-  }, [runId, pending, request?.sourceToken, refresh])
+  }, [runId, delivery?.deliveryId, request?.sourceToken, refresh])
   useEffect(() => {
-    if (!view || !tools) return
-    const loading = pending && (!view.authoring || ['extracting', 'drafting'].includes(view.authoring.phase))
-    const done = request && request.runId === runId && request.sourceId === view.source.id
-    if ((loading || done) && opened.current !== turn?.messageId) {
+    if (!tools) return
+    const done =
+      request &&
+      request.runId === runId &&
+      (request.sourceId === view?.source.id || request.sourceId === formulation?.sourceId)
+    if (done && opened.current !== turn?.messageId) {
       opened.current = turn?.messageId
       tools.open('protocol')
     }
-  }, [pending, request, runId, tools, turn?.messageId, view])
+  }, [request, runId, tools, turn?.messageId, view, formulation])
   async function advance(choice?: Record<string, string>) {
-    if (!view || !runId || busy || pending) return
+    if (!view || !runId || busy || !choice) return
     setBusy(true)
     setError('')
     const generation = serial.current
     let next = view
-    const run = async (operation: 'choose' | 'draft' | 'extract') => {
+    const run = async (operation: 'choose' | 'draft') => {
       next = await apiClient.updateProtocolAuthoring(runId, {
         operation,
         sourceId: next.source.id,
@@ -87,8 +96,7 @@ export function useRunProcedure(runId?: string) {
       setView(next)
     }
     try {
-      if (choice) await run('choose')
-      else if (!next.candidate) await run('extract')
+      await run('choose')
       if (next.complete && !next.preview && !next.stale) await run('draft')
     } catch (e) {
       if (generation === serial.current) setError((e as Error).message)
@@ -97,13 +105,53 @@ export function useRunProcedure(runId?: string) {
     }
   }
   const changed =
-    request?.runId === runId &&
-    request &&
-    request.sourceId === view?.source.id &&
-    request.sourceToken !== view.sourceToken
+    linked && linked.sourceId === view?.source.id
+      ? linked.sourceToken !== view?.sourceToken
+      : delivery?.result.workingLink?.role !== 'formulation' &&
+        request?.runId === runId &&
+        request &&
+        request.sourceId === view?.source.id &&
+        request.sourceToken !== view.sourceToken
+  const outline = linked && linked.sourceId === view?.source.id ? linked : undefined
+  const rows = outline?.rows ?? sourceOutline(view?.source.pages ?? []).protocol
+  const normalize = (text: string) => text.trim().replace(/\s+/g, ' ')
+  const evidence: Evidence = {}
+  if (!view?.stale && !changed)
+    for (const item of view?.preview?.sourceSteps ?? []) {
+      const matches = rows.filter(
+        (row) =>
+          row.page === item.provenance.pageStart &&
+          item.sourceText.trim() &&
+          normalize(row.quote).includes(normalize(item.sourceText)),
+      )
+      evidence[item.id] = {
+        page: item.provenance.pageStart,
+        quote: item.sourceText,
+        section: matches.length === 1 ? matches[0]!.section : '',
+      }
+    }
+  const saved = view?.acceptance?.attached && view.acceptance.compiled?.result
   return {
+    rows,
+    limited: outline?.limited,
+    pending: outline?.pending,
+    formulation,
+    remove: async () => {
+      if (formulation && runId)
+        try {
+          await apiClient.removeWorkingLink(runId, formulation)
+          reload((r) => r + 1)
+        } catch (e) {
+          setError((e as Error).message)
+        }
+    },
+    evidence,
+    attached: saved && {
+      id: saved.localProtocolId ?? saved.procedureId,
+      revision: (saved.localProtocolRevisionRef ?? saved.procedureRevisionRef)?.id,
+    },
     view: changed && view ? { ...view, stale: true } : view,
-    busy: busy || pending,
+    busy: busy,
     error,
     advance,
     retry: () => reload((r) => r + 1),
@@ -123,16 +171,31 @@ export function RunProcedureDraft({ runId, state }: { runId: string; state: Retu
   return (
     <section className="run-procedure" aria-label="Procedure draft">
       <strong>{source.title}</strong>
-      <p>
-        {stale
-          ? 'Source changed — review required'
-          : preview
-            ? 'Draft for review'
-            : busy
-              ? 'Reading source…'
-              : 'Saved source'}
-      </p>
-      <details open={!preview && !open.length}>
+      <p>{stale ? 'Source changed — review required' : 'Provisional'}</p>
+      {!stale && preview && (
+        <ProcedureList
+          steps={preview.draft.steps}
+          evidence={state.evidence}
+          render={(step) => <>{step.label || step.stepId}</>}
+        />
+      )}
+      {!preview &&
+        !stale &&
+        (state.rows.length ? (
+          <ProcedureList
+            steps={state.rows}
+            evidence={Object.fromEntries(state.rows.map((row) => [row.stepId, row]))}
+            render={(row) => row.label}
+          />
+        ) : (
+          <p>
+            {state.pending
+              ? 'Preparing steps in the background…'
+              : 'No numbered steps available. Inspect the source or open the editor.'}
+          </p>
+        ))}
+      {state.limited && !preview && <p>Partial preview. Inspect the source for the remaining text.</p>}
+      <details>
         <summary>Inspect source</summary>
         {source.pages?.map((page) => (
           <div key={page.pageNumber}>
@@ -177,62 +240,37 @@ export function RunProcedureDraft({ runId, state }: { runId: string; state: Retu
             ))}
           </fieldset>
         ))}
-      {!stale && !preview && !open.length && !busy && (
-        <button onClick={() => void advance()}>{view.candidate ? 'Prepare draft' : 'Read procedure'}</button>
-      )}
-      {!preview && !stale && !!view.candidate?.steps.length && (
-        <details>
-          <summary>Extracted steps before selection</summary>
-          <ol>
-            {view.candidate.steps.map((step, i) => (
-              <li key={i}>{String((step as { sourceText?: string }).sourceText ?? '')}</li>
-            ))}
-          </ol>
-        </details>
-      )}
-      {preview && !stale && (
+      <Link to={'/runs/' + encodeURIComponent(runId) + '/protocol?stage=draft'}>Edit in Protocol Workbench</Link>
+    </section>
+  )
+}
+
+export function RunFormulation({ state }: { state: ReturnType<typeof useRunProcedure> }) {
+  const link = state.formulation
+  if (!link) return null
+  return (
+    <section className="run-procedure" aria-label="Working formulation">
+      <strong>Formulation · {link.title}</strong>
+      {link.stale ? (
+        <p>Source changed. Select it again.</p>
+      ) : (
         <>
-          <ol>
-            {preview.draft.steps.map((step) => {
-              const original = preview.sourceSteps.find((s) => s.id === step.stepId)
-              return (
-                <li key={step.stepId}>
-                  {step.label || step.stepId}
-                  {typeof step.description === 'string' && <div>{step.description}</div>}
-                  {original && (
-                    <details>
-                      <summary>Source · page {original.provenance.pageStart}</summary>
-                      {original.sourceText}
-                    </details>
-                  )}
-                </li>
-              )
-            })}
-          </ol>
-          {!!view.sourceContext?.length && (
-            <details>
-              <summary>Unmapped source passages ({view.sourceContext.length})</summary>
-              {view.sourceContext.map((p, i) => (
-                <p key={i}>
-                  Page {p.page} · {p.text}
-                </p>
-              ))}
-            </details>
+          <p>Provisional</p>
+          {link.rows.length ? (
+            <ProcedureList
+              steps={link.rows}
+              evidence={Object.fromEntries(link.rows.map((row) => [row.stepId, row]))}
+              render={(row) => row.label}
+            />
+          ) : (
+            <p>No explicit formulation section found.</p>
           )}
-          <details>
-            <summary>Source steps and materials</summary>
-            {[...preview.sourceSteps, ...preview.materials, ...preview.equipment, ...preview.labware].map(
-              (s, i) => (
-                <p key={i}>
-                  <small>Page {s.provenance.pageStart}</small> {s.sourceText}
-                </p>
-              ),
-            )}
-          </details>
-          <ProtocolAcceptancePanel runId={runId} workbenchToken={view.token} blocked={busy || !!error} />
+          {link.limited && <p>Partial preview</p>}
         </>
       )}
-      <Link to={'/runs/' + encodeURIComponent(runId) + '/protocol?stage=draft'}>Edit in Protocol Workbench</Link>
+      <button type="button" onClick={() => void state.remove()}>
+        Remove formulation link
+      </button>
     </section>
   )
 }

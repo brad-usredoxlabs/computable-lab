@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom'
 import { useProtocolSelection } from '../event-editor/protocol/ProtocolSelectionContext'
-import { RunProcedureDraft, useRunProcedure } from './RunProcedureDraft'
+import { RunFormulation, RunProcedureDraft, useRunProcedure } from './RunProcedureDraft'
 import { usePlateTools } from '../shared/shell/PlateWorkspace'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -31,8 +32,15 @@ export function RunNavPane({ title, runId, studyId, protocolPanel, detailsPanel 
   const tools = usePlateTools()
   const draft = useRunProcedure(runId)
   const selection = useProtocolSelection()
+  const pinned = draft.attached
+  const matches =
+    pinned &&
+    pinned.revision &&
+    pinned.id === selection?.protocol?.recordId &&
+    pinned.revision === selection?.protocol?.revisionRef?.id
   const rail = protocolPanel ?? (
     <ProtocolNavPanel
+      {...(matches ? { evidence: draft.evidence } : {})}
       {...(title !== undefined ? { title } : {})}
       {...(runId !== undefined ? { runId } : {})}
       {...(studyId !== undefined ? { studyId } : {})}
@@ -59,14 +67,22 @@ export function RunNavPane({ title, runId, studyId, protocolPanel, detailsPanel 
       <div className="run-nav-pane__body">
         {tab === 'protocol' && (
           <>
-            {runId && <RunProcedureDraft runId={runId} state={draft} />}
+            {runId && !selection?.protocol && <RunProcedureDraft runId={runId} state={draft} />}
+            <RunFormulation state={draft} />
             {draft.view && !selection?.protocol && !protocolPanel ? (
               <details className="run-procedure">
                 <summary>Other protocol options</summary>
                 {rail}
               </details>
             ) : (
-              rail
+              <>
+                {rail}
+                {matches && runId && (
+                  <Link to={'/runs/' + encodeURIComponent(runId) + '/protocol?stage=draft'}>
+                    Edit in Protocol Workbench
+                  </Link>
+                )}
+              </>
             )}
           </>
         )}

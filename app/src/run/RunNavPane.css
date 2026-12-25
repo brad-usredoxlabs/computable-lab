@@ -52,3 +52,14 @@
 .run-procedure__text { white-space: pre-wrap; max-height: 42vh; overflow: auto; }
 .run-procedure button { margin: 4px; }
 .run-procedure a { display: inline-block; margin-top: 10px; color: var(--cl-accent); }
+.step-source { font-size: .85em; margin: 2px 0 6px 1.5rem; }
+.step-source summary { cursor: pointer; color: var(--cl-accent); }
+.step-source blockquote { white-space: pre-wrap; margin: .4rem 0; padding: .5rem; border-left: 2px solid currentColor; }
+.step-source:not([open]):is(:hover, :focus-within) > blockquote { display: block; }
+.step-source:is(:hover, :focus-within)::details-content { content-visibility: visible; }
+
+.protocol-readiness { margin: 6px 0; }
+.protocol-readiness summary { cursor: pointer; }
+.protocol-readiness > div { padding: 5px; font-size: .85em; }
+.protocol-nav__item:focus-within .step-source, .protocol-nav__item:hover .step-source { color: var(--cl-accent); }
+.run-procedure li:is(:hover, :focus-within) .step-source::details-content { content-visibility: visible; }

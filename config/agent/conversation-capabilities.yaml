@@ -25,6 +25,15 @@ entries:
     permission: Source and run access, native review before attachment
     presentation: Protocol pane
     guidance: Use the saved source. Preparing a draft does not attach or execute it.
+  - id: prepare-formulation
+    title: Use a saved formulation in a run
+    terms: [use formulation, attach formulation, formulation, recipe]
+    requires: formulation
+    input: Readable saved document and target run
+    output: Provisional formulation evidence or missing choices
+    permission: Source and run access
+    presentation: Protocol pane
+    guidance: Use the source section as evidence. A working link creates no inventory or approved formulation.
   - id: inspect-well
     title: Inspect plate composition
     terms: [inspect, well, composition, well contents, concentration]
