@@ -13,6 +13,7 @@
     "dev:app": "npm run dev -w app",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w app",
     "test": "npm run test -w server && npm run test -w app",
+    "pretest:scientific-contracts": "node -e \"const fs = require('node:fs'); if (!fs.existsSync('server/schema')) fs.symlinkSync('../schema', 'server/schema', 'dir')\"",
     "test:scientific-contracts": "npm --workspace server run test:run -- src/protocol/ProtocolEventIdentity.test.ts src/protocol/ProtocolInspection.test.ts src/compiler/scientistIntent/previewRequirements.test.ts && npm --workspace app exec -- vitest run src/event-editor/right-pane/protocol/StepInvestigationPanel.test.tsx",
     "test:conversation": "node app/scripts/check-conversation.mjs",
     "test:app": "npm run test -w app",

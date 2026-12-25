@@ -32,3 +32,11 @@ The integration API loads code and schemas at startup; its current service does
 not watch source files. Restart only that backend after a code/schema merge.
 The :5192 API watches TypeScript, but a schema-only change can still require a
 targeted restart. Verify the updated task declaration before browser testing.
+
+## Scientific acceptance checks (2026-12-25)
+
+Run `npm ci` in a fresh worktree and `npm run test:scientific-contracts` from the root. The check creates the ignored server schema link when missing. The [principles](computable-lab-principles.md#engineering-acceptance-checks) describe the evidence for each change. Include focused tests for behavior beyond this baseline.
+
+The local Pi fleet supervisor adds this command to new tasks in worktrees that declare it in the package scripts or principles. Existing task receipts retain their original verification plan. Each repair reruns the checks before independent review. Code reviewers and, for tasks with a browser URL, browser reviewers must supply evidence or explain inapplicability for all four criteria. The orchestrator evaluates the evidence. The fleet implementation lives separately in `qwen4-pi-fleet`.
+
+The GitHub workflow runs the baseline on pull requests, merge groups and main pushes. Repository rules determine whether GitHub requires a passing check to merge.
