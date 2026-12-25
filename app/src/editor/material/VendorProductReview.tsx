@@ -182,6 +182,8 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
   const missing = requiredIndex >= 0 ? mappings[requiredIndex] : undefined
   const requiredInput = useRef<HTMLInputElement>(null)
   const suggestedName = missing?.field === 'material_name' ? String(interaction?.workingValues.query ?? '').trim() : ''
+  const productName = mappings.find(row=>row.field==='product_name' && String(row.value).trim())?.value
+  const materialName = mappings.find(row=>row.field==='material_name' && String(row.value).trim())?.value
   const materialOnly=compiled?.result?.intakeKind==='material'
   const savedEntity=materialOnly?'material':'product'
   return <section className="material-acquisition vendor-product-review" aria-label="Review recovered material" data-journey-board="material-acquisition" tabIndex={-1}>
@@ -212,7 +214,9 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
       {data&&<>
         {data.requiresReview&&<p>Check the proposed fields and source warnings before saving.</p>}
         {materialOnly&&<p role="status">The material concept can be saved with the recovered facts. Vendor and catalog number are needed only to create a linked product. All scraped details and source evidence are retained.</p>}
-        <p>Missing details can be added later. Product name, molecular weight, solubility, package size, grade, storage, and ontology links are optional.</p>
+        <p>The material name identifies the reagent in your lab. The vendor product name identifies the specific catalog item.</p>
+        {productName && <p>Vendor product: <strong>{productName}</strong></p>}
+        {materialName && <p>Lab material: <strong>{materialName}</strong></p>}
         {policy&&<ProductFieldChoices data={data} policy={policy} mappings={mappings} onChange={edit} disabled={!!busy}/>}
         <section aria-label="Extraction details"><h3>Sources and extraction details</h3>
           {data.sources.map(source=><details key={`${source.id}:${source.documentKind}`}><summary>{source.title}</summary><p>{source.documentKind.replace(/_/g,' ')} · {source.mediaType} · {source.pages.length} page(s)</p>
@@ -242,7 +246,7 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     </div>
     <footer className="material-acquisition__actions" aria-label="Product confirmation">
       {missing?.field ? <>
-        <p role="status">{policy?.fields[missing.field]?.label} is required.</p>
+        <p role="status">{missing.field==='material_name' ? 'Enter a lab material name. The vendor product name stays separate.' : policy?.fields[missing.field]?.label+' is required.'}</p>
         {suggestedName && <button type="button" disabled={!!busy} onClick={()=>edit(mappings.map(row=>row===missing?{...row,value:suggestedName}:row))}>Use “{suggestedName}”</button>}
         <button type="button" disabled={!!busy} onClick={()=>requiredInput.current?.focus()}>Enter {policy?.fields[missing.field]?.label}</button>
       </> : <><p role="status">{blocking ?? (data?'Review the mappings and ontology links before saving.':'Download source documents and propose fields for review.')}</p>

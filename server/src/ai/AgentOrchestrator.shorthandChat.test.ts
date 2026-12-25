@@ -1720,3 +1720,39 @@ it.each([undefined, 2000, 'resume'])('carries a pinned step volume into material
     expect(result.clarificationRequests?.map(q=>q.query)).not.toContain('volumeul')
   } finally {spy.mockRestore()}
 })
+
+it('keeps the vendor ref and local name across return to a single-address placement',async()=>{
+  const {holdShorthandIntent}=await import('./shorthandChat.js')
+  const {deriveContextCacheKey}=await import('./systemPrompt.js')
+  const context:AgentRequest['context']={...RUN_CHAT_REQUEST.context,
+    labwares:[{...RUN_CHAT_REQUEST.context.labwares[0]!,addressing:{type:'single'},wellIds:['1']}],
+    materialReturn:{materialId:'MAT-test-material-1',materialRevision:'m',productId:'VPR-blue',productRevision:'p',
+      checkpoint:{checkpointId:'c',endpoint:'event-editor',threadId:'thread'}}}
+  const yaml=JSON.stringify({intentId:'returned',actions:[{action:'add_material',labware:'LAB-plate-1',material:'Test Reagent',volumeUl:50}],unresolved:[]})
+  const fact={label:'Test Reagent',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'add_material',argument:'material'}}
+  holdShorthandIntent(deriveContextCacheKey(RUN_CHAT_REQUEST.surface,context),{yaml,doc:parseScientistIntent(yaml),clarifications:[fact]})
+  const model=stubModel([])
+  const store={...mockStore(),get:async(id:string)=>id==='VPR-blue'?{recordId:id,payload:{kind:'vendor-product',name:'Blue 1%, tinted',material_ref:{id:'MAT-test-material-1'}}}:SEED_RECORDS.find(r=>r.recordId===id)??null}
+  const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+    {model:'test-model'},{maxTurns:1},{...orchestratorDeps(),store:store as never})
+  const result=await agent.run({...RUN_CHAT_REQUEST,context,prompt:'implement step 4',clarificationAnswers:[
+    {requestId:factRequestId(fact),label:'Blue 1%, tinted',ref:{kind:'record',type:'vendor-product',id:'VPR-blue'}}]})
+  expect(result.shorthand).toContain('material: Test Reagent')
+  expect(result.clarificationRequests??[]).toEqual([])
+  expect(result.events).toHaveLength(1)
+  expect(JSON.stringify(result.events)).toContain('VPR-blue')
+  expect(model.callCount()).toBe(0)
+})
+
+it('does not invent a target for a grid, unmatched placement, or explicit selection',async()=>{
+  const {withSingleTarget}=await import('./AgentOrchestrator.js')
+  const doc=parseScientistIntent(JSON.stringify({intentId:'target',actions:[{action:'add_material',labware:'LAB-plate-1',material:'Blue'}],unresolved:[]}))
+  const single={...RUN_CHAT_REQUEST.context.labwares[0]!,addressing:{type:'single' as const},wellIds:['1']}
+  const context={...RUN_CHAT_REQUEST.context,labwares:[single]}
+  expect(withSingleTarget(doc,context).actions[0]?.targetWells).toEqual(['1'])
+  for(const row of [{...single,addressing:{type:'grid' as const}},{...single,labwareId:'other'},{...single,wellIds:['1','2']}]) {
+    expect(withSingleTarget(doc,{...context,labwares:[row]})).toBe(doc)
+  }
+  doc.actions[0]!.targetWells=['A1']
+  expect(withSingleTarget(doc,context)).toBe(doc)
+})

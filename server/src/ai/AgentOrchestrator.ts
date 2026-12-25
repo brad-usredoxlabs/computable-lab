@@ -1197,6 +1197,25 @@ export interface AgentOrchestratorDeps extends ResolveMentionDeps {
 }
 
 
+// An explicit single-address placement supplies a unique target. Never infer
+// from capacity, a one-item selection, or the number of placements on deck.
+export function withSingleTarget(doc: import('../compiler/scientistIntent/types.js').ScientistIntent, context:EditorContext) {
+  let changed=false
+  const actions=doc.actions.map(action=>{
+    if (typeof action.labware!=='string' || action.targetWells!==undefined || 'wells' in action ||
+        action.target!==undefined || action.source!==undefined || action.sourceWells!==undefined ||
+        (action.params && ('targetWells' in action.params || 'wells' in action.params)) ||
+        !defaultScientistIntentVocabulary().argContracts(action.action).some(c=>c.name==='targetWells' && c.required)) return action
+    const matches=context.labwares?.filter(item=>item.labwareId===action.labware)
+    const row=matches?.[0]
+    if (matches?.length!==1 || row?.addressing?.type!=='single' || row.wellIds?.length!==1 ||
+        typeof row.wellIds[0]!=='string' || !row.wellIds[0].trim()) return action
+    changed=true
+    return {...action,targetWells:[row.wellIds[0]]}
+  })
+  return changed ? {...doc,actions} : doc
+}
+
 /**
  * L2-NOUN-RESOLUTION-POLICY-1 A1: derive AnsweredNounAnswer[] from the fold's
  * accepted bindings. The fold's AcceptedShorthandBinding carries {label, ref}
@@ -1965,8 +1984,20 @@ export function createAgentOrchestrator(
             foldAnswers.some(answer => answer.requestId === factRequestId(fact)));
           const enriched = answeredAmount ? held.doc : withProtocolVolume(held.doc, passage);
           const sourceHold = enriched === held.doc ? held : {...held, doc:enriched, yaml:stringifyShorthandYaml(enriched)};
+          // The checkpoint already verified the returned product and its material.
+          // Keep the catalog title for display and the product ref for identity.
+          // Only the local material name belongs in the symbolic material slot.
+          const returned = context.materialReturn
+          const material = returned?.productId && deps.store ? await deps.store.get(returned.materialId) : null
+          const localName = (material?.payload as {name?:unknown}|undefined)?.name
+          const symbolicAnswers = foldAnswers.map(answer => {
+            const fact = held.clarifications.find(f=>factRequestId(f)===answer.requestId)
+            return returned?.productId && (answer.ref as {id?:string}|undefined)?.id===returned.productId &&
+              fact?.actionLocation?.argument==='material' && typeof localName==='string' && localName.trim()
+              ? {...answer,label:localName} : answer
+          })
           let folded = spliceFoldConsulted
-            ? foldAnswersIntoShorthand(sourceHold, foldAnswers)
+            ? foldAnswersIntoShorthand(sourceHold, symbolicAnswers)
             : readingAnswers.length > 0
               ? { yaml: held.yaml, doc: structuredClone(held.doc), answeredSlots: [] as AnsweredSlot[], bindings: [] as AcceptedShorthandBinding[] }
               : null;
@@ -1989,6 +2020,8 @@ export function createAgentOrchestrator(
             // the same proposal reuses the first card's binding) and ride
             // this recompile AND the next turn's compile. Recorded here —
             // the answer fold is where a binding becomes ACCEPTED.
+            const targeted = withSingleTarget(folded.doc,context)
+            if (targeted!==folded.doc) folded={...folded,doc:targeted,yaml:stringifyShorthandYaml(targeted)}
             const foldBindings = [...shorthandReuseBindings, ...folded.bindings];
             rememberAcceptedShorthandBindings(conversationKey, foldBindings);
             // L2-NOUN-RESOLUTION-POLICY-1 A1: derive AnsweredNounAnswer[] from
@@ -4156,7 +4189,7 @@ export function createAgentOrchestrator(
               // pin is touched.
               // Check submitted fields before demotion so contradictions cannot disappear.
               const grounded = groundEquipment(context, shorthandDoc);
-              const described = describeProtocolRoles(context, grounded?.doc ?? shorthandDoc);
+              const described = withSingleTarget(describeProtocolRoles(context, grounded?.doc ?? shorthandDoc),context);
               const rolesChanged = described !== shorthandDoc;
               shorthandDoc = described;
               const coverage=reconcileProposal(shorthandDoc,inputs,answers);

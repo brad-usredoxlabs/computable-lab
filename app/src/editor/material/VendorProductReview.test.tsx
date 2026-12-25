@@ -292,6 +292,7 @@ it('takes the reviewer straight to a missing required field instead of recheckin
  render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/>)
  fireEvent.click(await screen.findByRole('button',{name:'Enter Material name'}))
  const input = screen.getByRole('textbox',{name:'Material name'})
+ expect(screen.getByText(/The vendor product name stays separate/)).toBeTruthy()
  expect(input).toHaveFocus()
  expect(screen.queryByText('Recheck review')).toBeNull()
  fireEvent.change(input,{target:{value:'Reviewed name'}})
