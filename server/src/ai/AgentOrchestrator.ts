@@ -135,7 +135,7 @@ import {
 // the scientist's OWN turn never stated, so the existing declared machinery
 // (missing-required-argument sweep + assumed-value stamp) raises it
 // deterministically.
-import { requestedPassage, withProtocolVolume, describeProtocolRoles, groundEquipment, proposeEquipment, protocolRequirements, hasVerifiedProtocol } from './protocolEquipment.js';
+import { protocolFormulation, requestedPassage, withProtocolVolume, describeProtocolRoles, groundEquipment, proposeEquipment, protocolRequirements, hasVerifiedProtocol } from './protocolEquipment.js';
 import { demoteUnstatedQuantities } from './demoteUnstatedQuantities.js';
 // Canonical shorthand re-serialization (the carryShorthandIdentity /
 // foldAnswersIntoShorthand shape — one serialization home in shorthandChat).
@@ -4403,6 +4403,15 @@ export function createAgentOrchestrator(
                   canonicalLabels: shCanonicalLabels,
                 },
               );
+              const recipe = protocolFormulation(shorthandDoc, passage);
+              for (const request of shResult.clarificationRequests ?? []) {
+                if (!recipe || request.kind !== 'material' || !request.journey?.doors.some(d=>d.surface==='formulation-create')) continue;
+                request.protocolFormulationName = recipe.name;
+                request.prompt = 'Review the attached formulation for '+recipe.name+' or select a saved match.';
+                request.journey = {...request.journey,doors:[...request.journey.doors].sort((a,b)=>
+                  Number(b.surface==='formulation-create')-Number(a.surface==='formulation-create'))};
+                if (shResult.clarification?.id === request.id) shResult.clarification.prompt = request.prompt;
+              }
               proposeEquipment(context, grounded, shResult);
               if (extraSubmissionNotes.length > 0) {
                 shResult.notes = [...(shResult.notes ?? []), ...extraSubmissionNotes];

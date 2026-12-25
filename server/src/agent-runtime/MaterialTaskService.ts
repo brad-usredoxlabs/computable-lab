@@ -101,13 +101,9 @@ export class MaterialTaskService {
           context: { checkpoint: input.checkpoint, originRoute: parked.origin.route, surface: parked.origin.surface, query: fact.label }, intent: structuredClone(held) as unknown as Record<string, unknown> });
         task = this.task(current, current.activeTaskId!);
       }
-      if (task.currentActionId) {
-        if(task.actions.find(action=>action.actionId===task!.currentActionId)?.input.requestId!==input.requestId)throw new AgentRuntimeError('Finish or defer the current material question before opening another.');
-        return this.view(current);
-      }
       const currentFact=(parked.restoration_state.held_intent as HeldShorthandIntent).clarifications.find(fact=>factRequestId(fact)===input.requestId);
       const actionId = `material-${contentHash({requestId: input.requestId, door: input.doorId, step: task.actions.length}).slice(0,32)}`;
-      current = await this.command(current.conversationId, { type: 'request-action', taskId: task.taskId, actionId, capabilityId: door.capabilityRef!, surfaceId: door.surface,
+      current = await this.runtime.openCreationDoor(current, { type: 'request-action', taskId: task.taskId, actionId, capabilityId: door.capabilityRef!, surfaceId: door.surface,
         input: { checkpoint:input.checkpoint, requestId: input.requestId, doorId: input.doorId, query: currentFact?.label??task.context.query }, });
       return this.view(current);
     });

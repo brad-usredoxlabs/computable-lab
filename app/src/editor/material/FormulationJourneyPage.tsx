@@ -55,6 +55,8 @@ function PreparationForm() {
   const rawOrigin=(action?.input.originAction??{}) as Record<string,unknown>
   const compositionContract=intentVocabulary.verbs.find(verb=>verb.name===rawOrigin.action)?.args.find(arg=>arg.name==='composition')
   const origin={...rawOrigin,...(compositionContract?{composition:declaredArgumentValue(rawOrigin,compositionContract)}:{})} as {material?:string;count?:number;composition?:Array<{material?:string;role?:string;volumeUl?:number;volume?:{value:number;unit:string};concentration?:{value:number;unit:string};[key:string]:unknown}>}
+  const recipe=action?.input.sourceFormulation as {name:string;quote:string;components:Array<{material:string;volume:{value:number;unit:string}}> }|undefined
+  if(recipe)origin.composition=recipe.components
   const volumetric=(origin.composition??[]).filter(row=>mixturePolicy.volumeFields.some(field=>row[field]!==undefined)).length>=mixturePolicy.minimumVolumeComponents
   const statedConcentration=origin.composition?.find(c=>c.role==='solute')?.concentration
   const search = useMaterialSearch()
@@ -82,7 +84,7 @@ function PreparationForm() {
   const [components,setComponents] = useCreationField<ComponentRow[]>(attempt,'prep.components',()=>volumetric?(origin.composition??[]).map(row=>({...emptyRow(),query:row.material??'',role:row.role??mixturePolicy.defaultRole,value:String(row.volumeUl??row.volume?.value??''),unit:row.volumeUl!==undefined?'uL':row.volume?.unit??''})):[emptyRow(),emptyRow()])
   const [compound,setCompound] = useCreationField<Ref|null>(attempt,'prep.compound',null)
   const [solvent,setSolvent] = useCreationField<PickedSolvent|null>(attempt,'prep.solvent',null)
-  const [name,setName] = useCreationField(attempt,'prep.name',origin.material??params.get('prefillName')??'')
+  const [name,setName] = useCreationField(attempt,'prep.name',recipe?.name??origin.material??params.get('prefillName')??'')
   const [concentration,setConcentration] = useCreationField(attempt,'prep.concentration',statedConcentration?String(statedConcentration.value):'')
   const [unit,setUnit] = useCreationField(attempt,'prep.unit',statedConcentration?.unit??'')
   const [volume,setVolume] = useCreationField(attempt,'prep.volume','')
@@ -103,7 +105,7 @@ function PreparationForm() {
       const binding = await materialReturnBinding(checkpoint,result.materialId,undefined,{specId:result.materialSpecId,recipeId:result.recipeId,instanceId:result.instanceRecordId,derivationId:result.derivationId})
       navigate(materialReturnHref(params.get('returnTo')??'',binding,params.get('clarificationRequest')??undefined))
     }})
-  useEffect(()=>{search.setQuery(params.get('prefillName')??'')},[])
+  useEffect(()=>{if(!recipe)search.setQuery(params.get('prefillName')??'')},[])
   const cell = mode === 'cell'
   const mixture = mode !== 'single'
   const selectedProtocol=protocols.find(protocol=>protocol.id===protocolId)
@@ -138,7 +140,10 @@ function PreparationForm() {
       if(interaction){
         // Defaults include stable row identities and must be durable before
         // the controller suspends this form for the ingredient sidequest.
-        if(bindingId.startsWith('component.'))setComponents(rows=>[...rows])
+        if(bindingId.startsWith('component.')){
+          const key=interaction.actionId+'.prep.components'
+          await controller!.update(working=>({fields:{...((working.fields??{}) as Record<string,unknown>),[key]:components}}))
+        }
         await controller!.dependency(bindingId,query)
       }else {sidequestOpener.current=document.activeElement as HTMLElement;setSidequest({bindingId,query})}
     }catch(cause){setInputError(cause instanceof Error?cause.message:String(cause))}
@@ -202,6 +207,11 @@ function PreparationForm() {
   return <div ref={editor} className="preparation-page" data-journey-board="formulation-preparation" role="region" aria-label="Formulation editor" tabIndex={0}>
     <h1>Prepare a local formulation</h1>
     <p>Review the formulation and recipe. Physical stock requires a separate preparation attestation.</p>
+    {recipe&&<section aria-label="Attached protocol formulation">
+      <h2>Recipe from the attached protocol</h2>
+      <pre style={{whiteSpace:'pre-wrap'}}>{recipe.quote}</pre>
+      <p>Check the component identities and amounts against the name before saving. The amounts are copied as written.</p>
+    </section>}
     {openingSidequest&&<p role="status">Checking saved materials…</p>}
     {inputError&&<p role="alert">{inputError}</p>}
     <label>Save as<select aria-label="Save as" value={purpose} disabled={review} onChange={event=>setPurpose(event.target.value)}><option value="plan">Planned formulation and recipe</option><option value="prepared">Attested prepared stock</option></select></label>

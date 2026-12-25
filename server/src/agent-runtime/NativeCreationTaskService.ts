@@ -35,6 +35,7 @@ export abstract class NativeCreationTaskService {
  protected async read(id:string){const record=await this.ctx.store.get(id);if(!record)throw new AgentRuntimeError('A native creation source is unavailable.');if(!await this.ctx.authorizationService.canAccess(this.actor,'read',record))throw new AgentRuntimeError('Creation source access denied.',403);return record}
  protected checkpoint(ref:JourneyCheckpointRef){return new PendingIntentStore({rootDir:this.root,userId:this.actor,endpoint:ref.endpoint,threadId:ref.threadId,...(ref.scope?{scope:ref.scope}:{}),originCheck:checkpoint=>restoreCheckpoint(checkpoint,this.ctx.store)})}
  protected async origin(action:RuntimeAction){const ref=action.input.checkpoint as unknown as JourneyCheckpointRef,parked=await this.checkpoint(ref).load(ref.checkpointId);if(!parked)throw new AgentRuntimeError('The original creation request is unavailable.');const check=await restoreCheckpoint(parked,this.ctx.store);if(!check.restorable)throw new AgentRuntimeError(check.message);for(const source of parked.origin.record_revisions)await this.read(source.record_id);return parked}
+ protected async sourceInput(_context:unknown,_prompt:string,_held:HeldShorthandIntent):Promise<Record<string,unknown>>{return {}}
  protected initialInput(query:string){return {query}}
  protected abstract nativeIntent(action:RuntimeAction,intent:Record<string,unknown>):Promise<Record<string,unknown>>;
  protected abstract returned(action:RuntimeAction):Promise<CompositionReturn>;
@@ -51,8 +52,8 @@ export abstract class NativeCreationTaskService {
    if(task&&state.activeTaskId!==task.taskId)throw new AgentRuntimeError('This creation request is finished. Start a new objective.');
    const held=parked.restoration_state.held_intent as HeldShorthandIntent,fact=held.clarifications.find(f=>factRequestId(f)===input.requestId);if(!fact)throw new AgentRuntimeError('The request is not part of the original instruction.');
    if(!task){if(state.activeTaskId)throw new AgentRuntimeError('Finish the existing objective before opening another creation request.');state=await this.command(state.conversationId,{type:'start-task',requestId:'request-'+contentHash(input.checkpoint.checkpointId).slice(0,32),prompt:parked.request_anchor.verbatim_text,context:{originRoute:parked.origin.route,surface:parked.origin.surface,checkpoint:input.checkpoint},intent:structuredClone(held) as unknown as Record<string,unknown>});task=this.task(state)}
-   if(task.currentActionId){if(this.action(task).input.requestId!==input.requestId||this.action(task).adapterId!==this.adapterId)throw new AgentRuntimeError('Finish the current native interaction first.');return projectAgentTask(this.ctx,state)}
-   return projectAgentTask(this.ctx,await this.command(state.conversationId,{type:'request-action',taskId:task.taskId,actionId:'creation-'+randomUUID(),capabilityId:door.capabilityRef,surfaceId:door.surface,input:{...input,...this.initialInput(fact.label),originAction:structuredClone(held.doc.actions[fact.actionLocation?.actionIndex??0])}}));
+   const source=await this.sourceInput(parked.restoration_state.context,parked.request_anchor.verbatim_text,held);
+   return projectAgentTask(this.ctx,await this.runtime.openCreationDoor(state,{type:'request-action',taskId:task.taskId,actionId:'creation-'+randomUUID(),capabilityId:door.capabilityRef,surfaceId:door.surface,input:{...input,...this.initialInput(fact.label),...source,originAction:structuredClone(held.doc.actions[fact.actionLocation?.actionIndex??0])}}));
   });
  }
  get(id:string){return readAgentTask(this.ctx,this.root,this.actor,id)}

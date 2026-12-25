@@ -564,6 +564,34 @@ export class AgentTaskRuntime {
       stored.state.revision++;task.updatedAt=stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;
     });
   }
+  /** Both native owners validate the checkpoint and declared door before entry.
+   * Only an untouched alternative for this exact question can be replaced. */
+  async openCreationDoor(state:AgentTaskState,next:Extract<RuntimeCommand,{type:'request-action'}>){
+    const id=state.conversationId;
+    const task=state.tasks.find(t=>t.taskId===next.taskId);
+    if(!task?.currentActionId)return (await this.command(id,{expectedRevision:state.revision,commandId:randomUUID(),command:next})).state;
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);
+      const current=stored?.state.tasks.find(t=>t.taskId===next.taskId);
+      const previous=current?.actions.find(a=>a.actionId===current.currentActionId);
+      if(!stored||stored.state.revision!==state.revision||stored.state.activeTaskId!==next.taskId||
+         !current||!previous||previous.status!=='pending'||previous.parent||previous.revisionReturnTo||next.parent||
+         !next.input.requestId||!next.input.checkpoint||!previous.input.checkpoint||
+         previous.input.requestId!==next.input.requestId||contentHash(previous.input.checkpoint)!==contentHash(next.input.checkpoint))
+        throw new AgentRuntimeError('Finish the current interaction before opening another question.');
+      if(previous.surfaceId===next.surfaceId&&previous.input.doorId===next.input.doorId)return stored.state;
+      if(previous.compositionId||previous.capabilityId!==next.capabilityId||previous.review||previous.boundInputs||
+         previous.revision||Object.keys(previous.workingValues).length)
+        throw new AgentRuntimeError('Finish or cancel the current review before switching. Your work is still saved.');
+      previous.status='cancelled';previous.updatedAt=new Date().toISOString();previous.revision=1;
+      delete current.currentActionId;
+      await this.apply(stored.state,next,await this.lifecycle());
+      stored.state.revision++;stored.state.updatedAt=previous.updatedAt;
+      await this.write(id,stored);
+      return stored.state;
+    });
+  }
+
   /** Explicitly update one unfinished descendant; keep its old form and runs in
    * history, and never accept a stale review or execute during this transition. */
   async replacePendingNativeAction(id:string,taskId:string,sourceActionId:string,expectedRevision:number,previousActionId:string,next:Extract<RuntimeCommand,{type:'request-action'}>,workingValues:Record<string,unknown>){

@@ -656,6 +656,7 @@ export interface JourneyCheckpointRef {
 }
 
 export interface AgentClarificationRequest {
+  protocolFormulationName?: string
   inspectionChoice?: 'sourceMap' | 'plate'
   cllDecision?: {
     revision: string

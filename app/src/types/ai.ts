@@ -315,6 +315,7 @@ export interface JourneyCheckpointRef {
 }
 
 export interface AiClarificationRequest {
+  protocolFormulationName?: string
   inspectionChoice?: 'sourceMap' | 'plate'
   cllDecision?: {
     revision: string

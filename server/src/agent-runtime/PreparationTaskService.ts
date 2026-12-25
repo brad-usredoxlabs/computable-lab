@@ -1,3 +1,6 @@
+import {loadProtocolEquipment,requestedPassage,protocolFormulation} from '../ai/protocolEquipment.js';
+import {loadShorthandDraftingPolicy} from '../ai/shorthandDrafting.js';
+import type {HeldShorthandIntent} from '../ai/shorthandChat.js';
 import {nativeCreationPolicy} from './nativeCreationPolicy.js';
 import type {AppContext} from '../server.js';
 import {object,token} from '../revisions/RecordRevisionService.js';
@@ -11,6 +14,14 @@ import {AgentRuntimeError} from './AgentTaskRuntime.js';
 /** Native formulation/stock semantics; lifecycle remains shared machinery. */
 export class PreparationTaskService extends NativeCreationTaskService {
  constructor(ctx:AppContext,root:string,actor:string,compiler?:MaterialTaskCompile){super(ctx,root,actor,compiler,'formulation-preparation')}
+ protected override async sourceInput(raw:unknown,prompt:string,held:HeldShorthandIntent){
+  const context=structuredClone(raw) as EditorContext;
+  if(!context?.attachedProtocol)return {};
+  await loadProtocolEquipment(this.ctx,this.actor,context);
+  const passage=requestedPassage(context,prompt,loadShorthandDraftingPolicy()?.protocolStepRequest);
+  const recipe=protocolFormulation(held.doc,passage);
+  return recipe?{sourceFormulation:recipe,query:recipe.name}:{};
+ }
  private static binding(ctx:AppContext,parent:RuntimeAction,bindingId:string){
   const [slot,row]=bindingId.split('.'),rule=object(object(nativeCreationPolicy(ctx,'formulation-preparation').bindings)[slot??'']);
   if(!rule.field||Boolean(rule.row)!==Boolean(row))throw new AgentRuntimeError('This ingredient binding is not declared.',422);

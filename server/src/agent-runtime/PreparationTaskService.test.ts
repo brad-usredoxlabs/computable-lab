@@ -114,3 +114,19 @@ it.each(['plan','prepared'])('advances a composed whole-source %s only from the 
  view=await f.controller().dispatch(id,'save',{taskId:task.taskId,actionId:actionId,expectedRevision:compiled.view.state.revision,review:{draftId:compiled.compiled.draftId,revision:compiled.compiled.revision,reviewHash:compiled.compiled.reviewHash}}) as typeof view;
  expect(view.state.tasks[0]!.composition!.status).toBe('completed');expect(view.state.activeTaskId).toBe(task.taskId);expect((view.projection.delivery!.payload.result as AgentResult).events).toHaveLength(16);expect(f.compile).toHaveBeenCalledTimes(1);expect((await composition().get(id)).state).toEqual(view.state);expect(f.compile).toHaveBeenCalledTimes(1);
 })
+
+it('switches an untouched vendor search to local formulation and protects edits',async()=>{
+ const {controller,view,service}=await setup(false)
+ const request=view.state.tasks.at(-1)!.chatTurn!.delivery!.result.clarificationRequests![0]!
+ const input={checkpoint:request.pendingCheckpoint,requestId:request.id}
+ const vendor={adapterId:'material-acquisition',input:{...input,doorId:'add-from-vendor-or-ontology'}}
+ const local={adapterId:'formulation-preparation',input:{...input,doorId:'local-formulation'}}
+ const search=await controller().start(vendor)
+ expect(search.state.tasks.at(-1)?.actions.at(-1)?.adapterId).toBe('material-acquisition')
+ const form=await controller().start(local)
+ expect(form.projection.route).toContain('/lab/formulations/new')
+ const task=form.state.tasks.at(-1)!
+ expect(task.actions[0]?.status).toBe('cancelled')
+ await service().update(form.state.conversationId,{taskId:task.taskId,actionId:task.currentActionId,workingValues:{fields:{'prep.name':'Edited'}}})
+ await expect(controller().start(vendor)).rejects.toThrow(/Finish or cancel/)
+})

@@ -1836,3 +1836,38 @@ it('retains the pinned volume and unique single address through a composition re
     })
   } finally { spy.mockRestore() }
 })
+
+it('offers the pinned formulation first for a role ID and rejects altered table amounts',async()=>{
+  const view=await import('../protocol/RunProtocolView.js')
+  const {loadProtocolEquipment,protocolFormulation,requestedPassage}=await import('./protocolEquipment.js')
+  const {parseShorthandForChat}=await import('./shorthandChat.js')
+  const recordId='PRT-colour',revisionRef={id:'REV-colour'},prompt='implement step 6'
+  const material='Carrier plus 10% Dye',roleId='mat-colour-blend'
+  const sourceText='Add 2 mL of Carrier with 10% Dye'
+  const quote='Formulation: Carrier Plus 10% Dye\n\n1. 500 ml Carrier\n2. 50ml Dye'
+  const table={title:'Formulation: Carrier Plus 10% Dye',sourceText:quote,rows:[{Component:'Carrier',Amount:'500 ml'},{Component:'Dye',Amount:'50ml'}]}
+  const payload={steps:[{kind:'add_material',stepId:'s6',ordinal:6,intent:{materialNeeds:[{need:roleId}]}}],
+    roles:{materialRoles:[{roleId,description:material}]},source:{ingestion:{candidateId:'CAN-a'}}}
+  const spy=vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+    protocol:{recordId,payload},protocolId:recordId,revisionRef,sourceContext:{text:'# '+quote+'\n6. '+sourceText}
+  } as never)
+  try {
+    const context:AgentRequest['context']={...RUN_CHAT_REQUEST.context,attachedProtocol:{recordId,revisionRef,steps:[]}}
+    const candidate={payload:{steps:[{id:'s6',sourceText,actions:[{}]}],tables:[table]}}
+    const load=async()=>{
+      await loadProtocolEquipment({store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true}} as never,'actor',context)
+      return requestedPassage(context,prompt,(await import('./shorthandDrafting.js')).loadShorthandDraftingPolicy()?.protocolStepRequest)
+    }
+    const yaml=JSON.stringify({intentId:'colour',actions:[{action:'add_material',labware:context.labwares[0]!.name,material:roleId}]})
+    const doc=parseShorthandForChat(yaml)
+    expect(protocolFormulation(doc,await load())).toEqual({name:material,quote,components:[
+      {material:'Carrier',volume:{value:500,unit:'mL'}},{material:'Dye',volume:{value:50,unit:'mL'}}]})
+    const model=stubModel([{toolCalls:[shorthandCall(yaml)]}])
+    const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model'},{maxTurns:1},orchestratorDeps())
+    const result=await agent.run({...RUN_CHAT_REQUEST,context,prompt})
+    expect(result.clarificationRequests?.find(r=>r.kind==='material')).toMatchObject({protocolFormulationName:material,journey:{doors:expect.arrayContaining([expect.objectContaining({surface:'formulation-create'})])}})
+    table.rows[0]!.Amount='99 ml'
+    expect(protocolFormulation(doc,await load())).toBeUndefined()
+  }finally{spy.mockRestore()}
+})

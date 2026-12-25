@@ -51,6 +51,38 @@ function matchesMaterial(action: ScientistIntent['actions'][number], material: s
   return materialKey(parts.join(' plus ')) === materialKey(material)
 }
 
+// A candidate table is an index into the pinned source, never a source of
+// quantities by itself. Require the complete heading and ordered list to agree.
+function sourceRecipe(candidate: unknown, source: string, name: string) {
+  const tables = rows(object(candidate).tables).filter(({title}) =>
+    typeof title === 'string' && materialKey(title.replace(/^formulation\s*:\s*/i,'')) === materialKey(name))
+  const table = tables[0]
+  const quote = table?.sourceText
+  if (tables.length !== 1 || !table || typeof quote !== 'string' || !quote.trim() ||
+      source.split(quote).length !== 2) return
+  const [heading,...lines] = quote.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
+  const ingredients = rows(table.rows)
+  if (heading !== table.title || lines.length !== ingredients.length || lines.length < 2) return
+  const components = []
+  for (const [index,ingredient] of ingredients.entries()) {
+    const {Component: material, Amount: amount} = ingredient
+    if (typeof material !== 'string' || !material.trim() || typeof amount !== 'string' ||
+        lines[index]?.replace(/^(?:\d+[.)]|[-*])\s+/,'') !== amount+' '+material) return
+    const match = /^(\d+(?:\.\d+)?)\s*([^\s]+)$/.exec(amount)
+    const unit = match && volumeUnitDefinition(match[2]!)
+    if (!unit || !Number.isFinite(Number(match![1])) || Number(match![1]) <= 0) return
+    components.push({material,volume:{value:Number(match![1]),unit:unit.unit}})
+  }
+  return {name,quote,components}
+}
+
+export function protocolFormulation(doc: ScientistIntent, passage: ReturnType<typeof requestedPassage>) {
+  const action = doc.actions[0]
+  if (!action || doc.actions.length !== 1 || !passage?.recipe || action.action !== passage.kind ||
+      !matchesMaterial(action, passage.recipe.name, passage.roleId)) return
+  return passage.recipe
+}
+
 // Only the authorized revision and its matching source may supply step facts.
 // Candidate data alone is mutable and cannot authorize a default quantity.
 function protocolPassages(protocol: unknown, candidate: unknown, source: string) {
@@ -77,7 +109,9 @@ function protocolPassages(protocol: unknown, candidate: unknown, source: string)
       volumes.length === 1 && volumes[0]?.bindingKind === 'vendor_default' && bound.dimension === 'volume' &&
       unit && typeof bound.value === 'number' && bound.value > 0 && stated?.kind === 'volume' &&
       stated.value === bound.value && stated.unit === unit.unit ? bound.value * unit.scale : undefined
-    return [{stepId, ordinal, kind, quote, material, roleId: roles[0]?.roleId, volumeUl}]
+    const recipe = roles.length === 1 && typeof material === 'string' && material.trim()
+      ? sourceRecipe(candidate,source,material) : undefined
+    return [{stepId, ordinal, kind, quote, material, recipe, roleId: roles[0]?.roleId, volumeUl}]
   })
 }
 

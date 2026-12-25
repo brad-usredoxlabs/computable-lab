@@ -29,11 +29,16 @@ export function PendingMaterialReview({request}: {request:AiClarificationRequest
 }
 
 export function journeyLabel(request:AiClarificationRequest, door:{surface:string;id:string}) {
+  if(request.protocolFormulationName){
+    if(door.surface==='formulation-create')return 'Review local formulation · '+request.protocolFormulationName
+    if(door.surface==='material-acquisition')return 'Search vendor products'
+  }
   return request.kind==='material' && door.surface==='material-acquisition'
     ? 'Open material journey' : journeyDoorLabel(door.id)
 }
 
 export function journeyPrompt(request:AiClarificationRequest) {
+  if(request.protocolFormulationName)return request.prompt
   return request.kind==='material' && request.absence && request.journey?.doors.length
     ? 'No saved match for '+request.absence.mention+'. Search or review a product in the material journey.'
     : request.prompt

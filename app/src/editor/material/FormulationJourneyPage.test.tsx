@@ -219,3 +219,17 @@ it('reads nested typed composition like the compiler without inventing a batch o
  expect(update).toHaveBeenCalled()
  expect(propose).not.toHaveBeenCalled()
 })
+
+it('opens the source recipe as a planned mixture even when the draft only has a role ID',()=>{
+ const sourceFormulation={name:'Blue blend',quote:'Formulation: Blue blend',components:[{material:'Carrier',volume:{value:7,unit:'mL'}},{material:'Dye',volume:{value:2,unit:'mL'}}]}
+ const input={originAction:{action:'add_material',material:'mat-blend',volumeUl:100},sourceFormulation}
+ taskState.current={interaction:{conversationId:'CNV',taskId:'TASK',actionId:'prep',workingValues:{fields:{}}},view:{state:{binding:{scope:'RUN'},tasks:[{taskId:'TASK',actions:[{actionId:'prep',input}]}]}},beginEdit:vi.fn(),update:vi.fn(),dependency:vi.fn()}
+ render(<MemoryRouter initialEntries={['/lab/formulations/new?agentConversation=CNV&agentTask=TASK&agentAction=prep']}><FormulationJourneyPage /></MemoryRouter>)
+ expect(screen.getByText(sourceFormulation.quote)).toBeTruthy()
+ expect((screen.getByLabelText('Stock name') as HTMLInputElement).value).toBe('Blue blend')
+ expect((screen.getByLabelText('Missing component 2') as HTMLInputElement).value).toBe('Dye')
+ expect((screen.getByLabelText('Component 1 quantity') as HTMLInputElement).value).toBe('7')
+ expect((screen.getByLabelText('Component 1 unit') as HTMLSelectElement).value).toBe('mL')
+ expect((screen.getByLabelText('Planned batch volume') as HTMLInputElement).value).toBe('')
+ expect(screen.queryByLabelText('Find compound')).toBeNull()
+})

@@ -62,6 +62,7 @@ export class CompositionService {
  async autoPlan(id:string){
   const state=await this.runtime.get(id),task=this.task(state);if(task.composition||task.currentActionId||!this.proposer)return state;
   const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
+  if(task.chatTurn?.delivery?.result.clarificationRequests?.some(request=>request.protocolFormulationName))return state;
   // Eligibility depends on the saved task's installed return contract,
   // independent of the page that happens to submit the answer.
   const owner=catalogue.composition.origins?.[compositionOrigin(state,task)];
