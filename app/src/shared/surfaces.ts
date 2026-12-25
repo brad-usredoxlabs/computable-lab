@@ -9,6 +9,9 @@ export interface SurfaceSpec {
   aliases?: string[]
   chatNavigation?: {
     names?: string[]
+    views?: Record<string, string[]>
+    viewParam?: string
+    scopeField?: string
     commands?: string[]
     editorNames?: string[]
     localEditorNames?: string[]

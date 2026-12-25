@@ -1680,7 +1680,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
       // Run before adding messages, rejecting a staged proposal or binding a
       // task. Navigation alone never becomes a model turn.
       if (routeChatCommand && !options?.fromNavigation && !attachments?.length && !options?.clarificationAnswers?.length &&
-          !options?.materialReturn && !options?.labwareReturn && !options?.taskPurpose) {
+          !options?.materialReturn && !options?.labwareReturn && (!options?.taskPurpose || options.taskPurpose === 'revise')) {
         const result = routeChatCommand(prompt, options?.intendedUse)
         if (result !== undefined) {
           setHonestWall(result)

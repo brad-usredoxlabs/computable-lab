@@ -79,7 +79,7 @@ export function useNavigationContinuation(snapshot: Snapshot, setPrompt: Dispatc
       const context = options.aiContext.surfaceContext
       const workspace = context.workspace && typeof context.workspace === 'object'
         ? context.workspace as Record<string,unknown> : {}
-      const editorReady = !next.editor || (options.aiContext.surface === 'event-editor' &&
+      const editorReady = !next.editor || (['event-editor','run-workspace'].includes(options.aiContext.surface) &&
         options.onProposalDrafted && options.onPreviewAccept)
       if (!ready || (bindings.size && workspace.state === 'loading') || !editorReady || !owner || owner.task?.loading || owner.chat.isThreadLoading ||
           (options.endpoint && !owner.chat.threadId)) {

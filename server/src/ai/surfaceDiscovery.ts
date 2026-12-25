@@ -204,6 +204,9 @@ function match(s: SurfaceSpec, query: string) {
   const q = normalize(query);
   if (!q) return;
   if ([s.path, ...(s.paths ?? [])].includes(query)) return { score: 110, reason: 'path' };
+  if (s.chatNavigation?.names?.some(a => normalize(a) === q) ||
+      Object.entries(s.chatNavigation?.views ?? {}).some(([id, names]) =>
+        [id,...names].some(a => normalize(a) === q))) return { score: 100, reason: 'alias' };
   if (s.aliases?.some((a) => normalize(a) === q)) return { score: 100, reason: 'alias' };
   if (s.id === query || normalize(s.label) === q || normalize(s.id) === q)
     return { score: 95, reason: 'id or label' };
@@ -224,6 +227,8 @@ function describe(s: SurfaceSpec, reason: string) {
     path: s.path,
     reason,
     role: s.aiRole,
+    names: s.chatNavigation?.names,
+    views: s.chatNavigation?.views,
     objectTypes: s.objectTypes,
     selectableKinds: s.selectableKinds,
     params: s.params ?? {},
@@ -299,7 +304,9 @@ export function createSurfaceDiscovery(
     if (!start && !result.candidates.length) return;
     // "Open" also acts on records. Only intercept unmatched requests with explicit navigation language.
     if (!result.candidates.length && start === 'open' && !/\b(surface|workbench|page)\b/.test(term)) return;
-    return result;
+    const view = Object.entries(result.candidates[0]?.views ?? {}).find(([id,names]) =>
+      [id,...names].some(alias => normalize(alias) === normalize(term)))?.[0];
+    return {...result, view};
   }
   async function journey(prompt: string, origin: string, model: string, client: InferenceClient) {
     const routing = policy.journeyLookup;

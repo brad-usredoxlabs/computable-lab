@@ -264,7 +264,7 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
       throw new Error('The project editor did not finish opening. No draft was requested.')
     })()
   }, [bookmarked, navigate, pathname])
-  const routeChatCommand = useCallback((prompt: string, intendedUse?: string) => {
+  const routeChatCommand = useCallback((prompt: string, intendedUse?: string, expectedId?: string) => {
     continueNavigation()
     if (bookmarked || !registry?.length) return
     const { aiContext, scope } = current.current
@@ -277,15 +277,24 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
     }
     const owner = runtime.current
     if (!owner) return
-    if (reviewPending(owner)) {
+    const target = new URL(decision.path, window.location.origin)
+    const run = registry.find(s => s.chatNavigation?.viewParam && s.chatNavigation.scopeField && matchPath(s.path,target.pathname))
+    const runField = run?.chatNavigation?.scopeField
+    const id = run && runField ? matchPath(run.path,target.pathname)?.params[runField] : undefined
+    if (expectedId && id !== expectedId) return 'The active run changed. Please choose the destination again.'
+    // A view-only command may leave a review parked in its owning run.
+    // Never dispatch more work over that review or transfer it to another run.
+    const sameRun = id && run && runField && matchPath({path:run.path,end:false},pathname)?.params[runField] === id
+    const viewOnly = sameRun && !instruction && decision.kind === 'editor' &&
+      target.searchParams.has(run?.chatNavigation?.viewParam ?? '')
+    if (reviewPending(owner) && !viewOnly) {
       if (instruction) continueNavigation(prompt)
       return 'Finish or discard the pending review before switching workspaces.'
     }
-    const target = new URL(decision.path, window.location.origin)
     const query = new URLSearchParams(search)
     const alreadyOpen = pathname === target.pathname &&
       Array.from(target.searchParams).every(([key, value]) => query.get(key) === value) &&
-      (decision.kind !== 'editor' || aiContext.surface === 'event-editor')
+      (decision.kind !== 'editor' || aiContext.surface === 'event-editor' || aiContext.surface === 'run-workspace')
     if ('implicit' in request && request.implicit && alreadyOpen && synchronize) return
     if (decision.kind === 'review') {
       const resume = (route: string) => {
@@ -300,21 +309,48 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
       registry, path: decision.path, editor: decision.kind === 'editor', instruction,
       ...(intendedUse ? {intendedUse} : {}),
     })
-    if (decision.kind === 'editor') {
+    if (decision.kind === 'editor' || (sameRun && target.pathname === pathname && target.searchParams.has('mode'))) {
       if (target.pathname === pathname && target.search) {
         // Switching editor mode on this tab preserves the conversation, the
         // selected protocol revision and the other open workspace tabs.
+        query.delete('section')
+        if (run?.chatNavigation?.viewParam) query.delete(run.chatNavigation.viewParam)
         target.searchParams.forEach((value, key) => query.set(key, value))
-        navigate({ pathname, search: query.toString() })
+        navigate({ pathname, search: query.toString() }, {state:{viewRequest:Date.now()}})
       } else {
-        navigate(decision.path, { state: { openChatDeck: Date.now().toString(36) } })
+        // Carry only the conversation owned by this run. The task stays on
+        // its original surface and retains its outstanding review.
+        const controller = owner.task?.view?.state
+        if (viewOnly && controller && controller.binding.scope === id &&
+            controller.conversationId === query.get('agentConversation')) {
+          target.searchParams.set('agentConversation', controller.conversationId)
+          if (controller.activeTaskId) target.searchParams.set('agentTask', controller.activeTaskId)
+        }
+        navigate(target.pathname + target.search, { state: { openChatDeck: Date.now().toString(36) } })
       }
     } else {
       navigate(decision.path)
     }
     return null
   }, [bookmarked, continueNavigation, navigate, pathname, registry, runtime, search, synchronize])
-  const session = useOwnedSurfaceChat({ ...options, prepareProjectEditor, routeChatCommand })
+  const onAgentAction: NonNullable<UseAiChatOptions['onAgentAction']> = action => {
+    const surface = action.action === 'open-surface' && registry?.find(s => s.id === action.surface)
+    if (surface && surface.chatNavigation && !surface.navigationReview && !action.target && !action.view) {
+      const result = routeChatCommand('open ' + surface.id)
+      return result === undefined ? 'The requested destination is unavailable.' : result ?? undefined
+    }
+    if (surface && !surface.navigationReview && surface.params?.runId === 'run' &&
+        surface.chatNavigation?.query) {
+      const id = action.target && 'id' in action.target ? action.target.id : undefined
+      if (!id || (action.view && !Object.hasOwn(surface.chatNavigation.views ?? {}, action.view)))
+        return 'The requested view has no verified destination.'
+      const result = routeChatCommand('open ' + (action.view ?? surface.id), undefined, id)
+      return result === undefined ? 'The requested view is unavailable.' : result ?? undefined
+    }
+    if (options.onAgentAction) return options.onAgentAction(action)
+    return runtime.current?.flow.handleAgentAction(action)
+  }
+  const session = useOwnedSurfaceChat({ ...options, onAgentAction, prepareProjectEditor, routeChatCommand })
   runtime.current = session
   const latest = useRef(session)
   latest.current = session

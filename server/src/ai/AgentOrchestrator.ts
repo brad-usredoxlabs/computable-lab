@@ -1349,6 +1349,7 @@ export function createAgentOrchestrator(
    */
   const intentToolDef = interactiveIntentTool(buildAgentIntentToolDef(
     deps.surfaces ? deps.surfaces.list().map((surface) => surface.id) : undefined,
+    deps.surfaces?.list(),
   ));
 
   /**
@@ -1543,7 +1544,7 @@ export function createAgentOrchestrator(
 
   function missingNavigationScope(surfaceId: unknown, context: EditorContext): AgentResult | undefined {
     const destination = typeof surfaceId === 'string' ? deps.surfaces?.get(surfaceId) : undefined;
-    const field = destination?.navigationReview?.scopeField;
+    const field = destination?.navigationReview?.scopeField ?? destination?.chatNavigation?.scopeField;
     if (!destination || !field || context[field as keyof EditorContext]) return undefined;
     const entityType = destination.params?.[field] ?? 'saved record';
     const prompt = `Which ${entityType} would you like to use for ${destination.label}?`;
@@ -1679,7 +1680,7 @@ export function createAgentOrchestrator(
         if (['id or label','alias','path'].includes(destination.reason) && (!toolFilter || toolFilter.includes(lookupTool.function.name))) {
           const compiler=workspaceCompilerDeps(request);
           if (!compiler) return {success:false,error:'Workspace navigation is unavailable.'};
-          const compiled=await compileWorkspaceAction({action:'open-surface',surface:destination.id},compiler);
+          const compiled=await compileWorkspaceAction({action:'open-surface',surface:destination.id,...(navigation.view ? {view:navigation.view} : {})},compiler);
           if (!compiled.ok) return {success:false,error:compiled.diagnostics.map(d=>d.message).join(' ')};
           const mismatch=compiledTargetCandidateIds(compiled.action.target)
             .some(id=>attachedMismatchGateFor(surface??'default',context.attachedProtocol?.recordId,id));
@@ -4747,7 +4748,7 @@ export function createAgentOrchestrator(
               const compileDeps = workspaceCompilerDeps(request);
               const compiled: CompileResult = compileDeps
                 ? await compileWorkspaceAction(navigation
-                  ? {action:'open-surface',surface:navigation.decision.ids[0]}
+                  ? {action:'open-surface',surface:navigation.decision.ids[0],...(navigation.view ? {view:navigation.view} : {})}
                   : agentIntent.action, compileDeps)
                 : {
                   ok: false,

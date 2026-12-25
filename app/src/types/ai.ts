@@ -135,6 +135,7 @@ export type AiAgentActionTargetEnvelope =
 
 export interface AiAgentActionEnvelope {
   action: 'focus' | 'open-surface'
+  view?: string
   target?: AiAgentActionTargetEnvelope
   surface?: string
   contextNote?: string

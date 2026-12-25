@@ -129,3 +129,15 @@ describe('useAiChat — L2-SUITE-A-uifix2 E: a delivered navigation agent_action
     )
   })
 })
+
+it('handles a view command before a pending plan revision can start a model request', async () => {
+  const routeChatCommand = vi.fn(() => null)
+  const { result } = renderHook(() => useAiChat({ aiContext, routeChatCommand }))
+  const before = result.current.messages
+  await act(async () => {
+    await result.current.sendPrompt('Take us back to the plate view.', undefined, {taskPurpose:'revise'})
+  })
+  expect(routeChatCommand).toHaveBeenCalledOnce()
+  expect(streamAssist).not.toHaveBeenCalled()
+  expect(result.current.messages).toEqual(before)
+})

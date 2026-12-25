@@ -16,6 +16,9 @@ export interface SurfaceSpec {
   id: SurfaceId;
   chatNavigation?: {
     names?: string[]
+    views?: Record<string, string[]>
+    viewParam?: string
+    scopeField?: string
     commands?: string[]
     editorNames?: string[]
     localEditorNames?: string[]

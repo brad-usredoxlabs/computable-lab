@@ -69,14 +69,26 @@ surfaces:
     selectableKinds: [event, well, material, protocol-step]
     aiRole: "protocol localization & planning"
   - id: run-design
-    chatNavigation: {"names": ["design mode", "run design"], "localEditorNames": ["plate layout", "plate layout view", "event editor"], "query": "mode=plan", "contextQuery": {"protocolId": "protocol"}}
+    chatNavigation:
+      names: [design mode, run design, run designer, run editor]
+      localEditorNames: [plate layout, plate layout view, event editor]
+      scopeField: runId
+      query: mode=plan
+      contextQuery: {protocolId: protocol}
+      viewParam: runView
+      views:
+        plate: [plate, plate view, single plate view]
+        bench: [bench, bench view, benchtop, bench overview, everything on the bench]
+        deck: [deck, deck view, robot deck, deck editor]
+        timeline: [timeline, event timeline, plate events]
+      workPrefixes: ["work on the next step", "implement the next step"]
     label: "Run · Design"
     path: "/runs/:runId"
     params:
       runId: run
     objectTypes: [run]
     selectableKinds: [event, well, material]
-    aiRole: "event-graph editing"
+    aiRole: "Run editor for planning protocol steps, plate layouts, benches, robot decks and event timelines"
   - id: run-execute
     chatNavigation: {"names": ["execute mode", "execution view"], "query": "mode=execute", "contextQuery": {"protocolId": "protocol"}}
     label: "Run · Execute"

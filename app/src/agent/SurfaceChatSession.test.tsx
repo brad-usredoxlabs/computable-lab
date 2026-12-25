@@ -3,18 +3,18 @@ import surfacesYaml from '../../../schema/registry/surfaces/surfaces.yaml?raw'
 import * as registry from '../shared/surfaces/registry'
 import { StrictMode, useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Link, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AiPanelProvider, useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { useSurfaceChat } from './useSurfaceChat'
 import { useSurfaceChatSession } from './SurfaceChatSessionContext'
 import { SurfaceChatSessionProvider } from './SurfaceChatSession'
 
-const probe = vi.hoisted(() => ({ mounts: 0, surfaceMounts: 0, cancel: vi.fn(), options: null as any, accept: vi.fn() }))
+const probe = vi.hoisted(() => ({ pending:false, mounts: 0, surfaceMounts: 0, cancel: vi.fn(), options: null as any, accept: vi.fn() }))
 vi.mock('../shared/hooks/useAiChat', () => ({ useAiChat: (options: any) => {
   probe.options = options
   const [messages, setMessages] = useState(() => { probe.mounts++; return [] as any[] })
-  return { messages, isStreaming: false, previewEvents: [], previewLabwareAdditions: [], unresolvedRefs: [],
+  return { messages, isStreaming: false, previewEvents: probe.pending ? [{}] : [], previewLabwareAdditions: [], unresolvedRefs: [],
     cancelStream: probe.cancel, threadId: 'original-thread', threadIndexScope: { endpoint: options.endpoint, scope: options.scope },
     sendPrompt: (content: string) => setMessages([...messages, { role: 'user', content }]) }
 } }))
@@ -130,4 +130,27 @@ it('adds the registered run to fallback chat when route metadata arrives after m
   } finally {
     surfaces.mockRestore()
   }
+})
+
+it('keeps pending work while changing views of the same run and rejects stale model targets', () => {
+  const surfaces = vi.spyOn(registry, 'useSurfaceRegistry').mockReturnValue(parse(surfacesYaml).surfaces)
+  probe.pending = true
+  function Location() {
+    const location = useLocation()
+    return <output data-testid="path">{location.pathname+location.search}</output>
+  }
+  try {
+    render(<AiPanelProvider><MemoryRouter initialEntries={['/runs/RUN-A/protocol']}>
+      <SurfaceChatSessionProvider><Location/><button onClick={()=>probe.options.routeChatCommand('Take us back to the plate view.')}>Back</button>
+      <button onClick={()=>probe.options.onAgentAction({action:'open-surface',surface:'run-design',view:'bench',target:{kind:'record',id:'RUN-A'}})}>Bench</button>
+      </SurfaceChatSessionProvider>
+    </MemoryRouter></AiPanelProvider>)
+    fireEvent.click(screen.getByText('Back'))
+    expect(screen.getByTestId('path').textContent).toBe('/runs/RUN-A?mode=plan&runView=plate')
+    expect(probe.options.onAgentAction({action:'open-surface',surface:'run-design',view:'deck',target:{id:'RUN-B'}})).toContain('changed')
+    expect(probe.options.routeChatCommand('Open the bench and add a plate')).toContain('pending review')
+    fireEvent.click(screen.getByText('Bench'))
+    expect(screen.getByTestId('path').textContent).toBe('/runs/RUN-A?mode=plan&runView=bench')
+    expect(probe.accept).not.toHaveBeenCalled()
+  } finally {probe.pending=false;surfaces.mockRestore()}
 })

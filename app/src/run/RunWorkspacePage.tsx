@@ -22,6 +22,7 @@ import { RunWorkspaceShell } from './RunWorkspaceShell'
 import { RunDeckPersistence } from './RunDeckPersistence'
 import { useModeToggle, ModeToggle, type RunMode } from './lib/mode-toggle'
 import { RunExecutionSurface } from './RunExecutionSurface'
+import { RunViewNavigation } from './RunViewNavigation'
 import { DeckViewer } from '../event-editor/viewer/deck/DeckViewer'
 import { DeckToolbar } from '../event-editor/viewer/deck/DeckToolbar'
 import { FocusModalsProvider } from '../event-editor/focus/FocusModalsProvider'
@@ -408,7 +409,7 @@ interface RunWorkspaceContentProps {
 }
 
 function RunWorkspaceContent({ runId, mode }: RunWorkspaceContentProps) {
-  return <RunExecutionSurface runId={runId} active={mode==='execute'}><DeckViewer /></RunExecutionSurface>
+  return <RunExecutionSurface runId={runId} active={mode==='execute'}>{mode === 'plan' && <RunViewNavigation />}<DeckViewer /></RunExecutionSurface>
 }
 
 /**

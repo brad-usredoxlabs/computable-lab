@@ -599,3 +599,20 @@ describe('compileWorkspaceAction — sequences target arms', () => {
     expect(out.valid).toBe(true);
   });
 });
+
+it('compiles a navigation intent against the current run and rejects unknown views and inaccessible targets', async () => {
+  const { parseAgentIntentArgs, buildAgentIntentToolDef, interactiveIntentTool } = await import('./submitSuggestionTool.js')
+  const store = stubStore({ 'RUN-ONE': { kind:'run', payload:{kind:'run',title:'Original run'} } })
+  const options = deps({store:store as never,scopeValues:{runId:'RUN-ONE'}})
+  const surfaces = options.surfaces.list()
+  const tool = interactiveIntentTool(buildAgentIntentToolDef(surfaces.map(s=>s.id),surfaces))
+  expect(JSON.stringify(tool)).toContain('plate view')
+  const args = {intent:'navigate',surface:'run-design',view:'plate',target:'current-run'}
+  const proposal = parseAgentIntentArgs(args).action
+  expect(await compileWorkspaceAction(proposal,options)).toMatchObject({
+    ok:true,action:{action:'open-surface',surface:'run-design',view:'plate',target:{id:'RUN-ONE'}}
+  })
+  expect(await compileWorkspaceAction({...proposal,view:'made-up'},options)).toMatchObject({ok:false})
+  expect(await compileWorkspaceAction(proposal,{...options,visibility:async()=>false})).toMatchObject({ok:false})
+  expect(parseAgentIntentArgs({...args,path:'/arbitrary'}).intent).toBe('unknown')
+})

@@ -8,7 +8,7 @@ export type NavigationDecision =
   | { kind: 'question'; message: string }
 
 const normalize = (text: string) => text.trim().toLowerCase().replace(/[\s·-]+/g, ' ')
-const prefix = /^(?:take me to|navigate to|go to|open|show(?: me)?|return to|switch to) (?:the |a |an )?/
+const prefix = /^(?:take (?:me|us)(?: back)? to|navigate to|go (?:back )?to|back to|open|show(?: me)?|return to|switch to) (?:the |a |an )?/
 const safeId = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
 // A tab can retain its own conversation without inheriting the editor's
@@ -77,9 +77,11 @@ export function resolveChatNavigation(
     let spec = candidate
     const nav = spec.chatNavigation
     if (!nav) return []
-    const local = !!name && !!matchPath(candidate.path, pathname) &&
+    const view = Object.entries(nav.views ?? {}).find(([id, names]) =>
+      [id, ...names].some(alias => normalize(alias) === name))?.[0]
+    const local = !!name && !!matchPath({path:candidate.path, end:false}, pathname) &&
       nav.localEditorNames?.some(n => normalize(n) === name)
-    const editor = local || (!!name && nav.editorNames?.some(n => normalize(n) === name))
+    const editor = !!view || local || (!!name && nav.editorNames?.some(n => normalize(n) === name))
     const named = name && [spec.id,spec.label,spec.path,...spec.aliases ?? [],...nav.names ?? []]
       .some(n => normalize(n) === name)
     if (!editor && !named && !nav.commands?.some(n => normalize(n) === command)) return []
@@ -93,7 +95,7 @@ export function resolveChatNavigation(
     const query = spec.chatNavigation?.contextQuery
     if (suffix && !Object.values(spec.params ?? {}).includes(suffix[1]!) &&
         !query?.[suffix[1] === 'run' ? 'runId' : 'studyId']) return []
-    return [{spec,editor,local}]
+    return [{spec,editor,local,view}]
   })
   const local = candidates.filter(item => item.local)
   const matches = local.length ? local : candidates
@@ -101,7 +103,7 @@ export function resolveChatNavigation(
   if (matches.length > 1) {
     return {kind:'question',message:'Which workspace did you mean? ' + matches.map(m=>m.spec.label).join(' / ')}
   }
-  const {spec,editor} = matches[0]!
+  const {spec,editor,view} = matches[0]!
   const nav = spec.chatNavigation!
   if (workspace.state === 'loading' && (spec.params || nav.contextQuery)) {
     return {kind:'question', message:'The workspace is still loading. Try again when it opens.'}
@@ -126,6 +128,7 @@ export function resolveChatNavigation(
   }
   if (spec.navigationReview || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path)) return
   const query = new URLSearchParams(nav.query)
+  if (view && nav.viewParam) query.set(nav.viewParam, view)
   const protocol = fields(context.attachedProtocol)
   for (const [field, key] of Object.entries(nav.contextQuery ?? {})) {
     if (unavailable) continue
@@ -138,8 +141,9 @@ export function resolveChatNavigation(
       }
       if (id) query.set(key, id)
     } else if (field === 'protocolId') {
-      // A pinned revision must never silently become the editable latest version.
-      if (protocol.readOnly || protocol.revisionRef) {
+      // The run editor reloads the pinned revision through getRunProtocolView.
+      // Other destinations must explicitly support a pin before we carry it.
+      if ((protocol.readOnly || protocol.revisionRef) && nav.scopeField !== 'runId') {
         return {kind:'question', message:'This run view cannot keep the pinned protocol revision. Open the run without it?'}
       }
       if (typeof protocol.recordId === 'string' &&
@@ -160,7 +164,7 @@ export function resolveChatNavigation(
 // the original text keeps casing, punctuation and line breaks in the work.
 export function resolveChatRequest(...args: Parameters<typeof resolveChatNavigation>) {
   const [prompt, ...context] = args
-  const [registry] = context
+  const [registry, pathname, editorContext] = context
   const whole = resolveChatNavigation(...args)
   if (whole) return {decision: whole, instruction: ''}
   // An implicit request is work in its own right. Preserve every word,
@@ -176,6 +180,8 @@ export function resolveChatRequest(...args: Parameters<typeof resolveChatNavigat
         return text === key || text.startsWith(key + ' ') || text.startsWith(key + ',')
       })
       if (starts(nav?.editorWorkPrefixes) && nav?.editorNames?.[0]) return [nav.editorNames[0]]
+      if (nav?.scopeField && !editorContext[nav.scopeField] && !fields(editorContext.workspace)[nav.scopeField] &&
+          !matchPath({path:spec.path,end:false}, pathname)) return []
       return starts(nav?.workPrefixes) ? [spec.id] : []
     })
     if (targets.length > 1) {

@@ -153,3 +153,26 @@ it('keeps plate shortcuts on the current run without borrowing an unrelated open
   expect(resolve('Open project deck', {workspace}, '/runs/RUN-B')).toEqual({kind:'editor',path:'/project/STU-A'})
   expect(resolve(prompt, {runId:'RUN-other'}, '/runs/RUN-B')?.kind).toBe('question')
 })
+
+it.each([
+  ['Take us back to the plate view.', 'plate'],
+  ['Go back to the robot deck', 'deck'],
+  ['Show me everything on the bench', 'bench'],
+  ['Open the event timeline', 'timeline'],
+])('returns from a protocol workbench for %s', (prompt,view) => {
+  const context = {workspace, attachedProtocol:{recordId:'PRT-1',readOnly:true,revisionRef:{id:'REV-1'}}}
+  expect(resolveChatRequest(prompt,registry,'/runs/RUN-B/protocol',context)).toEqual({
+    decision:{kind:'editor',path:'/runs/RUN-B?mode=plan&runView='+view+'&protocol=PRT-1'}, instruction:''
+  })
+  expect(resolve(prompt, {}, '/')).toMatchObject({kind:'question'})
+  expect(resolve(prompt, {runId:'RUN-Z'}, '/runs/RUN-B/protocol')).toMatchObject({kind:'question'})
+})
+
+it('continues the original work only with a run and no instruction to stay', () => {
+  const prompt = "Let's work on the next step."
+  expect(resolveChatRequest(prompt, registry, '/runs/RUN-B/protocol',{})).toMatchObject({
+    decision:{path:'/runs/RUN-B?mode=plan'},instruction:prompt,implicit:true,
+  })
+  expect(resolveChatRequest(prompt,registry,'/',{})).toBeUndefined()
+  expect(resolveChatRequest("Let's work on the next step but stay here",registry,'/',{workspace})).toBeUndefined()
+})

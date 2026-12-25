@@ -54,6 +54,8 @@ properties:
         label: { type: string }
       additionalProperties: false
 
+  view: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+  scope: {const: current-run}
   surface:
     type: string
     description: "Registered surface id (e.g. analysis, run-design, results) for open-surface actions."

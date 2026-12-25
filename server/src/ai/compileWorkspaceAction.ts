@@ -253,6 +253,7 @@ export interface ResolvedAgentAction {
   action: 'focus' | 'open-surface';
   target?: ResolvedActionTarget;
   surface?: string;
+  view?: string;
   contextNote?: string;
   supportedBy?: ResolvedActionTarget[];
 }
@@ -664,11 +665,17 @@ export async function compileWorkspaceAction(
     };
   }
 
+  const nav = surface ? deps.surfaces.get(surface)?.chatNavigation : undefined;
+  const view = trimmedString(proposalObj.view);
+  if ((view && (verb !== 'open-surface' || !nav?.views || !Object.hasOwn(nav.views, view))) ||
+      (proposalObj.scope && (verb !== 'open-surface' || !surface || deps.surfaces.get(surface)?.params?.runId !== 'run' || proposalObj.target))) {
+    return {ok:false,diagnostics:[{code:'UNSUPPORTED_SURFACE',message:'Choose a registered view and scope for this surface.'}]};
+  }
   // SEQ-ANSWER-CONTRACT-1 u2r2: same-surface target-less open-surface is
   // MISSING_TARGET — the user is already there, so a target is required.
   // Only fires when NO target is supplied; a target makes it a valid nav.
   if (verb === 'open-surface'
-      && proposalObj.target === undefined
+      && !view && proposalObj.target === undefined
       && deps.requestingSurface !== undefined
       && surface === deps.requestingSurface) {
     const entry = deps.surfaces.get(surface);
@@ -686,7 +693,7 @@ export async function compileWorkspaceAction(
   // 3. Target resolution.
   let target: ResolvedActionTarget | undefined;
   let proposedTarget = proposalObj.target;
-  const implicitScope = surface ? deps.surfaces.get(surface)?.navigationReview?.scopeField : undefined;
+  const implicitScope = surface ? deps.surfaces.get(surface)?.navigationReview?.scopeField ?? nav?.scopeField ?? (proposalObj.scope ? 'runId' : undefined) : undefined;
   if (verb === 'open-surface' && proposedTarget === undefined && implicitScope) {
     const id = trimmedString(deps.scopeValues?.[implicitScope]);
     if (!id) return { ok: false, diagnostics: [{ code: 'MISSING_TARGET', message: `This surface requires a saved target or current ${implicitScope}.` }] };
@@ -721,6 +728,7 @@ export async function compileWorkspaceAction(
     action: verb,
     ...(target !== undefined ? { target } : {}),
     ...(surface !== undefined ? { surface } : {}),
+    ...(view ? {view} : {}),
     ...(trimmedString(proposalObj.contextNote) !== undefined ? { contextNote: trimmedString(proposalObj.contextNote)! } : {}),
     ...(supportedBy !== undefined ? { supportedBy } : {}),
   };

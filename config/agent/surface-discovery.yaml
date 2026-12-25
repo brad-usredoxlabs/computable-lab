@@ -39,7 +39,7 @@ planning:
 # Everything else stays server-side; deeper inspection uses bounded section reads.
 grounding:
   fields: [id, owner, availability, surface, contract.title, contract.version, contract.purpose, contract.useWhen, contract.limitations, contract.inputs, contract.prerequisites, contract.continuation.entry, contract.continuation.destinations, contract.composition, outputs, resultType]
-navigationPrefixes: [take me to, navigate to, go to, open, switch to]
+navigationPrefixes: [take us back to, take me back to, take us to, go back to, return to, take me to, navigate to, go to, open, switch to]
 scopeSuffixes: [for this run, for the current run]
 
 

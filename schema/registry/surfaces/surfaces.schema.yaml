@@ -70,6 +70,12 @@ properties:
               type: array
               uniqueItems: true
               items: {type: string, minLength: 1}
+            views:
+              type: object
+              propertyNames: {pattern: '^[a-z][a-z0-9-]*$'}
+              additionalProperties: *chatNames
+            viewParam: {type: string, pattern: '^[a-zA-Z]+$'}
+            scopeField: {type: string, pattern: '^[a-zA-Z]+$'}
             commands: *chatNames
             editorNames: *chatNames
             # These editor shortcuts take precedence only on this route.

@@ -215,3 +215,9 @@ it('runs a bounded surface and contract read before the forced terminal intent',
     await f.close();
   }
 });
+
+it('discovers a particular view of the run editor from the registry', () => {
+  expect(resolver.navigation('Take us back to the plate view.')).toMatchObject({
+    decision:{ids:['run-design'],unresolved:false},view:'plate'
+  })
+})

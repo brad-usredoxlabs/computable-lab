@@ -551,6 +551,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
                 label: { type: 'string', description: 'The term, in the words the biologist used, for the server to resolve.' },
               },
             },
+            view: {type:'string',description:'Optional registered view within this surface.'},
             surface: { type: 'string', description: 'open-surface: a registered surface id (e.g. "analysis", "run-design").' },
             contextNote: { type: 'string', description: 'A human-readable note. It never overrides the authoritative resolved label.' },
           },
@@ -806,7 +807,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
  * byte-identical, so every existing pin on AGENT_INTENT_TOOL_DEF keeps
  * passing. The static const is never mutated (the def is cloned).
  */
-export function buildAgentIntentToolDef(surfaceIds?: readonly string[]): ToolDefinition {
+export function buildAgentIntentToolDef(surfaceIds?: readonly string[], registry?: readonly import('../surfaces/surfaces.js').SurfaceSpec[]): ToolDefinition {
   if (surfaceIds === undefined || surfaceIds.length === 0) {
     return AGENT_INTENT_TOOL_DEF;
   }
@@ -821,6 +822,23 @@ export function buildAgentIntentToolDef(surfaceIds?: readonly string[]): ToolDef
   const actionSurface = params.properties.action?.properties?.surface;
   if (actionSurface) {
     actionSurface.description = `open-surface: a registered surface id — registered ids: ${registeredIds}. Nothing else is valid.`;
+  }
+  if (registry?.some(s => s.chatNavigation)) {
+    // Publish names and capabilities only. The browser owns route construction.
+    const fields = def.function.parameters.properties as Record<string, Record<string, unknown>>;
+    const destinations = registry.filter(s => s.chatNavigation);
+    const map = destinations.map(s => {
+      const nav = s.chatNavigation!;
+      const views = Object.entries(nav.views ?? {}).map(([id,names]) => id+' ('+names.join(', ')+')');
+      return [s.id, s.aiRole || s.label, [...nav.names ?? [],...nav.localEditorNames ?? [],...nav.editorNames ?? []].join(', '), Object.keys(s.params ?? {}).join(', '),
+        views.length ? 'views '+views.join(' / ') : ''].filter(Boolean).join(' | ');
+    });
+    const intents = fields.intent!.enum as string[];
+    intents.push('navigate');
+    fields.surface = {type:'string',enum:destinations.map(s=>s.id),
+      description:'navigate only. Choose a destination for a navigation request. Current workspace bindings supply IDs. Never edit the plan to change views. Destinations, purpose, aliases, requirements and views:\n'+map.join('\n')};
+    fields.view = {type:'string',description:'navigate only. Optional view ID declared for the chosen surface.'};
+    fields.target = {type:'string',enum:['current-run'],description:'Optional current run scope for navigate.'};
   }
   const tabSurface = params.properties.workstate?.properties?.tabs?.items?.properties?.surface;
   if (tabSurface) {
@@ -940,6 +958,14 @@ export interface AgentIntentArgs {
 /** Decode the selected intent from an agent_intent args payload. */
 export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntentArgs {
   const intent = args.intent;
+  if (intent === 'navigate') {
+    if (typeof args.surface !== 'string' || !args.surface.trim() ||
+        (args.target !== undefined && args.target !== 'current-run') ||
+        Object.keys(args).some(key => !['intent','surface','view','target'].includes(key))) return {intent:'unknown'};
+    return {intent:'workspace_action',action:{action:'open-surface',surface:args.surface,
+      ...(args.view !== undefined ? {view:args.view} : {}),
+      ...(args.target ? {scope:args.target} : {})}};
+  }
   if (intent === 'answer') {
     // SEQ-ANSWER-CONTRACT-1: answer requires a non-empty text payload.
     // Fail-closed: no text or empty text → unknown (step 3).
