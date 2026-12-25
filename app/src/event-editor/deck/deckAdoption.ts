@@ -1,3 +1,4 @@
+import { linkStep, type PlanOrigin } from '../protocol/stepPlan'
 import {acceptedBatch} from '../../agent/savedEventPlan'
 import {parse} from 'yaml'
 import recoveryYaml from '../../../../config/agent/placement-recovery.yaml?raw'
@@ -87,6 +88,7 @@ export interface DeckPreviewLike {
 
 /** The live editor state the adoption persists against + commits into. */
 export interface DeckAdoptionState {
+  originFor?: (events:PlateEvent[], event:PlateEvent) => PlanOrigin | undefined
   platforms?: import('../../types/platformRegistry').PlatformManifest[]
   methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
   eventGraphId: string | null
@@ -179,9 +181,13 @@ export async function adoptStagedPreview(
   // Check the projected layout before any creations, on both acceptance paths.
   // Chat keeps the original definition references. Validate the same
   // placement identities the editor renders and the graph will persist.
-  const reviewedEvents = bindReturnedPlacementEvents(
+  const placedEvents = bindReturnedPlacementEvents(
     preview.previewEvents, preview.previewLabwares, preview.previewPlacements, state,
   )
+  const reviewedEvents = placedEvents.map(event => {
+    const origin = state.originFor?.(preview.previewEvents, event)
+    return origin ? linkStep(event, origin) : event
+  })
   if (reviewedEvents.some(e=>e.event_type==='move_labware')) {
     const view=workspaceAt({
       platforms:state.platforms??[],platformId:state.platformId??'',variantId:state.variantId??'',

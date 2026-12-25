@@ -11,7 +11,7 @@ import { getEventSummary } from '../../types/events'
 import type { Labware } from '../../types/labware'
 import {getLabwareWellIds} from '../../types/labware'
 import type { WellId } from '../../types/plate'
-import { computeLabwareStates, getWellState } from './eventGraph'
+import { computeLabwareStates, getWellState, materialVolumeUl } from './eventGraph'
 
 export interface AcceptedEventGraphSelection {
   labware?: Labware | null
@@ -171,17 +171,20 @@ function buildWellStateSnapshot(args: {
       labwareName: labware?.name || labwareId,
       wellId,
       totalVolume_uL: Number(stateForWell.volume_uL.toFixed(3)),
-      materials: stateForWell.materials.map((material) => ({
-        label: material.materialRef,
-        ...(typeof material.volume_uL === 'number' ? { volume_uL: Number(material.volume_uL.toFixed(3)) } : {}),
-        ...(material.concentration ? { concentration: material.concentration } : {}),
-        ...(material.concentrationUnknown ? { concentrationUnknown: true } : {}),
-        ...(typeof material.count === 'number' ? { count: Number(material.count.toFixed(3)) } : {}),
-        ...(material.materialSpecRef ? { materialSpecRefId: material.materialSpecRef } : {}),
-        ...(material.aliquotRef ? { aliquotRefId: material.aliquotRef } : {}),
-        ...(material.materialInstanceRef ? { materialInstanceRefId: material.materialInstanceRef } : {}),
-        ...(material.vendorProductRef ? { vendorProductRefId: material.vendorProductRef } : {}),
-      })),
+      materials: stateForWell.materials.map((material) => {
+        const volume = materialVolumeUl(material)
+        return {
+          label: material.materialRef,
+          ...(volume !== undefined ? { volume_uL: volume } : {}),
+          ...(material.concentration ? { concentration: material.concentration } : {}),
+          ...(material.concentrationUnknown ? { concentrationUnknown: true } : {}),
+          ...(typeof material.count === 'number' ? { count: Number(material.count.toFixed(3)) } : {}),
+          ...(material.materialSpecRef ? { materialSpecRefId: material.materialSpecRef } : {}),
+          ...(material.aliquotRef ? { aliquotRefId: material.aliquotRef } : {}),
+          ...(material.materialInstanceRef ? { materialInstanceRefId: material.materialInstanceRef } : {}),
+          ...(material.vendorProductRef ? { vendorProductRefId: material.vendorProductRef } : {}),
+        }
+      }),
       ...(stateForWell.lastEventId ? { lastEventId: stateForWell.lastEventId } : {}),
       eventCount: stateForWell.eventHistory.length,
       harvested: stateForWell.harvested,
@@ -195,7 +198,17 @@ export function buildAcceptedEventGraphProjection(
   const labwares = summarizeLabwares(input.labwares)
   const recentEvents = input.events.slice(-20)
   const eventSummary = recentEvents.length
-    ? recentEvents.map((event) => getEventSummary(event)).join('; ')
+    ? recentEvents.map((event) => {
+      const origin = event.planOrigin
+      if (!origin) return getEventSummary(event)
+      const output = origin.output
+      const planned = output ? ' · expected ' + output.name + (output.unit ? ' (' + output.unit + ')' : '') +
+        ' · awaiting measurement' + (output.consumerStepIds.length ? ' · needed by ' + output.consumerStepIds.join(', ') : '') : ''
+      const sample = output?.sample
+      const source = sample ? ' · source ' + (input.labwares.get(sample.labwareId)?.name || sample.labwareId) + ' / ' + sample.wellId : ''
+      const instrument = output?.instrumentId ?? output?.instrumentRoleId
+      return origin.stepId + ' · ' + getEventSummary(event) + planned + source + (instrument ? ' · instrument ' + instrument : '')
+    }).join('; ')
     : 'No events yet.'
   const sourceSelectionSummary = summarizeSelection(input.sourceSelection)
   const targetSelectionSummary = summarizeSelection(input.targetSelection)

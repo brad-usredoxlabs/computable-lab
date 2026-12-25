@@ -50,11 +50,14 @@ it('persists the same existing placement for a restored raw chat event', async (
     previewEvents:[{eventId:'read',event_type:'read',labwareId:'LW-test',details:{labwareId:'LW-test'}}],
     previewLabwares:{},previewPlacements:[],
   }
-  const state = {eventGraphId:null,runId:'RUN-test',events:[],equipments:{},
+  const origin = { protocolId:'method', revisionId:'revision', stepId:'s2', occurrenceId:'request' }
+  const state = {originFor:()=>origin,eventGraphId:null,runId:'RUN-test',events:[],equipments:{},
     labwares:{placed:{labwareId:'placed',sourceRecordId:'LW-test'}},placements:[{labwareId:'placed'}]}
   const commit = vi.fn()
   await adoptStagedPreview(preview as never, state as never, {termDecisions:{},commit})
   const saved = vi.mocked(persistAcceptedEventGraph).mock.calls.at(-1)![0]
-  expect(saved.events[0]).toMatchObject({labwareId:'placed',details:{labwareId:'placed'}})
+  expect(saved.events[0]).toMatchObject({labwareId:'placed',details:{labwareId:'placed'},
+    stepId:'s2', planOrigin:{...origin,output:{kind:'measurement',consumerStepIds:[]}},
+  })
   expect(commit.mock.calls[0]?.[0][0]).toEqual(saved.events[0])
 })

@@ -32,6 +32,7 @@ export interface ProtocolStepGraph {
 
 /** Minimal step identity for the left navigation rail (concepts/steps). */
 export interface ProtocolStepSummary {
+  sections?: string[]
   stepId: string
   label: string
   ordinal: number

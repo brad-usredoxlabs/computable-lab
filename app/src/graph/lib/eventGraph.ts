@@ -1275,16 +1275,22 @@ function formatWellVolume(volume_uL: number, total_uL: number): string {
   return `${value > 0 && Number(rounded) === 0 ? value.toPrecision(2) : rounded} ${unit}`
 }
 
-export function formatMaterialVolume(material: MaterialEntry, total_uL: number): string | undefined {
+export function materialVolumeUl(material: MaterialEntry): number | undefined {
   // Dissolved molar components contribute negligible extra volume. A separately
   // dispensed solution still contributes its recorded liquid volume.
   const c = material.concentration
   if (material.volumeIsCarrier && !material.concentrationUnknown && c &&
       (c.basis ?? inferConcentrationBasis(c.unit)) === 'molar') {
-    return '≈' + formatWellVolume(0, total_uL)
+    return 0
   }
-  const volume = material.volumeIsCarrier ? material.componentVolume_uL : material.volume_uL
-  return volume === undefined ? material.fractionOfMixture : formatWellVolume(volume, total_uL)
+  return material.volumeIsCarrier ? material.componentVolume_uL : material.volume_uL
+}
+
+export function formatMaterialVolume(material: MaterialEntry, total_uL: number): string | undefined {
+  const volume = materialVolumeUl(material)
+  if (volume === undefined) return material.fractionOfMixture
+  const approximate = material.volumeIsCarrier && volume === 0 && material.componentVolume_uL === undefined
+  return (approximate ? '≈' : '') + formatWellVolume(volume, total_uL)
 }
 
 export function getMaterialsSummary(state: WellComputedState): string {

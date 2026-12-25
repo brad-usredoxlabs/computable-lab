@@ -1,3 +1,4 @@
+import { useProposalOrigin } from '../protocol/useProposalOrigin'
 import { useMoveReview } from '../../shared/hooks/useMoveReview'
 import { moveReviewGraph } from './moveReview'
 import { useMemo, useRef, useState } from 'react'
@@ -32,6 +33,7 @@ import type { TermClarification, TermConfirmation } from '../right-pane/ai/TermP
  */
 export function PreviewActionBar() {
   const { state, actions } = useEventEditor()
+  const originFor = useProposalOrigin(state.runId, state.preview?.stepPlans)
   const workspace = useOptionalWorkspace()
   const navigate = useNavigate()
   const [accepting, setAccepting] = useState(false)
@@ -110,6 +112,8 @@ export function PreviewActionBar() {
       // ordering, same one-adopter semantics).
       await adoptStagedPreview(activePreview, {
         platforms: state.platforms,
+          originFor,
+          ...(state.methodInstances ? { methodInstances: state.methodInstances } : {}),
         eventGraphId: state.eventGraphId,
         runId: state.runId,
         ...(state.platformId ? { platformId: state.platformId } : {}),

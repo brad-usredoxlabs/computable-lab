@@ -361,6 +361,43 @@ $defs:
       stepId:
         type: string
         description: "Optional reference to the originating protocol step."
+      planOrigin:
+        description: "Run-local correspondence to a saved instruction. Child steps are references, never extra execution events."
+        type: object
+        additionalProperties: false
+        required: [protocolId, revisionId, stepId, occurrenceId]
+        properties:
+          protocolId: {type: string, minLength: 1}
+          revisionId: {type: string, minLength: 1}
+          stepId: {type: string, minLength: 1}
+          occurrenceId: {type: string, minLength: 1}
+          parentEventId: {type: string, minLength: 1}
+          childStepIds:
+            type: array
+            uniqueItems: true
+            items: {type: string, minLength: 1}
+          output:
+            description: "Expected measurement only. Actual observations belong to execution."
+            type: object
+            additionalProperties: false
+            required: [kind, name, consumerStepIds]
+            properties:
+              kind: {const: measurement}
+              name: {type: string, minLength: 1}
+              unit: {type: string, minLength: 1}
+              sample:
+                type: object
+                additionalProperties: false
+                required: [labwareId, wellId]
+                properties:
+                  labwareId: {type: string, minLength: 1}
+                  wellId: {type: string, minLength: 1}
+              instrumentId: {type: string, minLength: 1}
+              instrumentRoleId: {type: string, minLength: 1}
+              consumerStepIds:
+                type: array
+                uniqueItems: true
+                items: {type: string, minLength: 1}
       event_type:
         type: string
         enum:

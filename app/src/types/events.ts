@@ -441,12 +441,31 @@ export interface DeviationData {
   actualValue?: unknown
 }
 
+export interface PlanOrigin {
+  protocolId: string
+  revisionId: string
+  stepId: string
+  occurrenceId: string
+  childStepIds?: string[]
+  parentEventId?: string
+  output?: {
+    kind: 'measurement'
+    name: string
+    unit?: string
+    sample?: { labwareId: string; wellId: string }
+    instrumentId?: string
+    instrumentRoleId?: string
+    consumerStepIds: string[]
+  }
+}
+
 /**
  * PlateEvent - A single event in the event graph
  */
 export interface PlateEvent {
   eventId: string
   event_type: EventType
+  planOrigin?: PlanOrigin
   stepId?: string       // Optional reference to the originating protocol step
   at?: string           // ISO datetime - actual execution time
   t_offset?: string     // ISO duration - planned offset from run start

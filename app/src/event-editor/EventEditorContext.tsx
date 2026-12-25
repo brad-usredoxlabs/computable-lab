@@ -63,6 +63,7 @@ export interface EventEditorGraphLemurSource {
 }
 
 export interface EventEditorPreview {
+  stepPlans?: Record<string, import('./protocol/stepPlan').PlanOrigin>
   /** Viewer-only references from the project compiler. These are never events. */
   designReferences?: Record<string, {
     wells: ReadonlySet<string>
@@ -464,6 +465,7 @@ export type EventEditorAction =
   | { type: 'set_focus'; placementId: string | null }
   | { type: 'set_selection'; selection: WellSelection | null }
   | { type: 'saved_edit'; graphId:string; before:PlateEvent[]; events:PlateEvent[] }
+  | { type: 'link_plan'; before: PlateEvent; event: PlateEvent }
   | { type: 'append_event'; event: PlateEvent }
   | { type: 'set_tip'; tipState: TipState }
   | { type: 'dispense_commit'; destLabwareId: string; destWells: WellId[] }
@@ -1010,6 +1012,9 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
     case 'saved_edit':
       if (state.eventGraphId!==action.graphId || state.events!==action.before) return state
       return {...state, events:action.events, savedEditEvents:action.events, eventGraphSave:null}
+    case 'link_plan':
+      if (!state.events.includes(action.before) || action.before.eventId !== action.event.eventId) return state
+      return {...state, events:state.events.map(e => e === action.before ? action.event : e)}
     case 'append_event':
       return { ...state, events: [...state.events, action.event] }
     case 'set_tip':
@@ -1395,6 +1400,7 @@ export interface EventEditorActions {
   }) => void
   clearTip: () => void
   savedEdit: (graphId:string, before:PlateEvent[], events:PlateEvent[]) => void
+  linkPlan: (before: PlateEvent, event: PlateEvent) => void
   appendEvent: (event: PlateEvent) => void
   setInspection:(inspection:ProtocolReplayProjection)=>void
   clearInspection:(scopeKey:string)=>void
@@ -1708,6 +1714,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       setSelection: (selection) => dispatch({ type: 'set_selection', selection }),
       clearSelection: () => dispatch({ type: 'set_selection', selection: null }),
       savedEdit: (graphId,before,events) => dispatch({type:"saved_edit",graphId,before,events}),
+      linkPlan: (before,event) => dispatch({type:'link_plan',before,event}),
       appendEvent: (event) => dispatch({ type: 'append_event', event }),
       applyAddMaterial: ({ labwareId, wells, materialRef, volume_uL, role, concentration, compositionSnapshot, count, biological_type, count_estimate, condition_refs, counter_density }) => {
         const emit = (ref: Ref) => dispatch({

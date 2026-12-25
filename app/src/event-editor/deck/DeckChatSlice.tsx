@@ -1,3 +1,4 @@
+import { useProposalOrigin } from '../protocol/useProposalOrigin'
 import { moveReviewGraph } from './moveReview'
 import {workspaceInventory,workspaceScope} from '../physicalWorkspace'
 /**
@@ -44,6 +45,7 @@ const DECK_SURFACE = 'event-editor'
 
 export function DeckChatSlice() {
   const { state, actions, ready } = useEventEditor()
+  const originFor = useProposalOrigin(state.runId, state.preview?.stepPlans)
   // The universal GHOST MOUNT seam (one event/ghost path shared by /deck and
   // the run workspace — the SAME implementation the old two bridges used).
   const { onProposalDrafted, onPreviewDiscarded } = useDeckGhostMount()
@@ -99,6 +101,8 @@ export function DeckChatSlice() {
         preview as unknown as DeckPreviewLike,
         {
           platforms: state.platforms,
+          originFor,
+          ...(state.methodInstances ? { methodInstances: state.methodInstances } : {}),
           eventGraphId: state.eventGraphId,
           runId: state.runId,
           ...(state.platformId ? { platformId: state.platformId } : {}),
@@ -205,6 +209,8 @@ export function DeckChatSlice() {
     // changes (the same deps the retired deck bridge memoized on), so the
     // registrar re-renders (the slice version bumps) and re-wires fresh handlers.
   }, [
+    originFor,
+    state.methodInstances,
     state.eventGraphId,
     state.runId,
     state.platformId,

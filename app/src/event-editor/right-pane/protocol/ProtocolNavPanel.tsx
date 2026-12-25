@@ -1,3 +1,4 @@
+import { StepPlanPanel } from '../../protocol/StepPlanPanel'
 import {getCurrentUserId} from '../../../shared/api/base'
 import type { AssistAttachedProtocol } from '../ai/assistStream'
 import { ProcedureList, type Evidence } from '../../../run/ProcedureList'
@@ -408,6 +409,7 @@ export function ProtocolNavPanel({ title, runId, studyId, evidence, reference, r
                 {!visible ? <span className="protocol-nav__hidden" title="Hidden from deck">⊘</span> : null}
               </button>
 
+              {focused && runId && sel?.protocol?.revisionRef && <StepPlanPanel key={JSON.stringify([runId,sel.protocol.recordId,sel.protocol.revisionRef.id,step.stepId])} protocol={sel.protocol} step={step} steps={steps} runId={runId} />}
               {sel?.protocol && !sel.protocol.revisionRef ? (
                 <div className="protocol-nav__actions">
                 {!documentationOnly && !step.bound ? (

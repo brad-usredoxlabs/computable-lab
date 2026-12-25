@@ -91,3 +91,20 @@ describe('buildAcceptedEventGraphProjection', () => {
     })
   })
 })
+
+it('reports component shares and earlier liquid once each in the chat snapshot', () => {
+  const plate = createLabware('plate_96', 'test')
+  const details = {labwareId: plate.labwareId, wells: ['A1'], volume: {value: 100, unit: 'uL'}}
+  const events = [
+    {eventId:'one', event_type:'add_material', details:{...details,material_ref:{kind:'record',id:'original',label:'Original'}}},
+    {eventId:'two', event_type:'add_material', details:{...details,composition_snapshot:[75,25].map((value,i)=>({
+      component_ref:{kind:'record',id:'part-'+i,label:'Part '+i},role:'other',concentration:{value,unit:'% v/v',basis:'volume_fraction'},
+    }))}},
+  ] as unknown as PlateEvent[]
+  const projection = buildAcceptedEventGraphProjection({
+    labwares: new Map([[plate.labwareId, plate]]), events, includeInspection:true, vocabPackId:'general', availableVerbs:[],
+  })
+  const well = projection.wellStateSnapshot?.[0]
+  expect(well?.totalVolume_uL).toBe(200)
+  expect(well?.materials.map(m=>m.volume_uL).sort((a,b)=>Number(a)-Number(b))).toEqual([25,75,100])
+})
