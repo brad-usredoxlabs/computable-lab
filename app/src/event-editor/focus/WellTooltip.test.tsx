@@ -280,7 +280,7 @@ it('shows the earlier product alongside the rounded shares of the later mixture'
   const {container}=render(<WellTooltip wellId="A1" state={state} clientX={10} clientY={10}/>)
   const rows=Array.from(container.querySelectorAll('.well-tooltip__material'))
   expect(rows).toHaveLength(3)
-  for(const [name,share,volume] of [['Earlier product','50 % v/v','2.00 mL'],['Part 0','45.45 % v/v','1.82 mL'],['Part 1','4.55 % v/v','181.8 µL']] as const){
+  for(const [name,share,volume] of [['Earlier product','50 % v/v','2.00 mL'],['Part 0','45.45 % v/v','1.82 mL'],['Part 1','4.55 % v/v','0.18 mL']] as const){
     const row=rows.find(row=>row.textContent?.includes(name))
     expect(row?.querySelector('.well-tooltip__material-conc')?.textContent).toBe(share)
     expect(row?.querySelector('.well-tooltip__material-vol')?.textContent).toBe(volume)

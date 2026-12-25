@@ -1263,15 +1263,21 @@ export function getWellEvents(events: PlateEvent[], labwareId: string, wellId: W
 
 export function formatVolume(volume_uL: number): string {
   if (volume_uL === 0) return '0 µL'
-  if (volume_uL < 1) return `${(volume_uL * 1000).toFixed(1)} nL`
-  if (volume_uL >= 1000) return `${(volume_uL / 1000).toFixed(2)} mL`
-  return `${volume_uL.toFixed(1)} µL`
+  return formatWellVolume(volume_uL, volume_uL)
 }
 
-export function formatMaterialVolume(material: MaterialEntry): string | undefined {
-  if (!material.volumeIsCarrier) return formatVolume(material.volume_uL)
-  if (material.componentVolume_uL !== undefined) return formatVolume(material.componentVolume_uL)
-  return material.fractionOfMixture
+// Keep summable rows in the header's unit without rounding trace amounts to zero.
+function formatWellVolume(volume_uL: number, total_uL: number): string {
+  const [scale, decimals, unit] = total_uL >= 1000 ? [0.001, 2, 'mL'] as const
+    : total_uL > 0 && total_uL < 1 ? [1000, 1, 'nL'] as const : [1, 1, 'µL'] as const
+  const value = volume_uL * scale
+  const rounded = value.toFixed(decimals)
+  return `${value > 0 && Number(rounded) === 0 ? value.toPrecision(2) : rounded} ${unit}`
+}
+
+export function formatMaterialVolume(material: MaterialEntry, total_uL: number): string | undefined {
+  const volume = material.volumeIsCarrier ? material.componentVolume_uL : material.volume_uL
+  return volume === undefined ? material.fractionOfMixture : formatWellVolume(volume, total_uL)
 }
 
 export function getMaterialsSummary(state: WellComputedState): string {
@@ -1282,7 +1288,7 @@ export function getMaterialsSummary(state: WellComputedState): string {
   return state.materials
     .map((material) => {
       const share = percentage(material)
-      if (share) return [material.materialRef + ' @ ' + share, formatMaterialVolume(material)].filter(Boolean).join(' · ')
+      if (share) return [material.materialRef + ' @ ' + share, formatMaterialVolume(material, state.volume_uL)].filter(Boolean).join(' · ')
       if (material.concentrationUnknown) return `${material.materialRef} @ unknown`
       if (material.concentration) return `${material.materialRef} @ ${material.concentration.value} ${material.concentration.unit}`
       if (typeof material.count === 'number') return `${material.materialRef} @ ${material.count.toFixed(0)} count`

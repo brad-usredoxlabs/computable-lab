@@ -132,9 +132,7 @@ export function WellTooltip({
               })
               const countLabel = formatComputedCount(m.count)
               const amountParts = density ? [countLabel, density, cellTotal] : [cellTotal ?? countLabel]
-              const metaParts = m.volumeIsCarrier
-                ? [conc, formatMaterialVolume(m), ...amountParts].filter(Boolean)
-                : [conc, formatVolume(m.volume_uL), ...amountParts].filter(Boolean)
+              const metaParts = [conc, formatMaterialVolume(m, state.volume_uL), ...amountParts].filter(Boolean)
               return (
                 <li key={idx}>
                   <span className="well-tooltip__material-name">{m.materialRef}</span>

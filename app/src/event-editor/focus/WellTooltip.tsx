@@ -135,7 +135,7 @@ function WellStateContents({wellId,state,isTubeRack}:{wellId:WellId;state:WellCo
               const concCell = projectedGrowth ? count ?? '—' : isCarrier
                 ? [conc, ...amountParts].filter(Boolean).join(' · ') || '—'
                 : conc ?? amountParts.find(Boolean) ?? '—'
-              const volCell = formatMaterialVolume(m) ?? '—'
+              const volCell = formatMaterialVolume(m, state.volume_uL) ?? '—'
               return (
                 <Fragment key={idx}><tr className="well-tooltip__material">
                   <td className="well-tooltip__material-name" title={m.sourceContributions?.map(source=>`${source.sourceLabel}: ${formatVolume(source.volume_uL)}`).join('; ') ?? m.materialRef}>

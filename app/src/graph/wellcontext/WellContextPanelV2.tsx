@@ -291,8 +291,8 @@ function WellStateCard({
               // single volume assertion). Non-carrier rows render as before.
               const conc = volumePercentLabel(material) || formatComputedConcentration(material.concentration, material.concentrationUnknown) || 'no concentration'
               const metaParts = material.volumeIsCarrier
-                ? [conc, formatMaterialVolume(material), formatComputedCount(material.count), formatComputedConcentration(material.counterDensity)].filter(Boolean)
-                : [conc, formatVolume(material.volume_uL), typeof material.count === 'number' ? formatComputedCount(material.count) : null].filter(Boolean)
+                ? [conc, formatMaterialVolume(material, state.volume_uL), formatComputedCount(material.count), formatComputedConcentration(material.counterDensity)].filter(Boolean)
+                : [conc, formatMaterialVolume(material, state.volume_uL), typeof material.count === 'number' ? formatComputedCount(material.count) : null].filter(Boolean)
               return (
                 <li key={idx}>
                   <span className="material-name">{material.materialRef}</span>
