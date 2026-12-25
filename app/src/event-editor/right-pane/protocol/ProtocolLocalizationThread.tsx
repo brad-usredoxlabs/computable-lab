@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useOptionalEventEditor, isDeckSetupLocked } from '../../EventEditorContext'
 import { buildPreviewFromDraft } from '../ai/draftPreview'
+import { workspaceScope } from '../../physicalWorkspace'
 import { getPlatformManifest, getVariantManifest } from '../../../shared/lib/platformRegistry'
 import { apiClient } from '../../../shared/api/client'
 import { foldCards } from './ProtocolLocalizationThread.clarificationAdapter'
@@ -255,24 +256,7 @@ export function ProtocolLocalizationThread(props: ProtocolLocalizationThreadProp
     const variantId_ = variantId ?? (editorState.platformId === platformId_
       ? editorState.variantId
       : (manifest?.defaultVariant ?? (manifest?.variants[0]?.id ?? '')))
-    const variant = getVariantManifest(editorState.platforms, platformId_, variantId_)
-    if (!variant) return undefined
-    const surfaces = [
-      ...(variant.slots.length > 0 ? ['slot' as const] : []),
-      ...(variant.surface || variant.sideLawn ? ['lawn' as const] : []),
-    ]
-    if (!surfaces.length) return undefined
-    return {
-      locked: Boolean(editorState.runId),
-      ...(editorState.runId ? { runId: editorState.runId } : {}),
-      platformId: platformId_,
-      variantId: variantId_,
-      allowedSurfaces: surfaces,
-      allowedSlots: variant.slots
-        .filter((s) => s.kind !== 'trash' && s.kind !== 'special' && s.reachable !== false)
-        .map((s) => s.id),
-      allowedLabwareIds: Object.keys(editorState.labwares),
-    }
+    return workspaceScope(editorState,platformId_,variantId_)
   }, [editorState])
 
   // Ghost the confirmed deck + compiled events onto the canvas. Only a deck

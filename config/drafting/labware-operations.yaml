@@ -17,6 +17,10 @@ placementReferencePaths:
 recordIdentityFields:
   - {field: instrument, labelField: instrument_label}
 operations:
+  move_labware:
+    label: Move labware
+    icon: ↪
+    wholeLabwareWhenWellsOmitted: true
   aspirate:
     label: Aspirate
     icon: ↥

@@ -327,6 +327,14 @@ $defs:
     allOf:
       - if:
           properties:
+            event_type: {const: move_labware}
+          required: [event_type]
+        then:
+          properties:
+            details:
+              $ref: 'https://computable-lab.com/schema/computable-lab/workspace-move.schema.yaml'
+      - if:
+          properties:
             event_type: { const: incubate }
           required: [event_type]
         then:
@@ -375,6 +383,7 @@ $defs:
         - seal
         - unseal
         - place_tube
+        - move_labware
         - move_tube
         - remove_tube
         - magnetize

@@ -874,6 +874,7 @@ export async function createServer(
     ctx.lifecycleEngine,
     (runId) => requestRunWarm?.(runId),
     {
+      platformRegistry: ctx.platformRegistry,
       identityService: ctx.localIdentityService,
       sourceReads:ctx.sourceReads,
       actionProvenance:()=>ctx.actionProvenance,

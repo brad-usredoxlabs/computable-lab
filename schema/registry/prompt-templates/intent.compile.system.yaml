@@ -30,7 +30,7 @@ content: |
       actionLocation: {actionIndex: 0, action: <one of the verbs below>, argument: source }
 
   ALLOWED ACTIONS (closed vocabulary — never invent another):
-  seed | incubate | mix | resuspend | dilute | shake | count | read |
+  seed | incubate | move_labware | mix | resuspend | dilute | shake | count | read |
   add_material | create_container | transfer | stain | fix | permeabilize |
   block | quench | label | transfect | aliquot | wash | elute | harvest |
   passage | freeze | thaw | spin | pellet |
@@ -40,6 +40,7 @@ content: |
   ARGUMENTS (declared per-verb arguments; a name written with '?' is OPTIONAL — the compiler treats its absence as legal):
   - seed — source?:resolvable(labware|material), material?:resolvable(material), labware?:resolvable(labware), volumeUl?:quantity, duration?:scalar, temperatureC?:quantity, composition?:resolvable(material)
   - incubate — instrument?:resolvable(instrument), labware?:resolvable(labware), source?:resolvable(labware), duration?:scalar, temperatureC?:quantity, co2Percent?:quantity, targetWells?:wells, rpm?:quantity
+  - move_labware — labware:resolvable(labware), instrument?:resolvable(instrument), from:scalar, to:scalar
   - mix — source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), duration?:scalar, volume?:quantity, cycles?:quantity, rpm?:quantity, temperatureC?:quantity, wells?:wellset(labware)
   - resuspend — source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), volumeUl?:quantity
   - dilute — source?:resolvable(labware|material), target?:resolvable(labware), labware?:resolvable(labware), ratio?:scalar, volumeUl?:quantity

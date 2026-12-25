@@ -23,7 +23,9 @@ export interface AiActiveDeckScope {
   variantId: string
   allowedSurfaces: Array<'slot' | 'lawn'>
   allowedSlots: string[]
-  allowedLabwareIds: string[]
+  existingLabwareIds?: string[]
+  /** Legacy inventory snapshot, never a placement constraint. */
+  allowedLabwareIds?: string[]
   focusedLabwareId?: string
 }
 

@@ -25,6 +25,7 @@ $defs:
     # Simple biology verbs (simpleVerbs.ts expanders)
     - seed
     - incubate
+    - move_labware
     - mix
     - resuspend
     - dilute
@@ -203,6 +204,8 @@ properties:
           type: string
         wavelength:
           type: string
+        from: {type: string}
+        to: {type: string}
         instrument:
           type: string
         assayId:

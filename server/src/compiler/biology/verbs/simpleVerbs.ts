@@ -810,6 +810,16 @@ export const beadBeatExpander: BiologyVerbExpander = {
 // Register all expanders at module import time
 registerVerbExpander(seedExpander);
 registerVerbExpander(incubateExpander);
+registerVerbExpander({
+  verb: 'move_labware',
+  expand({params}) {
+    const labwareId = params.labware_id ?? params.labware;
+    return [{eventId: makeEventId('move_labware'), event_type: 'move_labware',
+      details: {labwareId, from: params.from, to: params.to,
+        ...((params.from==='equipment'||params.to==='equipment') && typeof params.instrument==='string'
+          ? {instrument:params.instrument} : {})}}];
+  },
+});
 registerVerbExpander(mixExpander);
 registerVerbExpander(resuspendExpander);
 registerVerbExpander(diluteExpander);

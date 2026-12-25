@@ -1,3 +1,4 @@
+import {workspaceInventory,workspaceScope} from '../physicalWorkspace'
 /**
  * DeckChatSlice — CHATHOST-CONSOLIDATE-1: the deck slice PUBLISHER.
  *
@@ -57,22 +58,9 @@ export function DeckChatSlice() {
     const platforms = state.platforms ?? []
     const selection = state.selection
 
-    const variant = getVariantManifest(platforms, state.platformId, state.variantId)
-    const allowedSurfaces = variant
-      ? ([
-          ...(variant.slots.length > 0 ? (['slot'] as const) : []),
-          ...(variant.surface || variant.sideLawn ? (['lawn'] as const) : []),
-        ] as const)
-      : undefined
-    const allowedSlots = variant
-      ? variant.slots
-          .filter((slot) => slot.kind !== 'trash' && slot.kind !== 'special' && slot.reachable !== false)
-          .map((slot) => slot.id)
-      : undefined
-    const focusedPlacement = state.focusPlacementId
-      ? placements.find((p) => p.placementId === state.focusPlacementId) ?? null
-      : null
-
+    const scope = workspaceScope(state)
+    const allowedSurfaces = scope?.allowedSurfaces
+    const allowedSlots = scope?.allowedSlots
     // The SAME projection the retired deck bridge put on the wire (the
     // server's own vocabulary — field names, selection shape, well-state
     // snapshot). Guarded: the publisher must not throw on a sparse mock.
@@ -92,13 +80,10 @@ export function DeckChatSlice() {
         : {}),
       deckPlatform: state.platformId,
       deckVariant: state.variantId,
-      deckPlacements: placements.map((p) => ({
-        slotId: p.location.kind === 'slot' ? p.location.slotId : 'lawn',
-        labwareId: p.labwareId,
-      })),
+      deckPlacements: workspaceInventory(state),
       ...(allowedSurfaces && allowedSurfaces.length > 0 ? { deckAllowedSurfaces: [...allowedSurfaces] } : {}),
       ...(allowedSlots && allowedSlots.length > 0 ? { deckAllowedSlots: allowedSlots } : {}),
-      ...(focusedPlacement?.labwareId ? { focusedLabwareId: focusedPlacement.labwareId } : {}),
+      ...(scope?.focusedLabwareId ? { focusedLabwareId: scope.focusedLabwareId } : {}),
       ...(state.runId ? { runId: state.runId } : {}),
       ...(state.eventGraphId ? { eventGraphId: state.eventGraphId } : {}),
     })
@@ -112,6 +97,7 @@ export function DeckChatSlice() {
       adoptStagedPreview(
         preview as unknown as DeckPreviewLike,
         {
+          platforms: state.platforms,
           eventGraphId: state.eventGraphId,
           runId: state.runId,
           ...(state.platformId ? { platformId: state.platformId } : {}),

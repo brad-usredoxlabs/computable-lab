@@ -231,6 +231,7 @@ describe('PreviewActionBar Accept persistence', () => {
       runId: null,
       events: [acceptedEvent],
       labwares: preview.previewLabwares,
+      equipments: {},
       placements: preview.previewPlacements,
     })
     expect(screen.getByTestId('location').textContent).toBe('/event-editor/EVG-001')

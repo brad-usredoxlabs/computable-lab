@@ -389,12 +389,15 @@ export interface AttachedProtocolContext {
 }
 
 export interface ActiveDeckScope {
+  locked?: boolean;
   runId?: string;
   platformId: string;
   variantId: string;
   allowedSurfaces: Array<'slot' | 'lawn'>;
   allowedSlots: string[];
-  allowedLabwareIds: string[];
+  existingLabwareIds?: string[]
+  /** Legacy inventory snapshot, never a placement constraint. */
+  allowedLabwareIds?: string[];
   focusedLabwareId?: string;
 }
 

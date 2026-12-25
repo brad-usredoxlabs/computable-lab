@@ -2734,6 +2734,13 @@ export function createResolveRolesPass(
           const label=ev.details?.[field],binding=typeof label==='string'?nounBindings?.[label]:undefined;
           if(binding?.recordId&&binding.argument===field)ev={...ev,details:{...ev.details,[field]:binding.recordId,[labelField]:binding.resolvedLabel??label}};
         }
+        if (ev.event_type === 'move_labware' && typeof ev.details?.instrument === 'string') {
+          const host = 'equipment:' + ev.details.instrument;
+          ev = {...ev, details: {...ev.details,
+            ...(ev.details.from === 'equipment' ? {from: host} : {}),
+            ...(ev.details.to === 'equipment' ? {to: host} : {}),
+          }};
+        }
         const details = ev.details as Record<string, unknown> | undefined;
         const role = details?.role as string | undefined;
         const lookupKey = typeof details?.material === 'string' ? details.material : typeof details?.recordId === 'string' ? details.recordId : undefined;

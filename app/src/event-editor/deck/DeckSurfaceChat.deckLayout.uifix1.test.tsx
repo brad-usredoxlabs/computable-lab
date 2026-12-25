@@ -63,6 +63,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../EventEditorContext', () => ({
+  useOptionalEventEditor: () => null,
   useEventEditor: () => ({
     state: mocks.state,
     actions: {
@@ -101,6 +102,7 @@ vi.mock('../../shared/api/aiThreadClient', () => ({
 
 vi.mock('../../shared/api/client', () => ({
   apiClient: {
+    getSurfaces: async () => ({surfaces: []}),
     getRecord: vi.fn(),
     getPromptTemplate: vi.fn().mockResolvedValue({ error: 'not found' }),
   },
@@ -223,6 +225,8 @@ describe('deck door — L2-SUITE-A-uifix1 D1: a deck_layout done switches the de
       // repo's own pane tests (HarnessChatPane.test.tsx:219) drive it with
       // fireEvent.change, which patches the native setter.
       fireEvent.change(input, { target: { value: 'Navigate to the freeform manual deck' } })
+    })
+    await act(async () => {
       const send = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')
       fireEvent.click(send!)
     })
@@ -261,6 +265,8 @@ describe('deck door — L2-SUITE-A-uifix1 D1: a deck_layout done switches the de
       deck.reread()
       const input = document.querySelector('.sequence-chat textarea') as HTMLTextAreaElement
       fireEvent.change(input, { target: { value: 'switch to a deck variant that does not exist' } })
+    })
+    await act(async () => {
       const send = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')
       fireEvent.click(send!)
     })
@@ -298,6 +304,8 @@ describe('deck door — L2-SUITE-A-uifix1 D1: a deck_layout done switches the de
       deck.reread()
       const input = document.querySelector('.sequence-chat textarea') as HTMLTextAreaElement
       fireEvent.change(input, { target: { value: 'Navigate to the freeform manual deck' } })
+    })
+    await act(async () => {
       const send = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')
       fireEvent.click(send!)
     })
@@ -340,6 +348,8 @@ describe('deck door — L2-SUITE-A-uifix1 D1: a deck_layout done switches the de
       deck.reread()
       const input = document.querySelector('.sequence-chat textarea') as HTMLTextAreaElement
       fireEvent.change(input, { target: { value: 'switch to a deck variant that does not exist' } })
+    })
+    await act(async () => {
       const send = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')
       fireEvent.click(send!)
     })

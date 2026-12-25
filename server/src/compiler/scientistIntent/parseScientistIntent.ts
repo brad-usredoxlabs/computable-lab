@@ -87,7 +87,7 @@ function normalizeDocument(value: unknown, vocabulary: ScientistIntentVocabulary
       const clean: Record<string, unknown> = { action: actionName };
       for (const key of [
         'source', 'sourceHint', 'target', 'targetHint', 'labware', 'labwareHint',
-        'source_name', 'material', 'mode', 'wavelength', 'instrument', 'readout',
+        'source_name', 'material', 'mode', 'wavelength', 'instrument', 'from', 'to', 'readout',
         'ratio', 'duration',
         // SPINE-1 expected-domain slots (declaration only; nothing consumes them yet)
         'expectedSourceDomain', 'expectedTargetDomain', 'expectedLabwareDomain',

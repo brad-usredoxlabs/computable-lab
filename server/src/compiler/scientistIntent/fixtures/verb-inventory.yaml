@@ -5,6 +5,7 @@ version: 1
 verbs:
 - seed
 - incubate
+- move_labware
 - mix
 - resuspend
 - dilute

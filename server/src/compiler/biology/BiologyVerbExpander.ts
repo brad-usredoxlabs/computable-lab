@@ -12,7 +12,7 @@
  */
 export interface PlateEventPrimitive {
   eventId: string;                    // unique per emitted event
-  event_type: 'aspirate' | 'wash' | 'create_container' | 'add_material' | 'transfer' | 'incubate' | 'mix' | 'read' | 'centrifuge' | 'load_plate' | 'set_well_contents';
+  event_type: 'aspirate' | 'wash' | 'create_container' | 'add_material' | 'transfer' | 'incubate' | 'move_labware' | 'mix' | 'read' | 'centrifuge' | 'load_plate' | 'set_well_contents';
   details: Record<string, unknown>;
   labwareId?: string | undefined;
   t_offset?: string;                  // e.g. 'PT0M', 'PT4H'

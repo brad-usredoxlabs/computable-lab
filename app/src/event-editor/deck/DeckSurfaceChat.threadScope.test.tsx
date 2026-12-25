@@ -75,6 +75,7 @@ import { streamAssist } from '../../shared/api/aiClient'
 // the deck chat's thread transport (the seam under test) never touches them.
 vi.mock('../../shared/api/client', () => ({
   apiClient: {
+    getSurfaces: async () => ({surfaces: []}),
     getRecord: vi.fn(),
     getPromptTemplate: vi.fn().mockResolvedValue({ error: 'not found' }),
   },

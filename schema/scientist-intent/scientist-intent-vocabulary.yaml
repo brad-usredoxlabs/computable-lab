@@ -80,6 +80,29 @@ verbs:
       - name: rpm
         kind: quantity
         required: false
+  - name: move_labware
+    class: simple
+    policyRef: hint-authority
+    args:
+      - name: labware
+        kind: resolvable
+        required: true
+        domain: labware
+        hintEligible: true
+        teaching: 'Move an intact vessel without transferring contents. Keep its instance identity.'
+      - name: instrument
+        kind: resolvable
+        required: false
+        domain: instrument
+        teaching: 'When a location is a named instrument, put its name here and use equipment for the corresponding from or to value.'
+      - name: from
+        kind: scalar
+        required: true
+        teaching: 'Current physical location: bench, side, slot:<id>, equipment:<recordId>, storage:<id> or unknown.'
+      - name: to
+        kind: scalar
+        required: true
+        teaching: 'Destination: bench, side, slot:<id>, equipment:<recordId> or storage:<id>. Use existing identifiers.'
   - name: mix
     class: simple
     policyRef: hint-authority

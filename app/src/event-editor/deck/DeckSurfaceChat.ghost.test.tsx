@@ -133,6 +133,7 @@ vi.mock('../../shared/api/aiThreadClient', () => ({
 
 vi.mock('../../shared/api/client', () => ({
   apiClient: {
+    getSurfaces: async () => ({surfaces: []}),
     getRecord: vi.fn(),
     getPromptTemplate: vi.fn().mockResolvedValue({ error: 'not found' }),
     // The shared adoption core (deckAdoption.ts, L2-P1-LABWARE-INSTANCE-
@@ -252,6 +253,8 @@ async function sendThroughPane(text: string, deck: ReturnType<typeof renderDeckC
   await act(async () => {
     deck.reread() // the pane picks up the registered chat (composer enabled)
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: text } })
+  })
+  await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   })
   return awaitPreviewCard(deck)

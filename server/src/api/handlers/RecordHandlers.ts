@@ -1,3 +1,4 @@
+import { validateMoves } from '../../workspace/validateMoves.js'
 import {retrievalPolicy,ReadAccessError} from '../../security/SourceReadService.js';
 import type {SourceReadService,ReadView} from '../../security/SourceReadService.js';
 import { RecordAuthoringBoundary } from './RecordAuthoringBoundary.js';
@@ -61,6 +62,7 @@ interface SchemaProvenanceCheck {
 }
 
 interface RecordHandlerSecurityOptions {
+  platformRegistry?: import('../../platform-registry/PlatformRegistry.js').PlatformRegistry;
   actionProvenance?:()=>import('../../provenance/ActionProvenanceService.js').ActionProvenanceService|undefined;
   sourceReads?:SourceReadService|undefined;
   identityService?: Pick<LocalIdentityService,'resolveRequestUser'>;
@@ -1002,6 +1004,13 @@ export function createRecordHandlers(
         // createdAt/updatedAt/createdBy will reject injection — rely on envelope
         // meta for provenance instead.
         const payloadObj = payload as Record<string, unknown>;
+        if (schemaId.includes('event-graph')) {
+          const conflict = await validateMoves(payloadObj, store, security?.platformRegistry);
+          if (conflict) {
+            reply.status(422);
+            return {error:'INVALID_WORKSPACE_MOVE', message:conflict};
+          }
+        }
         const schemaProps = security?.getSchemaProperties?.(schemaId);
         let acceptsCreatedAt: boolean, acceptsUpdatedAt: boolean, acceptsCreatedBy: boolean;
         if (schemaProps) {
@@ -1513,6 +1522,13 @@ export function createRecordHandlers(
         // createdAt/createdBy/updatedAt for these types, so we skip injecting them
         // into the payload and rely on envelope meta instead.
         const payloadObj = normalizedPayload as Record<string, unknown>;
+        if (existing.schemaId.includes('event-graph')) {
+          const conflict = await validateMoves(payloadObj, store, security?.platformRegistry);
+          if (conflict) {
+            reply.status(422);
+            return {error:'INVALID_WORKSPACE_MOVE', message:conflict};
+          }
+        }
         const isInventoryRecord = payloadObj.kind === 'material-instance' || payloadObj.kind === 'aliquot';
         const supportsPayloadCreatedBy = payloadObj.kind !== 'event-graph' && !existing.schemaId.includes('event-graph');
         const payloadWithProvenance = isInventoryRecord

@@ -1,3 +1,4 @@
+import {workspaceInventory,workspaceScope} from '../../physicalWorkspace'
 /**
  * StepInvestigationPanel — the run-editor surface for a single protocol STEP.
  *
@@ -109,28 +110,7 @@ export function StepInvestigationPanel({
   const [acceptError, setAcceptError] = useState<string | null>(null)
 
   // Minimal deck scope for placement validation (mirror AiTabPanel).
-  const activeDeckScope = useMemo(() => {
-    if (!editorState) return undefined
-    const variant = getVariantManifest(editorState.platforms, editorState.platformId, editorState.variantId)
-    if (!variant) return undefined
-    const surfaces = [
-      ...(variant.slots.length > 0 ? ['slot' as const] : []),
-      ...(variant.surface || variant.sideLawn ? ['lawn' as const] : []),
-    ]
-    if (!surfaces.length) return undefined
-    const allowedSlots = variant.slots
-      .filter((s) => s.kind !== 'trash' && s.kind !== 'special' && s.reachable !== false)
-      .map((s) => s.id)
-    return {
-      locked: Boolean(editorState.runId),
-      ...(editorState.runId ? { runId: editorState.runId } : {}),
-      platformId: editorState.platformId,
-      variantId: editorState.variantId,
-      allowedSurfaces: surfaces,
-      allowedSlots,
-      allowedLabwareIds: Object.keys(editorState.labwares),
-    }
-  }, [editorState])
+  const activeDeckScope = useMemo(() => editorState ? workspaceScope(editorState) : undefined, [editorState])
 
   // The step concept + its full text are carried to the model.
   const protocolStepContext = useMemo(
@@ -145,15 +125,8 @@ export function StepInvestigationPanel({
 
   // Compact AiContext: study + accepted-graph projection + step context.
   const context = useMemo(() => {
-    const variant = editorState
-      ? getVariantManifest(editorState.platforms, editorState.platformId, editorState.variantId)
-      : null
-    const deckAllowedSurfaces = variant
-      ? [...(variant.slots.length > 0 ? ['slot' as const] : []), ...(variant.surface || variant.sideLawn ? ['lawn' as const] : [])]
-      : undefined
-    const deckAllowedSlots = variant?.slots
-      .filter((s) => s.kind !== 'trash' && s.kind !== 'special' && s.reachable !== false)
-      .map((s) => s.id)
+    const deckAllowedSurfaces = activeDeckScope?.allowedSurfaces
+    const deckAllowedSlots = activeDeckScope?.allowedSlots
     const acceptedGraphProjection = editorState
       ? buildAcceptedEventGraphProjection({
           labwares: new Map(Object.entries(editorState.labwares)),
@@ -162,10 +135,7 @@ export function StepInvestigationPanel({
           availableVerbs: getVerbsForDisplay(editorState.vocabPackId).map((v) => v.verb),
           deckPlatform: editorState.platformId,
           deckVariant: editorState.variantId,
-          deckPlacements: editorState.placements.map((p) => ({
-            slotId: p.location.kind === 'slot' ? p.location.slotId : 'lawn',
-            labwareId: p.labwareId,
-          })),
+          deckPlacements: workspaceInventory(editorState),
           ...(deckAllowedSurfaces ? { deckAllowedSurfaces } : {}),
           ...(deckAllowedSlots ? { deckAllowedSlots } : {}),
           ...(editorState.runId ? { runId: editorState.runId } : {}),

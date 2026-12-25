@@ -1,3 +1,4 @@
+import {readMove} from '../../../../server/src/workspace/locations'
 import {useEventEditor} from '../EventEditorContext'
 import type {PlateEvent} from '../../types/events'
 import {coversWholeLabware, labwareOperation, operationDetails} from '../../shared/lib/labwareOperations'
@@ -17,7 +18,7 @@ export function LabwareOperationTimeline() {
       .map((event, index) => ({event, index: saved.length + index, proposed: true})),
   ]
   const rows = entries.filter(({event}) => labwareOperation(event))
-  const placed = (state.placements ?? []).map(placement => placement.labwareId)
+  const placed = (state.placements ?? []).filter(p=>p.entityKind!=='equipment').map(placement => placement.labwareId)
   const labwareOf = (event: PlateEvent) => {
     const details = event.details as Record<string, unknown>
     const top = (event as PlateEvent & {labwareId?: string}).labwareId
@@ -33,7 +34,8 @@ export function LabwareOperationTimeline() {
     </summary>
     {rows.length ? <ol>{rows.map(({event, index, proposed}) => {
       const operation = labwareOperation(event)!
-      const details = operationDetails(event)
+      const move=readMove(event)
+      const details = move ? move.from+' → '+move.to : operationDetails(event)
       const labware = labwareOf(event)
       const wells = 'wells' in event.details ? event.details.wells : undefined
       const scope = !labware.id ? 'Scope unspecified' : coversWholeLabware(event) ? 'Whole labware'

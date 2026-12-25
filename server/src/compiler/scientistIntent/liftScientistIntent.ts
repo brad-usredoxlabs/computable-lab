@@ -63,7 +63,7 @@ const ALLOWED_PARAM_KEYS = new Set<string>([
   'labware', 'labwareHint',
   'factor', 'points', 'replicates', 'ratio',
   'volume', 'volumeUl', 'channels', 'count', 'cycles', 'duration', 'temperatureC', 'co2Percent', 'rpm',
-  'mode', 'wavelength', 'instrument', 'assayId', 'readout', 'material',
+  'mode', 'wavelength', 'instrument', 'from', 'to', 'assayId', 'readout', 'material',
   // SPINE-1 expected-domain slots (declaration only — the wire schema accepts
   // them; the lift must not silently drop what the schema allows).
   'expectedSourceDomain', 'expectedTargetDomain', 'expectedLabwareDomain',

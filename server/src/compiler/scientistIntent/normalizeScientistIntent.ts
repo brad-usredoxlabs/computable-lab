@@ -722,6 +722,8 @@ function toCandidateEvent(
     ['mode', ['mode']],
     ['wavelength', ['wavelength']],
     ['instrument', ['instrument']],
+    ['from', ['from']],
+    ['to', ['to']],
     ['assayId', ['assayId']],
     ['readout', ['readout']],
     ['factor', ['factor']],

@@ -14,7 +14,7 @@
  * and the run workspace (RunWorkspacePage) share ONE implementation — the
  * spec's "one chat, one event/ghost path".
  */
-import { useMemo } from 'react'
+import { workspaceScope, workspaceAt } from '../physicalWorkspace'
 import { useEventEditor } from '../EventEditorContext'
 import type { AiProposalDraft } from '../../agent/useSurfaceChat'
 import { buildPreviewFromDraft } from '../right-pane/ai/draftPreview'
@@ -30,35 +30,7 @@ export interface DeckGhostMount {
 export function useDeckGhostMount(): DeckGhostMount {
   const { state, actions } = useEventEditor()
 
-  // The deck scope the ghost mount validates against (ported from
-  // AiTabPanel.tsx:195-216 — the SAME rule: locked when a runId is present,
-  // allowed surfaces from the variant, non-trash reachable slots). Without it
-  // a locked run deck would scope-violate or misplace resolved offers.
-  const activeDeckScope = useMemo(() => {
-    const variant = getVariantManifest(state.platforms, state.platformId, state.variantId)
-    if (!variant) return undefined
-    const surfaces = [
-      ...(variant.slots.length > 0 ? ['slot' as const] : []),
-      ...(variant.surface || variant.sideLawn ? ['lawn' as const] : []),
-    ]
-    if (!surfaces.length) return undefined
-    const placement = state.focusPlacementId
-      ? state.placements.find((p) => p.placementId === state.focusPlacementId) ?? null
-      : null
-    const allowedSlots = variant.slots
-      .filter((slot) => slot.kind !== 'trash' && slot.kind !== 'special' && slot.reachable !== false)
-      .map((slot) => slot.id)
-    return {
-      locked: Boolean(state.runId),
-      ...(state.runId ? { runId: state.runId } : {}),
-      platformId: state.platformId,
-      variantId: state.variantId,
-      allowedSurfaces: surfaces,
-      allowedSlots,
-      allowedLabwareIds: Object.keys(state.labwares),
-      ...(placement?.labwareId ? { focusedLabwareId: placement.labwareId } : {}),
-    }
-  }, [state])
+  const activeDeckScope = workspaceScope(state)
 
   // A plain function (never memoized): it must see the LATEST editor state at
   // the moment the draft lands, and useAiChat always invokes the current
@@ -86,7 +58,7 @@ export function useDeckGhostMount(): DeckGhostMount {
       activeDeckScope,
       existingEquipments: state.equipments,
       existingLabwares: state.labwares,
-      existingPlacements: state.placements,
+      existingPlacements: workspaceAt(state,state.events ?? []).placements,
     })
     // L2-P1-CREATE-RECORD-LANDS-1 u1recordsdraft: a records-only draft (zero
     // placements/events) is a reviewable proposal — keep it alive so the deck

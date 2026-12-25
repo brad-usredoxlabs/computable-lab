@@ -32,6 +32,7 @@ properties:
     - multi_dispense
     - macro_program
     - place_tube
+    - move_labware
     - move_tube
     - remove_tube
     - other
@@ -95,6 +96,7 @@ properties:
   details:
     description: "Event-type-specific payload."
     oneOf:
+    - $ref: 'https://computable-lab.com/schema/computable-lab/workspace-move.schema.yaml'
     - $ref: "./plate-event.add-material.schema.yaml"
     - $ref: "./plate-event.transfer.schema.yaml"
     - $ref: "./plate-event.mix.schema.yaml"

@@ -6506,3 +6506,26 @@
   height: auto !important;
   border-radius: 8px;
 }
+
+.event-editor .workspace-nav {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 12px;
+  max-height: 105px;
+  overflow: auto;
+  background: var(--cl-bg-elev);
+  border-bottom: 1px solid var(--cl-border);
+  font-size: 12px;
+}
+.event-editor .workspace-nav :is(button, select) {
+  padding: 4px 7px;
+  max-width: 100%;
+  color: var(--cl-text);
+  background: var(--cl-bg);
+  border: 1px solid var(--cl-border);
+  border-radius: 5px;
+}
+.event-editor .workspace-nav input { flex: 1 1 70px; max-width: 260px; min-width: 60px; }

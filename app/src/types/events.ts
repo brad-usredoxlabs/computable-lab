@@ -26,6 +26,7 @@ export type EventType =
   | 'macro_program'
   | 'serial_dilution'
   | 'place_tube'
+  | 'move_labware'
   | 'move_tube'
   | 'remove_tube'
   | 'deviation'
@@ -49,6 +50,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   macro_program: '⚙ Macro Program',
   serial_dilution: '⚙ Serial Dilution',
   place_tube: 'Place Tube',
+  move_labware: 'Move labware',
   move_tube: 'Move Tube',
   remove_tube: 'Remove Tube',
   deviation: 'Deviation',
@@ -73,6 +75,7 @@ export const EVENT_TYPE_ICONS: Record<EventType, string> = {
   macro_program: '🧩',
   serial_dilution: '⚙️',
   place_tube: '🧪',
+  move_labware: '↪',
   move_tube: '↪️',
   remove_tube: '🗑️',
   deviation: '⚠️',
@@ -97,6 +100,7 @@ export const EVENT_TYPE_COLORS: Record<EventType, string> = {
   macro_program: '#5f3dc4',
   serial_dilution: '#845ef7',
   place_tube: '#fd7e14',
+  move_labware: '#367db2',
   move_tube: '#fd7e14',
   remove_tube: '#fd7e14',
   deviation: '#e03131',
@@ -371,6 +375,7 @@ export type EventDetails =
   | MacroProgramDetails
   | PlaceTubeDetails
   | RemoveTubeDetails
+  | (BaseEventDetails & import('../../../server/src/workspace/locations').Move)
   | MoveTubeDetails
   | OtherDetails
 
@@ -796,6 +801,10 @@ export function getEventSummary(event: PlateEvent): string {
     case 'place_tube': {
       const d = event.details as PlaceTubeDetails
       return `Place ${d.tube?.sizeLabel || ''} tube ${wellStr}`.trim()
+    }
+    case 'move_labware': {
+      const d = event.details as Record<string, unknown>
+      return `Move ${d.labwareId} · ${d.from} → ${d.to}`
     }
     case 'move_tube': {
       const d = event.details as MoveTubeDetails

@@ -188,11 +188,12 @@ function existingFootprintFor(
  * in this batch, then returns the next free grid slot. Occupied rects and the
  * candidate grid both use RESOLVED physical footprints (see labwareFootprint).
  */
-function nextLawnPosition(
+export function nextLawnPosition(
   footprint: { wMm: number; hMm: number },
   existing: EventEditorPlacement[],
   placed: Array<{ x: number; y: number; w: number; h: number }>,
   labwaresById: Record<string, Labware>,
+  bounds?: {widthMm:number;heightMm:number},
 ): { kind: 'lawn'; xMm: number; yMm: number } {
   const { wMm, hMm } = footprint
 
@@ -222,6 +223,7 @@ function nextLawnPosition(
     for (let row = 0; row < 20; row += 1) {
       const x = startX + col * (wMm + LAWN_GAP_MM)
       const y = startY + row * (hMm + LAWN_GAP_MM)
+      if (bounds && (x+wMm>bounds.widthMm || y+hMm>bounds.heightMm)) continue
       const candidate = { x, y, w: wMm, h: hMm }
       const overlap = occupied.some((o) => {
         return (
@@ -236,6 +238,7 @@ function nextLawnPosition(
       }
     }
   }
+  if (bounds) return {kind:"lawn",xMm:bounds.widthMm,yMm:bounds.heightMm}
   // Fallback: last resort position (shouldn't happen in practice).
   return { kind: 'lawn', xMm: LAWN_FALLBACK_STEP_W_MM + LAWN_GAP_MM + placed.length * (LAWN_FALLBACK_STEP_W_MM + LAWN_GAP_MM), yMm: LAWN_FALLBACK_STEP_H_MM + LAWN_GAP_MM }
 }
@@ -498,7 +501,7 @@ export function buildPreviewFromDraft({
       // Existing id-based consumers (focus, removal, persisted records) key off
       // labwareId, so the equipment id travels in both fields.
       labwareId: equipment.equipmentId,
-      location: variant?.sideLawn && !variant.surface ? { ...location, surfaceId: 'side' } : location,
+      location,
       orientation: 'landscape',
     })
   }
@@ -569,6 +572,10 @@ export function buildPreviewFromDraft({
     })
   }
 
+  // An adjacent bench is the default free surface when a robot owns the primary grid.
+  if (variant?.sideLawn && !variant.surface) {
+    for (const p of previewPlacements) if (p.location.kind==='lawn') p.location.surfaceId='side'
+  }
   const previewEvents = bindReturnedPlacementEvents(events.map(expandEventWells), previewLabwares, previewPlacements)
 
   return {

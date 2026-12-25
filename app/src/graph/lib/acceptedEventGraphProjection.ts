@@ -129,11 +129,6 @@ function buildActiveDeckScope(input: AcceptedEventGraphProjectionInput): AiActiv
   const allowedSlots = input.deckAllowedSlots
     ? Array.from(new Set(input.deckAllowedSlots))
     : []
-  const allowedLabwareIds = Array.from(new Set(
-    (input.deckPlacements ?? [])
-      .map((placement) => placement.labwareId)
-      .filter((id): id is string => Boolean(id)),
-  ))
   return {
     locked: true,
     runId: input.runId,
@@ -141,7 +136,7 @@ function buildActiveDeckScope(input: AcceptedEventGraphProjectionInput): AiActiv
     variantId: input.deckVariant,
     allowedSurfaces,
     allowedSlots,
-    allowedLabwareIds,
+    existingLabwareIds: [...input.labwares.keys()],
     ...(input.focusedLabwareId ? { focusedLabwareId: input.focusedLabwareId } : {}),
   }
 }

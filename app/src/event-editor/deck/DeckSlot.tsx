@@ -3,7 +3,7 @@ import { useMemo, useState, type DragEvent } from 'react'
 import { getDeckSlotLockedOrientation, getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
 import type { PlatformSlotManifest } from '../../types/platformRegistry'
 import type { WellId } from '../../types/plate'
-import { useEventEditor } from '../EventEditorContext'
+import { usePhysicalEditor } from '../WorkspaceView'
 import { resolveOrientation, validatePlacement } from '../lib/placementRules'
 import { AddToDeckDialog } from './AddToDeckDialog'
 import { LabwareTile } from './LabwareTile'
@@ -22,7 +22,7 @@ interface DeckSlotProps {
 }
 
 export function DeckSlot({ slot }: DeckSlotProps) {
-  const { state, actions } = useEventEditor()
+  const { state, actions } = usePhysicalEditor()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [isDragOver, setDragOver] = useState(false)
   const [dropError, setDropError] = useState<string | null>(null)

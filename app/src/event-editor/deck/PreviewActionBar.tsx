@@ -95,6 +95,7 @@ export function PreviewActionBar() {
       // same module the chat-card Apply uses (same materialize/persist
       // ordering, same one-adopter semantics).
       await adoptStagedPreview(activePreview, {
+        platforms: state.platforms,
         eventGraphId: state.eventGraphId,
         runId: state.runId,
         ...(state.platformId ? { platformId: state.platformId } : {}),

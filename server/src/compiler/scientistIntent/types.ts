@@ -21,6 +21,7 @@ export type ScientistIntentActionKind =
   // simple biology verbs
   | 'seed'
   | 'incubate'
+  | 'move_labware'
   | 'mix'
   | 'resuspend'
   | 'dilute'
@@ -98,6 +99,8 @@ export interface ScientistIntentActionValue {
   material?: string;
   mode?: string;
   wavelength?: string;
+  from?: string;
+  to?: string;
   instrument?: string;
   assayId?: string;
   readout?: string;

@@ -29,6 +29,7 @@ const recoveryPolicy=parse(recoveryYaml) as PlacementRecoveryPolicy
  *  - the `onPreviewAccept` accept seam (useAiChat), which DeckSurfaceChat /
  *    RunSurfaceChatBridge wire from the editor state via this module.
  */
+import { workspaceAt } from '../physicalWorkspace'
 import { apiClient } from '../../shared/api/client'
 import { recordRevision } from '../../types/kernel'
 import { bindReturnedPlacementEvents } from './returnedPlacementEvents'
@@ -85,6 +86,7 @@ export interface DeckPreviewLike {
 
 /** The live editor state the adoption persists against + commits into. */
 export interface DeckAdoptionState {
+  platforms?: import('../../types/platformRegistry').PlatformManifest[]
   methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
   eventGraphId: string | null
   runId: string | null
@@ -171,6 +173,17 @@ export async function adoptStagedPreview(
   )
   if (unsigned.length > 0) {
     return { adopted: false, blocked: unsigned.length, reason: 'ontology-signoff' }
+  }
+
+  // Check the projected layout before any creations, on both acceptance paths.
+  if (preview.previewEvents.some(e=>e.event_type==='move_labware')) {
+    const view=workspaceAt({
+      platforms:state.platforms??[],platformId:state.platformId??'',variantId:state.variantId??'',
+      placements:[...state.placements,...preview.previewPlacements],
+      labwares:{...state.labwares,...preview.previewLabwares},
+      equipments:{...state.equipments,...preview.previewEquipments},
+    },[...state.events,...preview.previewEvents])
+    if(view.errors.length) throw new Error(view.errors.join(' '))
   }
 
   // 1b. Ghost-gate (L2-P1-LABWARE-INSTANCE-RECORD-1 u2ghostgate; r10 defect 4):

@@ -1,3 +1,4 @@
+import {PhysicalWorkspace} from '../../WorkspaceView'
 import {ProtocolReplayControls} from '../../protocol/ProtocolReplayControls'
 import {ProtocolLibrarySurface} from '../../../run/ProtocolLibrarySurface'
 /**
@@ -65,7 +66,7 @@ export function DeckViewer() {
   return (
     <div className="event-editor event-editor__stage-host">
       {state.preview?.designReferences ? <DeckStage /> : <ProtocolLibrarySurface><ProtocolReplayControls />
-      <DeckStage />
+      <PhysicalWorkspace key={state.eventGraphId ?? state.runId ?? 'draft'}><DeckStage /></PhysicalWorkspace>
       <LabwareOperationTimeline /></ProtocolLibrarySurface>}
     </div>
   )

@@ -86,7 +86,7 @@ describe('buildAcceptedEventGraphProjection', () => {
       variantId: 'manual_single_plate',
       allowedSurfaces: ['slot'],
       allowedSlots: ['PLATE'],
-      allowedLabwareIds: [plate.labwareId],
+      existingLabwareIds: [plate.labwareId],
       focusedLabwareId: plate.labwareId,
     })
   })

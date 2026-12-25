@@ -1,6 +1,6 @@
 import {inspectionWellStatuses} from '../protocol/inspectionView'
 import { useLayoutEffect, useCallback, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
-import { useEventEditor } from '../EventEditorContext'
+import { usePhysicalEditor } from '../WorkspaceView'
 import { getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
 import { resolveOrientation, validatePlacement } from '../lib/placementRules'
 import { equipmentFootprintMm, labwareFootprintMm, LAWN_TILE_LANDSCAPE_PX, LAWN_TILE_PORTRAIT_PX, MM_PER_PIXEL_PRIMARY, MM_PER_PIXEL_SIDE } from '../../types/labwareFootprint'
@@ -34,7 +34,7 @@ const LAWN_TILE_LANDSCAPE = LAWN_TILE_LANDSCAPE_PX
 const LAWN_TILE_PORTRAIT = LAWN_TILE_PORTRAIT_PX
 
 export function LawnSurface({ widthMm, heightMm, title, fit = false, primary = false, surfaceId = DEFAULT_LAWN_SURFACE_ID }: LawnSurfaceProps) {
-  const { state, actions } = useEventEditor()
+  const { state, actions } = usePhysicalEditor()
   const design = state.preview?.designReferences
   const frame = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState({ width: 0, height: 0 })

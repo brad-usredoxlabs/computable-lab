@@ -1,6 +1,6 @@
 import {inspectionWellStatuses} from '../protocol/inspectionView'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useEventEditor } from '../EventEditorContext'
+import { usePhysicalEditor, useFocusHost } from '../WorkspaceView'
 import { getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
 import { computeLabwareStates, getWellState,getWellEvents } from '../../graph/lib/eventGraph'
 import { buildCompositionStyles, wellCompositionSignature, type WellHueStyle } from '../../graph/lib/wellSignature'
@@ -47,7 +47,8 @@ function DesignSelection({name, wells}: {name:string; wells:ReadonlySet<string>}
 }
 
 export function LabwareFocus() {
-  const { state, actions } = useEventEditor()
+  const { state, actions } = usePhysicalEditor()
+  const focusHost = useFocusHost()
   const { openAddMaterial } = useFocusModals()
   const design = state.preview?.designReferences
   const placementId = state.focusPlacementId
@@ -421,10 +422,10 @@ export function LabwareFocus() {
     ? getWellState(labwareStates, labware.labwareId, hover.wellId)
     : null
 
-  const locationLabel =
+  const locationLabel = focusHost ?? (
     placement.location.kind === 'slot'
       ? `slot ${placement.location.slotId}`
-      : `lawn (${placement.location.xMm}, ${placement.location.yMm} mm)`
+      : `lawn (${placement.location.xMm}, ${placement.location.yMm} mm)`)
 
   // First-class bench equipment is NOT well-addressable — show its capabilities
   // pane (settings + accepted labware from the equipment-class) instead of a

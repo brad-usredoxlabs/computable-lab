@@ -114,7 +114,7 @@ function formatDeckContext(context: EditorContext): string {
           const contents = placement.labwareId
             ? `labware=${placement.labwareId}`
             : placement.moduleId
-              ? `module=${placement.moduleId}`
+              ? `equipment/module=${placement.moduleId}`
               : 'empty';
           return `- ${placement.slotId}: ${contents}`;
         })
@@ -122,14 +122,15 @@ function formatDeckContext(context: EditorContext): string {
     : '(no deck placements)';
   const scopeLines = scope
     ? [
-        'Active deck scope: LOCKED',
+        scope.locked ? 'Fixed workspace infrastructure (platform and variant only)' : 'Current workspace infrastructure',
         '- runId: ' + (scope.runId ?? 'none'),
         '- platform/variant: ' + scope.platformId + '/' + scope.variantId,
         '- allowed surfaces: ' + (scope.allowedSurfaces.join(', ') || '(none)'),
         '- allowed slots: ' + (scope.allowedSlots.join(', ') || '(none)'),
-        '- allowed labware ids: ' + (scope.allowedLabwareIds.join(', ') || '(none)'),
+        '- Use move_labware for an intact vessel changing location. Use from and to with bench (primary), side (adjacent bench), slot:<id>, equipment:<recordId> or storage:<id>. For a named equipment endpoint, set that endpoint to equipment and supply instrument for resolution. Never invent a host or substitute a liquid transfer. Keep unknown origins explicit.',
+        '- existing labware (inventory only): ' + ((scope.existingLabwareIds ?? scope.allowedLabwareIds ?? []).join(', ') || '(none)'),
         ...(scope.focusedLabwareId ? ['- focused labware id: ' + scope.focusedLabwareId] : []),
-        '- Do not draft labware additions or placements outside this scope. If the user asks for another surface or deck layout, ask for clarification to replace/switch the run layout.',
+        '- Propose additional labware and equipment on available surfaces as needed. Current objects are not an allowlist. Only ask to replace the layout when changing infrastructure. Respect slot compatibility and surface constraints.',
       ].join('\n')
     : 'Active deck scope: unlocked';
   return `Platform: ${platform}\nVariant: ${variant}\nMode: ${mode}\nPlacements:\n${placements}\n\n${scopeLines}`;
