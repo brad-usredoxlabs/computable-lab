@@ -196,6 +196,23 @@
   overflow: auto;
   margin-top: 12px;
 }
+.ws-content nav.ws-pager {
+  border-bottom: 0;
+  margin: 10px 0;
+  gap: 10px;
+}
+.ws-content nav.ws-pager button {
+  border: 1px solid var(--cl-border);
+  border-radius: 8px;
+  border-bottom: 1px solid var(--cl-border);
+  background: var(--cl-bg-elev);
+  font-weight: 400;
+  padding: 6px 12px;
+}
+.ws-content nav.ws-pager button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .ws-evidence > div {
   border-top: 1px solid var(--cl-border);
   padding: 10px 0;
