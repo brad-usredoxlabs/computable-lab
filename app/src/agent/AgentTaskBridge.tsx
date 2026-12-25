@@ -1,3 +1,4 @@
+import { useSurfaceRegistry } from '../shared/surfaces/registry'
 import { pendingRunReview } from './runReview'
 import {useEffect,useRef} from 'react'
 import {pendingProjectCanvas} from './projectEditorRequest'
@@ -12,6 +13,7 @@ import {setThreadTabId} from '../shared/api/aiThreadClient'
 export function AgentTaskBridge({session,options,ready,retained=false}:{session:SurfaceChat;options:UseAiChatOptions;ready:boolean;retained?:boolean}){
   const navigate=useNavigate()
   const task=useAgentTask(),location=useLocation(),delivering=useRef(new Set<string>()),delivered=useRef(new Set<string>())
+  const registry = useSurfaceRegistry()
   const state=task?.view?.state,binding=state?.binding
   const connected=useRef('')
   const selected=useRef(0)
@@ -63,17 +65,21 @@ export function AgentTaskBridge({session,options,ready,retained=false}:{session:
       navigate(canvas.project+'?'+params)
       return
     }
-    const reviewPath = pendingRunReview(task.view)
+    const destination = pendingRunReview(task.view, registry ?? [])
     const params = new URLSearchParams(location.search)
-    const reviewing = reviewPath && params.get('agentConversation') === state.conversationId &&
+    const reviewing = destination && params.get('agentConversation') === state.conversationId &&
       params.get('agentTask') === active.taskId && !params.has('agentInspect')
     if (reviewing && location.pathname === origin.pathname && !options.onProposalDrafted) {
-      const query = new URLSearchParams({mode:'plan',runView:'bench',agentConversation:state.conversationId,agentTask:active.taskId})
-      navigate(reviewPath + '?' + query, {replace:true})
+      const query = new URLSearchParams(destination.navigation.query)
+      query.set('agentConversation', state.conversationId)
+      query.set('agentTask', active.taskId)
+      const {viewParam, views, eventReviewView} = destination.navigation
+      if (viewParam && eventReviewView && views?.[eventReviewView]) query.set(viewParam, eventReviewView)
+      navigate(destination.path + '?' + query, {replace:true})
       return
     }
-    const atOrigin=Boolean(reviewing && location.pathname === reviewPath && options.onPreviewAccept &&
-      options.aiContext.surfaceContext.runId === binding.scope && (params.get('mode') ?? 'plan') === 'plan') ||
+    const atOrigin=Boolean(reviewing && location.pathname === destination.path && options.onPreviewAccept &&
+      options.aiContext.surfaceContext[destination.field] === binding.scope) ||
       location.pathname===origin.pathname || Boolean(canvas && location.pathname===canvas.project &&
       options.aiContext.surface==='event-editor' && !options.aiContext.surfaceContext.eventGraphId &&
       !options.aiContext.surfaceContext.runId)
@@ -105,6 +111,6 @@ export function AgentTaskBridge({session,options,ready,retained=false}:{session:
     restore().then(()=>{if(generation===selected.current)delivered.current.add(key)})
       .catch(cause=>{if(generation===selected.current)task.reportError((cause as Error).message)})
       .finally(()=>{delivering.current.delete(key)})
-  },[task,state,binding,matchesThread,ready,retained,options.onProposalDrafted,session.chat,options.endpoint,options.scope,location.pathname,location.search,navigate,options.aiContext])
+  },[registry,task,state,binding,matchesThread,ready,retained,options.onProposalDrafted,session.chat,options.endpoint,options.scope,location.pathname,location.search,navigate,options.aiContext])
   return null
 }

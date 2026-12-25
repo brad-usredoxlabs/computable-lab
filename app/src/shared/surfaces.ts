@@ -11,6 +11,7 @@ export interface SurfaceSpec {
     names?: string[]
     views?: Record<string, string[]>
     viewParam?: string
+    eventReviewView?: string
     scopeField?: string
     commands?: string[]
     editorNames?: string[]

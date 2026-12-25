@@ -3,7 +3,7 @@ import { bindReturnedPlacementEvents } from './returnedPlacementEvents'
 
 export function moveReviewGraph(state: DeckAdoptionState, preview: DeckPreviewLike, events = preview.previewEvents) {
   if (!events.some(event => event.event_type === 'move_labware')) return undefined
-  const proposed = bindReturnedPlacementEvents(events, preview.previewLabwares, preview.previewPlacements)
+  const proposed = bindReturnedPlacementEvents(events, preview.previewLabwares, preview.previewPlacements, state)
   return {
     runId: state.runId,
     events: [...state.events, ...proposed].filter(event => event.event_type === 'move_labware'),

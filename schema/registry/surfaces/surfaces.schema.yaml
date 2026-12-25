@@ -75,6 +75,7 @@ properties:
               propertyNames: {pattern: '^[a-z][a-z0-9-]*$'}
               additionalProperties: *chatNames
             viewParam: {type: string, pattern: '^[a-zA-Z]+$'}
+            eventReviewView: {type: string, minLength: 1}
             scopeField: {type: string, pattern: '^[a-zA-Z]+$'}
             commands: *chatNames
             editorNames: *chatNames

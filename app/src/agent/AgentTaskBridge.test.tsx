@@ -1,3 +1,9 @@
+vi.mock('../shared/surfaces/registry', async () => {
+  const {parse} = await import('yaml')
+  const raw = await import('../../../schema/registry/surfaces/surfaces.yaml?raw')
+  const registry = parse(raw.default).surfaces
+  return {useSurfaceRegistry: () => registry}
+})
 import {afterEach,expect,it,vi} from 'vitest'
 import {cleanup,render,waitFor} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'

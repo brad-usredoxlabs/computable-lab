@@ -179,7 +179,7 @@ export async function adoptStagedPreview(
   // Chat keeps the original definition references. Validate the same
   // placement identities the editor renders and the graph will persist.
   const reviewedEvents = bindReturnedPlacementEvents(
-    preview.previewEvents, preview.previewLabwares, preview.previewPlacements,
+    preview.previewEvents, preview.previewLabwares, preview.previewPlacements, state,
   )
   if (reviewedEvents.some(e=>e.event_type==='move_labware')) {
     const view=workspaceAt({

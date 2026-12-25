@@ -25,7 +25,7 @@ import type { AiActiveDeckScope, AiAlsoPlace, AiEquipmentRequirement, AiLabwareA
 import type { PlatformManifest, PlatformVariantManifest } from '../../../types/platformRegistry'
 import { assignVisibleLabwareHandle } from '../../labwareHandles'
 import { resolveOrientation, validatePlacement } from '../../lib/placementRules'
-import { bindReturnedPlacementEvents } from '../../deck/returnedPlacementEvents'
+import { bindReturnedPlacementEvents, existingReferences } from '../../deck/returnedPlacementEvents'
 
 function labwareRecordFallbackPayload(recordId: string): LabwareRecordPayload {
   const label = recordId
@@ -338,6 +338,8 @@ export function buildPreviewFromDraft({
 
   // Resolution lists noun bindings. Multiple names for the same record and
   // destination describe one placement; explicit additions still carry count.
+  const layout = {labwares: existingLabwares, placements: existingPlacements}
+  const reuse = existingReferences(events, layout)
   const resolvedDestinations = new Set<string>()
   const proposedLabware = [
     ...usableLabwareRequirements.map((requirement) => ({
@@ -373,6 +375,10 @@ export function buildPreviewFromDraft({
     // name so the ghost shows the record's REAL title (conditional spread —
     // exactOptionalPropertyTypes, never name: undefined).
     ...resolvedLabwares.flatMap((resolved, index) => {
+      if (reuse.has(resolved.recordId) && !resolved.deckSlot &&
+          !labwareRecords[resolved.recordId]?.productBinding?.creationRequest &&
+          !labwareAdditions.some(a => a.recordId === resolved.recordId) &&
+          !events.some(e => e.event_type === 'create_container')) return []
       const destination = JSON.stringify([resolved.recordId, normalizeDeckSlot(resolved.deckSlot)])
       if (resolvedDestinations.has(destination)) return []
       resolvedDestinations.add(destination)
@@ -576,7 +582,7 @@ export function buildPreviewFromDraft({
   if (variant?.sideLawn && !variant.surface) {
     for (const p of previewPlacements) if (p.location.kind==='lawn') p.location.surfaceId='side'
   }
-  const previewEvents = bindReturnedPlacementEvents(events.map(expandEventWells), previewLabwares, previewPlacements)
+  const previewEvents = bindReturnedPlacementEvents(events.map(expandEventWells), previewLabwares, previewPlacements, layout)
 
   return {
     preview: {

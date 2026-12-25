@@ -1,3 +1,4 @@
+import * as provider from './AgentTaskProvider'
 import { parse } from 'yaml'
 import surfacesYaml from '../../../schema/registry/surfaces/surfaces.yaml?raw'
 import * as registry from '../shared/surfaces/registry'
@@ -153,4 +154,24 @@ it('keeps pending work while changing views of the same run and rejects stale mo
     expect(screen.getByTestId('path').textContent).toBe('/runs/RUN-A?mode=plan&runView=bench')
     expect(probe.accept).not.toHaveBeenCalled()
   } finally {probe.pending=false;surfaces.mockRestore()}
+})
+
+it('keeps the same scoped editor connected after a browser proposal completes', async () => {
+  const surfaces = vi.spyOn(registry, 'useSurfaceRegistry').mockReturnValue(parse(surfacesYaml).surfaces)
+  const binding = {endpoint:'browser', scope:'RUN-one', threadId:'original-thread'}
+  const task = vi.spyOn(provider, 'useAgentTask').mockReturnValue({view:{
+    state:{conversationId:'CNV-one', binding, tasks:[{taskId:'TASK-one',status:'completed',actions:[]}]},
+    projection:{originRoute:'/runs/RUN-one/protocol'}
+  }} as never)
+  function Publisher() {
+    useSurfaceChat({aiContext:{...context,summary:'Live editor',surfaceContext:{runId:binding.scope}},
+      scope:binding.scope,endpoint:'event-editor',onProposalDrafted:vi.fn(),onPreviewAccept:probe.accept})
+    return null
+  }
+  try {
+    render(<AiPanelProvider><MemoryRouter initialEntries={['/runs/RUN-one?mode=plan&runView=plate&agentConversation=CNV-one&agentTask=TASK-one']}><SurfaceChatSessionProvider><Conversation/><Publisher/></SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider>)
+    await waitFor(()=>expect(screen.getByTestId('can-apply').textContent).toBe('true'))
+    expect(probe.options.endpoint).toBe('browser')
+    expect(probe.options.aiContext.summary).toBe('Live editor')
+  } finally {task.mockRestore(); surfaces.mockRestore()}
 })

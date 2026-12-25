@@ -142,3 +142,16 @@ describe('buildPreviewFromDraft resolved placement offers (DECK-FOLD-1)', () => 
     expect(result.preview.previewPlacements[0]?.location).toEqual({ kind: 'slot', slotId: 'PLATE' })
   })
 })
+
+it('binds references to a uniquely placed definition without ghosting another vessel', () => {
+  const {preview} = buildPreviewFromDraft({
+    platform, variant: singlePlateVariant, activeDeckScope: lockedSinglePlateScope,
+    events: [{eventId:'read',event_type:'read',labwareId:'LW-test',details:{labwareId:'LW-test'}}] as never,
+    labwareAdditions: [], labwareRequirements: [], resolvedLabwares: [{recordId:'LW-test'}],
+    existingLabwares: {placed:{labwareId:'placed',sourceRecordId:'LW-test'}} as never,
+    existingPlacements: [{labwareId:'placed',location:{kind:'slot',slotId:'PLATE'}}] as never,
+  })
+  expect(preview.previewPlacements).toEqual([])
+  expect(preview.previewLabwares).toEqual({})
+  expect(preview.previewEvents[0]).toMatchObject({labwareId:'placed',details:{labwareId:'placed'}})
+})

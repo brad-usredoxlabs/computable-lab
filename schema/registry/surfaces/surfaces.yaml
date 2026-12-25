@@ -76,6 +76,7 @@ surfaces:
       query: mode=plan
       contextQuery: {protocolId: protocol}
       viewParam: runView
+      eventReviewView: bench
       views:
         plate: [plate, plate view, single plate view]
         bench: [bench, bench view, benchtop, bench overview, everything on the bench]
