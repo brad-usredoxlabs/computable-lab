@@ -324,3 +324,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.protocol-nav__passage {
+  margin: 3px 6px 7px 15px;
+  border-left: 2px solid var(--cl-accent);
+  padding: 4px 9px;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.protocol-nav__passage small { display: block; color: var(--cl-text-dim); margin-top: 3px; }
+.protocol-nav__step[aria-current] { font-weight: 600; }

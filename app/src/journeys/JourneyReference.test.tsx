@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { AgentTaskView } from '../types/agentTask'
@@ -18,12 +19,12 @@ function snapshot(prompt = 'implement step 4', focusedProtocolStepId?: string) {
 it('restores the saved protocol and explicit ordinal independently of the destination', () => {
   const reference = journeyReference(snapshot('implement step 4\n', 'one'), params)!
   expect(reference.summary).toBe('Step 4 · Fourth')
-  const {container} = render(reference.pane)
+  const {container} = render(<MemoryRouter>{reference.pane}</MemoryRouter>)
   expect(container.querySelector('[aria-current=step]')?.textContent).toContain('Fourth')
   expect(screen.getByText('First')).toBeDefined()
   fireEvent.click(screen.getByText('View source'))
   expect(screen.getByText(/Saved passage/)).toBeDefined()
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(screen.queryByText('Change protocol')).toBeNull()
 })
 
 it('uses saved focus when present and leaves ambiguous requests unhighlighted without it', () => {

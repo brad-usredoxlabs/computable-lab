@@ -22,7 +22,12 @@ export function ProcedureList<T extends { stepId: string }>({
         className={'protocol-nav__item' + (focused === step.stepId ? ' protocol-nav__item--active' : '')}
       >
         {render(step, i)}
-        {passage && (
+        {attached && passage && focused === step.stepId && (
+          <blockquote className="protocol-nav__passage">
+            {passage.quote}<small>Page {passage.page}</small>
+          </blockquote>
+        )}
+        {!attached && passage && (
           <details className="step-source">
             <summary aria-label={'Source for step ' + (i + 1)}>Source · p. {passage.page}</summary>
             <blockquote>{passage.quote}</blockquote>
@@ -49,7 +54,7 @@ export function ProcedureList<T extends { stepId: string }>({
     <>
       {groups.map(({ section, items }, index) =>
         section && index > 0 ? (
-          <details key={index}>
+          <details key={index} open={items.some(step => step.stepId === focused) || undefined}>
             <summary>
               {section} ({items.length})
             </summary>

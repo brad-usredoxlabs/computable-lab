@@ -1681,3 +1681,42 @@ it('restores the named count after reload without carrying it to a replacement t
   }
   expect(model.callCount()).toBe(2);
 });
+
+it.each([undefined, 2000, 'resume'])('carries a pinned step volume into material clarification (model volume %s)',async volumeUl=>{
+  const view=await import('../protocol/RunProtocolView.js')
+  const {loadProtocolEquipment}=await import('./protocolEquipment.js')
+  const recordId='PRT-amount', revisionRef={id:'REV-amount'}
+  const sourceText='Add 2ml of blue dye'
+  const payload={steps:[{kind:'add_material',stepId:'s4',ordinal:4,intent:{materialNeeds:[{need:'dye'}],
+    constraints:[{class:'volume',bindingKind:'vendor_default',bound:{dimension:'volume',value:2,unit:'mL'}}]}}],
+    roles:{materialRoles:[{roleId:'dye',description:'Blue dye'}]},source:{ingestion:{candidateId:'CAN-a'}}}
+  const spy=vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+    protocol:{recordId,payload},protocolId:recordId,revisionRef,sourceContext:{text:sourceText}
+  } as never)
+  try {
+    const context:AgentRequest['context']={...RUN_CHAT_REQUEST.context,attachedProtocol:{recordId,revisionRef,steps:[]}}
+    const candidate={payload:{steps:[{id:'s4',sourceText,actions:[{}]}]}}
+    await loadProtocolEquipment({store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true}} as never,'actor',context)
+    const model=stubModel([{toolCalls:[shorthandCall(JSON.stringify({intentId:'amount',
+      actions:[{action:'add_material',labware:'dish',material:'blue dye',volumeUl}]}))]}])
+    const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model'},{maxTurns:1},orchestratorDeps())
+    const clarificationAnswers: AgentRequest['clarificationAnswers'] = []
+    if (volumeUl === 'resume') {
+      const { holdShorthandIntent } = await import('./shorthandChat.js')
+      const { deriveContextCacheKey } = await import('./systemPrompt.js')
+      const yaml = JSON.stringify({intentId:'amount',actions:[{action:'add_material',labware:'dish',material:'blue dye'}],unresolved:[]})
+      const fact = {label:'blue dye',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'add_material',argument:'material'}}
+      holdShorthandIntent(deriveContextCacheKey(RUN_CHAT_REQUEST.surface,context), {
+        yaml,doc:parseScientistIntent(yaml),clarifications:[fact],
+      })
+      clarificationAnswers.push({requestId:factRequestId(fact),label:'Test Reagent',ref:{id:'MAT-test-material-1',kind:'material'}})
+    }
+    const result=await agent.run({...RUN_CHAT_REQUEST,context,prompt:'implement step 4',clarificationAnswers})
+    if (volumeUl === 'resume') expect(model.callCount()).toBe(0)
+    expect(result.shorthand).toContain('volumeUl: 2000')
+    expect(result.notes?.join(' ')).toContain(sourceText)
+    expect(result.notes?.join(' ')).not.toContain('Demoted unstated quantity')
+    expect(result.clarificationRequests?.map(q=>q.query)).not.toContain('volumeul')
+  } finally {spy.mockRestore()}
+})

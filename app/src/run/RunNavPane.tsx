@@ -1,3 +1,6 @@
+import { useAgentTask } from '../agent/AgentTaskProvider'
+import { requestedStep } from './requestedStep'
+import type { AssistAttachedProtocol } from '../event-editor/right-pane/ai/assistStream'
 import { Link } from 'react-router-dom'
 import { useProtocolSelection } from '../event-editor/protocol/ProtocolSelectionContext'
 import { RunFormulation, RunProcedureDraft, useRunProcedure } from './RunProcedureDraft'
@@ -32,6 +35,13 @@ export function RunNavPane({ title, runId, studyId, protocolPanel, detailsPanel 
   const tools = usePlateTools()
   const draft = useRunProcedure(runId)
   const selection = useProtocolSelection()
+  const state = useAgentTask()?.view?.state
+  const task = state?.tasks.find(t => t.taskId === state.activeTaskId)
+  const editor = task?.context?.editorContext as Record<string, unknown> | undefined
+  const attached = editor?.attachedProtocol as AssistAttachedProtocol | undefined
+  const working = task && runId && editor?.runId === runId && selection?.protocol && attached &&
+    attached.recordId === selection.protocol.recordId && attached.revisionRef?.id === selection.protocol.revisionRef?.id &&
+    attached.sha === selection.protocol.sha ? requestedStep(task,selection.steps) : undefined
   const pinned = draft.attached
   const matches =
     pinned &&
@@ -39,7 +49,7 @@ export function RunNavPane({ title, runId, studyId, protocolPanel, detailsPanel 
     pinned.id === selection?.protocol?.recordId &&
     pinned.revision === selection?.protocol?.revisionRef?.id
   const rail = protocolPanel ?? (
-    <ProtocolNavPanel
+    <ProtocolNavPanel workingStepId={working?.stepId}
       {...(matches ? { evidence: draft.evidence } : {})}
       {...(title !== undefined ? { title } : {})}
       {...(runId !== undefined ? { runId } : {})}

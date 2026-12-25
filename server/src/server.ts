@@ -1511,7 +1511,13 @@ export async function createServer(
         void currentWarmup.restoreLibraryAtBoot();
       }
       compositionProposer=createCompositionProposer(ctx,inferenceClient,inferenceConfig.model);
-      materialTaskCompile = (prompt, context, clarificationAnswers, surface, actor) => orchestrator.run({ prompt, context, clarificationAnswers, surface, ledgerActor: actor });
+      materialTaskCompile = async (prompt, context, clarificationAnswers, surface, actor) => {
+        if (context.runId && context.attachedProtocol?.revisionRef) {
+          const {loadProtocolEquipment} = await import('./ai/protocolEquipment.js')
+          await loadProtocolEquipment(ctx,actor,context).catch(()=>undefined)
+        }
+        return orchestrator.run({ prompt, context, clarificationAnswers, surface, ledgerActor: actor });
+      };
       aiHandlersImpl = createAIHandlers(
         orchestrator,
         () => currentWarmup,

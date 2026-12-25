@@ -119,3 +119,40 @@ actions:
     expect(describeProtocolRoles(ctx,move)).toBe(move)
   } finally { spy.mockRestore() }
 })
+
+it('uses a single verified step volume on new and restored drafts without borrowing from another step', async () => {
+  const {vi} = await import('vitest')
+  const view = await import('../protocol/RunProtocolView.js')
+  const {requestedPassage,withProtocolVolume,loadProtocolEquipment} = await import('./protocolEquipment.js')
+  const {loadShorthandDraftingPolicy} = await import('./shorthandDrafting.js')
+  const pattern = loadShorthandDraftingPolicy()?.protocolStepRequest
+  const recordId = 'PRT-example', revisionRef = {id:'REV-example'}
+  const text = 'Add 2ml of blue dye'
+  const material = {roleId:'mat-blue',description:'Blue dye'}
+  const step = {stepId:'step-a',ordinal:4,kind:'add_material',intent:{materialNeeds:[{need:material.roleId}],
+    constraints:[{class:'volume',bindingKind:'vendor_default',bound:{dimension:'volume',value:2,unit:'mL'}}]}}
+  const payload = {steps:[step],roles:{materialRoles:[material]},source:{ingestion:{candidateId:'CAN-test'}}}
+  const spy = vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+    protocol:{recordId,payload},protocolId:recordId,revisionRef,sourceContext:{text},
+  } as never)
+  try {
+    const ctx = {...context,attachedProtocol:{recordId,revisionRef,steps:[]}}
+    const candidate = {payload:{steps:[{id:'step-a',sourceText:text,actions:[{}]}]}}
+    const services={store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true}}
+    expect(requestedPassage(ctx,'implement step 4',pattern)).toBeUndefined()
+    await loadProtocolEquipment(services as never,'actor',ctx)
+    const passage=requestedPassage(ctx,'implement step 4\n',pattern)
+    expect(passage).toMatchObject({quote:text,volumeUl:2000})
+    const draft=parseShorthandForChat('intentId: example\nactions:\n  - action: add_material\n    material: blue dye\n    labware: dish')
+    expect(withProtocolVolume(draft,passage).actions[0]?.volumeUl).toBe(2000)
+    expect(requestedPassage(ctx,'implement step 3',pattern)).toBeUndefined()
+    expect(requestedPassage(ctx,'implement step 4 with changes',pattern)).toBeUndefined()
+    for (const change of [{material:'different dye'},{volumeUl:15}]) {
+      const other={...draft,actions:[{...draft.actions[0]!,...change}]}
+      expect(withProtocolVolume(other,passage)).toBe(other)
+    }
+    candidate.payload.steps[0]!.sourceText='different source'
+    await loadProtocolEquipment(services as never,'actor',ctx)
+    expect(requestedPassage(ctx,'implement step 4',pattern)).toBeUndefined()
+  } finally {spy.mockRestore()}
+})

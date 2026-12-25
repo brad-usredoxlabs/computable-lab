@@ -1,5 +1,5 @@
 import { stringify } from 'yaml'
-import { loadQuantityPolicy } from './reconcileDraftQuantities.js'
+import { extractQuantity, loadQuantityPolicy, volumeUnitDefinition } from './reconcileDraftQuantities.js'
 import { parseShorthandForChat } from './shorthandChat.js'
 import { protocolRefsOf } from '../protocol/runProtocolList.js'
 import type { ChatTurn } from '../agent-runtime/types.js'
@@ -17,9 +17,59 @@ type Evidence = {
   protocolId: string
   revision: string
   roles?: Record<string, ReturnType<typeof roleSummaries>>
+  passages?: ReturnType<typeof protocolPassages>
   steps: ReturnType<typeof equipmentSteps>
 }
 type Context = EditorContext & { [evidence]?: Evidence }
+
+// Only the authorized revision and its matching source may supply step facts.
+// Candidate data alone is mutable and cannot authorize a default quantity.
+function protocolPassages(protocol: unknown, candidate: unknown, source: string) {
+  const payload = object(protocol)
+  const steps = rows(payload.steps)
+  const materials = rows(object(payload.roles).materialRoles)
+  return steps.flatMap(step => {
+    const {stepId, ordinal, kind} = step
+    if (typeof stepId !== 'string' || typeof ordinal !== 'number' ||
+        steps.filter(s => s.ordinal === ordinal || s.stepId === stepId).length !== 1) return []
+    const matches = rows(object(candidate).steps).filter(s => s.id === stepId)
+    const row = matches[0]
+    const quote = row?.sourceText
+    if (!row || matches.length !== 1 || typeof quote !== 'string' || !quote.trim() || !source.includes(quote)) return []
+    const intent = object(step.intent)
+    const roles = materials.filter(role => rows(intent.materialNeeds).some(need => need.need === role.roleId))
+    const volumes = rows(intent.constraints).filter(c => c.class === 'volume')
+    const bound = object(volumes[0]?.bound)
+    const unit = typeof bound.unit === 'string' && volumeUnitDefinition(bound.unit)
+    const material = roles[0]?.description
+    const stated = typeof material === 'string' && material.trim() ? extractQuantity(quote,material) : null
+    const volumeUl = step.realizationMode !== 'documentation-only' && !step.subGraphRef &&
+      rows(row.actions).length === 1 && !rows(row.branches).length && roles.length === 1 &&
+      volumes.length === 1 && volumes[0]?.bindingKind === 'vendor_default' && bound.dimension === 'volume' &&
+      unit && typeof bound.value === 'number' && bound.value > 0 && stated?.kind === 'volume' &&
+      stated.value === bound.value && stated.unit === unit.unit ? bound.value * unit.scale : undefined
+    return [{stepId, ordinal, kind, quote, material, roleId: roles[0]?.roleId, volumeUl}]
+  })
+}
+
+export function requestedPassage(context: Context, prompt: string, pattern?: string) {
+  const pin = context[evidence]
+  if (!pin || !pattern || !hasVerifiedProtocol(context) || pin.revision !== context.attachedProtocol?.revisionRef?.id) return
+  const ordinal = new RegExp(pattern,'i').exec(prompt)?.[1]
+  return ordinal ? pin.passages?.find(row => row.ordinal === Number(ordinal)) : undefined
+}
+
+// Apply a reviewed default only to its own single, unambiguous action.
+// Explicit quantities and user revisions always go through normal reconciliation.
+export function withProtocolVolume(doc: ScientistIntent, passage: ReturnType<typeof requestedPassage>) {
+  const action = doc.actions[0]
+  if (!passage?.volumeUl || !Number.isFinite(passage.volumeUl) || !action || doc.actions.length !== 1 ||
+      action.action !== passage.kind || action.volume !== undefined || action.volumeUl !== undefined ||
+      action.count !== undefined || typeof action.material !== 'string' || typeof passage.material !== 'string' ||
+      (action.material !== passage.roleId && action.material.trim().toLowerCase() !== passage.material.trim().toLowerCase()) ||
+      !defaultScientistIntentVocabulary().argContracts(action.action).some(c => c.name === 'volumeUl' && c.kind === 'quantity')) return doc
+  return {...doc,actions:[{...action,volumeUl:passage.volumeUl}]}
+}
 
 export function equipmentSteps(protocol: unknown, candidate: unknown, source: string) {
   const payload = object(protocol)
@@ -129,6 +179,7 @@ export async function loadProtocolEquipment(
       labware: roleSummaries(object(payload.roles).labwareRoles),
       instrument: roleSummaries(object(payload.roles).instrumentRoles),
     },
+    passages: protocolPassages(payload, readable ? candidate.payload : null, view.sourceContext?.text ?? ''),
     steps: equipmentSteps(payload, readable ? candidate.payload : null, view.sourceContext?.text ?? ''),
   }
 }

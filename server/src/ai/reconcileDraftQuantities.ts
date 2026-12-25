@@ -83,7 +83,7 @@ function asString(value: unknown): string {
 
 /** Volume-unit spellings a biologist actually types (µL, ul, ml, L, …). */
 const quantityLexicon = parse(readFileSync(new URL('../../../config/drafting/quantity-lexicon.yaml',import.meta.url),'utf8')) as {scalarUnits:Record<string,string>;volumeUnits:Array<{unit:string;pattern:string;scale:number}>};
-const volumeUnitDefinition = (unit:string) => quantityLexicon.volumeUnits.find(entry=>new RegExp(`^(?:${entry.pattern})$`,'i').test(unit.trim()));
+export const volumeUnitDefinition = (unit:string) => quantityLexicon.volumeUnits.find(entry=>new RegExp(`^(?:${entry.pattern})$`,'i').test(unit.trim()));
 export function declaredQuantityUnit(argument:string):string|undefined { return quantityLexicon.scalarUnits[argument]; }
 /** Count words after a number: cells, beads, particles, units, spheres,
  *  cycles (mix/pipette cycles — a count the turn can state in prose)… */

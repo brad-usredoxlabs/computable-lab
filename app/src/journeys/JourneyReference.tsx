@@ -1,7 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import type { AgentTaskView } from '../types/agentTask'
 import type { AssistAttachedProtocol } from '../event-editor/right-pane/ai/assistStream'
-import { ProcedureList } from '../run/ProcedureList'
+import { ProtocolNavPanel } from '../event-editor/right-pane/protocol/ProtocolNavPanel'
+import { useRunProcedure } from '../run/RunProcedureDraft'
+import { requestedStep } from '../run/requestedStep'
 import '../event-editor/right-pane/protocol/ProtocolNavPanel.css'
 import './JourneyReference.css'
 
@@ -15,27 +17,17 @@ export interface JourneyReference {
 type Task = AgentTaskView['state']['tasks'][number]
 type Step = AssistAttachedProtocol['steps'][number]
 
-function ProtocolReference({steps, current, source, title}: {
-  steps: Step[]
+function ProtocolReference({protocol, current, title, runId}: {
+  protocol: AssistAttachedProtocol
   current?: Step
-  source?: string
   title: string
+  runId?: string
 }) {
-  const row = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    row.current?.scrollIntoView?.({block: 'nearest'})
-  }, [current?.stepId])
-  return <aside className="protocol-nav journey-reference" aria-label="Protocol reference">
-    <div className="protocol-nav__head">Protocol · Read only</div>
-    <strong>{title}</strong>
-    {source && <details><summary>View source</summary><div>{source}</div></details>}
-    <ProcedureList attached steps={steps} focused={current?.stepId} render={step =>
-      <div className="protocol-nav__step" ref={step === current ? row : null}
-        aria-current={step === current ? 'step' : undefined}>
-        <span>{step.ordinal}</span><span>{step.label}</span>
-      </div>
-    }/>
-  </aside>
+  const draft = useRunProcedure(runId)
+  const matches = draft.attached && draft.attached.id === protocol.recordId && protocol.revisionRef?.id &&
+    draft.attached.revision === protocol.revisionRef.id
+  return <ProtocolNavPanel {...(runId ? {runId} : {})} title="Protocol · Read only" reference={protocol}
+    referenceTitle={title} workingStepId={current?.stepId} evidence={matches ? draft.evidence : undefined} />
 }
 
 function protocolReference(task: Task): JourneyReference | undefined {
@@ -45,19 +37,15 @@ function protocolReference(task: Task): JourneyReference | undefined {
   const steps = protocol.steps.filter(step => step && typeof step.stepId === 'string' &&
     typeof step.label === 'string' && Number.isInteger(step.ordinal))
   if (!steps.length) return
-  // Older journeys only retained the request. Highlight a single explicit
-  // ordinal, never infer progress from completed events or an action index.
-  const prompt = typeof task.context.intentPrompt === 'string' ? task.context.intentPrompt : task.prompt
-  const ordinal = prompt?.trim().match(/^(?:implement\s+)?step\s*#?(\d+)[.!]?$/i)?.[1]
-  const matches = steps.filter(step => ordinal ? step.ordinal === Number(ordinal) : step.stepId === editor?.focusedProtocolStepId)
-  const current = matches.length === 1 ? matches[0] : undefined
+  const current = requestedStep(task,steps)
+  const runId = editor?.runId
   const source = typeof protocol.sourceContext?.text === 'string' ? protocol.sourceContext.text.trim() : ''
   const title = source.match(/^#\s+(.+)$/m)?.[1] || protocol.recordId
   return {
     key: 'protocol',
     label: 'Protocol',
     ...(current ? {summary: `Step ${current.ordinal} · ${current.label}`} : {}),
-    pane: <ProtocolReference steps={steps} title={title} source={source} {...(current ? {current} : {})} />,
+    pane: <ProtocolReference protocol={{...protocol,steps}} title={title} {...(typeof runId==='string'?{runId}:{})} {...(current ? {current} : {})} />,
   }
 }
 
