@@ -80,6 +80,9 @@ export function useDeckGhostMount(): DeckGhostMount {
       // forwards them, draftPreview.ts:487 — no re-derivation, no second
       // channel). `?? []` keeps the builder's default for drafts with none.
       recordCreations: draft.recordCreations ?? [],
+      ...(draft.alsoPlace?.surface === 'lawn' && activeDeckScope?.allowedSurfaces.includes('lawn') &&
+        draft.recordCreations?.length === 1 && draft.recordCreations[0]?.kind === 'equipment'
+        ? { alsoPlace: draft.alsoPlace } : {}),
       activeDeckScope,
       existingLabwares: state.labwares,
       existingPlacements: state.placements,

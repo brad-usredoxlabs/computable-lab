@@ -1090,9 +1090,9 @@ export function clarificationsFromUnresolvedFacts(
       ? vocabulary.argContracts(loc.action).find((contract) => contract.name === loc.argument)?.domain
       : undefined;
     const domains = Array.isArray(declaredDomain) ? declaredDomain : [declaredDomain];
-    const kinds = ['labware', 'material'].filter(kind => domains.includes(kind));
+    const kinds = ['labware', 'material', 'instrument'].filter(kind => domains.includes(kind));
     const domain = kinds.length === 1 ? kinds[0] : undefined;
-    const kind = domain === 'labware' ? 'labware' : domain === 'material' ? 'material' : 'general';
+    const kind = domain === 'instrument' ? 'equipment' : domain === 'labware' ? 'labware' : domain === 'material' ? 'material' : 'general';
     // The reading arm is STRUCTURAL (factReadings): a readings-bearing
     // fact is a choice card; every other fact keeps the domain map verbatim.
     const readings = factReadings(fact);
@@ -1105,7 +1105,7 @@ export function clarificationsFromUnresolvedFacts(
     const candidateOptions = factCandidateOptions(fact);
     const menuProvider = readings
       ? 'choice'
-      : domain === 'labware' ? '/l' : domain === 'material' ? '/m' : 'choice';
+      : domain === 'instrument' ? '/e' : domain === 'labware' ? '/l' : domain === 'material' ? '/m' : 'choice';
     // CARD-1 D2: extract the human label from a structured token blob so the
     // display seam never renders the raw serialization. A plain string passes
     // through byte-identically. When the token carries no usable inner label,
@@ -1115,7 +1115,7 @@ export function clarificationsFromUnresolvedFacts(
     // fall back to the reason — the template supports a label-free reading.
     // For plain strings, humanLabel is the original label.
     const displayLabelSource = humanLabel ?? fact.reason;
-    const mintable = isMintableLabel(displayLabelSource, nounShape);
+    const mintable = domain !== 'instrument' && isMintableLabel(displayLabelSource, nounShape);
     const allowCreateLocal = mintable;
     // D3 (CARD1-D3 ruling l2t1430 §2 rule 3 / §3 read path (i)): the DISPLAYED
     // label token is the canonical label — the record TITLE when a local-term
@@ -1708,6 +1708,9 @@ export function foldAnswersIntoShorthand(
     answered.add(fact);
     answeredSlots.push({ actionIndex: loc.actionIndex, argument: loc.argument, label });
     const refId = refIdOf(answer, fact);
+    // Unstructured equipment instructions need interpretation, never a literal noun splice.
+    if (!refId && loc.action && foldVocabulary.argContracts(loc.action)
+      .some(c => c.name === loc.argument && c.domain === 'instrument')) return null;
     if (refId) {
       // REVISE-GHOST-1 / L2-NOUN-RESOLUTION-POLICY-1 A1: store the ref as a
       // local CURIE. The bindingsToAnsweredSlots mapper calls recordIdFromCurie

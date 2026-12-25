@@ -1,5 +1,6 @@
 import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareAssociation, pendingAssociation,
         libraryComponent, prefetchLibrary} from './UniversalController.js';
+import {loadProtocolEquipment} from '../ai/protocolEquipment.js';
 import {runProcedureContext} from '../ingestion/resolveRunProcedure.js';
 import {closingQuestions} from '../ai/closingQuestions.js';
 import {draftInspection} from './editorInspection.js';
@@ -681,6 +682,7 @@ export class ChatTaskService {
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
      // Only registry decisions may cross a task boundary. Working dialogue
      // and prefix warmup always use the current task's authorized turns.
+     if (!interaction && effectiveContext.attachedProtocol) await loadProtocolEquipment(this.ctx,actor,effectiveContext).catch(()=>undefined);
      const scope=await this.committedScope(actor,{...state,tasks:[current]},currentTurn.messageId);
      // Even an empty authorized history takes precedence over the browser transcript.
      scope.hasCommittedTurns=true;

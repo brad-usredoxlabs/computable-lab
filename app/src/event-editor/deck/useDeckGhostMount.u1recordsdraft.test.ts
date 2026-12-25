@@ -42,7 +42,7 @@ const clearPreview = vi.fn()
 vi.mock('../EventEditorContext', () => ({
   useEventEditor: () => ({
     state: {
-      platforms: [], platformId: 'manual', variantId: 'manual_single_plate',
+      platforms: [{ id: 'manual', variants: [{ id: 'manual_single_plate', slots: [], sideLawn: {} }] }], platformId: 'manual', variantId: 'manual_single_plate',
       labwares: {}, equipments: {}, placements: [], events: [], preview: null,
       runId: 'RUN-1', eventGraphId: 'EG-1', focusPlacementId: null, selection: null,
     } as unknown as EventEditorState,
@@ -57,6 +57,31 @@ beforeEach(() => {
 })
 
 describe('useDeckGhostMount — a records-only draft stages the preview (RED at base: the early return drops it)', () => {
+  it('stages a proposed bench device alongside its equipment question without generating events', async () => {
+    const { streamAssist } = await import('../../shared/api/aiClient')
+    ;(streamAssist as ReturnType<typeof vi.fn>).mockImplementation(async function* () {
+      yield {
+        type: 'done',
+        result: {
+          success: true, events: [],
+          recordCreations: [{ kind: 'equipment', name: 'Bench device', handle: 'eq-device' }],
+          alsoPlace: { surface: 'lawn' },
+          clarificationRequests: [{ id: 'equipment-1', kind: 'equipment', menuProvider: '/e', prompt: 'Choose equipment' }],
+        },
+      }
+    })
+    const { result } = renderHook(() => {
+      const { onProposalDrafted } = useDeckGhostMount()
+      return useAiChat({ aiContext, onAcceptEvent: vi.fn(), onAddLabwareFromRecord: vi.fn(), onProposalDrafted })
+    })
+    void result.current.sendPrompt('Implement step 1')
+    await waitFor(() => expect(setPreview).toHaveBeenCalledTimes(1))
+    const staged = setPreview.mock.calls[0][0]
+    expect(staged.previewPlacements).toMatchObject([{ entityKind: 'equipment', location: { kind: 'lawn' } }])
+    expect(Object.values(staged.previewEquipments)).toMatchObject([{ proposedRecord: true }])
+    expect(staged.previewEvents).toEqual([])
+  })
+
   it('onProposalDrafted with recordCreations and zero events calls setPreview and carries the name verbatim', () => {
     const { result } = renderHook(() => useDeckGhostMount())
     result.current.onProposalDrafted({

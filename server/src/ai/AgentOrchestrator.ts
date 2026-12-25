@@ -132,6 +132,7 @@ import {
 // the scientist's OWN turn never stated, so the existing declared machinery
 // (missing-required-argument sweep + assumed-value stamp) raises it
 // deterministically.
+import { groundEquipment, proposeEquipment } from './protocolEquipment.js';
 import { demoteUnstatedQuantities } from './demoteUnstatedQuantities.js';
 // Canonical shorthand re-serialization (the carryShorthandIdentity /
 // foldAnswersIntoShorthand shape — one serialization home in shorthandChat).
@@ -4095,14 +4096,17 @@ export function createAgentOrchestrator(
               // is the AI path upstream of the compile; no MANIFEST treeState
               // pin is touched.
               // Check submitted fields before demotion so contradictions cannot disappear.
+              const grounded = groundEquipment(context, shorthandDoc);
+              if (grounded) shorthandDoc = grounded.doc;
               const coverage=reconcileProposal(shorthandDoc,inputs,answers);
+              const quantitySources = grounded?.role.quote ? [...inputs, grounded.role.quote] : inputs;
               const demotion = fallbackCarryIntentId
                 ? { doc: shorthandDoc, demoted: [], notes: [] }
-                : demoteUnstatedQuantities(shorthandDoc, inputs.join('\n'), answers);
+                : demoteUnstatedQuantities(shorthandDoc, quantitySources.join('\n'), answers);
               const normalized=demotion.doc===shorthandDoc ? coverage : reconcileProposal(demotion.doc,inputs,answers);
               derivations=normalized.derived;
               for(const fact of coverage.derived) if(!derivations.some(d=>d.path===fact.path)) derivations.push(fact);
-              if (demotion.doc !== shorthandDoc || derivations.length || coverage.diagnostics.length) {
+              if (grounded || demotion.doc !== shorthandDoc || derivations.length || coverage.diagnostics.length) {
                 const diagnostics=coverage.diagnostics;
                 const {intentId,sourcePrompt,actions,unresolved}=normalized.proposal;
                 const candidate=stringifyShorthandYaml({intentId,sourcePrompt,actions,unresolved});
@@ -4285,6 +4289,7 @@ export function createAgentOrchestrator(
                   canonicalLabels: shCanonicalLabels,
                 },
               );
+              proposeEquipment(context, grounded, shResult);
               if (extraSubmissionNotes.length > 0) {
                 shResult.notes = [...(shResult.notes ?? []), ...extraSubmissionNotes];
               }

@@ -38,6 +38,7 @@ import type {
   OntologyRefProposal,
   AiConversationMessage,
   AiLabwareAddition,
+  AiAlsoPlace,
   AiRecordCreation,
   InstrumentApplianceJob,
   PromptMention,
@@ -529,6 +530,7 @@ export interface AiProposalDraft {
    * none — exactOptionalPropertyTypes). Staging writes nothing (Accept is the
    * one write path; builder forwards them, draftPreview.ts:487).
    */
+  alsoPlace?: AiAlsoPlace
   recordCreations?: AiRecordCreation[]
   /** The prompt that produced this draft. */
   prompt: string
@@ -1639,7 +1641,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
       const labwareRecords=await taskLabwareRecords(result,interaction,delivery.deliveryId,delivery.labwareBinding,delivery.originRecordRevisions??delivery.labwareBinding?.checkpoint?.originRecordRevisions,aiContextRef.current.surfaceContext.labwares)
       if(!current())return
       if(submittedScope!==proposalScopeRef.current)throw new Error('The original working context changed while restoring its preview.')
-      onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(Object.keys(labwareRecords).length?{labwareRecords}:{}),...(result.resolvedLabwares?{resolvedLabwares:result.resolvedLabwares}:{}),...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
+      onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(Object.keys(labwareRecords).length?{labwareRecords}:{}),...(result.resolvedLabwares?{resolvedLabwares:result.resolvedLabwares}:{}),...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),...(result.alsoPlace?{alsoPlace:result.alsoPlace}:{}),prompt:delivery.prompt})
       stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
     }
     if(mode!=='dialogue'){
@@ -2324,6 +2326,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
                 labwareAdditions: result.labwareAdditions ?? [],
                 ...(Object.keys(labwareRecords).length > 0 ? { labwareRecords } : {}),
                 ...(result.resolvedLabwares ? { resolvedLabwares: result.resolvedLabwares } : {}),
+                ...(result.alsoPlace ? { alsoPlace: result.alsoPlace } : {}),
                 ...(result.recordCreations?.length ? { recordCreations: result.recordCreations } : {}),
                 prompt,
               })
