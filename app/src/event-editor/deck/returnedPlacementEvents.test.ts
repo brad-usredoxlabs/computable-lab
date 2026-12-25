@@ -13,3 +13,11 @@ it('binds a mixed placement, fill and transfer to the new vessel while preservin
  expect(out[2]!.details).toMatchObject({source_labwareId:'placed',source_labware:'placed',dest_labwareId:'existing-plate',destination_labware:'existing-plate',source_wells:['1'],dest_wells:['A2'],channels:8})
  expect(events).toEqual(original)
 })
+
+it('uses the unique planned vessel for a move without a create action and refuses ambiguous placements',()=>{
+ const vessel={labwareId:'planned',sourceRecordId:'DEF-1'} as Labware
+ const move=[{event_type:'move_labware',details:{labwareId:'DEF-1',from:'equipment:EQP-1',to:'bench'}}] as unknown as PlateEvent[]
+ const placements=[{labwareId:'planned'},{labwareId:'other'}] as never
+ expect(bindReturnedPlacementEvents(move,{planned:vessel},placements)[0]?.details).toMatchObject({labwareId:'planned',from:'equipment:EQP-1'})
+ expect(bindReturnedPlacementEvents(move,{planned:vessel,other:{...vessel,labwareId:'other'}},placements)).toEqual(move)
+})

@@ -98,7 +98,7 @@ it('looks up roles by declared domain on a pinned procedure even when the step k
     labwareRoles:[{roleId:'lw-vessel',description:'untrusted'}] }}
   const move = parseShorthandForChat(`intentId: move
 actions:
-  - move_labware: {labware: lw-vessel, instrument: device, from: equipment, to: bench}
+  - move_labware: {labware: lw-vessel, instrument: device, from: equipment:device, to: bench}
   - move_labware: {labware: duplicate, instrument: lw-vessel, from: bench, to: equipment}`)
   expect(describeProtocolRoles(ctx,move)).toBe(move)
   const spy = vi.spyOn(view,'readRunProtocolView').mockResolvedValue({

@@ -67,6 +67,7 @@ const DEFAULT_CONFIG: Required<Omit<RecordStoreConfig, 'writeHook'>> = {
   author: 'record-store',
   email: 'store@computable-lab.com',
   seedDir: '',
+  catalogDefaults: [],
   appendOnlyKinds: [],
   // Explicit absent-config content-lock default (L1-RECORD-LOCK-GUARD-1):
   // the shared engine-backed resolver over the declared lifecycle YAML.
@@ -456,7 +457,9 @@ export class RecordStoreImpl implements RecordStore {
 
     const entry = await this.findRecordPath(recordId);
     if (!entry) {
-      return this.getSeedRecord(recordId);
+      const seed = this.getSeedRecord(recordId);
+      if (seed) return seed;
+      return structuredClone(this.config.catalogDefaults.find(entry => entry.recordId === recordId) ?? null);
     }
 
     const file = await this.repo.getFile(entry.path);
@@ -671,6 +674,15 @@ export class RecordStoreImpl implements RecordStore {
       }
     }
 
+    if (filter?.kind && this.config.catalogDefaults.length) {
+      const existing = new Set(envelopes.map(e => e.recordId));
+      for (const entry of this.config.catalogDefaults) {
+        if (entry.meta?.kind !== filter.kind || existing.has(entry.recordId)) continue;
+        if (filter.idPrefix && !entry.recordId.startsWith(filter.idPrefix)) continue;
+        if (filter.schemaId && entry.schemaId !== filter.schemaId) continue;
+        envelopes.push(structuredClone(entry));
+      }
+    }
     return envelopes;
   }
   

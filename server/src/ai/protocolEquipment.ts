@@ -153,6 +153,22 @@ export function describeProtocolRoles(context: Context, doc: ScientistIntent) {
         changed = true
       }
     }
+    // A symbolic equipment endpoint shares the instrument binding. Leave
+    // concrete locations and unrelated equipment references untouched.
+    for (const side of ['from', 'to'] as const) {
+      const endpoint = object(action)[side]
+      if (typeof endpoint !== 'string' || !endpoint.startsWith('equipment:')) continue
+      const id = endpoint.slice('equipment:'.length)
+      const roles = pin.roles?.instrument?.filter(role => role.roleId === id)
+      const description = roles?.length === 1 && roles[0]?.description?.trim()
+      if (!description || !defaultScientistIntentVocabulary().argContracts(action.action)
+          .some(field => field.name === 'instrument' && field.domain === 'instrument')) continue
+      const instrument = replacements.instrument ?? action.instrument
+      if (instrument && instrument !== description) continue
+      replacements.instrument = description
+      replacements[side] = 'equipment'
+      changed = true
+    }
     return { ...action, ...replacements }
   })
   return changed ? { ...doc, actions } : doc

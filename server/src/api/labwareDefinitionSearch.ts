@@ -156,7 +156,7 @@ export async function searchLabwareDefinitions(
   options: LabwareDefinitionSearchOptions,
 ): Promise<LabwareDefinitionSearchResult> {
   const rawQ = (options.q ?? '').trim().toLowerCase();
-  const limit = Math.min(Math.max(options.limit ?? 12, 1), 50);
+  const limit = Math.min(Math.max(options.limit ?? 12, 1), 100);
 
   // Source 1: vendored registry dir (preferred copy on id collision).
   const registryCandidates: DefinitionLike[] = getLabwareDefinitionRegistry().list() as unknown as DefinitionLike[];
@@ -165,6 +165,7 @@ export async function searchLabwareDefinitions(
   // Whether that source was actually read is part of the answer: a caller that
   // passes no store (or a store that throws) gets a named status, never a
   // registry-only list that reads as complete.
+  const overrides = new Set<string>();
   let recordCandidates: DefinitionLike[] = [];
   let storeTier: LabwareDefinitionStoreTier;
   if (!options.store) {
@@ -185,6 +186,7 @@ export async function searchLabwareDefinitions(
         .map((env) => {
           const payload = (env.payload ?? {}) as Record<string, unknown>;
           const envelopeId = typeof env.recordId === 'string' ? env.recordId : '';
+          if (env.meta?.commitSha && env.meta.commitSha !== 'seed') overrides.add(envelopeId);
           // The envelope wins: a payload-borne recordId that disagrees is a data
           // defect, and silently preferring either would hide it.
           return { ...payload, recordId: envelopeId } as DefinitionLike;
@@ -208,11 +210,14 @@ export async function searchLabwareDefinitions(
       .filter((rid) => rid.length > 0),
   );
 
-  // Dedupe on definition id, registry copy wins; keep insertion order stable
+  // Prefer an authored version of the same record. Keep registry ordering
   // (registry first, then record-store-only ids in store order).
   const seen = new Set<string>();
   const union: DefinitionLike[] = [];
-  for (const def of registryCandidates) {
+  for (const template of registryCandidates) {
+    const def = !options.registryOnly && overrides.has(String(template.recordId))
+      ? recordCandidates.find(record => record.recordId === template.recordId) ?? template
+      : template;
     const id = typeof def.id === 'string' ? def.id : `record:${String(def.recordId ?? '')}`;
     if (seen.has(id)) continue;
     seen.add(id);

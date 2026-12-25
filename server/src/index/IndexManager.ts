@@ -35,6 +35,7 @@ const INDEX_PATH = 'records/_index/records.jsonl';
  * Configuration for IndexManager.
  */
 export interface IndexManagerConfig {
+  catalogDefaults?: readonly RecordEnvelope[];
   /** Base directory for records (default: 'records') */
   baseDir?: string;
   cachePath?:string;
@@ -170,6 +171,7 @@ function indexEntryToArtifactSummary(
  * IndexManager — Build and query the record index.
  */
 export class IndexManager {
+  private readonly catalog: IndexEntry[];
   private readonly repo: RepoAdapter;
   private readonly baseDir: string;
   private readonly indexPath: string;
@@ -183,6 +185,10 @@ export class IndexManager {
   
   constructor(repo: RepoAdapter, config: IndexManagerConfig = {}) {
     this.repo = repo;
+    this.catalog = (config.catalogDefaults ?? []).map(record => buildIndexEntry(
+      record.recordId, record.schemaId, serializeRecord(record), 'catalog/' + record.recordId,
+      record.payload as Record<string, unknown>,
+    ));
     this.baseDir = config.baseDir || 'records';
     this.indexPath = config.indexPath || INDEX_PATH;
     this.cache=config.cachePath?new MetadataCache(config.cachePath):undefined;
@@ -454,9 +460,14 @@ export class IndexManager {
     const cached=this.cache?.snapshot();
     if(cached?.version===metadataCacheVersion){
       this.entries=new Map(cached.entries.map(entry=>[entry.recordId,entry]));this.metadataCommit=cached.commit;
-      return {entries:cached.entries,...(cached.commit?{commit:cached.commit}:{})};
     }
-    return {entries:[...this.entries.values()],...(this.metadataCommit?{commit:this.metadataCommit}:{})};
+    // Include defaults before authorization, without persisting them in the
+    // repository index or shadowing an existing record in a warm cache.
+    const entries = [...this.entries.values()];
+    for (const entry of this.catalog) {
+      if (!this.entries.has(entry.recordId)) entries.push(entry);
+    }
+    return {entries,...(this.metadataCommit?{commit:this.metadataCommit}:{})};
   }
   async isCurrent(expectedCommit=this.metadataCommit):Promise<boolean>{
     if(!this.cache)return true;
@@ -498,7 +509,7 @@ export class IndexManager {
       await this.load();
     }
     await this.readSnapshot();
-    return this.entries.get(recordId) || null;
+    return this.entries.get(recordId) ?? this.catalog.find(entry => entry.recordId === recordId) ?? null;
   }
 
   /**

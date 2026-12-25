@@ -161,7 +161,7 @@ export function AddToDeckDialog({ open, contextLabel, surfaceKind, onClose, onPi
             .filter((r) => r.origin === 'local' && r.recordId)
             .map((r) => ({ recordId: r.recordId as string, label: r.title, isInstrument: true })))
         } else {
-          const res = await apiClient.searchLabwareDefinitions({ q: trimmed, limit: 12 })
+          const res = await apiClient.searchLabwareDefinitions({ q: trimmed, limit: 100 })
           setLabDbHits(res.hits.map((h) => ({
             recordId: h.recordId,
             label: h.label,
@@ -243,7 +243,12 @@ export function AddToDeckDialog({ open, contextLabel, surfaceKind, onClose, onPi
     }))
     const offerableKeys = new Set(split.rows.map((row) => row.key))
 
+    const represented = new Set<string>()
     for (const hit of labDbHits) {
+      const types = hit.hit?.legacy_labware_types ?? []
+      const profile = hit.hit?.render_hints?.profile
+      if (surfaceKind === 'slot' && types.some(type => isLawnOnlyLabwareType(type as LabwareType))) continue
+      if (profile && !trimmed && (activeTab === 'plates') !== (profile === 'plate')) continue
       if (trimmed && !labwareRowMatches(trimmed, hit.label)) continue
       const key = `lab-db:${hit.recordId}`
       if (!hit.isInstrument && !offerableKeys.has(key)) {
@@ -255,6 +260,7 @@ export function AddToDeckDialog({ open, contextLabel, surfaceKind, onClose, onPi
         }
         continue
       }
+      for (const type of types) represented.add(type)
       labDb.push({ key, source: 'lab-db', label: hit.label, kind: hit.isInstrument ? 'instrument' : 'labware' })
       by[key] = {
         source: 'lab-db',
@@ -276,7 +282,7 @@ export function AddToDeckDialog({ open, contextLabel, surfaceKind, onClose, onPi
         if (type === 'instrument') continue
         // The arbitrary-topology sentinel is a build-time tag, not a pickable
         // catalog entry — definitions arrive through the lab-db tier.
-        if (type === 'definition') continue
+        if (type === 'definition' || represented.has(type)) continue
         const cat = LABWARE_CATEGORIES[type]
         const belongs = activeTab === 'plates' ? isPlateCategory(cat) : !isPlateCategory(cat)
         if (!belongs) continue

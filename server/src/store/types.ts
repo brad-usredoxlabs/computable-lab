@@ -267,6 +267,8 @@ export interface RecordStoreConfig {
    *  When set, list() merges built-in seed records that don't exist in the
    *  connected lab repo. */
   seedDir?: string;
+  /** Read-only catalog entries. Repository and installed seed records take priority. */
+  catalogDefaults?: readonly RecordEnvelope[];
   /**
    * Optional write-side hook fired after a successful create / update / delete.
    * Used by the JSON-LD index to mirror record changes. Hook failures are

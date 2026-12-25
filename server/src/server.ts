@@ -187,6 +187,7 @@ import type { PlatformRegistry } from './platform-registry/PlatformRegistry.js';
 import { ArtifactBlobStore, LegacyArtifactBlobStore, createArtifactBlobStoreRecorder } from './ingestion/ArtifactBlobStore.js';
 import { LifecycleEngine, loadLifecyclesFromDir } from './lifecycle/index.js';
 import { PolicyBundleService } from './policy/PolicyBundleService.js';
+import { planningDefinitions } from './registry/labwareTemplates.js';
 import { createLabwareDefinitionLookup, createLabwareLookup } from './ai/compiler/labwareLookup.js';
 import { loadDefaultSurfacesRegistry } from './surfaces/surfaces.js';
 import { createLedgerQueryHost } from './workspace-session/ledgerQuery.js';
@@ -582,12 +583,14 @@ export async function initializeApp(
 
   // Initialize record store (use resolved identity for git commits)
   const seedDir = resolveSeedRecordsDir();
+  const catalogDefaults = planningDefinitions();
   const store = new RecordStoreImpl(repoAdapter, validator, lintEngine, {
     baseDir: recordsDir,
     author: identity?.username ?? 'record-store',
     email: identity?.email ?? 'store@computable-lab.com',
     cascadePolicyPath: join(schemaDir, 'store/reference-cascade.yaml'),
     ...(seedDir ? { seedDir } : {}),
+    catalogDefaults,
     // Same list the record API walls read below: the store backstop and the
     // API answer 405/APPEND_ONLY from one data source (W2-5 §3.2).
     appendOnlyKinds: appConfig?.server?.appendOnlyKinds ?? DEFAULT_APP_CONFIG.server?.appendOnlyKinds ?? [],
@@ -623,6 +626,7 @@ export async function initializeApp(
   const authorizationService = new AuthorizationService(store, ownershipPolicyService);
   // Initialize index manager
   const indexManager = createIndexManager(repoAdapter, {
+    catalogDefaults,
     baseDir: recordsDir,
     cachePath:resolve(workspaceRoot,'var','record-metadata.sqlite'),
   });

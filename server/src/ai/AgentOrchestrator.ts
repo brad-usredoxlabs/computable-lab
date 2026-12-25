@@ -1211,7 +1211,7 @@ export interface AgentOrchestratorDeps extends ResolveMentionDeps {
  *   safe fallback to the binding label when the record is absent (never throws).
  * Store-miss = skip that entry (never-guess contract).
  */
-async function bindingsToAnsweredSlots(
+export async function bindingsToAnsweredSlots(
   bindings: readonly AcceptedShorthandBinding[],
   store: import('../store/types.js').RecordStore,
 ): Promise<import('../compiler/resolution/resolveNounsPass.js').AnsweredNounAnswer[]> {

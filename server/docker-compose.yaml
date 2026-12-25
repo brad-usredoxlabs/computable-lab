@@ -13,7 +13,9 @@ version: '3.8'
 
 services:
   computable-lab:
-    build: .
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     image: computable-lab:latest
     container_name: computable-lab
     ports:

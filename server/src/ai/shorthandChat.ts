@@ -44,6 +44,7 @@ import {
 import { createResolveSpineFromContext } from '../resolve/index.js';
 import { buildMaterialCompositionLookup } from '../compiler/pipeline/passes/ChatbotCompilePasses.js';
 import type { EngineSpineLike } from '../compiler/resolution/adapters.js';
+import { suggestEquipment } from '../resolve/equipmentSuggestions.js';
 import type { RecordStore } from '../store/types.js';
 import type {
   ScientistIntent,
@@ -599,7 +600,7 @@ export async function compileShorthandDeterministically(
   // so the resolve_roles pass expands them into solute+solvent snapshots.
   const materialCompositionMap = await buildMaterialCompositionLookup(deps.store);
 
-  return compileScientistIntent(doc, {
+  const result = await compileScientistIntent(doc, {
     spine: reuseBindings.length > 0
       ? composeSpineWithReuseBindings(spine, reuseBindings)
       : spine,
@@ -624,6 +625,8 @@ export async function compileShorthandDeterministically(
       ? { materialComposition: (id: string) => materialCompositionMap!.get(id), materialReference:(id:string)=>materialCompositionMap!.references.get(id) }
       : {}),
   });
+  if (result.outcome !== 'needs-clarification') return result;
+  return {...result, clarifications: await suggestEquipment(result.clarifications, deps.store)};
 }
 
 /**
@@ -1170,7 +1173,9 @@ export function clarificationsFromUnresolvedFacts(
         );
       }
     }
-    const nounPrompt = mintable
+    const nounPrompt = kind === 'equipment' && candidateOptions.length > 0
+      ? `Which saved instrument should represent "${humanLabel}"? Check any required conditions before choosing.`
+      : mintable
       ? `The draft names "${displayLabel}" and the lab spine could not bind it (${fact.reason}). Choose what it is, or create a local term.`
       : `The draft names "${displayLabel}" and the lab spine could not bind it (${fact.reason}). Choose what it is.`;
     const message = factMessage(fact);

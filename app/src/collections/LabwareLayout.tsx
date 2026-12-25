@@ -226,7 +226,7 @@ export function LabwareLayout({
             )
           )}
           <p>
-            Registry definitions keep their original name and geometry. Saving one adds no physical inventory.
+            Generic definitions are available for planning. Choosing a layout adds no physical inventory.
           </p>
         </div>
       )}
