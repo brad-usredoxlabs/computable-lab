@@ -208,6 +208,16 @@ For example, when a scientist asks to attach a protocol to a planned run, show o
 
 Chat and direct controls must use the same declared capabilities for resolution, association, provenance and policy checks. Object-specific definitions supply scientific structure and validation. A new object type must not require a separate conversation flow or approval system.
 
+## 18. The Physical Workspace Reflects the Event History
+
+**A physical object keeps its identity as its location, contents and state change.** The workspace shows those objects at a selected point in the run. A plate on the bench, inside an instrument and in a robot slot is the same plate throughout its journey. Moving it preserves its contents and provenance.
+
+**Lock the infrastructure. Allow the contents to evolve.** A run can fix the platform, deck geometry and available surfaces while scientists add labware and equipment. Describe existing objects separately from placement constraints. The current inventory tells the AI what is already present. It never defines the complete set of objects the scientist may introduce.
+
+Manual and robotic workspaces share one location model. A manual workspace gives the bench the primary view. A robotic workspace can show the deck alongside a compact supporting bench. Surface and equipment definitions declare valid locations, capacity, compatibility and supported operations. Chat, direct controls and the compiler must use those same declarations.
+
+Record physical moves as events with the object's identity, origin, destination and provenance. Derive the workspace, equipment occupants and labware views from the same initial state and event history at the selected time. Preserve unknown locations explicitly. Keep planned moves distinct from observed moves. Zooming, rearranging the display or navigating the timeline never records a physical move.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?
@@ -258,6 +268,7 @@ The conditioned medium **is** the context. You can't describe the material witho
 10. **Design around biologist intent** — one coherent workflow per journey surface, a stable purpose in free-form editors, evidence before analytical choices, and an obvious next meaningful action
 11. **Keep AI troubleshooting local** — let authorized users inspect and copy model-emitted reasoning alongside the corresponding tool calls and compiler diagnostics.
 12. **Separate planning from approval** — show the chosen revision and its evidence in the current task, and defer to existing QMS rules for governed actions.
+13. **Distinguish infrastructure from inventory** — propose additions and moves within the declared constraints. Preserve object identity and check the resulting workspace at the relevant point in the run.
 
 ---
 
