@@ -1,3 +1,5 @@
+import { ReadAccessError } from '../../security/SourceReadService.js'
+import { setTimeout as delay } from 'node:timers/promises'
 import { ScientificWorkspace, type Extraction } from '../../workspace/ScientificWorkspace.js'
 import { token } from '../../revisions/RecordRevisionService.js'
 import { documentInventory } from '../../retrieval/DocumentInventory.js'
@@ -268,7 +270,15 @@ export async function registerDocumentLibrary(
     const actor = await user(request)
     reply.header('Cache-Control', 'no-store')
     if (!ctx.sourceReads) throw fail(503, 'Document permissions unavailable.')
-    const view = await ctx.sourceReads.view({ userId: actor })
+    // A saving upload may publish its metadata between the snapshot and
+    // permission verification. Discard the entire view and retry briefly.
+    const reads = ctx.sourceReads
+    const view = await reads.view({ userId: actor }).catch(async (error: unknown) => {
+      if (!(error instanceof ReadAccessError) || error.status !== 503 ||
+          !error.message.startsWith('Source metadata is stale')) throw error
+      await delay(100)
+      return reads.view({ userId: actor })
+    })
     const records = documentInventory(ctx, view)
     const jobs = db
       .prepare(
