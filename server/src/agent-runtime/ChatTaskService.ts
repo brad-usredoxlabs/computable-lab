@@ -1,7 +1,7 @@
 import {savedDeckSummaries} from '../ai/deckAddresses.js';
 import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareAssociation, pendingAssociation,
         libraryComponent, prefetchLibrary} from './UniversalController.js';
-import {loadProtocolEquipment} from '../ai/protocolEquipment.js';
+import {loadProtocolEquipment,loadStepFormulation} from '../ai/protocolEquipment.js';
 import {runProcedureContext} from '../ingestion/resolveRunProcedure.js';
 import {closingQuestions} from '../ai/closingQuestions.js';
 import {draftInspection} from './editorInspection.js';
@@ -686,6 +686,7 @@ export class ChatTaskService {
      if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
      if (!interaction && context.runId && currentTurn.mode!=='dialogue') {
        await loadProtocolEquipment(this.ctx,actor,effectiveContext,currentTurn.sources).catch(()=>undefined);
+       await loadStepFormulation(this.ctx,actor,effectiveContext,currentTurn.prompt??current.prompt,currentTurn.sources).catch(()=>undefined);
      }
      if(contextSources.includes('protocolLibrary')&&policy.protocolLibraryContext&&context.runId){
       try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,effectiveContext.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}

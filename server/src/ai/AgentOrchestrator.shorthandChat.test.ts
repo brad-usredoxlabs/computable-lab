@@ -1888,3 +1888,65 @@ it('uses a single placement address for a flask, tube, reservoir or custom one-l
    expect(result.actions[0]?.targetWells).toEqual(id?[id]:undefined)
  }
 })
+
+it('binds a saved protocol recipe in a fresh chat and retains the step volume beside redundant ingredients',async()=>{
+ const view=await import('../protocol/RunProtocolView.js')
+ const {loadProtocolEquipment,loadStepFormulation,requestedPassage,withProtocolVolume}=await import('./protocolEquipment.js')
+ const {loadShorthandDraftingPolicy}=await import('./shorthandDrafting.js')
+ const recordId='PRT-blue',revisionRef={id:'REV-blue'},prompt='implement step 6'
+ const name='Carrier plus 10% Dye',title='Formulation: '+name
+ const sourceText='Add 2 mls of Carrier with 10% Dye',quote=title+'\n1. 90 ml Carrier\n2. 10ml Dye'
+ const payload={steps:[{kind:'add_material',stepId:'s6',ordinal:6,intent:{materialNeeds:[{need:'blend'}],
+   constraints:[{class:'volume',bindingKind:'vendor_default',bound:{dimension:'volume',value:2,unit:'mL'}}]}}],
+   roles:{materialRoles:[{roleId:'blend',description:name}]},source:{ingestion:{candidateId:'CAN-blue'}}}
+ const spy=vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+   protocol:{recordId,payload},protocolId:recordId,revisionRef,sourceContext:{text:quote+'\n6. '+sourceText}
+ } as never)
+ try{
+   const context:AgentRequest['context']={...RUN_CHAT_REQUEST.context,attachedProtocol:{recordId,revisionRef,steps:[]},
+     labwares:[{labwareId:'vessel',name:'Vessel',labwareType:'tube',addressing:{type:'single'}}]}
+   const composition=['MAT-base','VPR-colour'].map((id,index)=>({component_ref:{kind:'record',type:index?'vendor-product':'material',id},role:'other',concentration:{value:index?10:90,unit:'% v/v',basis:'volume_fraction'}}))
+   const inputs=[{material_ref:{id:'MAT-base'},quantity:{value:90,unit:'mL'}},{vendor_product_ref:{id:'VPR-colour'},quantity:{value:10,unit:'mL'}}]
+   const records=[
+     {recordId:'CAN-blue',payload:{kind:'vendor-protocol-candidate',steps:[{id:'s6',sourceText,actions:[{}]}],
+       tables:[{title,sourceText:quote,rows:[{Component:'Carrier',Amount:'90 ml'},{Component:'Dye',Amount:'10ml'}]}]}},
+     {recordId:'RCP-blue',payload:{kind:'recipe',name,input_roles:inputs,output_material_spec_ref:{id:'MSP-blue'},output:{composition}}},
+     {recordId:'MSP-blue',payload:{kind:'material-spec',name,status:'proposed',formulation_kind:'defined_composition',formulation:{composition}}},
+     {recordId:'MAT-base',payload:{kind:'material',name:'Carrier'}},
+     {recordId:'VPR-colour',payload:{kind:'vendor-product',name:'Blue dye',synonyms:['Dye']}},
+   ].map(r=>({...r,meta:{contentSha:'revision-'+r.recordId}}))
+   const store={get:async(id:string)=>records.find(r=>r.recordId===id),list:async(filter:{kind:string})=>records.filter(r=>r.payload.kind===filter.kind)}
+   let denied=''
+   const ctx={store,authorizationService:{canAccess:async(_actor:string,_operation:string,record:{recordId:string})=>record.recordId!==denied}} as never
+   async function load(){
+     await loadProtocolEquipment(ctx,'actor',context)
+     const pins:Array<{recordId:string;revision:string}>=[]
+     await loadStepFormulation(ctx,'actor',context,prompt,pins)
+     return pins.map(p=>p.recordId)
+   }
+   expect(await load()).toEqual(['RCP-blue','MSP-blue','MAT-base','VPR-colour'])
+   const ingredients=[{material:'Carrier',role:'solvent'},{material:'Dye',role:'additive'}]
+   for(const fields of [{composition:ingredients},{}]){
+     const yaml=JSON.stringify({intentId:'blue',actions:[{action:'add_material',labware:'vessel',material:name,volumeUl:2000,...fields}]})
+     const model=stubModel([{toolCalls:[shorthandCall(yaml)]}])
+     const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test-model'},{maxTurns:1},{...orchestratorDeps(),store:store as never})
+     const result=await agent.run({...RUN_CHAT_REQUEST,context,prompt})
+     expect(result.clarificationRequests??[]).toEqual([])
+     expect(result.events?.[0]?.details).toMatchObject({volumeUl:2000,wells:['1'],material_spec_ref:{id:'MSP-blue'}})
+     expect(result.shorthand).not.toContain('composition:')
+     expect(result.notes?.join(' ')).not.toContain('Demoted')
+   }
+   denied='VPR-colour'
+   expect(await load()).toEqual([])
+   const passage=requestedPassage(context,prompt,loadShorthandDraftingPolicy()?.protocolStepRequest)
+   const draft=(composition:unknown)=>parseScientistIntent(JSON.stringify({intentId:'blue',actions:[{action:'add_material',labware:'vessel',material:name,composition}]}))
+   expect(withProtocolVolume(draft(ingredients),passage).actions[0]?.volumeUl).toBe(2000)
+   expect(withProtocolVolume(draft([...ingredients].reverse()),passage).actions[0]?.volumeUl).toBeUndefined()
+   denied=''
+   inputs[0]!.quantity.value=89
+   expect(await load()).toEqual([])
+   inputs[0]!.quantity.value=90
+   records.push({...records[1]!,recordId:'RCP-other'})
+   expect(await load()).toEqual([])
+ }finally{spy.mockRestore()}
+})

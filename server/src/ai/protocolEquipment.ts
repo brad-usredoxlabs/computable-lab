@@ -6,7 +6,8 @@ import type { ChatTurn } from '../agent-runtime/types.js'
 import type { AppContext } from '../server.js'
 import type { AgentResult, EditorContext } from './types.js'
 import type { ScientistIntent } from '../compiler/scientistIntent/types.js'
-import { object } from '../revisions/RecordRevisionService.js'
+import { object, token, contentHash } from '../revisions/RecordRevisionService.js'
+import { loadShorthandDraftingPolicy } from './shorthandDrafting.js'
 import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vocabulary.js'
 
 const rows = (value: unknown) => (Array.isArray(value) ? value.map(object) : [])
@@ -76,10 +77,98 @@ function sourceRecipe(candidate: unknown, source: string, name: string) {
   return {name,quote,components}
 }
 
+type Passage = NonNullable<ReturnType<typeof requestedPassage>>
+
+// A model can repeat the recipe beside the material label. A list of names
+// and roles is redundant only when every ingredient matches the source.
+function matchesStepMaterial(action: ScientistIntent['actions'][number], passage: Passage) {
+  if (typeof passage.material !== 'string') return false
+  if (matchesMaterial(action,passage.material,passage.roleId)) return true
+  const recipe=passage.recipe
+  if (!recipe || typeof action.material!=='string' ||
+      (action.material!==passage.roleId && materialKey(action.material)!==materialKey(recipe.name))) return false
+  if(action.params?.composition!==undefined && object(action).composition!==undefined)return false
+  const composition=rows(action.params?.composition ?? object(action).composition)
+  return composition.length===recipe.components.length && composition.every((part,index)=>{
+    const ingredient=recipe.components[index]!
+    if (typeof part.material!=='string' || materialKey(part.material)!==materialKey(ingredient.material) ||
+        Object.keys(part).some(key=>!['role','material','volumeUl','volume'].includes(key))) return false
+    return (part.volumeUl===undefined || part.volumeUl===microliters(ingredient.volume)) &&
+      (part.volume===undefined || microliters(part.volume)===microliters(ingredient.volume))
+  })
+}
+
+function microliters(raw: unknown) {
+  const {value,unit}=object(raw)
+  const definition=typeof unit==='string' && volumeUnitDefinition(unit)
+  return definition && typeof value==='number' ? value*definition.scale : undefined
+}
+
+type SavedSource = {name:string;recordId:string;recipeId:string}
+
+// Resolve only the requested step. A name alone is insufficient: verify the
+// linked output, quantities, component identities and aliases under this actor.
+export async function loadStepFormulation(ctx:AppContext,actor:string,context:Context,prompt:string,sources:ChatTurn['sources']) {
+  const passage=requestedPassage(context,prompt,loadShorthandDraftingPolicy()?.protocolStepRequest)
+  const recipe=passage?.recipe
+  if (!passage || !recipe) return
+  const pins:ChatTurn['sources']=[]
+  async function read(id:unknown) {
+    if(typeof id!=='string') return
+    const record=await ctx.store.get(id)
+    const revision=record&&token(record)
+    if(!record || !revision || !await ctx.authorizationService.canAccess(actor,'read',record))return
+    pins.push({recordId:id,revision})
+    return object(record.payload)
+  }
+  const candidates=(await ctx.store.list({kind:'recipe'})).filter(row=>{
+    const name=object(row.payload).name
+    return typeof name==='string' && materialKey(name)===materialKey(recipe.name)
+  })
+  if(candidates.length!==1)return
+  const recipeId=candidates[0]!.recordId
+  const saved=await read(recipeId)
+  const recordId=object(saved?.output_material_spec_ref).id
+  if(saved?.kind!=='recipe'||typeof recordId!=='string'||typeof saved.name!=='string'||
+     materialKey(saved.name)!==materialKey(recipe.name))return
+  const spec=await read(recordId)
+  const composition=rows(object(spec?.formulation).composition)
+  const inputs=rows(saved.input_roles)
+  if(spec?.kind!=='material-spec'||typeof spec.name!=='string'||materialKey(spec.name)!==materialKey(recipe.name)||
+     spec.formulation_kind!=='defined_composition'||!['proposed','in_review','active'].includes(String(spec.status))||
+     composition.length!==recipe.components.length || inputs.length!==composition.length ||
+     contentHash(composition)!==contentHash(object(saved.output).composition??[]))return
+  for(const [index,ingredient] of recipe.components.entries()){
+    const input=inputs[index]!
+    const id=object(input.vendor_product_ref??input.material_ref).id
+    if(id!==object(composition[index]?.component_ref).id ||
+       microliters(input.quantity)!==microliters(ingredient.volume))return
+    const component=await read(id)
+    if(!component || ![component.name,...(Array.isArray(component.synonyms)?component.synonyms:[])].some(
+      label=>typeof label==='string' && materialKey(label)===materialKey(ingredient.material)))return
+  }
+  if(pins.some(pin=>sources.some(prev=>prev.recordId===pin.recordId && prev.revision!==pin.revision)))return
+  for(const pin of pins)if(!sources.some(prev=>prev.recordId===pin.recordId))sources.push(pin)
+  passage.savedSource={name:spec.name,recordId,recipeId}
+}
+
+export function useStepFormulation(doc:ScientistIntent,passage:Passage|undefined) {
+  const source=passage?.savedSource
+  if(!source || !protocolFormulation(doc,passage))return
+  const action={...doc.actions[0]!,material:source.name}
+  delete object(action).composition
+  if(action.params){
+    action.params={...action.params}
+    delete action.params.composition
+    if(!Object.keys(action.params).length)delete action.params
+  }
+  return {doc:{...doc,actions:[action]},binding:{label:source.name,ref:'local:'+source.recordId}}
+}
+
 export function protocolFormulation(doc: ScientistIntent, passage: ReturnType<typeof requestedPassage>) {
   const action = doc.actions[0]
   if (!action || doc.actions.length !== 1 || !passage?.recipe || action.action !== passage.kind ||
-      !matchesMaterial(action, passage.recipe.name, passage.roleId)) return
+      !matchesStepMaterial(action,passage)) return
   return passage.recipe
 }
 
@@ -111,7 +200,7 @@ function protocolPassages(protocol: unknown, candidate: unknown, source: string)
       stated.value === bound.value && stated.unit === unit.unit ? bound.value * unit.scale : undefined
     const recipe = roles.length === 1 && typeof material === 'string' && material.trim()
       ? sourceRecipe(candidate,source,material) : undefined
-    return [{stepId, ordinal, kind, quote, material, recipe, roleId: roles[0]?.roleId, volumeUl}]
+    return [{stepId, ordinal, kind, quote, material, recipe, savedSource:undefined as SavedSource|undefined, roleId: roles[0]?.roleId, volumeUl}]
   })
 }
 
@@ -129,7 +218,7 @@ export function withProtocolVolume(doc: ScientistIntent, passage: ReturnType<typ
   if (!passage?.volumeUl || !Number.isFinite(passage.volumeUl) || !action || doc.actions.length !== 1 ||
       action.action !== passage.kind || action.volume !== undefined || action.volumeUl !== undefined ||
       action.count !== undefined || typeof passage.material !== 'string' ||
-      !matchesMaterial(action, passage.material, passage.roleId) ||
+      !matchesStepMaterial(action,passage) ||
       !defaultScientistIntentVocabulary().argContracts(action.action).some(c => c.name === 'volumeUl' && c.kind === 'quantity')) return doc
   return {...doc,actions:[{...action,volumeUl:passage.volumeUl}]}
 }
