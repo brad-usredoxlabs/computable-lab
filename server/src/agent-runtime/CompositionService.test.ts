@@ -22,15 +22,15 @@ import type {AgentResult,EditorContext} from '../ai/types.js';
 
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],keys:string[]=[];
 afterEach(async()=>{vi.restoreAllMocks();keys.splice(0).forEach(clearHeldShorthandIntent);await Promise.all(fixtures.splice(0).map(f=>f.close()));});
-async function setup(mixed=false,cold=false,project:boolean|string=false){
+async function setup(mixed=false,cold=false,project:boolean|string=false,placed=false){
  const f=await recordHarness();fixtures.push(f);const actor='USR-CONTRACT',root=join(f.root,'var/ai-threads');
- await create(f.ctx,'event-graph',{kind:'event-graph',id:'EVG-COMPOSITION',name:'Original',events:[],labwares:[]});
+ await create(f.ctx,'event-graph',{kind:'event-graph',id:'EVG-COMPOSITION',name:'Original',events:[],labwares:placed?[{labwareId:'plate1',labwareType:'plate_96'}]:[]});
  await create(f.ctx,'run',{kind:'run',recordId:'RUN-COMPOSITION',title:'Original',status:'planned',methodEventGraphId:'EVG-COMPOSITION',createdBy:actor});
  const prompt=mixed?'Create an imaging plate and add one ingredient to the original selected wells.':'Add two separately reviewed ingredients to the original selected wells.',context:EditorContext={runId:'RUN-COMPOSITION',eventGraphId:'EVG-COMPOSITION',labwares:[{labwareId:'plate1',name:'plate1',labwareType:'plate_96'}],eventSummary:'Original',vocabPackId:'general',availableVerbs:[],selectedWells:{labwareId:'plate1',wells:['E4','F5']},journeyThread:{endpoint:'event-editor',threadId:'composition',scope:'RUN-COMPOSITION',messageId:'original',originRoute:'/runs/RUN-COMPOSITION'}};
  if(cold){delete context.eventGraphId;context.labwares=[];}
- const yaml=mixed?'intentId: mixed-composition\nactions:\n  - action: create_container\n    labware: Imaging plate fixture\n  - action: add_material\n    labware: plate1\n    material: first ingredient\n    volumeUl: 1\n    targetWells: [E4, F5]\n':'intentId: ad-hoc-composition\nactions:\n  - action: add_material\n    labware: plate1\n    material: first ingredient\n    volumeUl: 1\n    targetWells: [E4, F5]\n  - action: add_material\n    labware: plate1\n    material: second ingredient\n    volumeUl: 2\n    targetWells: [E4, F5]\n';
+ const yaml=placed?'intentId: placed\nactions:\n  - action: add_material\n    labware: plate1\n    material: first ingredient\n    volumeUl: 1\n    targetWells: [E4, F5]\n':mixed?'intentId: mixed-composition\nactions:\n  - action: create_container\n    labware: Imaging plate fixture\n  - action: add_material\n    labware: plate1\n    material: first ingredient\n    volumeUl: 1\n    targetWells: [E4, F5]\n':'intentId: ad-hoc-composition\nactions:\n  - action: add_material\n    labware: plate1\n    material: first ingredient\n    volumeUl: 1\n    targetWells: [E4, F5]\n  - action: add_material\n    labware: plate1\n    material: second ingredient\n    volumeUl: 2\n    targetWells: [E4, F5]\n';
  const materialFacts=['first ingredient','second ingredient'].map((label,actionIndex)=>({label,reason:'unknown-noun',actionLocation:{actionIndex,action:'add_material' as const,argument:'material'}}));
- const facts=mixed?[{...materialFacts[0]!,actionLocation:{...materialFacts[0]!.actionLocation,actionIndex:1}},{label:'Imaging plate fixture',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'create_container' as const,argument:'labware'}}]:materialFacts;
+ const facts=placed?[materialFacts[0]!,{label:'plate1',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'add_material' as const,argument:'labware'}}]:mixed?[{...materialFacts[0]!,actionLocation:{...materialFacts[0]!.actionLocation,actionIndex:1}},{label:'Imaging plate fixture',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'create_container' as const,argument:'labware'}}]:materialFacts;
  const surface=project?'analysis':'run-workspace';
  if(project){
    await create(f.ctx,'study',{kind:'study',recordId:'STU-ARCHIVE',shortSlug:'archive',title:'Archive'});
@@ -339,3 +339,21 @@ it('resumes one project checkpoint from a different workspace without creating a
  expect(f.compile).toHaveBeenCalledTimes(1);
  expect((await f.ctx.store.get('EVG-COMPOSITION'))!.payload.events).toEqual([]);
 });
+
+it('rechecks an unstarted labware stop against the original saved graph before leaving material review',async()=>{
+ const f=await setup(true,false,false,true)
+ // Simulate an older planner that could not see the existing placement.
+ const get=f.ctx.store.get.bind(f.ctx.store)
+ const old=vi.spyOn(f.ctx.store,'get').mockImplementation(async (...args)=>{
+   const record=await get(...args)
+   return record && args[0]==='EVG-COMPOSITION' ? {...record,payload:{...record.payload,labwares:[]}} : record
+ })
+ let view=await f.start()
+ old.mockRestore()
+ expect(view.state.tasks[0]!.composition?.steps).toHaveLength(2)
+ await create(f.ctx,'material',{kind:'material',id:'MAT-PLACED',name:'first ingredient',domain:'chemical'})
+ view=await f.controller().dispatch(f.id,'select',{taskId:f.taskId,actionId:view.state.tasks[0]!.currentActionId,expectedRevision:view.state.revision,recordId:'MAT-PLACED'}) as typeof view
+ expect(view.state.tasks[0]!.composition?.steps).toHaveLength(1)
+ expect(view.state.tasks[0]!.composition?.status).toBe('completed')
+ expect(f.compile).toHaveBeenCalledTimes(1)
+},60000)

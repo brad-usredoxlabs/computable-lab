@@ -35,6 +35,11 @@ it.each([false, true])(
         expect((await store.get(def.recordId))?.recordId).toBe(def.recordId)
       }
       expect((await searchLabwareDefinitions({ store, q: 'T25 flask' })).hits[0]?.offerable).toBe(true)
+      for (const form of ['liquid', 'powder']) {
+        const hit = (await searchLabwareDefinitions({store, q: 'Vendor '+form+' product bottle'})).hits[0]
+        expect(hit).toMatchObject({offerable:true, definitionId:'vendor_'+form+'_product_bottle',topology:{addressing:'single'}})
+        expect(hit?.capacity).toBeUndefined()
+      }
       expect(await store.list({ kind: 'labware-instance' })).toHaveLength(0)
       if (!installed) return
       const yaml =

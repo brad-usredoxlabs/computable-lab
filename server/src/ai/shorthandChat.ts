@@ -237,6 +237,9 @@ export function deckLabwareExactMatches(
   hint: string,
 ): LabwareLookupHit[] {
   if (!deck || deck.length === 0) return [];
+  // Placement IDs are opaque and take precedence over display-name aliases.
+  const exact = deck.find(item => item?.labwareId && item.labwareId === hint.trim());
+  if (exact) return [{recordId: exact.labwareId, title: exact.name || exact.labwareId}];
   const needle = hint.trim().toLowerCase();
   if (!needle) return [];
   const out: LabwareLookupHit[] = [];

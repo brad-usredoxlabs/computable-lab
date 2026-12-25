@@ -175,6 +175,13 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     if(!compiled||dirty||!compiled.canAccept)return;setBusy('Saving reviewed product…');setError('')
     try{await save(compiled)}catch(error){if(mounted.current)setError(error instanceof Error?error.message:String(error))}finally{if(mounted.current)setBusy('')}
   }
+  const blocking = !dirty && compiled && !compiled.canAccept ? compiled.diagnostics[0]?.message : undefined
+  const requiredIndex = mappings.findIndex(row => row.field && policy?.fields[row.field]?.required &&
+    policy.fields[row.field]?.target === 'material' && !String(row.value).trim() &&
+    !mappings.some(other => other.field === row.field && String(other.value).trim()))
+  const missing = requiredIndex >= 0 ? mappings[requiredIndex] : undefined
+  const requiredInput = useRef<HTMLInputElement>(null)
+  const suggestedName = missing?.field === 'material_name' ? String(interaction?.workingValues.query ?? '').trim() : ''
   const materialOnly=compiled?.result?.intakeKind==='material'
   const savedEntity=materialOnly?'material':'product'
   return <section className="material-acquisition vendor-product-review" aria-label="Review recovered material" data-journey-board="material-acquisition" tabIndex={-1}>
@@ -220,21 +227,26 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
         </section>
         <section aria-label="Suggested field mappings"><h3>Suggested field mappings</h3>
           {mappings.map((mapping,index)=>{const fact=data.candidate.facts.find(fact=>fact.id===mapping.factId),field=policy?.fields[mapping.field??fact?.field??''];return <div className="vendor-product-review__mapping" key={mapping.factId}>
-            <label>{field?.label??'Excluded field'}<input disabled={!!busy} type={field?.type==='number'?'number':'text'} step="any" value={mapping.value} onChange={event=>edit(mappings.map((row,i)=>i===index?{...row,value:field?.type==='number'&&event.target.value!==''?Number(event.target.value):event.target.value}:row))}/>{field?.unit&&<span>{field.unit}</span>}</label>
+            <label>{field?.label??'Excluded field'}<input ref={index===requiredIndex?requiredInput:undefined} required={index===requiredIndex} disabled={!!busy} type={field?.type==='number'?'number':'text'} step="any" value={mapping.value} onChange={event=>edit(mappings.map((row,i)=>i===index?{...row,value:field?.type==='number'&&event.target.value!==''?Number(event.target.value):event.target.value}:row))}/>{field?.unit&&<span>{field.unit}</span>}</label>
             <label>Map {fact?.field??mapping.factId.replace('manual:','')} to<select disabled={!!busy} value={mapping.field??''} onChange={event=>edit(mappings.map((row,i)=>i===index?{...row,field:event.target.value||null}:row))}>
               <option value="">Do not map</option>{Object.entries(policy?.fields??{}).map(([key,field])=><option key={key} value={key}>{field.target}.{field.path}</option>)}
             </select></label>
-            {fact?<details><summary>Evidence · page {fact.evidence.page}</summary><blockquote>{fact.evidence.quote}</blockquote><p>{data.sources.find(source=>source.id===fact.evidence.sourceId)?.title}</p><p>Source value: {fact.value} {fact.unit}</p>{mapping.value!==fact.value&&<p>Mapped value: {mapping.value} {field?.unit}</p>}</details>:<p>{mapping.value===''?'No value extracted. Leave unknown, or add it if available.':'Retained product detail. Review it before saving.'}</p>}
+            {fact?<details><summary>Evidence · page {fact.evidence.page}</summary><blockquote>{fact.evidence.quote}</blockquote><p>{data.sources.find(source=>source.id===fact.evidence.sourceId)?.title}</p><p>Source value: {fact.value} {fact.unit}</p>{mapping.value!==fact.value&&<p>Mapped value: {mapping.value} {field?.unit}</p>}</details>:<p>{index===requiredIndex?'Required before saving.':mapping.value===''?'No value extracted. Leave unknown, or add it if available.':'Retained product detail. Review it before saving.'}</p>}
           </div>})}
         </section>
         {policy&&<ProductOntologyLinks roles={policy.ontologyRoles} links={ontologyLinks} disabled={!!busy} onChange={links=>{markEdited();setOntologyLinks(links);setDirty(true);persistFields(mappings,links)}}/>}
-        {compiled&&!dirty&&<section aria-label="Compiled product review"><h3>{compiled.canAccept?'Ready to save':'Review needs attention'}</h3>{compiled.diagnostics.map((diagnostic,index)=><p key={index}>{diagnostic.message}</p>)}{compiled.result?.reusedMaterial&&<p>Links the saved material concept; its existing scientific fields are preserved.</p>}{compiled.result?.updatedProduct&&<p>Updates the saved catalog product.</p>}</section>}
+        {compiled&&!dirty&&<section aria-label="Compiled product review"><h3>{compiled.canAccept?'Ready to save':'Review needs attention'}</h3>{compiled.diagnostics.slice(blocking && !missing ? 1 : 0).map((diagnostic,index)=><p key={index}>{diagnostic.message}</p>)}{compiled.result?.reusedMaterial&&<p>Links the saved material concept; its existing scientific fields are preserved.</p>}{compiled.result?.updatedProduct&&<p>Updates the saved catalog product.</p>}</section>}
       </>}
       {completed&&<p role="status">{materialOnly?'Material saved.':'Product ingested.'}</p>}
       {error&&<p role="alert">{error}</p>}
     </div>
-    <footer className="material-acquisition__actions" aria-label="Product confirmation"><p>{data?'Review the mappings and ontology links before saving.':'Download source documents and propose fields for review.'}</p>
-      <button className="material-acquisition__confirm" type="button" disabled={!!busy||completed||(!data&&!error)} onClick={()=>void(!data?extract():dirty||!compiled?.canAccept?review():accept())}>{busy||(completed?(materialOnly?'Material saved':'Product ingested'):!data?'Try again':dirty?'Review mapped fields':!compiled?.canAccept?'Recheck review':taskLink?`Save ${savedEntity} and continue`:returnToConversation?`Save ${savedEntity} and return`:`Save ${savedEntity}`)}</button>
+    <footer className="material-acquisition__actions" aria-label="Product confirmation">
+      {missing?.field ? <>
+        <p role="status">{policy?.fields[missing.field]?.label} is required.</p>
+        {suggestedName && <button type="button" disabled={!!busy} onClick={()=>edit(mappings.map(row=>row===missing?{...row,value:suggestedName}:row))}>Use “{suggestedName}”</button>}
+        <button type="button" disabled={!!busy} onClick={()=>requiredInput.current?.focus()}>Enter {policy?.fields[missing.field]?.label}</button>
+      </> : <><p role="status">{blocking ?? (data?'Review the mappings and ontology links before saving.':'Download source documents and propose fields for review.')}</p>
+      <button className="material-acquisition__confirm" type="button" disabled={!!busy||completed||(!data&&!error)} onClick={()=>void(!data?extract():dirty||!compiled?.canAccept?review():accept())}>{busy||(completed?(materialOnly?'Material saved':'Product ingested'):!data?'Try again':dirty?'Review mapped fields':!compiled?.canAccept?'Recheck review':taskLink?`Save ${savedEntity} and continue`:returnToConversation?`Save ${savedEntity} and return`:`Save ${savedEntity}`)}</button></>}
     </footer>
   </section>
 }

@@ -55,6 +55,19 @@ export async function compositionCandidates(ctx:AppContext,root:string,actor:str
   if(!door||door.capabilityRef!==component.capability?.id||door.surface!==component.surface?.id)throw new AgentRuntimeError('The component entry does not match the native journey declaration.',422);
   const facts=(parked.restoration_state.held_intent as {clarifications:import('../ai/shorthandChat.js').HeldShorthandIntent['clarifications']}).clarifications;
   const own=facts.find(fact=>factRequestId(fact)===request.id),args=component.contract!.composition!.coverageArguments;
+  // Older checkpoints can ask to create a vessel the editor already placed.
+  // Require both the held hint and the revision-checked source graph to agree.
+  if(request.kind === 'labware' && own?.actionLocation?.argument === 'labware' &&
+      own.actionLocation.action !== 'create_container' && own.label === request.query) {
+    const editor = object(parked.restoration_state.context)
+    const graph = parked.origin.record_revisions.find(r => r.record_id === editor.eventGraphId)
+    const contains = (rows:unknown) => Array.isArray(rows) && rows.some(row => object(row).labwareId === own.label)
+    if(graph && contains(editor.labwares)) {
+      const saved = await ctx.store.get(graph.record_id)
+      const payload = object(saved?.payload)
+      if(saved && token(saved) === graph.revision && payload.kind === 'event-graph' && contains(payload.labwares)) continue
+    }
+  }
   const coversRequestIds=args?requests.filter(other=>facts.some(fact=>factRequestId(fact)===other.id&&fact.actionLocation?.actionIndex===own?.actionLocation?.actionIndex&&args.includes(String(fact.actionLocation?.argument)))).map(r=>r.id):undefined;
   candidates.push({component:component.id,requestId:request.id,query:request.query??request.absence?.mention??request.prompt,origin:{checkpoint:ref,requestId:request.id,doorId:door.id},...(coversRequestIds?{coversRequestIds}:{})});
   }

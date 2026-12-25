@@ -1,0 +1,13 @@
+$schema: https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml
+kind: labware-definition
+recordId: lbw-def-generic-vendor-powder-product-bottle
+type: labware_definition
+id: vendor_powder_product_bottle
+display_name: Vendor powder product bottle
+source:
+  kind: curated
+  version: v1
+topology:
+  addressing: single
+render_hints:
+  profile: bottle

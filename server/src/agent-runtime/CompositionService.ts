@@ -115,6 +115,26 @@ export class CompositionService {
    const step=plan.steps.find(s=>s.id===action!.compositionStep)!,component=catalogue.components.find(c=>c.id===step.component)!;
    const boundary=component.contract!.composition!,result=action.boundResult;
    if(!result||!boundary.completionStages.includes(result.stage)||boundary.completionOutputs.some(port=>!result.references[port]))throw new AgentRuntimeError('The native result has not reached the declared completion boundary.');
+   // A restored plan can end with a now-resolved placement. Recompile
+   // through the normal admission checks and archive the old plan. Never
+   // fabricate a creation receipt or replace a started interaction.
+   const tail=plan.steps.at(-1)
+   const editor=object(task.context.editorContext)
+   if(tail && tail!==step && tail.status==='pending' && catalogue.components.find(c=>c.id===tail.component)?.contract?.composition?.requestKind==='labware' &&
+      !task.actions.some(a=>a.intakeDeferred && a.status==='suspended') &&
+      !task.actions.some(a=>a.compositionStep===tail.id && actionInComposition(a,plan!)) &&
+      Array.isArray(editor.labwares) && editor.labwares.some(row=>object(row).labwareId===tail.query)) {
+     const original=plan.proposal as CompositionProposal
+     const proposal={...original,steps:original.steps.slice(0,-1)}
+     const revised=await compileComposition(this.ctx,this.root,this.actor,state,task,proposal)
+     if(revised.status==='proposed' && revised.steps.length===plan.steps.length-1) {
+       state=await this.runtime.storeComposition(id,task.taskId,state.revision,revised,{
+         key:'rebind-'+plan.id+'-'+plan.revision,payload:proposal,
+       })
+       task=this.task(state);plan=task.composition!
+       await verifyComposition(this.ctx,state,task)
+     }
+   }
    if(step.status!=='completed'){
     const proposal=(plan.proposal as CompositionProposal).steps.find(s=>s.id===step.id)!;
     const inputs={...Object.fromEntries((step.origin.checkpoint.originRecordRevisions??[]).map(r=>[r.record_id,r.revision]))};

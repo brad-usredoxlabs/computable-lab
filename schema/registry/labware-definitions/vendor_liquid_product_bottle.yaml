@@ -1,0 +1,13 @@
+$schema: https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml
+kind: labware-definition
+recordId: lbw-def-generic-vendor-liquid-product-bottle
+type: labware_definition
+id: vendor_liquid_product_bottle
+display_name: Vendor liquid product bottle
+source:
+  kind: curated
+  version: v1
+topology:
+  addressing: single
+render_hints:
+  profile: bottle

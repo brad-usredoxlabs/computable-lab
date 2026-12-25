@@ -1,3 +1,5 @@
+import { SavedProductChoice } from './SavedProductChoice'
+import type { ProductReview } from '../../types/vendorProductIntake'
 import {CatalogPicker,categoryPath} from './CatalogPicker'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -107,8 +109,15 @@ export function MaterialAcquisition({initialQuery,onResolved}:{initialQuery?:str
     if(interaction)await task!.update({vendorCandidate:next,nativeReview:null,extractionId:null,mappings:[],ontologyLinks:[],pastedSource:null,pastedDocumentKind:null,paused:false})
     setVendorReview(next)
   }}/>
-  if (vendorReview) return <VendorProductReview key={`${interaction?.actionId??checkpoint?.checkpointId??''}:${vendorReview.url}`} candidate={vendorReview} autoComplete={!category&&Boolean(interaction||checkpoint)} returnToConversation={Boolean(interaction||checkpoint)} onBack={backToSearch}
+  if (vendorReview) {
+    const review = (allowAutomaticSave: boolean) => <VendorProductReview key={`${interaction?.actionId??checkpoint?.checkpointId??''}:${vendorReview.url}`} candidate={vendorReview} autoComplete={allowAutomaticSave && !category && Boolean(interaction||checkpoint)} returnToConversation={Boolean(interaction||checkpoint)} onBack={backToSearch}
     onAccepted={result => finish({kind:'record',type:result.productId?'vendor-product':'material',id:result.productId??result.materialId,label:result.label})}/>
+    return interaction && selected?.vendorCandidate
+      ? <SavedProductChoice key={interaction.actionId+vendorReview.url} candidate={vendorReview}
+          mappings={(interaction.workingValues.mappings ?? []) as ProductReview['mappings']}
+          choose={finish} back={backToSearch}>{review}</SavedProductChoice>
+      : review(true)
+  }
   return <section className="material-acquisition" aria-label="Choose a material" data-journey-board="material-acquisition" tabIndex={-1}>
     <TaskSurfaceContext standaloneRoute="/ingestion/materials" summary={interaction ? "Choose the material for the original request" : "Choose a material"} fields={{query,selection:selected?.mention}}/>
     <div className="material-acquisition__content">

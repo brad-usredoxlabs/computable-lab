@@ -283,3 +283,19 @@ it('moves on at job acknowledgement without accepting the product',async()=>{
    expect(vendorProductApi.accept).not.toHaveBeenCalled()
  }finally{review.mockRestore();notices.mockRestore()}
 })
+
+it('takes the reviewer straight to a missing required field instead of rechecking unchanged input',async()=>{
+ const required = {...policy,fields:{...policy.fields,material_name:{...policy.fields.material_name,required:true}}}
+ const missing = {...extraction,policy:required,candidate:{facts:facts.slice(1),warnings:[]},
+   compiled:{...compiled,canAccept:false,diagnostics:[{message:'Review the missing Material name'}]}}
+ vi.mocked(vendorProductApi.extract).mockResolvedValue(missing)
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ fireEvent.click(await screen.findByRole('button',{name:'Enter Material name'}))
+ const input = screen.getByRole('textbox',{name:'Material name'})
+ expect(input).toHaveFocus()
+ expect(screen.queryByText('Recheck review')).toBeNull()
+ fireEvent.change(input,{target:{value:'Reviewed name'}})
+ fireEvent.click(screen.getByText('Review mapped fields'))
+ await screen.findByText('Save product and return')
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+})
