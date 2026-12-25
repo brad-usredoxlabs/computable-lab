@@ -1,3 +1,4 @@
+import { useMoveReview } from './useMoveReview'
 import { receivePromptFrame } from '../ai/PromptInspector'
 import { appendLiveOutput, clearLiveOutput } from '../ai/liveOutput'
 import {buildAssistantContent} from '../ai/assistantContent'
@@ -351,6 +352,8 @@ export interface UseAiChatReturn {
    * vs the bar's "1 new labware, 1 event" over the SAME staged preview).
    */
   previewStagedLabwareCount: number
+  previewMoveIssue?: string
+  previewStagedLabwares?: Record<string, unknown>
   inputText: string
   /**
    * ANSWER-CHANNEL (answer-fold regression): `options.clarificationAnswers`
@@ -640,6 +643,7 @@ export interface UseAiChatOptions {
    * parity — AiTabPanel.tsx previewDraft builder).
    */
   onStagedExtras?: () => {
+    moveReviewGraph?: (events: PlateEvent[]) => object | undefined
     previewLabwares?: Record<string, unknown>
     previewPlacements?: unknown[]
     previewEquipments?: Record<string, unknown>
@@ -971,8 +975,11 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
   // of the host's editor preview (the same data the deck bar reads);
   // `?? EMPTY_STAGED_LABWARES` keeps the dep STABLE (a frozen shared object)
   // when no seam is registered, so non-deck surfaces don't churn the memo.
-  const stagedPreviewLabwares =
-    onStagedExtrasRef.current?.()?.previewLabwares ?? EMPTY_STAGED_LABWARES
+  const staged = onStagedExtrasRef.current?.()
+  const stagedPreviewLabwares = staged?.previewLabwares ?? EMPTY_STAGED_LABWARES
+  const previewMoveIssue = useMoveReview(staged?.moveReviewGraph?.(
+    previewEvents.filter(e => previewEventStates.get(e.eventId) !== 'rejected'),
+  ))
   const previewStagedLabwareCount = useMemo(() => {
     const staged = Object.keys(stagedPreviewLabwares).length
     if (staged > 0) return staged
@@ -3404,6 +3411,8 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
     threadUnreadable,
     adoptionError,
     previewStagedLabwareCount,
+    previewStagedLabwares: stagedPreviewLabwares,
+    ...(previewMoveIssue ? {previewMoveIssue} : {}),
     inputText,
     sendPrompt,
     receiveTaskContinuation,

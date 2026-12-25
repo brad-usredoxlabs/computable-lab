@@ -37,7 +37,7 @@ steps:
         labware_definition_id: LAB-DEF-1
     interaction_mode: human_in_the_loop
     human_task:
-      decision: "complete the geometry for the new deepwell-plate labware definition"
+      decision: "complete the geometry for the new labware definition"
       surface: labware-create
       controls:
         - author-new-definition

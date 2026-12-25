@@ -76,3 +76,12 @@ describe('L2-CLARIFY-TARGET-1 S4 — the same-noun fold keeps two distinct clari
     expect(slots.map((s) => s.actionIndex)).toEqual([0, 1]);
   });
 });
+
+it('asks once for a labware noun reused as a mixed-domain source', () => {
+  const facts = [
+    { actionIndex: 1, action: 'transfer', argument: 'source' },
+    { actionIndex: 0, action: 'resuspend', argument: 'labware' },
+  ].map(actionLocation => ({ label: 'shared vessel', reason: 'unknown-noun' as const, candidates: [], actionLocation }))
+  expect(clarificationsFromUnresolvedFacts(facts)).toMatchObject([{kind: 'labware'}])
+  expect(clarificationsFromUnresolvedFacts(facts.slice(0, 1))).toMatchObject([{kind: 'general'}])
+})

@@ -195,10 +195,22 @@ export class IndexManager {
     if(this.cache?.get('version')===metadataCacheVersion)for(const entry of this.cache.entries())this.entries.set(entry.recordId,entry);
   }
   
+  private seedHash(dir?: string | null): string {
+    // Bundled records change independently of the connected repository.
+    const hash = createHash('sha256');
+    if (dir) for (const path of this.recursiveYamlFiles(dir).sort()) {
+      hash.update(path).update('\0').update(readFileSync(path)).update('\0');
+    }
+    return hash.digest('hex');
+  }
+
   /**
    * Load the index from disk into memory.
    */
   async load(): Promise<RecordIndex | null> {
+    if (this.cache && this.cache.get('seedHash') !== this.seedHash(resolveSeedRecordsDir())) {
+      return this.rebuild();
+    }
     const cached=this.cache?.snapshot();
     if(cached?.version===metadataCacheVersion){
       const snapshot=await this.repo.captureSnapshot?.();
@@ -309,7 +321,7 @@ export class IndexManager {
     this.loaded = true;
     
     // Save to disk
-    this.cache?.replace(entries,snapshot?.commit);
+    this.cache?.replace(entries,snapshot?.commit,this.seedHash(resolvedSeedDir));
     this.metadataCommit=snapshot?.commit;
     await this.save(entries);
     

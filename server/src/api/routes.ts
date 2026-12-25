@@ -316,6 +316,7 @@ export function registerRoutes(
   // ============================================================================
   
   // List records
+  fastify.post('/workspace/validate-moves', recordHandlers.previewMoves.bind(recordHandlers));
   fastify.get('/records', recordHandlers.listRecords.bind(recordHandlers));
   
   // Get single record

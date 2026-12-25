@@ -41,7 +41,7 @@ import { CllFields } from './CllFields'
 import { CllDecisionInput } from './CllDecisionInput'
 import { ClarifyWellTargetSlot } from './ClarifyWellTargetSlot'
 import { labwareCreateHref } from './labwareCreation'
-import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './journeyDoorHref'
+import { journeyDoorHref, journeyDoorLabel, journeyDoorSummary, useJourneyDoorSurfaces } from './journeyDoorHref'
 
 export interface ChatClarificationCardProps {
   /** The unresolved facts for ONE sentence (the message), in wire order. */
@@ -274,6 +274,7 @@ function QuestionGroup({
                     data-testid="chat-clarification-journey-doors"
                   >
                     {request.journey.doors.map((door) => {
+                      const summary = journeyDoorSummary(door, request.journey!.candidateLabel)
                       const href = journeyDoorHref(
                         { ...door, candidateLabel: door.candidateLabel || request.journey!.candidateLabel },
                         request.journey!,
@@ -291,8 +292,8 @@ function QuestionGroup({
                             aria-disabled={href === null ? true : undefined}
                             title={
                               href !== null
-                                ? door.summary
-                                : `${door.summary} (no declared route is available)`
+                                ? summary
+                                : `${summary} (no declared route is available)`
                             }
                           >
                             {journeyDoorLabel(door.id)}

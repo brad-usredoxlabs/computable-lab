@@ -14,6 +14,6 @@ export class MetadataCache {
  apply(entries:IndexEntry[],deletes:string[],ack?:ProjectionAck):void{
   this.db.transaction(()=>{const put=this.db.prepare('INSERT OR REPLACE INTO entries VALUES (?,?)');for(const entry of entries)put.run(entry.recordId,JSON.stringify(entry));for(const id of deletes)this.db.prepare('DELETE FROM entries WHERE id=?').run(id);if(ack){const commit=advanceProjectionWatermark(this.db,this.get('commit'),ack);if(commit)this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('commit',commit);}})();
  }
- replace(entries:IndexEntry[],commit?:string):void{this.db.transaction(()=>{this.db.exec('DELETE FROM entries');this.apply(entries,[]);if(commit)this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('commit',commit);this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('version',metadataCacheVersion);})();}
+ replace(entries:IndexEntry[],commit?:string,seedHash = ''):void{this.db.transaction(()=>{this.db.exec('DELETE FROM entries');this.apply(entries,[]);if(commit)this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('commit',commit);this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('version',metadataCacheVersion);this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('seedHash',seedHash);})();}
  close():void{this.db.close();}
 }

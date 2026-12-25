@@ -46,7 +46,7 @@ import { JourneyDoorLink } from './JourneyDoorLink'
 import { MaterialResumeButton } from './MaterialResumeButton'
 import { LabwareResumeButton } from './LabwareResumeButton'
 import { labwareCreateHref } from './labwareCreation'
-import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './journeyDoorHref'
+import { journeyDoorHref, journeyDoorLabel, journeyDoorSummary, useJourneyDoorSurfaces } from './journeyDoorHref'
 import { ANSWER_KIND_WORD } from '../shared/taptab/slashMenu/tokens'
 import './ChatLog.css'
 
@@ -498,6 +498,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
           {journey !== undefined && journey.doors.length > 0 ? (
             <ul className="chat-clarification-card__journey-doors" data-testid="chat-clarification-journey-doors">
               {journey.doors.map((door) => {
+                const summary = journeyDoorSummary(door, journey.candidateLabel)
                 const href = journeyDoorHref(
                   { ...door, candidateLabel: door.candidateLabel || journey.candidateLabel },
                   journey,
@@ -513,7 +514,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
                     data-surface={door.surface}
                     {...(href !== null ? { href } : {})}
                     aria-disabled={href === null ? true : undefined}
-                    title={href !== null ? door.summary : `${door.summary} (no declared route is available)`}
+                    title={href !== null ? summary : `${summary} (no declared route is available)`}
                   >
                     {journeyDoorLabel(door.id)}
                   </JourneyDoorLink>

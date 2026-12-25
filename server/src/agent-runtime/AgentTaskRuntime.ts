@@ -350,6 +350,12 @@ export class AgentTaskRuntime {
       turn.delivery=structuredClone(delivery);turn.phase=delivery.result.success?'responded':'failed';turn.finishedAt=new Date().toISOString();if(mode)turn.mode=mode;
       if(task.agentPlan) settlePhase(task.agentPlan,turn);
       if(capture) turn.capture=structuredClone({...capture,...(task.agentPlan?{plan:task.agentPlan}:{})})
+      // A new shorthand supersedes any parked creation journey. Dialogue and
+      // failed turns leave the earlier recovery checkpoint intact.
+      if (turn.mode !== 'dialogue' && delivery.result.success && delivery.result.shorthand && !patch.checkpoint && task.context.checkpoint) {
+        delete task.intent;
+        for (const key of ['checkpoint', 'checkpoints', 'intentPrompt', 'query']) delete task.context[key];
+      }
       if(turn.mode!=='dialogue'){task.context={...task.context,...structuredClone(patch)};if(intent)task.intent=structuredClone(intent);if(task.composition){task.compositionHistory=[...(task.compositionHistory??[]),structuredClone(task.composition)];delete task.composition;}}
       task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;
     });

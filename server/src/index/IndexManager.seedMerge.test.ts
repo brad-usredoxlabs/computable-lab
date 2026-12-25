@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { IndexManager } from './IndexManager.js';
-import { resolveSeedRecordsDir } from './seedRecordsDir.js';
+import * as seeds from './seedRecordsDir.js';
 import { mkdirSync, rmSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,6 +80,22 @@ describe('IndexManager seed record merging', () => {
     }
   });
   
+  it('refreshes a warm cache when the installed seed bundle changes independently of lab history', async () => {
+    const resolver = vi.spyOn(seeds, 'resolveSeedRecordsDir').mockReturnValue(fakeSeedDir)
+    const options = {cachePath: join(testDir, 'metadata.sqlite')}
+    const first = new IndexManager(mockRepo as any, options)
+    try {
+      await first.rebuild()
+      first.close()
+      writeFileSync(join(fakeSeedDir, 'labware', 'new.yaml'), 'kind: labware\nrecordId: lbw-new\nname: New vessel\n')
+      const next = new IndexManager(mockRepo as any, options)
+      try {
+        await next.load()
+        expect(await next.getByRecordId('lbw-new')).toBeDefined()
+      } finally { next.close() }
+    } finally { resolver.mockRestore() }
+  })
+
   it('should include connected-lab record when it collides with seed record', async () => {
     // Create a connected-lab record with recordId 'lbw-seed-12-well-reservoir'
     const connectedLabRecord = `
@@ -272,7 +288,7 @@ labwareType: plate
     // This test verifies the resolveSeedRecordsDir function works
     // We can't easily test the actual path resolution without a real records/seed structure
     // But we can verify it returns null when no seed dir exists
-    const result = resolveSeedRecordsDir('/nonexistent/path');
+    const result = seeds.resolveSeedRecordsDir('/nonexistent/path');
     expect(result).toBeNull();
   });
 });

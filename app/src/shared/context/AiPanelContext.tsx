@@ -165,6 +165,7 @@ function paneRelevantSignature(chat: UseAiChatReturn, flow: WorkstateProposalFlo
     chat.previewEvents.length,
     chat.previewLabwareAdditions.length,
     String(chat.previewStagedLabwareCount),
+    chat.previewMoveIssue ?? '',
     chat.unresolvedRefs.length,
     // L2-CLARIFY-TARGET-1 UI-gate fix 1 / D3 (the inert row Discard toggle): the
     // staged-preview per-event STATE is pane-relevant — dropping/restoring a row

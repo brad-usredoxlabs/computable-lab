@@ -354,7 +354,7 @@ export function createRecordHandlers(
 ) {
   const inquiryProposals = proposalsFor(store);
   const protocolDesign = new ProtocolDesign(store);
-  const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply): Promise<ResolvedRequestUser | null> => {
+  const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply, readOnly = false): Promise<ResolvedRequestUser | null> => {
     if (!security?.identityService) return { userId: null, isSystem: true };
     // Plan 4 (M1.1): under a bundle that denies header-spoofed identity
     // (POL-REGULATED), governed writes/transitions/signatures require a
@@ -362,7 +362,7 @@ export function createRecordHandlers(
     // IDENTITY_REQUIRED. Data-driven — the policy bundle decides, never TS.
     // Reads stay open (plan: "do not enforce on read routes") — the method
     // check is transport semantics, not domain policy.
-    const isRead = request.method === 'GET' || request.method === 'HEAD';
+    const isRead = readOnly || request.method === 'GET' || request.method === 'HEAD';
     const requireSessionIdentity =
       !isRead && security.getPolicySettings?.().requireVerifiedSessionIdentity === 'deny';
     const user = await security.identityService.resolveRequestUser(request, {
@@ -644,6 +644,29 @@ export function createRecordHandlers(
       }
     },
     
+    async previewMoves(request: FastifyRequest<{Body: Record<string, unknown>}>, reply: FastifyReply) {
+      // Read-only query with a JSON body. Apply still requires write identity.
+      const user = await resolveRequestUser(request, reply, true);
+      if (!user) return identityRefusal(reply);
+      const view = security?.sourceReads && user.userId
+        ? await security.sourceReads.view({userId: user.userId}) : undefined;
+      const reader = view?.store ?? store;
+      const graph = request.body;
+      const layout = graph?.editorLayout as { placements?: unknown; equipments?: unknown } | undefined;
+      const objects = (value: unknown) => Array.isArray(value) && value.every(item => item && typeof item === 'object');
+      if (!objects(layout?.placements) || !objects(layout?.equipments) ||
+          !Array.isArray(graph?.events) || !Array.isArray(graph.labwares) ||
+          graph.events.some(e => !e || typeof e !== 'object') ||
+          graph.labwares.some(l => !l || typeof l !== 'object')) {
+        return reply.code(400).send({error:'INVALID_GRAPH', message:'Expected events and labwares.'});
+      }
+      if (graph.runId && (typeof graph.runId !== 'string' || !(await reader.get(graph.runId)))) {
+        return reply.code(404).send({error:'NOT_FOUND', message:'Run unavailable.'});
+      }
+      const conflict = await validateMoves(graph, reader, security?.platformRegistry);
+      return { conflict: conflict ?? null };
+    },
+
     /**
      * GET /records/:id
      * Get a single record by ID.

@@ -128,3 +128,9 @@ export function journeyDoorLabel(doorId: string): string {
   const spaced = doorId.replace(/[-_]+/g, ' ').trim()
   return spaced.length === 0 ? doorId : `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`
 }
+
+// Restored threads can still contain an example noun in the old template.
+export function journeyDoorSummary(door: {id: string; summary: string; candidateLabel?: string}, candidate?: string) {
+  const label = door.candidateLabel || candidate
+  return door.id === 'author-new-definition' && label ? 'Create a labware definition for ' + label : door.summary
+}

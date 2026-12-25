@@ -1087,7 +1087,21 @@ export function clarificationsFromUnresolvedFacts(
   // absent arm is now load-bearing on the render path: deleting the YAML
   // block fails the render loudly.
   const canonicalPolicy = loadCanonicalLabelPolicy();
-  return facts.map((fact) => {
+  // A union slot can refer to the same vessel as a labware-only slot.
+  // Keep the typed creation journey, never a second material creation card.
+  const domainOf = (fact: ScientistIntentUnresolvedFact) => {
+    const loc = fact.actionLocation;
+    return loc?.action ? vocabulary.argContracts(loc.action).find(c => c.name === loc.argument)?.domain : undefined;
+  };
+  const ambiguousLabels = new Set(facts.filter(f => domainOf(f) === 'material').map(f => canonicalLabelKey(f.label)));
+  const vessels = new Set(facts.filter(f => f.reason === 'unknown-noun' && domainOf(f) === 'labware' &&
+    !factReadings(f) && !factCandidateOptions(f).length).map(f => canonicalLabelKey(f.label)));
+  return facts.filter(f => {
+    const domain = domainOf(f);
+    return !(f.reason === 'unknown-noun' && Array.isArray(domain) && domain.includes('labware') &&
+      domain.includes('material') && vessels.has(canonicalLabelKey(f.label)) &&
+      !ambiguousLabels.has(canonicalLabelKey(f.label)) && !factReadings(f) && !factCandidateOptions(f).length);
+  }).map((fact) => {
     const loc = fact.actionLocation;
     const declaredDomain = loc?.action && typeof loc.argument === 'string'
       ? vocabulary.argContracts(loc.action).find((contract) => contract.name === loc.argument)?.domain

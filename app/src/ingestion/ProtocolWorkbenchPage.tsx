@@ -194,11 +194,18 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [checkpoint, busy, runId])
 
+  const accepted = drafting && !busy && !authoringBusy && !authoring?.stale && !authoring?.unsavedEdits &&
+    authoring?.source.id === checkpoint?.sourceId && authoring?.acceptance?.status === 'accepted' &&
+    authoring.acceptance.attached ? authoring.acceptance.compiled?.result : undefined
   const context = useMemo<AiContext>(() => ({
     surface: 'ingestion',
     summary: `Protocol source workbench for ${title ?? runId}. ${busy ? 'Source acquisition is in progress.' : checkpoint?.status === 'ready' ? 'Source saved; ready for extraction review.' : 'Choose a source by search or upload.'}`,
     surfaceContext: { runId, ...(owned&&checkpoint?{recordId:checkpoint.recordId}:{}),
-      attachedProtocol: owned&&!busy&&!authoringBusy&&!authoring?.stale&&authoring?.preview ? {recordId:checkpoint?.recordId,sha:authoring.token,steps:authoring.preview.draft.steps.map((step,i)=>({stepId:step.stepId,ordinal:step.ordinal??i+1,label:step.label??step.stepId,...(step.kind?{kind:step.kind}:{})})),...((authoring.preview.draft.roles as Record<string,unknown>)??{})} : null,
+      attachedProtocol: accepted?.procedureId && accepted.runId === runId && accepted.procedureRevisionRef?.id && authoring?.preview ? {
+        recordId: accepted.procedureId, revisionRef: accepted.procedureRevisionRef, readOnly: true,
+        steps: authoring.preview.draft.steps.map((step,i)=>({stepId:step.stepId,ordinal:step.ordinal??i+1,label:step.label??step.stepId,kind:step.kind})),
+        ...((authoring.preview.draft.roles as Record<string,unknown>)??{}),
+      } : owned&&!busy&&!authoringBusy&&!authoring?.stale&&authoring?.preview ? {recordId:checkpoint?.recordId,sha:authoring.token,steps:authoring.preview.draft.steps.map((step,i)=>({stepId:step.stepId,ordinal:step.ordinal??i+1,label:step.label??step.stepId,...(step.kind?{kind:step.kind}:{})})),...((authoring.preview.draft.roles as Record<string,unknown>)??{})} : null,
       sourceDiscovery: drafting ? undefined : { purpose:'protocol', query },
       mode: drafting ? 'protocol-drafting' : 'protocol-source-acquisition', sourceId: busy ? null : checkpoint?.sourceId ?? null, selection: busy ? null : checkpoint?.selection ?? null, status: busy ? 'acquiring' : checkpoint?.status ?? 'choose-source',
       workstateBindings: !authoring?.stale && !authoring?.unsavedEdits && authoring?.acceptance?.status === 'accepted' && authoring.acceptance.compiled ? { protocolHandoff: { runId, savedReviewId: authoring.acceptance.compiled.draftId, attach: true } } : null,
@@ -207,7 +214,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
         unsavedEdits: authoring.unsavedEdits, phase: authoring.authoring?.phase, questions: authoring.questions, choices: authoring.choices, draft: authoring.preview?.draft, familyStepCount: authoring.family?.steps.length, stale: authoring.stale,
         acceptance: authoring.acceptance ? { status: authoring.acceptance.status, attached: authoring.acceptance.attached, savedReviewId: authoring.acceptance.compiled?.draftId, result: authoring.acceptance.compiled?.result } : null } : null,
       source: !busy && source ? { title: source.title, provenance: source.source, text: source.extractedText?.map(page => `[Page ${page.pageNumber}]\n${page.text}`).join('\n\n').slice(0, 12000) } : null },
-  }), [title, runId, checkpoint, source, busy, drafting, authoring,owned,authoringBusy,query])
+  }), [title, runId, checkpoint, source, busy, drafting, authoring,owned,authoringBusy,query,accepted])
 
   async function search(web = false) {
     const q = query.trim()

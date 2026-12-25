@@ -1,3 +1,4 @@
+import { moveReviewGraph } from './moveReview'
 import {workspaceInventory,workspaceScope} from '../physicalWorkspace'
 /**
  * DeckChatSlice — CHATHOST-CONSOLIDATE-1: the deck slice PUBLISHER.
@@ -188,6 +189,7 @@ export function DeckChatSlice() {
           const preview = state.preview
           if (!preview) return null
           return {
+            moveReviewGraph: (events: DeckPreviewLike['previewEvents']) => moveReviewGraph(state, preview, events),
             previewLabwares: preview.previewLabwares as Record<string, unknown>,
             previewPlacements: preview.previewPlacements,
             ...(preview.previewEquipments ? { previewEquipments: preview.previewEquipments as Record<string, unknown> } : {}),

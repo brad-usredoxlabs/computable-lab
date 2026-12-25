@@ -45,6 +45,8 @@ export function ChatSessionExport({chat, controller, controllerError, promptMess
       controllerError: matches ? controllerError ?? null : null,
       previewEvents: chat.previewEvents,
       previewLabwareAdditions: chat.previewLabwareAdditions,
+      previewStagedLabwares: chat.previewStagedLabwares,
+      previewMoveIssue: chat.previewMoveIssue,
       previewEventStates: Object.fromEntries(chat.previewEventStates),
       executingApplianceJobIds: [...chat.executingApplianceJobIds],
     },

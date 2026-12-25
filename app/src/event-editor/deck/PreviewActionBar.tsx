@@ -1,3 +1,5 @@
+import { useMoveReview } from '../../shared/hooks/useMoveReview'
+import { moveReviewGraph } from './moveReview'
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEventEditor } from '../EventEditorContext'
@@ -56,16 +58,28 @@ export function PreviewActionBar() {
   const pendingDecisions = decisionNeeded.filter((b) => !termDecisions[b.curie])
   const acceptBlocked = pendingDecisions.length > 0
 
+  // L2-CLARIFY-TARGET-1 D2: when the pane chat has a staged proposal
+  // (chat.hasPreview === true), the commit verbs render on the chat
+  // surface — rendering them here too is dead chrome (SOP rule 12).
+  // "View changes" always renders regardless.
+  // L2-CLARIFY-TARGET-1 D2-fix3: keep Accept visible for the whole life
+  // of a term-heavy preview (while terms are unsigned AND after sign-off),
+  // so the signed decisions are committable from the bar when the card's
+  // Apply path hardcodes termDecisions: {} and blocks the card.
+  const chatCommitSurface = aiPanel?.chat?.hasPreview === true && decisionNeeded.length === 0
+  const moveIssue = useMoveReview(preview && !chatCommitSurface ? moveReviewGraph(state, preview) : undefined)
   if (!preview) return null
   const activePreview = preview
 
-  const labwareCount = activePreview.previewPlacements.length
+  const equipmentCount = activePreview.previewPlacements.filter(p => p.entityKind === 'equipment').length
+  const labwareCount = activePreview.previewPlacements.length - equipmentCount
   const eventCount = activePreview.previewEvents.length
 
   const summary = [
     labwareCount > 0
       ? `${labwareCount} new labware${labwareCount === 1 ? '' : 's'}`
       : null,
+    equipmentCount > 0 ? `${equipmentCount} new instrument${equipmentCount === 1 ? '' : 's'}` : null,
     eventCount > 0 ? `${eventCount} event${eventCount === 1 ? '' : 's'}` : null,
     pendingDecisions.length > 0
       ? `${pendingDecisions.length} ontology term${pendingDecisions.length === 1 ? '' : 's'} to review`
@@ -146,16 +160,6 @@ export function PreviewActionBar() {
     }
   }
 
-  // L2-CLARIFY-TARGET-1 D2: when the pane chat has a staged proposal
-  // (chat.hasPreview === true), the commit verbs render on the chat
-  // surface — rendering them here too is dead chrome (SOP rule 12).
-  // "View changes" always renders regardless.
-  // L2-CLARIFY-TARGET-1 D2-fix3: keep Accept visible for the whole life
-  // of a term-heavy preview (while terms are unsigned AND after sign-off),
-  // so the signed decisions are committable from the bar when the card's
-  // Apply path hardcodes termDecisions: {} and blocks the card.
-  const chatCommitSurface = aiPanel?.chat?.hasPreview === true && decisionNeeded.length === 0
-
   return (
     <div className="preview-bar" role="region" aria-label="Preview actions">
       <span className="preview-bar__summary">
@@ -176,6 +180,7 @@ export function PreviewActionBar() {
         onClick={() => setShowChanges(true)}
         title="Inspect the proposed event graph (events, refs, raw JSON)"
       >View changes</button>
+      {moveIssue && <span role="status">{moveIssue}</span>}
       {acceptError ? (
         <div className="preview-bar__error" role="alert" title={acceptError}>
           <span className="preview-bar__error-label">Accept failed</span>
@@ -187,7 +192,7 @@ export function PreviewActionBar() {
           type="button"
           className="preview-bar__btn preview-bar__btn--primary"
           onClick={() => { void handleAccept() }}
-          disabled={accepting}
+          disabled={accepting || Boolean(moveIssue)}
           title={
             acceptBlocked
               ? `${pendingDecisions.length} ontology term${pendingDecisions.length === 1 ? '' : 's'} need decision — review & sign off first`

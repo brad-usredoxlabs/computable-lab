@@ -137,6 +137,7 @@ export function ChatPreviewCard({ chat, applyUnavailableReason }: { chat: UseAiC
   if (!chat.hasPreview) return null
 
   const events = chat.previewEvents ?? []
+  applyUnavailableReason ??= chat.previewMoveIssue
   const labware = chat.previewLabwareAdditions ?? []
   const unresolved = chat.unresolvedRefs ?? []
   // L2-CHAT-1 regatefix2 D2: the labware count is the STAGED preview's truth
