@@ -1906,7 +1906,12 @@ export function createAgentOrchestrator(
             const result = shorthandResultFromCompile(compiled, step.yaml, 'Checked the attached protocol revision.',
               shorthandDeckLabwares, { onDeck });
             proposeEquipment(context, step.grounded, result);
-            if (result.recordCreations?.length) {
+            // A choice between existing equipment records is just as actionable
+            // as a creation proposal. Return the compiler's picker directly.
+            const equipmentChoice = result.clarificationRequests?.some(q =>
+              q.kind === 'equipment' && q.unresolvedFact?.actionLocation?.argument === step.grounded.argument &&
+              q.options?.some(option => option.ref?.id));
+            if (result.recordCreations?.length || equipmentChoice) {
               holdShorthandIntent(conversationKey, {
                 yaml: step.yaml, doc: step.doc, clarifications: compiled.clarifications,
                 ...(result.loopAskCounts ? { loopAskCounts: result.loopAskCounts } : {}),

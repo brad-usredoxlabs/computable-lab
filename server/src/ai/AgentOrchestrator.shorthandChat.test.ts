@@ -918,6 +918,19 @@ actions:
       expect(result.alsoPlace).toEqual({surface:'lawn'});
       expect(result.shorthand).toContain('temperatureC: 23');
       expect(result.events ?? []).toEqual([]);
+      // Existing candidates should use the same deterministic path as missing equipment.
+      const initial = SEED_RECORDS.length;
+      try {
+        for (const suffix of ['A','B']) SEED_RECORDS.push({
+          recordId:'EQP-DEVICE-'+suffix, schemaId:'https://computable-lab.com/schema/computable-lab/equipment.schema.yaml',
+          payload:{kind:'equipment', name:'bench device', title:'bench device', synonyms:['bench device']},
+        });
+        const choice = await orchestrator.run({...RUN_CHAT_REQUEST,surface,context,prompt:'implement step 1'});
+        expect(model.callCount()).toBe(0);
+        expect(choice.clarificationRequests?.[0]?.kind).toBe('equipment');
+        expect(choice.clarificationRequests?.[0]?.options?.length).toBeGreaterThan(0);
+        expect(choice.recordCreations).toBeUndefined();
+      } finally { SEED_RECORDS.splice(initial); }
     } finally { spy.mockRestore(); }
   });
 

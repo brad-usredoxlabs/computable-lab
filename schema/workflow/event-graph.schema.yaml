@@ -244,6 +244,23 @@ properties:
       surface:
         type: string
         enum: [ event-editor/v1 ]
+      equipments:
+        type: array
+        description: "Placed bench equipment snapshots. An empty array records intentional removal."
+        items:
+          type: object
+          additionalProperties: false
+          required: [ equipmentId, name, instrumentKind ]
+          properties:
+            equipmentId: { type: string, minLength: 1 }
+            recordId: { type: string }
+            name: { type: string }
+            instrumentKind: { type: string }
+            equipmentClassRef: { type: object }
+            settings: { type: object }
+            physicalFootprintMm: { type: object }
+            notes: { type: string }
+            attribution: { type: string }
       placements:
         type: array
         items:

@@ -391,3 +391,30 @@ it('roundtrips native method correspondence through ordinary editor persistence'
  await persistAcceptedEventGraph({...graph,eventGraphId:'EVG-method'},save,async()=>null);
  expect(save.mock.calls[0]![1]).toMatchObject({methodInstances});
 })
+
+it('recovers missing equipment from legacy runs but respects an intentional removal', async () => {
+  const { apiClient } = await import('../shared/api/client')
+  const { loadAcceptedEventGraph } = await import('./eventGraphPersistence')
+  const run = vi.spyOn(apiClient, 'getRecord').mockResolvedValue({ payload: {
+    methodDeckLock: { locked: true, platformId: 'manual', variantId: 'bench' },
+  } } as never)
+  const platforms = vi.spyOn(apiClient, 'getPlatforms').mockResolvedValue([
+    {id:'manual', variants:[{id:'bench', slots:[], surface:{kind:'lawn',widthMm:340,heightMm:280}}]},
+  ] as never)
+  try {
+    const graph = { id:'EVG-1', runId:'RUN-1', events:[{eventId:'one',event_type:'incubate',
+      details:{instrument:'EQP-DEVICE',instrument_label:'Device'}}], labwares:[],
+      editorLayout:{surface:'event-editor/v1',placements:[]} }
+    const loaded = await loadAcceptedEventGraph(graph.id, async () => graph)
+    expect(loaded.placements).toMatchObject([{entityKind:'equipment'}])
+    expect(Object.values(loaded.equipments)).toMatchObject([{recordId:'EQP-DEVICE'}])
+    const removed = await loadAcceptedEventGraph(graph.id, async () => ({
+      ...graph, editorLayout:{...graph.editorLayout, equipments:[]},
+    }))
+    expect(removed.placements).toEqual([])
+    expect(run).toHaveBeenCalledTimes(1)
+  } finally {
+    run.mockRestore()
+    platforms.mockRestore()
+  }
+})

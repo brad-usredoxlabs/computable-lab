@@ -84,6 +84,7 @@ export function useDeckGhostMount(): DeckGhostMount {
         draft.recordCreations?.length === 1 && draft.recordCreations[0]?.kind === 'equipment'
         ? { alsoPlace: draft.alsoPlace } : {}),
       activeDeckScope,
+      existingEquipments: state.equipments,
       existingLabwares: state.labwares,
       existingPlacements: state.placements,
     })

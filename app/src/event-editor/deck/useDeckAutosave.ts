@@ -41,7 +41,8 @@ export function useDeckAutosave(options: DeckAutosaveOptions = {}): void {
   const signature = JSON.stringify({
     graph: state.eventGraphId,
     labwares: Object.keys(state.labwares).sort(),
-    placements: state.placements.map((p) => `${p.placementId}:${p.labwareId}:${p.location?.kind ?? ''}`),
+    placements: state.placements,
+    equipments: state.equipments,
     events: state.events.map((e) => e.eventId),
     platform: state.platformId,
     variant: state.variantId,
@@ -76,6 +77,7 @@ export function useDeckAutosave(options: DeckAutosaveOptions = {}): void {
         events: state.events,
         ...(state.methodInstances ? { methodInstances: state.methodInstances } : {}),
         labwares: state.labwares,
+        equipments: state.equipments,
         placements: state.placements,
         ...(state.runId ? { platformId: state.platformId, variantId: state.variantId } : {}),
       })

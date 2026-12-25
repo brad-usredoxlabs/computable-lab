@@ -125,6 +125,7 @@ export interface BuildPreviewArgs {
   recordCreations?: AiRecordCreation[]
   /** Place the created record on the bench in the same turn (explicit). */
   alsoPlace?: AiAlsoPlace
+  existingEquipments?: Record<string, Equipment>
   existingLabwares: Record<string, Labware>
   activeDeckScope?: AiActiveDeckScope
   existingPlacements?: EventEditorPlacement[]
@@ -281,6 +282,20 @@ function placementForAlsoPlace(
   return nextLawnPosition(footprint, existing, placed, labwaresById)
 }
 
+// Only a bound inventory id can place an existing instrument. Method names,
+// free text, and protocol roles are never equipment records.
+export function boundInstruments(events: PlateEvent[]): AiEquipmentRequirement[] {
+  const records = new Map<string, AiEquipmentRequirement>()
+  for (const event of events) {
+    const details = event.details as { instrument?: unknown; instrument_label?: unknown } | undefined
+    const id = details?.instrument
+    if (typeof id !== 'string' || !/^EQP-[a-zA-Z0-9_.-]+$/.test(id)) continue
+    const label = details?.instrument_label
+    records.set(id, { recordId: id, handle: typeof label === 'string' && label.trim() ? label : id })
+  }
+  return [...records.values()]
+}
+
 export function buildPreviewFromDraft({
   platform,
   variant,
@@ -290,6 +305,7 @@ export function buildPreviewFromDraft({
   labwareRequirements,
   resolvedLabwares = [],
   equipmentRequirements = [],
+  existingEquipments = {},
   recordCreations = [],
   alsoPlace,
   existingLabwares,
@@ -453,7 +469,15 @@ export function buildPreviewFromDraft({
   // the bench. Equipment is bench-only by construction — a deck slot is not a
   // valid destination even under a locked run scope, because the reducer refuses
   // to slot-promote equipment (EventEditorContext place_equipment guard).
-  for (const requirement of equipmentRequirements) {
+  const placedRecords = new Set(existingPlacements.flatMap(p => {
+    const id = existingEquipments[p.equipmentId ?? p.labwareId]?.recordId
+    return id ? [id] : []
+  }))
+  const inferred = (variant?.surface || variant?.sideLawn) && (!activeDeckScope || activeDeckScope.allowedSurfaces.includes('lawn'))
+    ? boundInstruments(events) : []
+  for (const requirement of [...equipmentRequirements, ...inferred]) {
+    if (requirement.recordId && placedRecords.has(requirement.recordId)) continue
+    if (requirement.recordId) placedRecords.add(requirement.recordId)
     const label = requirement.handle ?? requirement.recordId ?? requirement.classCurie ?? 'equipment'
     // A record the user named beats a generic kind: the stand-in must never win.
     const token = requirement.recordId ?? requirement.classCurie
@@ -474,7 +498,7 @@ export function buildPreviewFromDraft({
       // Existing id-based consumers (focus, removal, persisted records) key off
       // labwareId, so the equipment id travels in both fields.
       labwareId: equipment.equipmentId,
-      location,
+      location: variant?.sideLawn && !variant.surface ? { ...location, surfaceId: 'side' } : location,
       orientation: 'landscape',
     })
   }

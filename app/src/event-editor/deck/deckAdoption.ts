@@ -273,6 +273,7 @@ export async function adoptStagedPreview(
     events: [...state.events, ...acceptedEvents],
     ...(state.methodInstances ? { methodInstances: state.methodInstances } : {}),
     labwares: { ...state.labwares, ...preview.previewLabwares },
+    equipments: { ...state.equipments, ...preview.previewEquipments },
     placements: [...state.placements, ...preview.previewPlacements],
     ...(state.runId ? { platformId: state.platformId, variantId: state.variantId } : {}),
     // Auto-capture seam: only when the preview was produced by an AI prompt
