@@ -54,3 +54,22 @@
   border: 3px double var(--cl-accent);
   background: var(--cl-accent-soft);
 }
+.labware-layout .template-list {
+  max-height: 12rem;
+  overflow: auto;
+  margin-top: .4rem;
+}
+.labware-layout .template-summary {
+  padding: .5rem .8rem;
+  margin-bottom: .75rem;
+  background: var(--cl-accent-soft);
+  border-radius: 6px;
+}
+.labware-layout input[type="search"] {
+  width: 100%;
+  padding: .5rem;
+  background: var(--cl-bg-elev);
+  color: inherit;
+  border: 1px solid var(--cl-border);
+  border-radius: 6px;
+}

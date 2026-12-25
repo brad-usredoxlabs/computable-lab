@@ -133,7 +133,7 @@ import {
 // the scientist's OWN turn never stated, so the existing declared machinery
 // (missing-required-argument sweep + assumed-value stamp) raises it
 // deterministically.
-import { groundEquipment, proposeEquipment, protocolRequirements, hasVerifiedProtocol } from './protocolEquipment.js';
+import { describeProtocolRoles, groundEquipment, proposeEquipment, protocolRequirements, hasVerifiedProtocol } from './protocolEquipment.js';
 import { demoteUnstatedQuantities } from './demoteUnstatedQuantities.js';
 // Canonical shorthand re-serialization (the carryShorthandIdentity /
 // foldAnswersIntoShorthand shape — one serialization home in shorthandChat).
@@ -4145,7 +4145,9 @@ export function createAgentOrchestrator(
               // pin is touched.
               // Check submitted fields before demotion so contradictions cannot disappear.
               const grounded = groundEquipment(context, shorthandDoc);
-              if (grounded) shorthandDoc = grounded.doc;
+              const described = describeProtocolRoles(context, grounded?.doc ?? shorthandDoc);
+              const rolesChanged = described !== shorthandDoc;
+              shorthandDoc = described;
               const coverage=reconcileProposal(shorthandDoc,inputs,answers);
               const quantitySources = grounded?.role.quote ? [...inputs, grounded.role.quote] : inputs;
               const demotion = fallbackCarryIntentId
@@ -4154,7 +4156,7 @@ export function createAgentOrchestrator(
               const normalized=demotion.doc===shorthandDoc ? coverage : reconcileProposal(demotion.doc,inputs,answers);
               derivations=normalized.derived;
               for(const fact of coverage.derived) if(!derivations.some(d=>d.path===fact.path)) derivations.push(fact);
-              if (grounded || demotion.doc !== shorthandDoc || derivations.length || coverage.diagnostics.length) {
+              if (rolesChanged || demotion.doc !== shorthandDoc || derivations.length || coverage.diagnostics.length) {
                 const diagnostics=coverage.diagnostics;
                 const {intentId,sourcePrompt,actions,unresolved}=normalized.proposal;
                 const candidate=stringifyShorthandYaml({intentId,sourcePrompt,actions,unresolved});

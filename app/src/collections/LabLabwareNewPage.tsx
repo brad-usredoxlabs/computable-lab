@@ -15,6 +15,7 @@ import {parse} from 'yaml'
 import geometryFieldsYaml from '../../../config/agent/labware-geometry-fields.yaml?raw'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { labwareCreationIds, labwareOriginRoute, labwareReturnHref, readLabwareCreation } from '../agent/labwareCreation'
+import { adoptDefinition, LABWARE_DEFINITION_SCHEMA, type Template } from './LabwareTemplates'
 import { LabwareLayout, chooseLayout } from './LabwareLayout'
 import { VendorProductCreateModal } from './VendorProductCreateModal'
 import type { RecordEnvelope } from '../types/kernel'
@@ -28,9 +29,6 @@ import {useAgentTask} from '../agent/AgentTaskProvider'
 import {TaskSurfaceContext} from '../agent/TaskSurfaceContext'
 import {CreationFieldsProvider} from './CreationFieldsContext'
 import {recordRevision} from '../types/kernel'
-
-const LABWARE_DEFINITION_SCHEMA =
-  'https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml'
 
 /**
  * u2geom — the manual geometry section: the EXACT schema fields a person can
@@ -543,6 +541,21 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
     void searchOntology()
   }
 
+  const adopt = async (template: Template) => {
+    if (saving || template.local !== false) return
+    setSaving(true)
+    setErrorMessage(null)
+    try {
+      if (onSave) await onSave({registryTemplate: template.definition.id})
+      else {
+        const record = await adoptDefinition(template)
+        navigate('/record/' + encodeURIComponent(record.recordId))
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : String(error))
+    } finally { setSaving(false) }
+  }
+
   const handleSave = async () => {
     // u2geom: gate on the MERGED rows (extracted + manual) — a declaration with
     // no spec-sheet URL still commits; a wholly blank form does not.
@@ -608,7 +621,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
           />
         </div>
         {proposals?.length ? <p>Choosing another layout will clear the proposed spec-sheet fields.</p> : null}
-        <LabwareLayout geometry={{...manualGeometry,...geometry}} select={(layout,source)=>{
+        <LabwareLayout name={name} saving={saving} adopt={onCheckSaved ? undefined : adopt} geometry={{...manualGeometry,...geometry}} select={(layout,source)=>{
           if(!source && manualGeometry.layoutLabel===layout.label)return
           setErrorMessage(null)
           setManualGeometry(current=>({

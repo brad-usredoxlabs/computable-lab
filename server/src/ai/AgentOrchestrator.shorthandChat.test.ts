@@ -874,6 +874,30 @@ actions:
       expect.stringMatching(/^Unknown gold .*How much/),
     ]));
   });
+  it('searches by pinned role descriptions before asking about a move',async()=>{
+    const view = await import('../protocol/RunProtocolView.js');
+    const {loadProtocolEquipment} = await import('./protocolEquipment.js');
+    const recordId='PRT-move',revisionRef={id:'REV-move'};
+    const protocol={recordId,payload:{steps:[{kind:'other',stepId:'s2',ordinal:2}],roles:{
+      labwareRoles:[{roleId:'lw-vessel',description:'T25 flask'}],
+      instrumentRoles:[{roleId:'eq-device',description:'Sample device'}],
+    }}};
+    const spy=vi.spyOn(view,'readRunProtocolView').mockResolvedValue({protocol,protocolId:recordId,revisionRef} as never);
+    try {
+      const context:AgentRequest['context']={...RUN_CHAT_REQUEST.context,labwares:[],availableVerbs:['move_labware'],
+        attachedProtocol:{recordId,revisionRef,steps:[]}};
+      await loadProtocolEquipment({} as never,'actor',context);
+      const model=stubModel([{toolCalls:[shorthandCall(JSON.stringify({intentId:'move',
+        actions:[{action:'move_labware',labware:'lw-vessel',instrument:'eq-device',from:'equipment',to:'bench'}]}))]}]);
+      const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+        {model:'test-model'},{maxTurns:1},orchestratorDeps());
+      const result=await agent.run({...RUN_CHAT_REQUEST,context,prompt:'implement step 2'});
+      expect(result.shorthand).toContain('labware: T25 flask');
+      expect(result.shorthand).toContain('instrument: Sample device');
+      expect(result.clarificationRequests?.map(q=>q.query)).toEqual(expect.arrayContaining(['t25 flask','sample device']));
+    } finally {spy.mockRestore()}
+  });
+
   it.each(['analysis','run-workspace'] as const)('checks a pinned step from %s without a model call or a partial event', async (surface) => {
     const view = await import('../protocol/RunProtocolView.js');
     const {loadProtocolEquipment, protocolRequirements} = await import('./protocolEquipment.js');

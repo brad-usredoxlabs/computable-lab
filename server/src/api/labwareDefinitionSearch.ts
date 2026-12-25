@@ -65,6 +65,7 @@ export interface LabwareDefinitionSearchHit {
 }
 
 export interface LabwareDefinitionSearchOptions {
+  registryOnly?: boolean;
   store?: Pick<RecordStore, 'list'> | null | undefined;
   q?: string | undefined;
   limit?: number | undefined;
@@ -217,7 +218,7 @@ export async function searchLabwareDefinitions(
     seen.add(id);
     union.push(def);
   }
-  for (const def of recordCandidates) {
+  for (const def of options.registryOnly ? [] : recordCandidates) {
     const id = typeof def.id === 'string' ? def.id : `record:${String(def.recordId ?? '')}`;
     if (!id || seen.has(id)) continue;
     seen.add(id);
@@ -235,7 +236,7 @@ export async function searchLabwareDefinitions(
       });
 
   const hits = matches
-    .slice(0, limit)
+    .slice(0, options.registryOnly ? matches.length : limit)
     .map((def) => {
       // Offerability (unit offerfilter, L2-P1-SEED-ENTRY-1), read from the
       // DATA, never a hardcoded id/alias list: offerable only when the recordId

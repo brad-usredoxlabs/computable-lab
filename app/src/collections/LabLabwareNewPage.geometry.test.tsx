@@ -31,6 +31,7 @@ vi.mock('../shared/api/client', async (importOriginal) => {
     ...actual,
     apiClient: {
       ...(actual as Record<string, unknown>).apiClient as object,
+      labwareTemplates: vi.fn(),
       resolve: (...args: unknown[]) => mockResolve(...args),
       searchMaterials: vi.fn().mockResolvedValue({ items: [] }),
       getFormulationsSummary: vi.fn().mockResolvedValue([]),
@@ -51,6 +52,7 @@ const ANCHOR_CANDIDATE = { curie: 'FOO:1', label: 'Test term A', namespace: 'FOO
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(apiClient.labwareTemplates).mockResolvedValue({templates: []})
   mockResolve.mockResolvedValue({ candidates: [ANCHOR_CANDIDATE] })
 })
 
@@ -275,15 +277,22 @@ it('reviews a labelled rack grid from a saved sheet without inferring a tube vol
   expect(payload.capacity).toBeUndefined()
 })
 
-it('switches between rack sizes, a reservoir and a flask without carrying stale preset values',()=>{
+it('switches between rack sizes, a reservoir and a flask without carrying stale preset values',async()=>{
+  vi.mocked(apiClient.labwareTemplates).mockResolvedValue({templates: [
+    ...[48,24].map(n=>({local:true,definition:{id:String(n),recordId:'rack-'+n,display_name:n+' tubes',
+      topology:{addressing:'grid',rows:n/6,columns:6},capacity:{max_well_volume_uL:100},render_hints:{profile:'tubeset'}}})),
+    {local:true,definition:{id:'r',recordId:'reservoir',display_name:'25 mL reservoir',topology:{addressing:'single'},capacity:{max_well_volume_uL:25000}}},
+    {local:false,definition:{id:'f',recordId:'flask',display_name:'T25 flask',topology:{addressing:'single'},capacity:{max_well_volume_uL:27000}}},
+  ]})
   renderAt('/lab/labware/new')
   for(const [label,count] of [['48 tubes',48],['24 tubes',24]] as const){
-    fireEvent.click(screen.getByText(new RegExp(label)))
+    fireEvent.click(await screen.findByText(new RegExp(label)))
     expect(screen.getByRole('img').querySelectorAll('i')).toHaveLength(count)
   }
   fireEvent.click(screen.getByText('25 mL reservoir'))
   expect(screen.getByTestId('lab-labware-geometry-max-volume')).toHaveValue('25000')
   fireEvent.click(screen.getByText('T25 flask'))
   expect(screen.getByTestId('lab-labware-geometry-addressing')).toHaveValue('single')
-  for(const key of ['rows','columns','max-volume'])expect(screen.getByTestId('lab-labware-geometry-'+key)).toHaveValue('')
+  expect(screen.getByTestId('lab-labware-geometry-max-volume')).toHaveValue('27000')
+  for(const key of ['rows','columns'])expect(screen.getByTestId('lab-labware-geometry-'+key)).toHaveValue('')
 })

@@ -88,3 +88,34 @@ it('distinguishes similar vocabulary concepts from selectable inventory', () => 
   proposeEquipment(context, g, result)
   expect(result.alsoPlace).toEqual({ surface: 'lawn' })
 })
+
+it('looks up roles by declared domain on a pinned procedure even when the step kind differs', async () => {
+  const { vi } = await import('vitest')
+  const view = await import('../protocol/RunProtocolView.js')
+  const { loadProtocolEquipment, describeProtocolRoles } = await import('./protocolEquipment.js')
+  const revisionRef = {id:'REV-1'}
+  const ctx: EditorContext = {...context, attachedProtocol: { recordId:'PRT-1', revisionRef, steps:[],
+    labwareRoles:[{roleId:'lw-vessel',description:'untrusted'}] }}
+  const move = parseShorthandForChat(`intentId: move
+actions:
+  - move_labware: {labware: lw-vessel, instrument: device, from: equipment, to: bench}
+  - move_labware: {labware: duplicate, instrument: lw-vessel, from: bench, to: equipment}`)
+  expect(describeProtocolRoles(ctx,move)).toBe(move)
+  const spy = vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+    protocolId:'PRT-1',revisionRef,protocol:{payload:{
+      steps:[{kind:'other'}],
+      roles:{labwareRoles:[{roleId:'lw-vessel',description:'T25 flask'},
+        {roleId:'duplicate',description:'one'},{roleId:'duplicate',description:'two'}],
+        instrumentRoles:[{roleId:'device',description:'bench device'}]},
+    }},
+  } as never)
+  try {
+    await loadProtocolEquipment({} as never,'actor',ctx)
+    expect(describeProtocolRoles(ctx,move).actions).toMatchObject([
+      {labware:'T25 flask',instrument:'bench device',from:'equipment',to:'bench'},
+      {labware:'duplicate',instrument:'lw-vessel'},
+    ])
+    ctx.attachedProtocol!.revisionRef = {id:'another'}
+    expect(describeProtocolRoles(ctx,move)).toBe(move)
+  } finally { spy.mockRestore() }
+})

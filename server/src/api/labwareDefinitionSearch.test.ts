@@ -132,7 +132,7 @@ function stubRouteOptions(store: RecordStore) {
   const noop = async () => ({});
   return {
     recordHandlers: {
-      listRecords: noop, listDanglingReferences: noop, listRevisions: noop,
+      listRecords: noop, readInquiry: noop, listDanglingReferences: noop, listRevisions: noop,
       draftCopy: noop, acceptGraph: noop,
       getRecord: noop, createRecord: noop, updateRecord: noop, deleteRecord: noop,
       listClaims: noop, checkClaimDuplicates: noop,
@@ -247,6 +247,11 @@ describe('labware-definition search: the record store is the second source', () 
     try {
       const { registerRoutes } = await import('./routes.js');
       registerRoutes(app, stubRouteOptions(store));
+      const templates = await app.inject({method:'GET',url:'/labware-definitions/templates'});
+      expect(templates.statusCode).toBe(200);
+      expect(templates.json().templates).toContainEqual(expect.objectContaining({
+        local:false,definition:expect.objectContaining({id:'flask_t25',recordId:'lbw-def-generic-flask-t25'})
+      }));
 
       const res = await app.inject({
         method: 'POST',

@@ -1,3 +1,4 @@
+import {registryDefinition} from '../registry/labwareTemplates.js';
 import type {AppContext} from '../server.js';
 import type {FastifyReply} from 'fastify';
 import {createRecordHandlers} from '../api/handlers/RecordHandlers.js';
@@ -13,8 +14,12 @@ export async function stageLabwareCreation(ctx:AppContext,actor:string,intent:Re
  const valid=ctx.validator.validate(intent,'https://computable-lab.com/schema/computable-lab/labware-creation-intent.schema.yaml');
  if(!valid.valid)throw new Error(valid.errors.map(error=>`${error.path}: ${error.message}`).join('; '));
  const policy=labwarePolicy(ctx),phase=policy.phases[String(intent.phase)];if(!phase)throw new Error('This labware review phase is not declared.');
- const id=String(intent.recordId),payload={...object(intent.payload),id};
- if(object(intent.payload).id&&object(intent.payload).id!==id||object(intent.payload).recordId&&object(intent.payload).recordId!==id)throw new Error('The reviewed record identity does not belong to this interaction.');
+ const input=object(intent.payload);
+ const adopting=intent.phase==='definition' && typeof input.registryTemplate==='string';
+ const template=adopting ? registryDefinition(String(input.registryTemplate)) : undefined;
+ if(adopting && (!template || Object.keys(input).length!==1)) throw new Error('Choose an available registry template without overrides.');
+ const id=template?.recordId ?? String(intent.recordId),payload=template ?? {...input,id};
+ if(!template && ((input.id && input.id!==id)||(input.recordId && input.recordId!==id)))throw new Error('The reviewed record identity does not belong to this interaction.');
  const result:Record<string,unknown>={[phase.output]:id};
  if(phase.reference){
   const sourceId=String(intent[phase.reference.output]??''),source=await ctx.store.get(sourceId);

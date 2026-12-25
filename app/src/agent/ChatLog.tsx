@@ -1,3 +1,4 @@
+import { TemplateAnswer } from '../collections/LabwareTemplates'
 import { InventoryLink } from './InventoryLink'
 import {PromptInspector} from '../shared/ai/PromptInspector'
 import {HistoryAndSources,CitedText} from '../shared/provenance/HistoryAndSources';
@@ -481,6 +482,9 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
         // pick, and the card mounts it the same way. options.length === 0
         // mirrors the card (an absence WITH options offers the options).
         <div className="chat-clarification-card__absent">
+          {request.kind === 'labware' && onClarificationPick && <TemplateAnswer request={request}
+            disabled={composerDisabled || isStreaming}
+            onPick={answer => onClarificationPick(clarificationAnswerPrompt(answer, request), answer, request)} />}
           {request.absence && <p className="chat-clarification-card__absent-reason">{request.absence.reason}</p>}
           {/* L2-NOUN-CREATION-JOURNEY-1 (u1journey c2 FIX 2): an unbound
               MATERIAL noun carries the DECLARED journey on the fact. This

@@ -79,6 +79,7 @@ import type { GraphSearchHandlers } from './handlers/GraphSearchHandlers.js';
 import type { WorkspaceHandlers } from './handlers/WorkspaceHandlers.js';
 import type { ArtifactBlobHandlers } from './handlers/ArtifactBlobHandlers.js';
 import type { VendorPdfBlobHandlers } from './handlers/VendorPdfBlobHandlers.js';
+import { registryDefinition } from '../registry/labwareTemplates.js';
 import { searchLabwareDefinitions } from './labwareDefinitionSearch.js';
 import type { RecordStore } from '../store/types.js';
 import type { PredicatesHandlers } from './handlers/PredicatesHandlers.js';
@@ -1065,6 +1066,15 @@ export function registerRoutes(
   // capacity, render_hints, physical_geometry) so the client can place a
   // definition-driven instance without a second fetch. See
   // labwareDefinitionSearch.ts for dedupe/tokenization semantics.
+  fastify.get('/labware-definitions/templates', async (_request, reply) => {
+    const { hits, storeTier } = await searchLabwareDefinitions({ store: recordStore, registryOnly: true });
+    const templates = hits.flatMap(hit => {
+      const definition = hit.definitionId && registryDefinition(hit.definitionId);
+      return definition ? [{ definition, local: storeTier.status === 'searched' ? hit.offerable : null }] : [];
+    });
+    return reply.send({ templates });
+  });
+
   fastify.post('/labware-definitions/search', async (request, reply) => {
     const body = (request.body ?? {}) as { q?: string; limit?: number };
     const result = await searchLabwareDefinitions({

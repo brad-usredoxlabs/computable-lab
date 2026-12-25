@@ -1888,3 +1888,15 @@ export function pickEditorLabwareType(record: LabwareRecordPayload): LabwareType
 
   return 'plate_96'
 }
+
+export type LabwareTemplate = {
+  definition: {
+    id: string
+    recordId: string
+    display_name: string
+    topology: { addressing: string; rows?: number; columns?: number; linear_count?: number }
+    capacity: { max_well_volume_uL: number }
+    render_hints?: { profile?: string }
+  }
+  local: boolean | null
+}

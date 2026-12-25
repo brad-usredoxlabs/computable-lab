@@ -15,7 +15,7 @@ import type { ProtocolAuthoringRequest, ProtocolAuthoringView, ProtocolAuthoring
 import type { DesignCatalog, DesignDraft, DesignScope } from '../../knowledge/inquiry/design'
 import type { UISpec, UISpecResponse, RecordWithUIResponse, EditorProjectionResponse } from '../../types/uiSpec'
 import type { PlatformManifest } from '../../types/platformRegistry'
-import type { LabwareDefinitionSearchHit } from '../../types/labware'
+import type { LabwareDefinitionSearchHit, LabwareTemplate } from '../../types/labware'
 import type {
   ConfigResponse,
   ConfigPatchResponse,
@@ -3772,6 +3772,10 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(body),
     })
+  },
+
+  async labwareTemplates(): Promise<{ templates: LabwareTemplate[] }> {
+    return request('/labware-definitions/templates')
   },
 
   async searchLabwareDefinitions(body: {

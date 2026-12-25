@@ -1,19 +1,28 @@
 import { useState } from 'react'
 import { apiClient } from '../shared/api/client'
+import { useTemplates, type Template } from './LabwareTemplates'
 import './LabwareLayout.css'
 
 export type Geometry = Record<string, string>
-type Layout = { label: string; kind: string; rows?: number; columns?: number; capacity?: number }
-const layouts: Layout[] = [
-  { label: '96 wells', kind: 'plate', rows: 8, columns: 12 },
-  { label: '384 wells', kind: 'plate', rows: 16, columns: 24 },
-  { label: '96 tubes', kind: 'tube rack', rows: 8, columns: 12 },
-  { label: '48 tubes', kind: 'tube rack', rows: 6, columns: 8 },
-  { label: '24 tubes', kind: 'tube rack', rows: 4, columns: 6 },
-  { label: '25 mL reservoir', kind: 'reservoir', capacity: 25000 },
-  { label: 'T25 flask', kind: 'flask' },
-  { label: 'Single container', kind: 'single' },
-]
+type Layout = {
+  addressing?: string
+  linear_count?: number
+  label: string
+  kind: string
+  rows?: number
+  columns?: number
+  capacity?: number
+}
+function layoutOf({ definition }: Template): Layout {
+  const { topology, display_name, render_hints, capacity } = definition
+  const profile = render_hints?.profile
+  return {
+    label: display_name,
+    kind: profile === 'tubeset' ? 'tube rack' : (profile ?? topology.addressing),
+    ...topology,
+    capacity: capacity.max_well_volume_uL,
+  }
+}
 const maxVolume = 'capacity.max_well_volume_uL'
 export function chooseLayout(current: Geometry, layout: Layout): Geometry {
   const next = { ...current }
@@ -27,10 +36,10 @@ export function chooseLayout(current: Geometry, layout: Layout): Geometry {
     ...next,
     layoutKind: layout.kind,
     layoutLabel: layout.label,
-    'topology.addressing': layout.rows ? 'grid' : 'single',
+    'topology.addressing': layout.addressing ?? (layout.rows ? 'grid' : 'single'),
     'topology.rows': String(layout.rows ?? ''),
     'topology.columns': String(layout.columns ?? ''),
-    'topology.linear_count': '',
+    'topology.linear_count': String(layout.linear_count ?? ''),
   }
 }
 
@@ -43,9 +52,8 @@ export function documentLayouts(pages: unknown, recordId: string): Match[] {
   for (const page of pages) {
     if (typeof page?.text !== 'string' || !Number.isInteger(page.pageNumber) || page.pageNumber < 1) continue
     for (const line of page.text.split(/\r?\n/)) {
-      const match = /\b(rack|plate)\s+(?:format|layout|array)\s*[:=-]?\s*(\d{1,2})\s*[x×]\s*(\d{1,2})\b/i.exec(
-        line,
-      )
+      const match =
+        /\b(rack|plate)\s+(?:format|layout|array)\s*[:=-]?\s*(\d{1,2})\s*[x×]\s*(\d{1,2})\b/i.exec(line)
       if (!match) continue
       const rows = Number(match[2]),
         columns = Number(match[3])
@@ -110,7 +118,9 @@ function SavedLayout({ select }: { select: (match: Match) => void }) {
       const found = documentLayouts(record.payload.extractedText, recordId)
       setMatches(found)
       setMessage(
-        found.length ? title : 'No labelled rack or plate grid found in ' + title + '. Choose a layout below.',
+        found.length
+          ? title
+          : 'No labelled rack or plate grid found in ' + title + '. Choose a layout below.',
       )
     } catch {
       setMessage('Could not read the saved PDF.')
@@ -168,10 +178,26 @@ function SavedLayout({ select }: { select: (match: Match) => void }) {
 export function LabwareLayout({
   geometry,
   select,
+  adopt,
+  saving,
+  name,
 }: {
   geometry: Geometry
+  adopt?: ((template: Template) => Promise<void>) | undefined
+  saving: boolean
+  name: string
   select: (layout: Layout, source?: Match) => void
 }) {
+  const { templates, error } = useTemplates()
+  const [filter, setFilter] = useState('')
+  const visible = templates.filter((t) =>
+    t.definition.display_name.toLowerCase().includes(filter.trim().toLowerCase()),
+  )
+  const selected = templates.find(
+    (t) =>
+      t.definition.display_name === geometry.layoutLabel ||
+      (!geometry.layoutLabel && t.definition.display_name.toLowerCase() === name.trim().toLowerCase()),
+  )
   const rows = Number(geometry['topology.rows']),
     columns = Number(geometry['topology.columns'])
   const grid =
@@ -184,24 +210,57 @@ export function LabwareLayout({
       <strong>Choose a container</strong>
       <p>For bench work, choose the layout and confirm the labware term. Measurements are optional.</p>
       <SavedLayout select={(m) => select(m.layout, m)} />
-      {['Plate', 'Tube rack', 'Single position'].map((group, i) => (
-        <div key={group}>
-          <strong>{group}</strong>
-          {layouts
-            .filter((l) => (i === 0 ? l.kind === 'plate' : i === 1 ? l.kind === 'tube rack' : !l.rows))
-            .map((l) => (
-              <button
-                type="button"
-                key={l.label}
-                aria-pressed={geometry.layoutLabel === l.label}
-                onClick={() => select(l)}
-              >
-                {l.label}
-                {l.rows ? ' · ' + l.rows + ' × ' + l.columns : ''}
+      {error && <p role="status">{error}</p>}
+      {selected && (
+        <div className="template-summary">
+          <strong>{selected.definition.display_name}</strong>
+          {selected.local === null ? (
+            'Local availability unknown'
+          ) : selected.local ? (
+            <a href={'/record/' + encodeURIComponent(selected.definition.recordId)}>View local definition</a>
+          ) : (
+            adopt && (
+              <button type="button" disabled={saving} onClick={() => void adopt(selected)}>
+                Save registry definition to lab
               </button>
-            ))}
+            )
+          )}
+          <p>
+            Registry definitions keep their original name and geometry. Saving one adds no physical inventory.
+          </p>
         </div>
-      ))}
+      )}
+      {templates.length > 0 && (
+        <>
+          <input
+            type="search"
+            aria-label="Filter registry templates"
+            placeholder="Filter registry templates"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <div className="template-list">
+            {visible.map((t) => {
+              const layout = layoutOf(t)
+              return (
+                <button
+                  type="button"
+                  key={t.definition.id}
+                  aria-pressed={selected === t}
+                  onClick={() => select(layout)}
+                >
+                  {layout.label}
+                  {layout.rows ? ' · ' + layout.rows + ' × ' + layout.columns : ''}
+                </button>
+              )
+            })}
+            {!visible.length && <p>No matching templates. Use the custom layout below.</p>}
+          </div>
+        </>
+      )}
+      <button type="button" onClick={() => select({ label: 'Single container', kind: 'single' })}>
+        Single container
+      </button>
       {geometry.layoutSource && (
         <p>
           <a href={geometry.layoutSource} target="_blank" rel="noreferrer">

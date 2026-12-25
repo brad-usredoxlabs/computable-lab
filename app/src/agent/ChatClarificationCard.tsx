@@ -1,3 +1,4 @@
+import { TemplateAnswer } from '../collections/LabwareTemplates'
 /**
  * ChatClarificationCard — the chat-host analogue of the deck's ClarificationPanel
  * (protocol/ClarificationPanel.tsx:123-241): ONE bordered card per SENTENCE (the
@@ -252,6 +253,8 @@ function QuestionGroup({
                 parameter box. */}
             {(request.journey?.doors.length ?? 0) > 0 || (absence && options.length === 0) ? (
               <div className="chat-clarification-card__absent">
+                {request.kind === 'labware' && onClarificationSubmit && <TemplateAnswer request={request}
+                  disabled={!!disabled} onPick={declaredAnswer} />}
                 {absence && <p className="chat-clarification-card__absent-reason">{absence.reason}</p>}
                 {/* L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): an unbound
                     MATERIAL noun is created through the DECLARED journey —

@@ -95,3 +95,24 @@ it('rejects a product pointing at another definition and preserves its pending a
  const restored=await f.make().get(defined.state.conversationId);expect(restored.state.tasks[0]!.currentActionId).toBe(defined.state.tasks[0]!.currentActionId);
  expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(0);
 });
+
+it('adopts the canonical template through review without creating physical inventory',async()=>{
+ const f=await setup(),opened=await f.start()
+ const defined=await save(f,opened,'definition',{registryTemplate:'flask_t25'})
+ expect(defined.state.tasks[0]!.actions[0]!.boundResult?.references.definition?.recordId).toBe('lbw-def-generic-flask-t25')
+ expect((await f.ctx.store.get('lbw-def-generic-flask-t25'))?.payload).toMatchObject({id:'flask_t25',display_name:'T25 Flask',render_hints:{profile:'flask'}})
+ expect(await f.ctx.store.list({kind:'labware-instance'})).toHaveLength(0)
+ expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(0)
+})
+
+it('accepts the entire generic registry through the native placement definition schema', async()=>{
+ const {getLabwareDefinitionRegistry}=await import('../registry/LabwareDefinitionRegistry.js')
+ const {localDefinition}=await import('../registry/labwareTemplates.js')
+ const f=await setup()
+ for(const template of getLabwareDefinitionRegistry().list()){
+  const payload=localDefinition(template)
+  if(!payload)continue
+  const result=f.ctx.validator.validate(payload,'https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml')
+  expect(result.valid,template.id+JSON.stringify(result.errors)).toBe(true)
+ }
+})

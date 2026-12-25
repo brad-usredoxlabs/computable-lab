@@ -16,6 +16,7 @@ type Evidence = {
   benchRun?: string
   protocolId: string
   revision: string
+  roles?: Record<string, ReturnType<typeof roleSummaries>>
   steps: ReturnType<typeof equipmentSteps>
 }
 type Context = EditorContext & { [evidence]?: Evidence }
@@ -124,8 +125,37 @@ export async function loadProtocolEquipment(
     ...(benchRun ? { benchRun } : {}),
     protocolId: view.protocolId,
     revision: view.revisionRef.id,
+    roles: {
+      labware: roleSummaries(object(payload.roles).labwareRoles),
+      instrument: roleSummaries(object(payload.roles).instrumentRoles),
+    },
     steps: equipmentSteps(payload, readable ? candidate.payload : null, view.sourceContext?.text ?? ''),
   }
+}
+
+// Role IDs are scoped to the pinned procedure. A description is a search
+// phrase only. It cannot bind inventory or authorize quantities or placement.
+export function describeProtocolRoles(context: Context, doc: ScientistIntent) {
+  const pin = context[evidence]
+  if (!pin?.roles || !hasVerifiedProtocol(context) || pin.revision !== context.attachedProtocol?.revisionRef?.id) return doc
+  let changed = false
+  const actions = doc.actions.map(action => {
+    const replacements: Record<string, string> = {}
+    for (const field of defaultScientistIntentVocabulary().argContracts(action.action)) {
+      if (field.kind !== 'resolvable' || !field.domain) continue
+      const value = object(action)[field.name]
+      if (typeof value !== 'string') continue
+      const domains = typeof field.domain === 'string' ? [field.domain] : field.domain
+      const matches = domains.flatMap(domain => pin.roles?.[domain] ?? []).filter(role => role.roleId === value)
+      const description = matches.length === 1 && matches[0]?.description?.trim()
+      if (description && description !== value) {
+        replacements[field.name] = description
+        changed = true
+      }
+    }
+    return { ...action, ...replacements }
+  })
+  return changed ? { ...doc, actions } : doc
 }
 
 export function groundEquipment(context: Context, doc: ScientistIntent, verified = context[evidence]) {
