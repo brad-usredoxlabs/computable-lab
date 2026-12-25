@@ -18,6 +18,8 @@ function clip(value:string,size:number){
 // supersedes all previous reviews, including previously verified examples.
 export function matchExample(entry:ChatEntry,query:ExampleQuery):Match|undefined{
   const {example}=entry, review=entry.reviews.at(-1), last=example.history.at(-1)
+  // Single-task retrieval cannot safely attribute a later task's answer to an earlier workspace.
+  if(example.history.some(t=>t.taskId && t.taskId!==example.taskId))return
   if(!review||!last||review.category==='regression'||example.taskId===query.taskId||
      example.initial.surface!==query.surface||(example.history.length===1 && !!last.capture?.plan)!==query.planning)return
   // ChatTaskService pins the bound project first. Other sources may be related projects.

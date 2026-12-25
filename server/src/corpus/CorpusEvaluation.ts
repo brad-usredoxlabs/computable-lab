@@ -16,7 +16,7 @@ async function complete(ai:InquiryModel,system:string,content:string,json=false)
 export function replayInput(entry:ChatEntry){
   const {history,prompt,initial}=entry.example
   return JSON.stringify({prompt,workspace:initial,turns:history.map((t,i)=>({
-    prompt:t.prompt,answers:t.answers,...(i<history.length-1?{response:t.response,questions:t.questions}:{})
+    ...(t.workspace?{workspace:t.workspace}:{}),prompt:t.prompt,answers:t.answers,...(i<history.length-1?{response:t.response,questions:t.questions}:{})
   }))})
 }
 

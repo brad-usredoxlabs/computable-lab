@@ -44,7 +44,39 @@ function snapshot(state:AgentTaskState,replyId:string) {
   }
   throw new AgentRuntimeError('The saved response is unavailable.',404)
 }
-export type ChatExample=ReturnType<typeof snapshot>
+type TaskSnapshot=ReturnType<typeof snapshot>
+export type ChatExample=Omit<TaskSnapshot,'history'>&{
+  scope?:'conversation'
+  history:Array<TaskSnapshot['history'][number]&{taskId?:string;replyId?:string;workspace?:TaskSnapshot['initial']}>
+}
+
+// Capture each stored turn once, including a return to a previously active task.
+// Task positions alone cannot order interleaved continuations.
+function conversationSnapshot(state:AgentTaskState):ChatExample{
+  const history:ChatExample['history']=[]
+  for(const task of state.tasks){
+    const turns=[task.chatTurn,...task.turns??[]].filter((t):t is ChatTurn=>!!t)
+    if(!turns.length)continue
+    const end=turns.at(-1)?.delivery?.deliveryId
+    if(!end)throw new AgentRuntimeError('Wait for the conversation to finish before saving.')
+    const part=snapshot({...state,tasks:[task]},end)
+    for(const [index,item] of part.history.entries()){
+      const replyId=turns[index]!.delivery!.deliveryId
+      const result=turns[index]!.delivery!.result
+      history.push({...item,taskId:task.taskId,replyId,
+        ...(index===0?{workspace:part.initial}:{}),
+        response:result.error||result.clarificationNeeded||result.clarification?.prompt||
+          result.clarificationRequests?.[0]?.prompt||item.response,
+        ...(result.notes?.length?{notes:result.notes}:{}),
+      })
+    }
+  }
+  if(!history.length)throw new AgentRuntimeError('This conversation has no saved replies.',400)
+  if(history.every(t=>t.finishedAt))history.sort((a,b)=>a.finishedAt!.localeCompare(b.finishedAt!))
+  const first=history[0]!
+  return {scope:'conversation',conversationId:state.conversationId,taskId:first.taskId!,
+    replyId:history.at(-1)!.replyId!,prompt:first.prompt??'',initial:first.workspace!,history}
+}
 export type Review={category:'verified'|'corrected'|'regression';title:string;notes:string}
 export type CorpusRevision=Review&{revision:number;savedAt:string}
 export type ChatEntry={format:'computable-lab-chat-corpus';version:1;id:string;example:ChatExample;reviews:CorpusRevision[]}
@@ -107,7 +139,8 @@ export class ChatCorpus {
       if(!entry)continue
       try{await this.authorize(entry.example)}catch(e){if(e instanceof AgentRuntimeError&&e.status===403)continue;throw e}
       const {title,revision,category,savedAt}=entry.reviews.at(-1)!
-      items.push({id:entry.id,title,revision,category,savedAt})
+      items.push({id:entry.id,title,revision,category,savedAt,
+        ...(entry.example.scope==='conversation'?{turnCount:entry.example.history.length}:{})})
     }
     return items.sort((a,b)=>b.savedAt.localeCompare(a.savedAt))
   }
@@ -117,6 +150,14 @@ export class ChatCorpus {
       if(!entry)throw new AgentRuntimeError('Example unavailable.',404)
       await this.authorize(entry.example)
       return entry
+    }
+    if(raw.scope==='conversation' && typeof raw.conversationId==='string' && raw.replyId===undefined){
+      const state=await new AgentTaskRuntime(this.ctx,this.root,this.actor).get(raw.conversationId)
+      const example=conversationSnapshot(state)
+      const id=contentHash({conversationId:state.conversationId,scope:'conversation',replies:example.history.map(t=>[t.taskId,t.replyId])})
+      const entry=await this.load(id)
+      await this.authorize(entry?.example??example)
+      return entry??{format:'computable-lab-chat-corpus',version:1,id,example,reviews:[]}
     }
     if(typeof raw.conversationId!=='string'||typeof raw.replyId!=='string')throw new AgentRuntimeError('Choose a saved reply.',400)
     const state=await new AgentTaskRuntime(this.ctx,this.root,this.actor).get(raw.conversationId)
@@ -130,7 +171,9 @@ export class ChatCorpus {
     const review=reviewOf(raw)
     const entry=await this.preview(raw)
     const last=entry.example.history.at(-1)!
-    if(review.category==='verified'&&(!last.success||last.refusal||last.questions.length))
+    const ends=entry.example.scope==='conversation'
+      ? [...new Map(entry.example.history.map(t=>[t.taskId,t])).values()]:[last]
+    if(review.category==='verified'&&ends.some(t=>!t.success||t.refusal||t.questions.length))
       throw new AgentRuntimeError('An unsuccessful or unanswered request cannot be verified.',400)
     if(raw.digest!==contentHash(entry.example))throw new AgentRuntimeError('The response changed. Reopen the review.')
     await mkdir(this.dir,{recursive:true,mode:0o700})
@@ -179,7 +222,7 @@ export function registerChatCorpus(app:FastifyInstance,ctx:AppContext,root:strin
               }
               const {example}=entry,last=example.history.at(-1)!
               const projectId=example.history[0]?.sources[0]?.recordId
-              const examples=projectId ? await corpus.retrieve({prompt:example.prompt+' '+(last.prompt??''),projectId,
+              const examples=projectId && !example.history.some(t=>t.taskId && t.taskId!==example.taskId) ? await corpus.retrieve({prompt:example.prompt+' '+(last.prompt??''),projectId,
                 surface:example.initial.surface,taskId:example.taskId,planning:example.history.length===1&&!!last.capture?.plan,
                 ...(last.capture?.eventSchemaHash?{schemaHash:last.capture.eventSchemaHash}:{})}) : {refs:[],text:''}
               try{return await evaluateEntry(entry,examples,ai)}

@@ -577,6 +577,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
                 {(selectedUse || goal) && <QualityFocus goal={selectedUse || goal?.intendedUse || ''} />}
               </label>}
               <ContextualGraphQuery />
+              {task?.view?.state && task.view.state.binding.threadId===chat.threadId &&
+                task.view.state.tasks.some(t=>t.chatTurn?.delivery || t.turns?.some(turn=>turn.delivery)) &&
+                <ChatCorpus key={`conversation-${task.view.state.conversationId}`}
+                  reply={{conversationId:task.view.state.conversationId,scope:'conversation'}}
+                  disabled={chat.isStreaming||chat.isThreadLoading||task.loading||!!selection?.through}/>}
               <ChatCorpus key={`corpus-${chat.threadId}`}/>
               {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
                 aria-label="Resume instruction" title="Resume the last instruction" onClick={event => {

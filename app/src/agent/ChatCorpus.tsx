@@ -9,22 +9,22 @@ import './ChatCorpus.css'
 const categories={verified:'Verified example',corrected:'Corrected example',regression:'Regression case'}
 type Category=keyof typeof categories
 type Review={title:string;category:Category;notes:string;revision:number;savedAt:string}
-type Reply={conversationId:string;replyId:string}
-type Entry={id:string;digest:string;reviews:Review[];example:{prompt:string;initial:unknown;history:Array<{
-  messageId:string;prompt:string;response:string;success:boolean;questions:unknown[];answers:unknown[]
+type Reply={conversationId:string;replyId:string;scope?:never}|{conversationId:string;scope:'conversation';replyId?:never}
+type Entry={id:string;digest:string;reviews:Review[];example:{scope?:'conversation';prompt:string;initial:unknown;history:Array<{
+  taskId?:string;messageId:string;prompt:string;response:string;success:boolean;questions:unknown[];answers:unknown[]
   passages:NonNullable<ChatMessage['sourceCitations']>;events:unknown[];refusal?:unknown
   capture?:{workPlan?:string[];objectives?:Array<{status:string;examples?:Array<{title:string;revision:number}>}>;model?:string;plan?:unknown;tools:unknown[];eventSchemaHash?:string}
 }>}}
-type Row=Omit<Review,'notes'>&{id:string}
+type Row=Omit<Review,'notes'>&{id:string;turnCount?:number}
 
 function post<T>(action:string,body:object,signal?:AbortSignal){
   return request<T>('/agent/corpus/'+action,{method:'POST',body:JSON.stringify(body),signal})
 }
 
-export function ChatCorpus({reply}:{reply?:Reply}){
+export function ChatCorpus({reply,disabled}:{reply?:Reply;disabled?:boolean}){
   const [open,setOpen]=useState(false)
   return <>
-    <button type="button" className="corpus-open" onClick={()=>setOpen(true)}>{reply?'Add to corpus':'Corpus'}</button>
+    <button type="button" className="corpus-open" disabled={disabled} onClick={()=>setOpen(true)}>{reply?.scope==='conversation'?'Add conversation to corpus':reply?'Add to corpus':'Corpus'}</button>
     {open && createPortal(<CorpusDialog reply={reply} close={()=>setOpen(false)}/>,document.body)}
   </>
 }
@@ -37,6 +37,7 @@ function CorpusDialog({reply,close}:{reply?:Reply;close:()=>void}){
   const [error,setError]=useState('')
   const [retry,setRetry]=useState(0)
   const target=reply?.replyId,conversationId=reply?.conversationId
+  const conversation=reply?.scope==='conversation'
   useEffect(()=>{
     const el=dialog.current!
     el.showModal()
@@ -49,8 +50,8 @@ function CorpusDialog({reply,close}:{reply?:Reply;close:()=>void}){
     setEntry(undefined)
     setRows(undefined)
     const load=async()=>{
-      if(id||target){
-        const response=await post<Entry>('preview',id?{id}:{replyId:target,conversationId},signal)
+      if(id||target||conversation){
+        const response=await post<Entry>('preview',id?{id}:conversation?{conversationId,scope:'conversation'}:{replyId:target,conversationId},signal)
         if(!signal.aborted)setEntry(response)
       }else{
         const list=await post<Row[]>('list',{},signal)
@@ -59,19 +60,19 @@ function CorpusDialog({reply,close}:{reply?:Reply;close:()=>void}){
     }
     void load().catch(e=>{if(!signal.aborted)setError(e.message)})
     return ()=>controller.abort()
-  },[id,target,conversationId,retry])
+  },[id,target,conversationId,conversation,retry])
   return <dialog ref={dialog} className="corpus-dialog" aria-label="Chat corpus" onCancel={close}>
     <header>
       {id && <button type="button" onClick={()=>setId(undefined)}>Back</button>}
-      <h2>{target||id?'Review example':'Chat corpus'}</h2>
+      <h2>{conversation?'Review conversation':target||id?'Review example':'Chat corpus'}</h2>
       <button type="button" onClick={close}>Close</button>
     </header>
     <p>Project chat can send relevant verified examples and correction notes to the configured model. Regression cases stay out of chat prompts. Saving does not train the model or apply changes.</p>
-    {!target && !id && <DraftExamples/>}
+    {!reply && !id && <DraftExamples/>}
     {error?<p role="alert">{error} <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p>:
       entry?<ReviewEntry key={entry.id} original={entry} reply={reply}/>:
       rows?rows.length?<><EvaluationPanel cases={rows}/>{rows.map(row=><button className="corpus-row" key={row.id} onClick={()=>setId(row.id)}>
-        <strong>{row.title}</strong>
+        <strong>{row.title}</strong>{row.turnCount && <span>Conversation · {row.turnCount} turns</span>}
         <small>{categories[row.category]} · v{row.revision} · {new Date(row.savedAt).toLocaleString()}</small>
       </button>)}</>:<p>No saved chat examples yet. Choose Add to corpus on a saved reply.</p>:<p role="status">Loading…</p>}
   </dialog>
@@ -82,8 +83,10 @@ function ReviewEntry({original,reply}:{original:Entry;reply?:Reply}){
   const {history,prompt}=entry.example
   const last=history.at(-1)!
   const latest=entry.reviews.at(-1)
-  const eligible=last.success&&!last.refusal&&!last.questions.length
-  const [category,setCategory]=useState<Category|''>(latest?.category??(eligible?'':'regression'))
+  const conversation=entry.example.scope==='conversation'
+  const ends=conversation?[...new Map(history.map(t=>[t.taskId,t])).values()]:[last]
+  const eligible=ends.every(t=>t.success&&!t.refusal&&!t.questions.length)
+  const [category,setCategory]=useState<Category|''>(latest?.category??(eligible&&!conversation?'':'regression'))
   const [title,setTitle]=useState(latest?.title??prompt.replace(/^\/plan\s+/,'').slice(0,100))
   const [notes,setNotes]=useState(latest?.notes??'')
   const [saving,setSaving]=useState(false)
@@ -101,9 +104,10 @@ function ReviewEntry({original,reply}:{original:Entry;reply?:Reply}){
     finally{setSaving(false)}
   }
   return <>
+    {conversation && <p><strong>{history.length} {history.length===1?'turn':'turns'} across {ends.length} {ends.length===1?'task':'tasks'}</strong> · All saved replies in this thread. Replay evaluates the final response with earlier turns as context.{ends.length>1?' Multi-task conversations stay out of chat prompts.':''}</p>}
     <details><summary>Starting workspace</summary><pre>{JSON.stringify(entry.example.initial,null,2)}</pre></details>
-    {history.map((turn,i)=><details key={turn.messageId} open={turn===last}>
-      <summary>{i+1}. {turn.prompt?.slice(0,70)} · {turn.events.length} emitted events</summary>
+    {history.map((turn,i)=><details key={turn.messageId} open={conversation||turn===last}>
+      <summary>{i+1}. {conversation && ends.length>1 && 'Task '+(ends.findIndex(t=>t.taskId===turn.taskId)+1)+' · '}{turn.prompt?.slice(0,70)} · {turn.events.length} emitted events</summary>
       <p>{turn.prompt}</p>
       <p>{turn.response}</p>
       <small>{turn.capture?.model??'Model unavailable'} · {turn.questions.length} questions · {turn.answers.length} answers · {turn.capture?.tools.length??0} tool updates</small>
@@ -117,7 +121,7 @@ function ReviewEntry({original,reply}:{original:Entry;reply?:Reply}){
       {!!turn.passages.length && <ChatPassages citations={turn.passages} text={turn.response}/>}
       <details><summary>Full saved evidence</summary><pre>{JSON.stringify(turn,null,2)}</pre></details>
     </details>)}
-    <p>Includes this task through the selected reply. Passages are linked to their saved versions. Emitted events may still be proposals.</p>
+    <p>{!conversation && 'Includes this task through the selected reply. '} Passages are linked to their saved versions. Emitted events may still be proposals.</p>
     {!!entry.reviews.length && <details><summary>Review history ({entry.reviews.length})</summary>
       {entry.reviews.slice().reverse().map(r=><p key={r.revision}>v{r.revision} · {new Date(r.savedAt).toLocaleString()} · {categories[r.category]}<br/>{r.title}<br/>{r.notes}</p>)}
     </details>}

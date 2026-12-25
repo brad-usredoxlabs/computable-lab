@@ -563,6 +563,8 @@ it('offers corpus capture only for completed replies owned by the current thread
   try{
     render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane/></Registrant></AiPanelProvider>)
     expect(screen.getAllByRole('button',{name:'Add to corpus'})).toHaveLength(1)
+    fireEvent.click(screen.getByText('More'))
+    expect(screen.getByRole('button',{name:'Add conversation to corpus'})).toBeEnabled()
   }finally{controller.mockRestore()}
 })
 

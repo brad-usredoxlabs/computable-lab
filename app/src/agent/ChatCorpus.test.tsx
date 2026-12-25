@@ -83,3 +83,21 @@ it('filters built-in examples and exposes the starting state, response and check
   expect(screen.getByText('Expected result')).toBeVisible()
   expect(request).toHaveBeenCalledTimes(1)
 })
+
+it('reviews the whole thread directly and saves one regression snapshot',async()=>{
+  Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.open=true}})
+  Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.open=false}})
+  const target={conversationId:'c',scope:'conversation' as const}
+  const history=['first','next'].map(taskId=>({taskId,messageId:taskId,prompt:taskId,response:'Answer '+taskId,success:true,events:[],passages:[],answers:[],questions:[]}))
+  const entry={example:{scope:'conversation',history,prompt:'first',initial:{}},id:'all',digest:'digest',reviews:[]}
+  vi.mocked(request).mockReset().mockResolvedValueOnce(entry).mockResolvedValueOnce({...entry,reviews:[{title:'first',category:'regression',notes:'',revision:1}]})
+  render(<ChatCorpus reply={target}/>)
+  fireEvent.click(screen.getByText('Add conversation to corpus'))
+  expect(await screen.findByText('2 turns across 2 tasks')).toBeVisible()
+  expect(screen.getByText('Answer first')).toBeVisible()
+  expect(screen.getByText('Answer next')).toBeVisible()
+  expect(screen.getByLabelText('Classification')).toHaveValue('regression')
+  fireEvent.click(screen.getByText('Save to corpus'))
+  expect(await screen.findByText('Saved to corpus · v1')).toBeVisible()
+  expect(JSON.parse(String(vi.mocked(request).mock.calls[1]![1]?.body))).toMatchObject({...target,digest:'digest',category:'regression'})
+})
