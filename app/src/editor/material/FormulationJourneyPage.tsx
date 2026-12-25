@@ -79,7 +79,7 @@ function PreparationForm() {
   const [passage,setPassage]=useCreationField(attempt,'prep.passage','')
   const [cellNote,setCellNote]=useCreationField(attempt,'prep.cellNote','')
   const [conceptMode,setConceptMode] = useCreationField(attempt,'prep.conceptMode','local')
-  const [reason,setReason] = useCreationField(attempt,'prep.unanchoredReason','')
+  const [reason,setReason] = useCreationField(attempt,'prep.unanchoredReason',recipe?'Local mixture defined by the attached protocol recipe for '+recipe.name+'.':'')
   const [synonyms,setSynonyms] = useCreationField(attempt,'prep.synonyms','')
   const [components,setComponents] = useCreationField<ComponentRow[]>(attempt,'prep.components',()=>volumetric?(origin.composition??[]).map(row=>({...emptyRow(),query:row.material??'',role:row.role??mixturePolicy.defaultRole,value:String(row.volumeUl??row.volume?.value??''),unit:row.volumeUl!==undefined?'uL':row.volume?.unit??''})):[emptyRow(),emptyRow()])
   const [compound,setCompound] = useCreationField<Ref|null>(attempt,'prep.compound',null)
@@ -124,11 +124,31 @@ function PreparationForm() {
     return ()=>{live=false}
   },[cell,runId])
   const review = Boolean(flow.card), busy = flow.card?.phase === 'compiling'
-  const componentsValid=components.length>=2&&components.every(row=>row.picked?.kind==='record'&&Number(row.value)>0&&row.unit)
-  const formulaValid = cell ? compound?.kind==='record'&&Number(density)>0&&densityUnit&&densityOrigin&&growthMode&&selectedProtocol&&densityParameter&&componentsValid : mixture
-    ? (conceptMode === 'local' ? reason.trim() : compound?.kind==='record') && componentsValid
-    : compound?.kind==='record' && solvent?.kind==='record' && Number(concentration)>0 && unit
-  const valid = formulaValid && name.trim() && Number(volume)>0 && volumeUnit && (purpose==='plan'||preparedOn&&attested)
+  const missing:string[]=[]
+  const needsConcept=mode==='mixture'&&conceptMode==='linked'&&compound?.kind!=='record'
+  if(!name.trim())missing.push('Enter a name.')
+  if(needsConcept)missing.push('Select a saved record for the whole mixture or use a new local mixture. Selecting the ingredients alone does not link the mixture.')
+  if(mode==='mixture'&&conceptMode==='local'&&!reason.trim())missing.push('Explain why the mixture is local under Mixture concept link.')
+  if(cell){
+    if(compound?.kind!=='record')missing.push('Select a saved cell line.')
+    if(!(Number(density)>0&&densityUnit&&densityOrigin))missing.push('Enter the density, unit and origin.')
+    if(!growthMode)missing.push('Select a growth mode.')
+    if(!selectedProtocol||!densityParameter)missing.push('Choose a preparation protocol and density parameter.')
+  }
+  if(mixture){
+    if(components.length<2)missing.push('Add at least two components.')
+    components.forEach((row,index)=>{
+      if(row.picked?.kind!=='record')missing.push('Select a saved material for component '+(index+1)+'.')
+      if(!(Number(row.value)>0&&row.unit))missing.push('Enter a positive quantity and unit for component '+(index+1)+'.')
+    })
+  }else{
+    if(compound?.kind!=='record')missing.push('Select a saved compound.')
+    if(solvent?.kind!=='record')missing.push('Select a saved solvent.')
+    if(!(Number(concentration)>0&&unit))missing.push('Enter a positive concentration and unit.')
+  }
+  if(!(Number(volume)>0&&volumeUnit))missing.push('Enter a positive batch volume and unit.')
+  if(purpose!=='plan'&&(!preparedOn||!attested))missing.push('Enter the preparation date and confirm the attestation.')
+  const valid=missing.length===0
   function updateRow(id:string, patch:Partial<ComponentRow>) { setComponents(rows=>rows.map(row=>row.id===id?{...row,...patch}:row)) }
   async function acquireIngredient(bindingId:string,query:string,ontology?:OntologyRef){
     if(openingSidequest)return
@@ -201,7 +221,7 @@ function PreparationForm() {
     <ul>{search.ontologyResults.map(candidate=><li key={`${candidate.source}:${candidate.curie}`}><button type="button" title={candidate.definition||candidate.label}
       onClick={()=>chooseCompound(ontologyRefFromCandidate(candidate))}>{candidate.curie} — {candidate.label}</button></li>)}</ul></div>
     <p>Saved materials bind here. New terms open a material intake sidequest.</p>
-    <button type="button" disabled={!search.query.trim()} onClick={()=>void acquireIngredient('compound',search.query.trim())}>Acquire {cell?'cell line':'compound'}</button>
+    <button type="button" disabled={!search.query.trim()} onClick={()=>void acquireIngredient('compound',search.query.trim())}>Acquire {cell?'cell line':mixture?'mixture concept':'compound'}</button>
     </>}
   </>
   return <div ref={editor} className="preparation-page" data-journey-board="formulation-preparation" role="region" aria-label="Formulation editor" tabIndex={0}>
@@ -233,8 +253,8 @@ function PreparationForm() {
           <label>Density parameter<select aria-label="Density parameter" value={densityParameter} onChange={e=>setDensityParameter(e.target.value)}><option value="">Choose parameter</option>{selectedProtocol?.parameters.map(parameter=><option key={parameter.name} value={parameter.name}>{parameter.name} · {parameter.unit}</option>)}</select></label>
           {!protocols.length&&<p>Attach the preparation protocol to the run before starting the cell request.</p>}
         </> : <>
-        <p>The complete mixture has its own concept. Its component identities and ontology links are preserved.</p>
-        <label>Mixture concept link<select aria-label="Mixture concept link" value={conceptMode} onChange={e=>setConceptMode(e.target.value)}><option value="local">New local concept — unanchored</option><option value="linked">Choose an existing concept or ontology term</option></select></label>
+        <p>Choose how to identify the whole mixture. A new local mixture uses the name above and keeps both the ingredient records and their ontology links.</p>
+        <label>Mixture concept link<select aria-label="Mixture concept link" value={conceptMode} onChange={e=>setConceptMode(e.target.value)}><option value="local">New local mixture (no external link)</option><option value="linked">Choose an existing concept or ontology term</option></select></label>
         {conceptMode==='local' ? <label>Why this mixture is unanchored<input value={reason} onChange={e=>setReason(e.target.value)} /></label> : conceptPicker}
         {conceptMode==='local'&&<label>Synonyms (comma separated)<input value={synonyms} onChange={e=>setSynonyms(e.target.value)} /></label>}
         </>}
@@ -267,7 +287,10 @@ function PreparationForm() {
       <label>Storage location (optional)<input value={storage} onChange={e=>setStorage(e.target.value)} /></label>
       <label><input type="checkbox" checked={attested} onChange={e=>setAttested(e.target.checked)} />I attest that this amount of the reviewed formulation was prepared.</label></>}
     </fieldset>
-    <footer className="preparation-actions">{!review&&<button type="button" disabled={!valid} onClick={()=>void compile()}>{purpose==='plan'?'Review formulation':'Review prepared stock'}</button>}
+    <footer className="preparation-actions">
+    {!review&&!valid&&<p role="status" id="preparation-missing">{missing[0]}{missing.length>1?' ('+missing.length+' items remaining)':''}</p>}
+    {!review&&needsConcept&&<button type="button" onClick={()=>setConceptMode('local')}>{recipe?'Use protocol recipe as a local mixture':'Use a new local mixture'}</button>}
+    {!review&&<button type="button" aria-describedby={valid?undefined:'preparation-missing'} disabled={!valid} onClick={()=>void compile()}>{purpose==='plan'?'Review formulation':'Review prepared stock'}</button>}
     {flow.card&&<section aria-label="Review prepared stock"><h2>{purpose==='plan'?'Review formulation':'Review prepared stock'}</h2><p>{flow.card.summary}</p>
       {flow.card.diagnostics?.map((diagnostic,index)=><p role="alert" key={index}>{diagnostic.message}</p>)}
       {flow.card.phase==='review'&&<button type="button" disabled={controller?.loading||Boolean(interaction&&interaction.status!=='pending')} onClick={()=>void flow.acceptWorkstate()}>{purpose==='plan'?'Save formulation and return':'Accept prepared stock'}</button>}

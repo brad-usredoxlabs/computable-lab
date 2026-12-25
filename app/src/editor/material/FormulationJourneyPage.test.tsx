@@ -233,3 +233,23 @@ it('opens the source recipe as a planned mixture even when the draft only has a 
  expect((screen.getByLabelText('Planned batch volume') as HTMLInputElement).value).toBe('')
  expect(screen.queryByLabelText('Find compound')).toBeNull()
 })
+
+it('explains a missing whole-mixture link and reviews a restored protocol recipe without losing the chosen ingredients',async()=>{
+ const sourceFormulation={name:'Blue blend',quote:'Formulation: Blue blend',components:[{material:'Carrier',volume:{value:7,unit:'mL'}},{material:'Dye',volume:{value:2,unit:'mL'}}]}
+ const components=sourceFormulation.components.map(({material,volume})=>({id:material,picked:{kind:'record',recordId:'MAT-'+material,label:material},role:'other',value:String(volume.value),unit:volume.unit}))
+ const fields={'prep.prep.conceptMode':'linked','prep.prep.components':components,'prep.prep.volume':'9','prep.prep.volumeUnit':'mL'}
+ const update=vi.fn().mockResolvedValue(undefined)
+ taskState.current={interaction:{conversationId:'CNV',taskId:'TASK',actionId:'prep',workingValues:{fields}},view:{state:{binding:{scope:'RUN'},tasks:[{taskId:'TASK',actions:[{actionId:'prep',input:{sourceFormulation}}]}]}},beginEdit:vi.fn(),update}
+ render(<MemoryRouter initialEntries={['/lab/formulations/new?agentConversation=CNV']}><FormulationJourneyPage /></MemoryRouter>)
+ const review=screen.getByRole('button',{name:'Review formulation'}) as HTMLButtonElement
+ expect(review.disabled).toBe(true)
+ expect(screen.getByText(/Select a saved record for the whole mixture/)).toBeTruthy()
+ fireEvent.click(screen.getByRole('button',{name:'Use protocol recipe as a local mixture'}))
+ expect(review.disabled).toBe(false)
+ expect(propose).not.toHaveBeenCalled()
+ fireEvent.click(review)
+ await waitFor(()=>expect(propose).toHaveBeenCalledWith('formulation-preparation',expect.objectContaining({
+   purpose:'plan',mixtureConcept:{kind:'local',label:'Blue blend',unanchoredReason:expect.stringContaining('attached protocol')},
+   components:components.map(row=>expect.objectContaining({ref:expect.objectContaining({id:row.picked.recordId})})),preparation:{volume:{value:9,unit:'mL'}}
+ })))
+})
