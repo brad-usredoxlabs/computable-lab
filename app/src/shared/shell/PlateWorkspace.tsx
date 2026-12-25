@@ -15,17 +15,18 @@ interface Layout {
   protocol?: string
 }
 
-function readLayout(key: string): Layout {
+function readLayout(key: string, visible: boolean): Layout {
   try {
     const saved: Layout = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     if (saved && [saved.nav, saved.chat, saved.navWidth, saved.chatWidth].every(Number.isFinite)
         && saved.nav >= 0 && saved.chat >= 0 && saved.nav + saved.chat <= 76
         && saved.navWidth >= 12 && saved.chatWidth >= 16) return saved
   } catch { /* Storage is optional. */ }
-  return { nav: 0, chat: 30, navWidth: 22, chatWidth: 30 }
+  return { nav: visible ? 22 : 0, chat: 30, navWidth: 22, chatWidth: 30 }
 }
 
 interface Props {
+  reference?: {label: string; summary?: string}
   workspaceId: string
   navPane: ReactNode
   rightPane: ReactNode
@@ -36,9 +37,9 @@ interface Props {
 
 // The parent keys this component by workspace tab, never by visibility or step.
 // Only geometry is stored here. The editor owns inspection and the chat owns its draft.
-export function PlateWorkspace({ workspaceId, navPane, rightPane, leftPane, viewerToolbar, mobile }: Props) {
+export function PlateWorkspace({ workspaceId, navPane, rightPane, leftPane, viewerToolbar, mobile, reference }: Props) {
   const key = 'cl.plate-layout:' + workspaceId
-  const [layout, setLayout] = useState(() => readLayout(key))
+  const [layout, setLayout] = useState(() => readLayout(key, !!reference))
   const [tab, setTab] = useState<Tool>('protocol')
   const [drawer, setDrawer] = useState<'nav' | 'chat' | null>(null)
   const group = useRef<ImperativePanelGroupHandle>(null)
@@ -47,7 +48,8 @@ export function PlateWorkspace({ workspaceId, navPane, rightPane, leftPane, view
   const step = selection?.focusedStep
   const steps = selection?.steps ?? []
   const index = steps.findIndex(item => item.stepId === step?.stepId)
-  const stepLabel = step && [
+  const label = reference?.label ?? 'Protocol'
+  const stepLabel = reference ? reference.summary : step && [
     index >= 0 ? `Step ${index + 1} of ${steps.length}` : step.ordinal ? `Step ${step.ordinal}` : '',
     step.label,
   ].filter(Boolean).join(' · ')
@@ -78,12 +80,12 @@ export function PlateWorkspace({ workspaceId, navPane, rightPane, leftPane, view
   return <Tools.Provider value={{ tab, open }}>
     <div className="cl-workspace plate-workspace">
       <div className="plate-workspace__bar">
-        <button type="button" aria-expanded={navOpen} aria-label={navOpen ? 'Hide protocol pane' : 'Show protocol pane'}
+        <button type="button" aria-expanded={navOpen} aria-label={`${navOpen ? 'Hide' : 'Show'} ${label.toLowerCase()} pane`}
           onClick={() => show('nav', !navOpen)}>
-          <span aria-hidden="true">{navOpen ? '‹' : '›'}</span> Protocol
+          <span aria-hidden="true">{navOpen ? '‹' : '›'}</span> {label}
         </button>
         {!navOpen && stepLabel && <button type="button" className="plate-workspace__step" title={stepLabel}
-          onClick={() => open('protocol')}>{stepLabel}</button>}
+          onClick={() => reference ? show('nav', true) : open('protocol')}>{stepLabel}</button>}
         <div className="plate-workspace__tools">{viewerToolbar}</div>
         <button type="button" aria-expanded={chatOpen} onClick={() => show('chat', !chatOpen)}>
           {chatOpen ? 'Hide chat' : 'Ask AI'} <span aria-hidden="true">{chatOpen ? '›' : '‹'}</span>
@@ -103,7 +105,7 @@ export function PlateWorkspace({ workspaceId, navPane, rightPane, leftPane, view
         }}>
         <Panel defaultSize={layout.nav} minSize={12} maxSize={45} collapsible
           className="cl-workspace__pane cl-workspace__pane--nav">{navPane}</Panel>
-        <PanelResizeHandle className="cl-workspace__handle" aria-label="Resize protocol pane" />
+        <PanelResizeHandle className="cl-workspace__handle" aria-label={`Resize ${label.toLowerCase()} pane`} />
         <Panel defaultSize={100 - layout.nav - layout.chat} minSize={24}
           className="cl-workspace__pane cl-workspace__pane--action">{leftPane}</Panel>
         <PanelResizeHandle className="cl-workspace__handle" aria-label="Resize chat pane" />

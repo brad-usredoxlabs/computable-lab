@@ -1,3 +1,4 @@
+import { journeyReference } from '../../journeys/JourneyReference'
 import { WorkspaceBell } from '../../workspace/WorkspaceBell'
 import { PlateWorkspace } from './PlateWorkspace'
 import {ProductJobNotice} from './ProductJobNotice'
@@ -267,6 +268,12 @@ function WorkspaceMain({
     }
     if (isMobile && reply) setDrawerOpen(true)
   }, [isMobile, reply, entryAction])
+
+  const reference = !hasNav && hasRight ? journeyReference(task, entryParams) : undefined
+  if (reference) {
+    return <PlateWorkspace key={reference.key} workspaceId={reference.key} mobile={isMobile}
+      reference={reference} navPane={reference.pane} leftPane={leftPane} rightPane={rightPane} viewerToolbar={viewerToolbar} />
+  }
 
   if (plateWorkspaceId && hasNav && hasRight) {
     return <PlateWorkspace key={plateWorkspaceId} workspaceId={plateWorkspaceId} mobile={isMobile}

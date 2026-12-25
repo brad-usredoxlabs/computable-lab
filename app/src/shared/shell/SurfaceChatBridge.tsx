@@ -317,7 +317,8 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
     workspaceContext.state === 'unknown-relationship' ||
     hasWorkspaceIdentifiers(workspaceIdentifiers)
   const aiContext = selection
-    ? { ...collected.aiContext, surfaceContext: { ...collected.aiContext.surfaceContext, attachedProtocol } }
+    ? { ...collected.aiContext, surfaceContext: { ...collected.aiContext.surfaceContext, attachedProtocol,
+        ...(selection.focusedStep ? {focusedProtocolStepId: selection.focusedStep.stepId} : {}) } }
     : collected.aiContext
   const chatAiContext = workspaceRidesChat
     ? { ...aiContext, surfaceContext: { ...aiContext.surfaceContext, workspace: workspaceIdentifiers } }
