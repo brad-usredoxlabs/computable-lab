@@ -6442,19 +6442,19 @@
   flex-direction: column;
   align-items: center;
   gap: 0;
-  padding: 12px 4%;
+  padding: 6px 10px;
 }
 
 .event-editor .stage--overview .lawn {
   order: -1;
-  width: 96%;
+  width: 100%;
   min-height: 210px;
   z-index: 1;
   flex: 0 1 auto;
 }
 
 .event-editor .stage--overview .lawn__title {
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .event-editor .bench-frame {
@@ -6473,7 +6473,7 @@
 
 .event-editor .stage--overview .deck {
   flex: none;
-  width: min(85%, 470px);
+  width: min(100%, 156px);
   margin-top: -14px;
 }
 
@@ -6483,23 +6483,26 @@
 
 .event-editor .stage--overview .deck__grid {
   width: 100%;
-  padding: 24px 10px 10px;
+  padding: 18px 4px 4px;
 }
 
 .event-editor .stage--overview .deck .slot {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  height: 94px;
+  height: auto;
+  aspect-ratio: 127.76 / 85.48;
   border-radius: 10px;
 }
 
 .event-editor .stage--overview .slot__add {
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .event-editor .stage--overview .deck .slot[data-occupied='true'] .tile {
-  height: calc(100% - 8px) !important;
-  width: calc(100% - 8px) !important;
+  position: absolute;
+  inset: -2px;
+  width: auto !important;
+  height: auto !important;
   border-radius: 8px;
 }
