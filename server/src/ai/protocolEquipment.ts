@@ -306,6 +306,27 @@ export function proposeEquipment(
   if (result.clarification?.id === request.id) result.clarification.prompt = request.prompt
 }
 
+// Preserve the literal scalar with its units. Leave ranges, alternatives and
+// qualified intervals to the full interpretation path rather than choosing a bound.
+export function passageDuration(quote: string, action: string): string | null | undefined {
+  const times = [...quote.matchAll(/(?<![a-z])(?:seconds?|secs?|s|minutes?|mins?|hours?|hrs?|h|days?)\b/gi)]
+  if (!times.length) return undefined
+  if (times.length !== 1) return null
+  const time = times[0]!
+  const prefix = quote.slice(0, time.index)
+  const number = /(?:^|\s)(\d+(?:\.\d+)?)\s*$/.exec(prefix)?.[1]
+  if (!number || !Number.isFinite(Number(number)) || Number(number) <= 0) return null
+  const start = prefix.lastIndexOf(number)
+  const end = time.index! + time[0].length
+  // Only take an affirmative direct interval. In particular, the last
+  // number of a range must never become the selected duration.
+  const lead = quote.slice(0, start).trim()
+  if (lead && lead.toLowerCase() !== action.replaceAll('_', ' ') && !/\bfor$/i.test(lead)) return null
+  if (/\b(?:not|never|every|repeat|maximum|minimum|only if)\b/i.test(quote) ||
+      /^\s*(?:[-–—/]|or\b|per\b|to\b)/i.test(quote.slice(end))) return null
+  return quote.slice(start, end)
+}
+
 // Build only a requirements draft. The caller must never release this partial
 // projection as an event. A resolved instrument still needs the full step.
 export function protocolRequirements(context: Context, prompt: string, pattern?: string) {
@@ -331,6 +352,11 @@ export function protocolRequirements(context: Context, prompt: string, pattern?:
   const action: Record<string, unknown> = { action: role.kind, [field]: role.roleId }
   const patterns = loadQuantityPolicy().quantityStatementPatterns
   for (const contract of contracts) {
+    if (contract.name === 'duration' && contract.kind === 'scalar') {
+      const duration = passageDuration(role.quote, role.kind)
+      if (duration === null) return
+      if (duration) action.duration = duration
+    }
     const pattern = patterns?.[contract.name]
     if (contract.kind !== 'quantity' || !pattern) continue
     const values = [...role.quote.matchAll(new RegExp(pattern, 'gi'))].map((m) => Number(m[1]))

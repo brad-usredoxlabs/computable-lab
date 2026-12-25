@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { groundEquipment, equipmentSteps, proposeEquipment } from './protocolEquipment.js'
+import { groundEquipment, equipmentSteps, proposeEquipment, passageDuration } from './protocolEquipment.js'
 import {
   clarificationsFromUnresolvedFacts,
   parseShorthandForChat,
@@ -155,4 +155,14 @@ it('uses a single verified step volume on new and restored drafts without borrow
     await loadProtocolEquipment(services as never,'actor',ctx)
     expect(requestedPassage(ctx,'implement step 4',pattern)).toBeUndefined()
   } finally {spy.mockRestore()}
+})
+
+it('keeps the literal interval and declines ambiguous durations', () => {
+  expect(passageDuration('Incubate 2 minutes in 37 degree incubator', 'incubate')).toBe('2 minutes')
+  expect(passageDuration('Hold at 23C for 1.5h', 'hold')).toBe('1.5h')
+  expect(passageDuration('Hold at 23C', 'hold')).toBeUndefined()
+  for (const text of ['Wait 1–2 minutes', 'Wait 1 to 2 minutes', 'Hold for at least 2 min',
+    'Hold 3 min then 1 hour', 'Wait 0 seconds', 'Do not hold for 3 minutes']) {
+    expect(passageDuration(text, text.split(' ')[0]!.toLowerCase())).toBeNull()
+  }
 })

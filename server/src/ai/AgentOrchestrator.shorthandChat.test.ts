@@ -216,6 +216,19 @@ describe('SHORTHAND-CHAT — the run-chat shorthand path', () => {
     expect(result.events?.length??0).toBe(0)
   })
 
+  it('keeps questions when redo supplies an explicit empty action list',async()=>{
+    const questions=[{id:'time',kind:'parameter',prompt:'Which duration?',options:[{id:'source',label:'Use source'}]},
+      {id:'scope',kind:'general',prompt:'Where should this apply?'}]
+    const call=shorthandCall('intentId: redo-step\nactions: []')
+    const model=stubModel([{toolCalls:[{...call,args:{...call.args,clarificationRequests:questions}}]}])
+    const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+      {model:'test-model'},{maxTurns:3},orchestratorDeps())
+    const result=await agent.run({...RUN_CHAT_REQUEST,prompt:'Redo step 5, I saved the wrong time.'})
+    expect(result.clarificationRequests?.map(q=>q.id)).toEqual(['time','scope'])
+    expect(result.events).toEqual([])
+    expect(model.callCount()).toBe(1)
+  })
+
   it('carries NO shorthand key at all when the turn carries none (exactOptionalPropertyTypes)', async () => {
     const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'deck_layout', variantId: 'manual_freeform' } }] }]);
     const orchestrator = createAgentOrchestrator(
@@ -919,7 +932,7 @@ actions:
     const recordId = 'PRT-test', revisionRef = {id:'REV-test'}, roleId = 'eq-device';
     const step = {stepId:'step-1', ordinal:1, label:'Check device', kind:'incubate',
       intent:{materialNeeds:[{need:roleId}]}};
-    const sourceText = 'Bench device at 23C';
+    const sourceText = 'Incubate 7 minutes in bench device at 23C';
     const protocol = {recordId,payload:{steps:[step],source:{ingestion:{candidateId:'CAN-test'}},
       roles:{instrumentRoles:[{roleId,description:'bench device'}]}}};
     const spy = vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
@@ -968,6 +981,13 @@ actions:
         expect(choice.clarificationRequests?.[0]?.kind).toBe('equipment');
         expect(choice.clarificationRequests?.[0]?.options?.length).toBeGreaterThan(0);
         expect(choice.recordCreations).toBeUndefined();
+        expect(choice.shorthand).toContain('duration: 7 minutes');
+        const request = choice.clarificationRequests![0]!
+        const option = request.options![0]!
+        const resumed = await orchestrator.run({...RUN_CHAT_REQUEST,surface,context,prompt:'Use bench device',
+          clarificationAnswers:[{requestId:request.id,optionId:option.id,label:option.label,ref:option.ref!}]})
+        expect(resumed.events?.[0]?.details).toMatchObject({duration:'7 minutes',temperature:{value:23}})
+        expect(model.callCount()).toBe(0)
       } finally { SEED_RECORDS.splice(initial); }
     } finally { spy.mockRestore(); }
   });

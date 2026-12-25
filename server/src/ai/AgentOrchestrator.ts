@@ -4069,7 +4069,18 @@ export function createAgentOrchestrator(
                 shadowRoute('event_shorthand', elapsed);
               };
 
-              if (!shorthandYaml.trim()) {
+              // A question-only reply may explicitly serialize its empty action list.
+              // Never send that envelope to schema repair or compile it as an event.
+              const modelClarifications = answerQuestions.length ? answerQuestions : parseClarificationRequests(submitArgs.clarificationRequests);
+              let questionsOnly = false;
+              if (modelClarifications.length && shorthandYaml.trim()) {
+                try {
+                  const draft = parseYaml(shorthandYaml);
+                  questionsOnly = Array.isArray(draft?.actions) && !draft.actions.length &&
+                    Object.keys(draft).every(key => ['intentId','kind','version','actions','notes'].includes(key));
+                } catch { /* malformed documents still go to validation */ }
+              }
+              if (!shorthandYaml.trim() || questionsOnly) {
                 // L2-SUITE-A-uifix2 FIX2 (D4): the empty-shorthand model-output
                 // gap. The on-box model sometimes emits intent=event_shorthand
                 // with NO shorthand YAML (junk envelope keys, or a bare
@@ -4085,7 +4096,6 @@ export function createAgentOrchestrator(
                 //       empty-document analogue of the schema-repair re-ask —
                 //       origin-based, same discipline);
                 //   (c) otherwise the honest last-resort failure.
-                const modelClarifications = answerQuestions.length ? answerQuestions : parseClarificationRequests(submitArgs.clarificationRequests);
                 if (modelClarifications.length > 0) {
                   onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: true, durationMs: 0 });
                   const cardRequests = modelClarifications.map((r) => ({ ...r, origin: 'model' as const }));
