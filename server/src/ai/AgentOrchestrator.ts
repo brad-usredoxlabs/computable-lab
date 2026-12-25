@@ -1,3 +1,4 @@
+import { guardedCompletion, thinkingAllowance } from './reasoningGuard.js';
 import { localOutputEnabled, traceOutput } from './inferenceDiagnostics.js';
 import { deckInspection } from '../agent-runtime/editorInspection.js';
 import { reconcileProposal, type Derivation } from './compilerFeedback.js';
@@ -132,7 +133,7 @@ import {
 // the scientist's OWN turn never stated, so the existing declared machinery
 // (missing-required-argument sweep + assumed-value stamp) raises it
 // deterministically.
-import { groundEquipment, proposeEquipment } from './protocolEquipment.js';
+import { groundEquipment, proposeEquipment, protocolRequirements } from './protocolEquipment.js';
 import { demoteUnstatedQuantities } from './demoteUnstatedQuantities.js';
 // Canonical shorthand re-serialization (the carryShorthandIdentity /
 // foldAnswersIntoShorthand shape — one serialization home in shorthandChat).
@@ -574,6 +575,7 @@ export const TASK_SHORTHAND_INSTRUCTION = [
   `Finish with one ${AGENT_INTENT_TOOL_NAME} call. Choose the intent that matches the request.`,
   'For an event draft use event_shorthand with a complete scientist-intent YAML document in shorthand. Include intentId and actions. Use only the action contract below.',
   'Use the scientist’s labels and numeric parameters. Restore omitted facts from this task. Apply answers only to their fields. Preserve components separately. Use known deck names and stated addresses. Never fabricate identifiers, bindings, options or quantities. The compiler produces events and deck placements.',
+  'Submit the supported fields as soon as the action is clear. Use declared protocol role IDs as symbolic requirements. The compiler resolves equipment and proposes placements for review. Omit unknown optional fields. Never substitute a material for labware or invent a container to fill an empty deck slot.',
   'For missing decisions use clarificationRequests with stable IDs and one question per field. Keep the same intentId on revisions.',
   'Use deck_layout for layout changes and workspace_action for navigation. Use create_record only to propose new records. Instruments belong in equipmentRequirements.',
   defaultScientistIntentVocabulary().contractBlock(),
@@ -1573,6 +1575,19 @@ export function createAgentOrchestrator(
       }
       const budget = level ? levels?.[level] : undefined;
       const enableThinking = budget === undefined ? request.enableThinking : budget > 0;
+      // An explicit level always wins. Keep completion space separate from reasoning.
+      const automaticThinking = budget === undefined && enableThinking !== false &&
+        inferenceConfig.provider === 'openai-compatible' && /^qwen/i.test(inferenceConfig.model);
+      const reasoningLimit = (kind: JobKind, limit = inferenceConfig.maxTokens) => {
+        const tokens = automaticThinking ? thinkingAllowance(kind, prompt, limit) : budget;
+        return tokens ? { reasoning_budget_tokens: tokens } : {};
+      };
+      const boundedStream = (req: CompletionRequest, retry?: () => void) =>
+        guardedCompletion(inferenceClient, req, () => {
+          taskInferenceSignal()?.throwIfAborted();
+          onEvent?.({type:'status', message:'Repeated reasoning detected. Retrying once with thinking off…'});
+          retry?.();
+        });
       // ESSENTIAL DEBUGGING FEATURE — do not remove or silently disable.
       // Users need to inspect their own local Qwen output as it arrives to judge
       // progress, repeated attempts and whether a task exceeds the model's ability.
@@ -1587,10 +1602,10 @@ export function createAgentOrchestrator(
         new Map(req.messages.map((m,i)=>[i,[{source:stage+' · '+m.role,text:m.content??''}]])));
       const generateReviewGraph=async(system:string,input:string)=>{
         onEvent?.({type:'status',message:'Drafting an event graph for review…'})
-        const stream=inferenceClient.completeStream(auxiliary('interpret · Graph review',{
+        const stream=boundedStream(auxiliary('interpret · Graph review',{
           model:inferenceConfig.model,temperature:0,response_format:{type:'json_object'},
           ...(enableThinking!==undefined?{enableThinking}:{}),
-          ...(budget?{reasoning_budget_tokens:budget}:{}),
+          ...reasoningLimit('explain'),
           ...(inferenceConfig.maxTokens?{max_tokens:inferenceConfig.maxTokens}:{}),
           messages:jobMessages(system,input)
         }))
@@ -1614,12 +1629,12 @@ export function createAgentOrchestrator(
         const planning:CompletionRequest = {
           model:inferenceConfig.model, temperature:0,
           ...(enableThinking !== undefined ? {enableThinking} : {}),
-          ...(budget ? {reasoning_budget_tokens:budget} : {}),
+          ...reasoningLimit('explain'),
           ...(inferenceConfig.maxTokens ? {max_tokens:inferenceConfig.maxTokens} : {}),
           messages:jobMessages('Plan only. Return a JSON object {"steps":["objective", ...]} with the fewest independently reviewable project objectives needed, usually 2 to 4. Order them by dependency. Each is a single line with a verifiable outcome. Respect dependencies and user constraints. Do not claim completion, invent decisions, invoke tools or include implementation details.'+(automatic?' Include a parallel "checks" array with one entry per step. Use "answer" for a finding or summary, "navigation" for opening a workspace and "preview" for a structured change. Separate navigation from drafting.':''),goal), response_format:{type:'json_object'}
         };
         let output='';
-        for await (const chunk of withStreamProgress(inferenceClient.completeStream(auxiliary('Planning',planning)), () =>
+        for await (const chunk of withStreamProgress(boundedStream(auxiliary('Planning',planning)), () =>
           onEvent?.({type:'status',message:'Planning phases…'}))) {
           const choice=chunk.choices?.[0], delta=choice?.delta;
           const thinking=delta?.reasoning_content || delta?.reasoning;
@@ -1877,6 +1892,31 @@ export function createAgentOrchestrator(
       // path. A forced-tool shorthand turn with no model configured says so
       // LOUDLY and never silently event-compiles. The deterministicOnly legacy
       // modes stay as-is for the surfaces not yet moved.
+      // Resolve a pinned step's equipment requirement before spending an inference turn.
+      // Only a blocked draft can leave here. Full events still need all step operands.
+      if (shorthandSurface && context.activeDeckScope && !attachments?.length && !clarificationAnswers?.length &&
+          !context.draftRevision && !chatScope?.job?.original && !context[projectUse]?.preview && deps.store) {
+        const step = protocolRequirements(context, prompt, draftingPolicy?.protocolStepRequest);
+        if (step) {
+          const compiled = await compileShorthandDeterministically(step.doc, {
+            store: deps.store, reuseBindings: shorthandReuseBindings,
+            ...(shorthandSearchLabwareByHint ? { searchLabwareByHint: shorthandSearchLabwareByHint } : {}),
+          });
+          if (compiled?.outcome === 'needs-clarification' && compiled.clarifications.length === 1) {
+            const result = shorthandResultFromCompile(compiled, step.yaml, 'Checked the attached protocol revision.',
+              shorthandDeckLabwares, { onDeck });
+            proposeEquipment(context, step.grounded, result);
+            if (result.recordCreations?.length) {
+              holdShorthandIntent(conversationKey, {
+                yaml: step.yaml, doc: step.doc, clarifications: compiled.clarifications,
+                ...(result.loopAskCounts ? { loopAskCounts: result.loopAskCounts } : {}),
+              });
+              onEvent?.({ type: 'status', message: 'Checked equipment against the attached protocol without model inference.' });
+              return result;
+            }
+          }
+        }
+      }
       // OQ1 mandatory arm: a clarification answer on a shorthand surface folds
       // onto the HELD intent deterministically — splice the noun, Ajv re-parse,
       // re-compile — ZERO model calls. No 1:1 mapping ⇒ the permitted fallback
@@ -2822,8 +2862,7 @@ export function createAgentOrchestrator(
             model: turnModel,
             messages:job.messages,
             temperature: job.kind==='repair' ? 0 : inferenceConfig.temperature ?? 0.1,
-            // Unset budgets stay unset; the profile may declare an explicit limit.
-            ...(budget ? { reasoning_budget_tokens: budget } : {}),
+            ...reasoningLimit(job.kind, outputLimit),
             ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
             // Routes this request to the slot holding the background-warmed
             // prefix for this editor context (llama.cpp fork; no-op elsewhere).
@@ -2861,7 +2900,11 @@ export function createAgentOrchestrator(
             message: 'Preparing response…',
           });
           inspectRequest(completionReq,inspector,job.kind+' · attempt '+(turn+1)+' · '+job.output+' · '+job.remaining+' available' + (chatScope?.job?' · revision '+chatScope.job.revision:''),new Map(parts))
-          const stream = withStreamProgress(inferenceClient.completeStream(completionReq), () => {
+          const stream = withStreamProgress(boundedStream(completionReq, () => {
+            trace?.finish(false);
+            trace = liveOutput ? traceOutput(liveOutput, job.kind+' · retry without thinking') : undefined;
+            stage='Retrying without thinking';
+          }), () => {
             const now = Date.now();
             const elapsed = Math.round((now - modelStart) / 1000);
             const idle = lastChunkAt === undefined ? 0 : Math.floor((now - lastChunkAt) / 1000);
@@ -2869,7 +2912,7 @@ export function createAgentOrchestrator(
               : updates ? `${stage} · ${updates} updates` : stage;
             onEvent?.({ type: 'status', message: `${phase}… ${elapsed}s` });
           });
-          const trace = liveOutput ? traceOutput(liveOutput, job.kind+' · attempt '+(turn+1)) : undefined;
+          let trace = liveOutput ? traceOutput(liveOutput, job.kind+' · attempt '+(turn+1)) : undefined;
           for await (const chunk of stream) {
             if (chunk.id) lastId = chunk.id;
             lastChunkAt = Date.now();
@@ -3529,7 +3572,7 @@ export function createAgentOrchestrator(
                 // No silent ceiling: a draft JSON for a whole selected plate is
                 // exactly what an arbitrary 2048-token cap truncated (observed:
                 // a 72-well request produced an unparseable, empty tool call).
-                ...(budget ? { reasoning_budget_tokens: budget } : {}),
+                ...reasoningLimit('repair', outputLimit),
                 ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
                 ...(enableThinking !== undefined ? { enableThinking } : {}),
               })),

@@ -1,3 +1,6 @@
+import { stringify } from 'yaml'
+import { loadQuantityPolicy } from './reconcileDraftQuantities.js'
+import { parseShorthandForChat } from './shorthandChat.js'
 import type { AppContext } from '../server.js'
 import type { AgentResult, EditorContext } from './types.js'
 import type { ScientistIntent } from '../compiler/scientistIntent/types.js'
@@ -27,7 +30,22 @@ export function equipmentSteps(protocol: unknown, candidate: unknown, source: st
         !rows(intent.materialNeeds).some((m) => m.need === roleId)
       )
         return []
-      return [{ roleId, name: description.trim(), stepId: step.stepId, kind: step.kind, quote: verified }]
+      return [
+        {
+          roleId,
+          name: description.trim(),
+          stepId: step.stepId,
+          ordinal: step.ordinal,
+          kind: step.kind,
+          quote: verified,
+          singleSourceAction:
+            step.realizationMode !== 'documentation-only' &&
+            !step.subGraphRef &&
+            rows(matches[0]?.actions).length === 1 &&
+            !rows(matches[0]?.branches).length,
+          uniqueOrdinal: rows(payload.steps).filter((s) => s.ordinal === step.ordinal).length === 1,
+        },
+      ]
     })
   })
 }
@@ -121,4 +139,47 @@ export function proposeEquipment(
   result.alsoPlace = { surface: 'lawn' }
   request.prompt = `Review the proposed ${role.name} on the bench, or select existing equipment. The step still needs an equipment binding.`
   if (result.clarification?.id === request.id) result.clarification.prompt = request.prompt
+}
+
+// Build only a requirements draft. The caller must never release this partial
+// projection as an event. A resolved instrument still needs the full step.
+export function protocolRequirements(context: Context, prompt: string, pattern?: string) {
+  const verified = context[evidence]
+  if (!verified || !pattern || !context.runId || context.activeDeckScope?.runId !== context.runId) return
+  const number = new RegExp(pattern, 'i').exec(prompt)?.[1]
+  if (!number) return
+  const matches = verified.steps.filter((step) => step.ordinal === Number(number))
+  const role = matches[0]
+  if (
+    matches.length !== 1 ||
+    !role?.uniqueOrdinal ||
+    !role.quote ||
+    !role.singleSourceAction ||
+    typeof role.kind !== 'string' ||
+    typeof role.stepId !== 'string'
+  )
+    return
+  const contracts = defaultScientistIntentVocabulary().argContracts(role.kind)
+  const instruments = contracts.filter((c) => c.domain === 'instrument')
+  const field = instruments[0]?.name
+  if (!field || instruments.length !== 1) return
+  const action: Record<string, unknown> = { action: role.kind, [field]: role.roleId }
+  const patterns = loadQuantityPolicy().quantityStatementPatterns
+  for (const contract of contracts) {
+    const pattern = patterns?.[contract.name]
+    if (contract.kind !== 'quantity' || !pattern) continue
+    const values = [...role.quote.matchAll(new RegExp(pattern, 'gi'))].map((m) => Number(m[1]))
+    if (new Set(values).size > 1) return
+    if (values.length === 1 && Number.isFinite(values[0])) action[contract.name] = values[0]
+  }
+  try {
+    const doc = parseShorthandForChat(stringify({ intentId: 'protocol-' + role.stepId, actions: [action] }))
+    const grounded = groundEquipment(context, doc)
+    if (!grounded) return
+    const yaml = stringify({ intentId: doc.intentId, actions: grounded.doc.actions })
+    return { grounded, yaml, doc: parseShorthandForChat(yaml) }
+  } catch {
+    // Unsupported source vocabulary or shape: use the ordinary interpretation path.
+    return
+  }
 }

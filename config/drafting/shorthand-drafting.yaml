@@ -176,3 +176,6 @@ quantityAnswerPatterns:
     volumeUl:
       question: '^(?:what|which) (?:final )?volume per well should the dilution series use\s*(?:\([^)]*?[µμu]l\))?\?$'
       answer: '^(\d+(?:\.\d+)?)\s*[µμu]l$'
+
+# Whole commands only. Any requested change or additional decision needs interpretation.
+protocolStepRequest: '^\s*(?:please\s+)?(?:implement|draft)\s+step\s*#?\s*([1-9]\d*)[.!]?\s*$'

@@ -874,6 +874,41 @@ actions:
       expect.stringMatching(/^Unknown gold .*How much/),
     ]));
   });
+  it('checks a pinned step against inventory without a model call or a partial event', async () => {
+    const view = await import('../protocol/RunProtocolView.js');
+    const {loadProtocolEquipment, protocolRequirements} = await import('./protocolEquipment.js');
+    const {loadShorthandDraftingPolicy} = await import('./shorthandDrafting.js');
+    const recordId = 'PRT-test', revisionRef = {id:'REV-test'}, roleId = 'eq-device';
+    const step = {stepId:'step-1', ordinal:1, label:'Check device', kind:'incubate',
+      intent:{materialNeeds:[{need:roleId}]}};
+    const sourceText = 'Bench device at 23C';
+    const protocol = {recordId,payload:{steps:[step],source:{ingestion:{candidateId:'CAN-test'}},
+      roles:{instrumentRoles:[{roleId,description:'bench device'}]}}};
+    const spy = vi.spyOn(view,'readRunProtocolView').mockResolvedValue({
+      protocol,protocolId:recordId,revisionRef,sourceContext:{text:sourceText},
+    } as never);
+    try {
+      const context: AgentRequest['context'] = {...RUN_CHAT_REQUEST.context, labwares:[], availableVerbs:['incubate'],
+        attachedProtocol:{recordId,revisionRef,steps:[]},
+        activeDeckScope:{runId:'RUN-shorthand-test',allowedSurfaces:['lawn'],allowedSlots:[],
+          allowedLabwareIds:[],platformId:'manual',variantId:'manual_single_plate'}};
+      const candidate = {payload:{steps:[{id:step.stepId,sourceText,actions:[{}]}]}};
+      await loadProtocolEquipment({store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true}} as never,'actor',context);
+      const pattern = loadShorthandDraftingPolicy()?.protocolStepRequest;
+      for(const prompt of ['implement step 1 and change the settings','explain step 1','implement step 2']){
+        expect(protocolRequirements(context,prompt,pattern)).toBeUndefined();
+      }
+      const model = stubModel([]);
+      const orchestrator = createAgentOrchestrator(model.client, {getToolDefinitions:()=>[],executeTool:vi.fn()},
+        {model:'test-model',temperature:0.1,maxTokens:512},{maxTurns:2},orchestratorDeps());
+      const result = await orchestrator.run({...RUN_CHAT_REQUEST,context,prompt:'implement step 1\n'});
+      expect(model.callCount()).toBe(0);
+      expect(result.alsoPlace).toEqual({surface:'lawn'});
+      expect(result.shorthand).toContain('temperatureC: 23');
+      expect(result.events ?? []).toEqual([]);
+    } finally { spy.mockRestore(); }
+  });
+
   it.each([['', undefined], ['Off', 0], ['Medium', 4096], ['High', 16384], ['missing', -1]] as const)(
     'honors the selected chat thinking level %s', async (level, budget) => {
       const model = stubModel([{ toolCalls: [{ name: AGENT_INTENT_TOOL_NAME, args: { intent: 'answer', text: 'Ready' } }] }]);
@@ -888,7 +923,7 @@ actions:
       }
       expect(result.success).toBe(true);
       expect(model.captured[0]?.enableThinking).toBe(budget === undefined ? undefined : !!budget);
-      expect(model.captured[0]?.reasoning_budget_tokens).toBe(budget || undefined);
+      expect(model.captured[0]?.reasoning_budget_tokens).toBe(level ? budget || undefined : 1024);
       expect(model.captured[0]?.max_tokens).toBeUndefined();
     },
   );

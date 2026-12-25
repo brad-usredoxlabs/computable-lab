@@ -20,6 +20,7 @@ const defaultPolicyPath = new URL('../../../config/drafting/shorthand-drafting.y
 export interface ShorthandDraftingPolicy {
   /** Surface ids whose event drafting is shorthand-only — membership is DATA. */
   surfaces: string[];
+  protocolStepRequest?: string;
   deferInventoryFor?: Array<'explore'|'design'>;
   compositionDrafting?: {
     repairReasons: string[];
@@ -53,6 +54,12 @@ export function loadShorthandDraftingPolicy(
   if (!Array.isArray(surfaces) || surfaces.length === 0 || !surfaces.every((s) => typeof s === 'string' && s.trim().length > 0)) {
     throw new Error('shorthand drafting policy: `surfaces` must be a non-empty string list');
   }
+  const protocolStepRequest = (raw as Record<string, unknown>).protocolStepRequest;
+  if (protocolStepRequest !== undefined) {
+    if (typeof protocolStepRequest !== 'string' || !protocolStepRequest.startsWith('^') || !protocolStepRequest.endsWith('$'))
+      throw new Error('protocolStepRequest must match a whole command');
+    new RegExp(protocolStepRequest, 'i');
+  }
   const composition = (raw as Record<string, unknown>).compositionDrafting;
   let compositionDrafting: ShorthandDraftingPolicy['compositionDrafting'];
   if (composition !== undefined) {
@@ -78,7 +85,7 @@ export function loadShorthandDraftingPolicy(
   if (uses !== undefined && (!Array.isArray(uses) || !uses.every(use=>use==='explore'||use==='design'))) {
     throw new Error('shorthand drafting policy: deferInventoryFor only accepts explore and design');
   }
-  return { ...(uses ? {deferInventoryFor:uses} : {}), surfaces: surfaces.map((s) => String(s).trim()), ...(compositionDrafting ? { compositionDrafting } : {}) };
+  return { ...(protocolStepRequest ? {protocolStepRequest} : {}), ...(uses ? {deferInventoryFor:uses} : {}), surfaces: surfaces.map((s) => String(s).trim()), ...(compositionDrafting ? { compositionDrafting } : {}) };
 }
 
 /** Read only the context paths declared for extraction repair; no scientific defaults. */

@@ -338,6 +338,8 @@ export function createInferenceClient(
         }
         throw err;
       } finally {
+        // Early generator return must release the inference slot, even mid-stream.
+        controller.abort();
         if (idleTimer) clearTimeout(idleTimer);
         if (maxTimer) clearTimeout(maxTimer);
       }
