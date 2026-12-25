@@ -1895,7 +1895,7 @@ export type LabwareTemplate = {
     recordId: string
     display_name: string
     topology: { addressing: string; rows?: number; columns?: number; linear_count?: number }
-    capacity: { max_well_volume_uL: number }
+    capacity?: { max_well_volume_uL: number }
     render_hints?: { profile?: string }
   }
   local: boolean | null

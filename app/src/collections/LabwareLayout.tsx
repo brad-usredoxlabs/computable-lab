@@ -20,7 +20,7 @@ function layoutOf({ definition }: Template): Layout {
     label: display_name,
     kind: profile === 'tubeset' ? 'tube rack' : (profile ?? topology.addressing),
     ...topology,
-    capacity: capacity.max_well_volume_uL,
+    ...(capacity ? { capacity: capacity.max_well_volume_uL } : {}),
   }
 }
 const maxVolume = 'capacity.max_well_volume_uL'

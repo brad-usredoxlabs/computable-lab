@@ -296,3 +296,22 @@ it('switches between rack sizes, a reservoir and a flask without carrying stale 
   expect(screen.getByTestId('lab-labware-geometry-max-volume')).toHaveValue('27000')
   for(const key of ['rows','columns'])expect(screen.getByTestId('lab-labware-geometry-'+key)).toHaveValue('')
 })
+
+it('opens custom authoring when an unrelated registry template has no capacity', async () => {
+  const bottle = { id: 'bottle', recordId: 'bottle', display_name: 'Vendor liquid product bottle', topology: { addressing: 'single' } }
+  vi.mocked(apiClient.labwareTemplates).mockResolvedValue({ templates: [
+    { local: false, definition: bottle },
+    { local: true, definition: { ...bottle, id: 'known', recordId: 'known', display_name: 'Known capacity', capacity: { max_well_volume_uL: 250 } } },
+  ] })
+  renderAt('/lab/labware/new?prefillName=Disposable%20hemocytometer')
+  const unknown = await screen.findByRole('button', { name: bottle.display_name })
+  const volume = screen.getByTestId('lab-labware-geometry-max-volume')
+  expect(volume).toHaveValue('')
+  fireEvent.click(screen.getByRole('button', { name: 'Known capacity' }))
+  expect(volume).toHaveValue('250')
+  fireEvent.click(unknown)
+  expect(volume).toHaveValue('')
+  fireEvent.change(volume, { target: { value: '123' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Single container' }))
+  expect(volume).toHaveValue('123')
+})
