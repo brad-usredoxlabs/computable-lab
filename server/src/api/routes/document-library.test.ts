@@ -1,3 +1,4 @@
+import { ReadAccessError } from '../../security/SourceReadService.js'
 import { it, expect, vi } from 'vitest'
 import { syntheticPdf } from '../../benchmark/syntheticManual.js'
 import type { FastifyReply } from 'fastify'
@@ -146,6 +147,34 @@ it('accepts large binary files before extraction, scopes jobs, retries and reuse
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     release()
+    await app.close()
+    await rm(workspaceRoot, { recursive: true, force: true })
+  }
+})
+
+it('rechecks a stale library view once and never returns data from a refused snapshot', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'library-race-'))
+  const app = Fastify()
+  const stale = new ReadAccessError('Source metadata is stale', 503)
+  const view = vi.fn().mockRejectedValueOnce(stale).mockResolvedValueOnce({ entries: new Map(), ids: new Set() })
+  const ctx = {
+    workspaceRoot, sourceReads: { view },
+    localIdentityService: { resolveRequestUser: async () => ({ userId: 'alice' }) },
+  } as unknown as AppContext
+  try {
+    await registerDocumentLibrary(app, ctx, {} as never)
+    const read = () => app.inject({ url: '/documents/library' })
+    expect((await read()).json()).toEqual({ records: [], jobs: [] })
+    expect(view.mock.calls).toEqual([[{ userId: 'alice' }], [{ userId: 'alice' }]])
+    view.mockReset().mockRejectedValue(stale)
+    const unavailable = await read()
+    expect(unavailable.statusCode).toBe(503)
+    expect(unavailable.json()).not.toHaveProperty('records')
+    expect(view).toHaveBeenCalledTimes(2)
+    view.mockReset().mockRejectedValue(new ReadAccessError('Forbidden', 403))
+    expect((await read()).statusCode).toBe(403)
+    expect(view).toHaveBeenCalledTimes(1)
+  } finally {
     await app.close()
     await rm(workspaceRoot, { recursive: true, force: true })
   }

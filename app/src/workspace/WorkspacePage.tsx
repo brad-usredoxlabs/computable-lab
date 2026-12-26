@@ -28,7 +28,12 @@ type Data = {
   intake: { id: string; name: string; recordId: string; state: string; issue?: string; policy: string }[]
   notices: { id: number; job: string; message: string; title?: string; seen: number; created: number }[]
 }
-type Detail = { revision: string; findings: { category: string; text: string; page: number }[] }
+type Detail = {
+  revision: string
+  findings: { category: string; text: string; page: number }[]
+  total?: number
+  nextOffset?: number | null
+}
 const fields = ['protocol', 'formulation', 'material', 'instrument']
 const active = (j: Job) => ['running', 'queued', 'paused'].includes(j.state)
 const sourcePath = (id: string) => '/ingestion/vendor-pdf?document=' + encodeURIComponent(id)
@@ -39,27 +44,91 @@ const send = (path: string, body: unknown) =>
     body: JSON.stringify(body),
   })
 function Findings({ id }: { id: string }) {
-  const [detail, setDetail] = useState<Detail>()
+  // The parent keys this view by job. Only retain offsets for previous
+  // pages so navigating back also rechecks access to the source.
+  const [page, setPage] = useState<{ detail: Detail; history: number[] }>()
+  const [target, setTarget] = useState<number[]>([0])
+  const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [pageError, setPageError] = useState(false)
+  const detail = page?.detail
+  const offset = page?.history.at(-1) ?? 0
   useEffect(() => {
     let live = true
-    void request<Detail>('/workspace/jobs/' + id)
-      .then((v) => {
-        if (live) setDetail(v)
+    const requested = target.at(-1) ?? 0
+    setLoading(true)
+    setPageError(false)
+    void request<Detail>('/workspace/jobs/' + id + (requested ? '?offset=' + requested + '&limit=100' : ''))
+      .then((result) => {
+        if (!live) return
+        setPage({ detail: result, history: target })
+        setLoading(false)
       })
-      .catch(() => {
-        if (live) setFailed(true)
+      .catch((error) => {
+        if (!live) return
+        setLoading(false)
+        if ([401, 403, 404, 409].includes(error?.status)) {
+          setPage(undefined)
+          setFailed(true)
+        } else setPageError(true)
       })
     return () => {
       live = false
     }
-  }, [id])
+  }, [id, target])
   if (failed) return <p role="alert">Findings unavailable. Check access and scan the current source again.</p>
-  if (!detail) return <p>Loading findings…</p>
+  if (!page || !detail)
+    return pageError ? (
+      <p role="alert">
+        Could not load findings. <button onClick={() => setTarget([0])}>Try again</button>
+      </p>
+    ) : (
+      <p>Loading findings…</p>
+    )
+  const start = offset + 1
+  const end = offset + detail.findings.length
+  const nextOffset = detail.nextOffset
+  const paged = offset > 0 || nextOffset != null
   return (
     <div className="ws-evidence">
-      <strong>Provisional · {detail.findings.length} source passages</strong>
+      <strong aria-live="polite">
+        Provisional ·{' '}
+        {detail.total !== undefined && detail.findings.length > 0
+          ? 'showing ' + start + '–' + end + ' of ' + detail.total + ' source passages'
+          : detail.findings.length + ' source passages'}
+      </strong>
       <small>Revision {detail.revision.slice(0, 12)} · Review the source before use.</small>
+      {pageError && (
+        <p role="alert">Could not load that page of findings. Your current page is still shown.</p>
+      )}
+      {loading && <p>Loading findings page…</p>}
+      {paged && (
+        <nav aria-label="Findings pages" className="ws-pager">
+          <button
+            aria-label="Previous findings page"
+            disabled={offset === 0 || loading}
+            onClick={() => setTarget(page.history.slice(0, -1))}
+          >
+            Previous page
+          </button>
+          {pageError && (
+            <button
+              aria-label="Retry findings page"
+              disabled={loading}
+              onClick={() => setTarget([...target])}
+            >
+              Try again
+            </button>
+          )}
+          <button
+            aria-label="Next findings page"
+            disabled={loading || nextOffset == null || nextOffset <= offset}
+            onClick={() => nextOffset != null && setTarget([...page.history, nextOffset])}
+          >
+            Next page
+          </button>
+        </nav>
+      )}
       {detail.findings.map((f, i) => (
         <div key={i}>
           <small>

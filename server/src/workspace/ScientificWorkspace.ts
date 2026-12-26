@@ -1,3 +1,4 @@
+import { DiscoveryResults, type DiscoveryFinding as Finding } from './DocumentOccurrences.js'
 import { WorkingAssociations } from './WorkingAssociations.js'
 import { canInspectPrompts } from '../ai/inferenceDiagnostics.js'
 import type Database from 'better-sqlite3'
@@ -16,8 +17,20 @@ export type Extraction = {
   extract: (source: SourceDocument) => Promise<ProtocolCandidate>
 }
 const categories = ['protocol', 'formulation', 'material', 'instrument']
-type Finding = { category: string; page: number; text: string; status: 'provisional' }
 type Scan = { page: number; offset: number; findings: Finding[]; truncated: boolean }
+const findingKey = (f: Pick<Finding, 'page' | 'category' | 'text'>) =>
+  JSON.stringify([f.page, f.category, f.text])
+// Dedup index per Scan, rebuilt linearly from checkpointed findings on resume.
+// Keeps duplicate checks O(1) per match instead of scanning the findings list per line.
+const dedupeIndex = new WeakMap<Scan, Set<string>>()
+const seenFindings = (scan: Scan) => {
+  let seen = dedupeIndex.get(scan)
+  if (!seen) {
+    seen = new Set(scan.findings.map(findingKey))
+    dedupeIndex.set(scan, seen)
+  }
+  return seen
+}
 const patterns = [
   /\b(protocols?|procedures?|standard operating procedure|SOP|experimental methods)\b/i,
   /\b(formulations?|recipes?|composition|ingredients?|buffer preparation)\b|\b\w+\s*(?:\+|with)\s*\d+(?:\.\d+)?\s*%/i,
@@ -35,12 +48,10 @@ export function scanChunk(doc: SourceDocument, scan: Scan, selected: string[]) {
       const match = patterns[index]!.exec(line)
       if (!match) continue
       const quote = line.slice(Math.max(0, match.index - 60), match.index + 180).trim()
-      if (scan.findings.some((f) => f.text === quote && f.category === category && f.page === page.pageNumber))
-        continue
-      if (scan.findings.length >= 100) {
-        scan.truncated = true
-        break
-      }
+      const key = findingKey({ page: page.pageNumber, category, text: quote })
+      const seen = seenFindings(scan)
+      if (seen.has(key)) continue
+      seen.add(key)
       scan.findings.push({ category, page: page.pageNumber, text: quote, status: 'provisional' })
     }
   }
@@ -52,6 +63,7 @@ export function scanChunk(doc: SourceDocument, scan: Scan, selected: string[]) {
 export class ScientificWorkspace {
   readonly associations: WorkingAssociations
   readonly jobs: Jobs
+  private readonly results: DiscoveryResults
   constructor(
     private db: Database.Database,
     private ctx: AppContext,
@@ -67,24 +79,34 @@ export class ScientificWorkspace {
           run: async (job, signal, save) => {
             const doc = await this.document(job)
             const { selected, manual } = JSON.parse(job.input)
-            const scan: Scan = {
-              page: 0,
-              offset: 0,
-              findings: [],
-              truncated: false,
-              ...JSON.parse(job.checkpoint),
+            // Old checkpoints could already be missing matches. Replay those
+            // once from the immutable source, then resume with a bounded cursor.
+            const previous = JSON.parse(job.checkpoint)
+            const scan: Scan = { page: 0, offset: 0, findings: [], truncated: false }
+            if (previous.format === 2) {
+              scan.page = previous.page
+              scan.offset = previous.offset
             }
+            let total = this.results.append(job.id, [])
+            let hasProtocol = previous.format === 2 && previous.hasProtocol === true
+            const checkpoint = db.transaction(() => {
+              total = this.results.append(job.id, scan.findings)
+              hasProtocol ||= scan.findings.some((f) => f.category === 'protocol')
+              save(
+                Math.min(99, Math.floor((100 * scan.page) / doc.pages.length)),
+                'Scanning page ' + Math.min(scan.page + 1, doc.pages.length) + ' of ' + doc.pages.length,
+                { format: 2, page: scan.page, offset: scan.offset, hasProtocol },
+              )
+            })
             const size = doc.pages.reduce((n, p) => n + p.text.length, 0)
             if (!size) throw new JobIssue('No readable text. Check document extraction.')
             while (scan.page < doc.pages.length) {
               signal.throwIfAborted()
               scanChunk(doc, scan, selected)
               if (scan.page % 10 === 0 || scan.offset > 0 || scan.page === doc.pages.length) {
-                save(
-                  Math.min(99, Math.floor((100 * scan.page) / doc.pages.length)),
-                  'Scanning page ' + Math.min(scan.page + 1, doc.pages.length) + ' of ' + doc.pages.length,
-                  scan,
-                )
+                checkpoint()
+                scan.findings = []
+                dedupeIndex.delete(scan)
                 await new Promise<void>((done) => setImmediate(done))
               }
             }
@@ -92,20 +114,18 @@ export class ScientificWorkspace {
             if (selected.some((s: string) => s === 'protocol' || s === 'formulation'))
               this.associations.index(job.actor, job.source, job.revision, doc.pages)
             const protocol =
-              selected.includes('protocol') &&
-              (manual || scan.findings.some((f) => f.category === 'protocol') || patterns[0]!.test(doc.title))
+              selected.includes('protocol') && (manual || hasProtocol || patterns[0]!.test(doc.title))
             const small = size <= (manual ? 60000 : 16000) && doc.pages.length <= (manual ? 50 : 12)
             const next = protocol && small && this.extractor ? this.extractionJob(job, manual) : undefined
             const summary =
-              scan.findings.length +
-              (scan.truncated ? '+' : '') +
+              total +
               ' provisional matches' +
               (protocol && !small
                 ? ' · Large source, discovery only'
                 : protocol && !this.extractor
                   ? ' · AI unavailable'
                   : '')
-            return { result: scan.findings, summary, ...(next ? { next } : {}) }
+            return { result: { format: 2, total }, summary, ...(next ? { next } : {}) }
           },
         },
         protocol: {
@@ -133,6 +153,7 @@ export class ScientificWorkspace {
       },
       idleMs,
     )
+    this.results = new DiscoveryResults(db)
   }
   private async document(job: Job): Promise<SourceDocument> {
     const record = await this.ctx.store.get(job.source)
@@ -186,7 +207,7 @@ export class ScientificWorkspace {
       kind: 'discovery',
       priority: manual ? 1 : 2,
       key: JSON.stringify([
-        'discovery-v1',
+        'discovery-v2',
         source,
         revision,
         fields,
@@ -367,28 +388,53 @@ export class ScientificWorkspace {
         }
       },
     )
-    app.get<{ Params: { id: string } }>('/workspace/jobs/:id', async (req, res) => {
-      res.header('Cache-Control', 'no-store')
-      const actor = await user(req)
-      const job = this.db
-        .prepare("SELECT * FROM work WHERE actor=? AND id=? AND state='completed'")
-        .get(actor, req.params.id) as Job | undefined
-      if (!job) throw conflict('Job unavailable')
-      await this.document(job)
-      const result = JSON.parse(job.result!)
-      return {
-        status: 'provisional',
-        revision: job.revision,
-        findings:
-          job.kind === 'discovery'
-            ? result
-            : result.steps.map((s: ProtocolCandidate['steps'][number]) => ({
-                category: 'protocol',
-                text: s.sourceText,
-                page: s.provenance.pageStart,
-              })),
-      }
-    })
+    app.get<{ Params: { id: string }; Querystring: { offset?: string; limit?: string } }>(
+      '/workspace/jobs/:id',
+      async (req, res) => {
+        res.header('Cache-Control', 'no-store')
+        const actor = await user(req)
+        const job = this.db
+          .prepare("SELECT * FROM work WHERE actor=? AND id=? AND state='completed'")
+          .get(actor, req.params.id) as Job | undefined
+        if (!job) throw conflict('Job unavailable')
+        await this.document(job)
+        const result = JSON.parse(job.result!)
+        if (job.kind !== 'discovery')
+          return {
+            status: 'provisional',
+            revision: job.revision,
+            findings: result.steps.map((s: ProtocolCandidate['steps'][number]) => ({
+              category: 'protocol',
+              text: s.sourceText,
+              page: s.provenance.pageStart,
+            })),
+          }
+        // Legacy discovery results are stored as a plain findings array; paginate it.
+        const total = Array.isArray(result) ? result.length : result.total
+        const { offset, limit } = req.query
+        const parsedOffset = offset === undefined ? 0 : Number(offset)
+        const parsedLimit = limit === undefined ? 100 : Number(limit)
+        if (
+          (offset !== undefined && (typeof offset !== 'string' || !/^[0-9]+$/.test(offset))) ||
+          (limit !== undefined && (typeof limit !== 'string' || !/^[0-9]+$/.test(limit))) ||
+          !Number.isSafeInteger(parsedOffset) ||
+          parsedOffset < 0 ||
+          !Number.isSafeInteger(parsedLimit) ||
+          parsedLimit < 1 ||
+          parsedLimit > 100
+        )
+          throw conflict('Invalid pagination. Use offset >= 0 and limit between 1 and 100.')
+        return {
+          status: 'provisional',
+          revision: job.revision,
+          total,
+          findings: Array.isArray(result)
+            ? result.slice(parsedOffset, parsedOffset + parsedLimit)
+            : this.results.list(job.id, parsedOffset, parsedLimit),
+          nextOffset: parsedOffset + parsedLimit < total ? parsedOffset + parsedLimit : null,
+        }
+      },
+    )
     app.post<{ Params: { id: string }; Body: { command: string } }>('/workspace/jobs/:id', async (req) => {
       this.jobs.control(await user(req), req.params.id, req.body?.command)
       return { ok: true }
