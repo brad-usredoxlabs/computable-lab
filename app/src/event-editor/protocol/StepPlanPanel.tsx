@@ -1,3 +1,4 @@
+import { FormulaPanel } from '../../knowledge/FormulaPanel'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useOptionalEventEditor } from '../EventEditorContext'
@@ -72,6 +73,7 @@ function StepLinks({
     id
   return (
     <div className="step-plan">
+      <FormulaPanel planning run={state.runId!} step={{ protocolId: protocol.recordId, revisionId: protocol.revisionRef!.id, stepId: step.stepId }} />
       {step.procedure && (
         <details>
           <summary>

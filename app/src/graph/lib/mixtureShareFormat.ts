@@ -1,3 +1,4 @@
+import {displayResult} from '../../../../server/src/compiler/derive/quantityPolicy'
 /**
  * SCIENCE-CHAIN-1 unit 2 — mixture-share formatting.
  *
@@ -220,13 +221,7 @@ export function formatLadderedConcentration(
 
   // Format with significant digits
   const digits = convention.significantDigits
-  const formatted = displayedValue.toPrecision(digits)
-
-  // Strip trailing zeros and trailing dot
-  let result = formatted
-  if (result.includes('.')) {
-    result = result.replace(/\.?0+$/, '')
-  }
+  const result = displayResult(displayedValue, digits)
 
   // Safety: never emit exponential notation
   if (/e[+-]/i.test(result)) {

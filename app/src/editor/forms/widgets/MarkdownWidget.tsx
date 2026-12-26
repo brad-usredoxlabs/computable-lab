@@ -1,3 +1,4 @@
+import { ScientificMarkdown } from '../../../shared/ai/ScientificMarkdown'
 import type { WidgetProps } from './types'
 
 export function MarkdownWidget({ field, value, onChange, readOnly, disabled, errors, compact }: WidgetProps) {
@@ -5,9 +6,9 @@ export function MarkdownWidget({ field, value, onChange, readOnly, disabled, err
 
   if (readOnly) {
     return (
-      <p className={`text-gray-900 whitespace-pre-wrap ${compact ? 'text-xs' : 'text-sm'} leading-snug`}>
-        {strVal || <span className="text-gray-300 italic">—</span>}
-      </p>
+      <div className={`text-gray-900 ${compact ? 'text-xs' : 'text-sm'} leading-snug`}>
+        {strVal ? <ScientificMarkdown text={strVal}/> : <span className="text-gray-300 italic">—</span>}
+      </div>
     )
   }
 

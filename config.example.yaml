@@ -202,7 +202,11 @@ repositories:
 #         # leave the output limit unspecified. No hidden 4096-token default.
 #         # Set maxTokens only for an explicit operator output limit.
 #         # maxTokens: 65536
-#         # Live-only display for local Qwen project chat. Off by default.
+#         # Connection-only model responses and validation. Off by default.
+#         # liveModelOutput: true
+#         # If the endpoint rejects json_object, request text and validate JSON locally.
+#         # supportsJsonObject: false
+#         # Legacy local Qwen monitor:
 #         # liveQwenOutput: true
 #         # For local prompt inspection also set the server environment
 #         # CL_PROMPT_INSPECTORS to comma-separated authorized actor IDs.

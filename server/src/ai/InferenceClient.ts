@@ -1,3 +1,4 @@
+import { jsonTextRequest } from './jsonTextRequest.js';
 import { taskInferenceSignal } from './taskInference.js';
 import { captureRequest, captureUsage } from './promptInspection.js';
 /**
@@ -101,7 +102,9 @@ export function createInferenceClient(
   // on BOTH sides stays absent — never an explicit `temperature: undefined`
   // (exactOptionalPropertyTypes is on for the backend).
   function normalizeRequest(req: CompletionRequest, downgradeInfo?: Record<string, unknown>): Record<string, unknown> {
-    const { max_tokens, chat_template_kwargs, enableThinking: requestEnableThinking, ...rest } = req;
+    const wire = config.supportsJsonObject === false && req.response_format?.type === 'json_object'
+      ? jsonTextRequest(req) : req;
+    const { max_tokens, chat_template_kwargs, enableThinking: requestEnableThinking, ...rest } = wire;
     const effectiveEnableThinking = requestEnableThinking ?? enableThinking;
     const effectiveTemperature = rest.temperature ?? temperature;
     if (isOpenRouter) {

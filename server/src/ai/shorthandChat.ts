@@ -56,6 +56,7 @@ import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vo
 import type { LabStateSnapshot } from '../compiler/state/LabState.js';
 import { canonicalLabelKey, localMaterialIdForLabel } from '../materials/termId.js';
 import { MATERIAL_SCHEMA_ID } from '../materials/MaterialGrounding.js';
+import {calculationUnit} from '../compiler/derive/quantityLexicon.js';
 import { loadNounShape, isMintableLabel } from '../compiler/resolution/nounShape.js';
 import { loadCanonicalLabelPolicy } from '../compiler/resolution/canonicalLabelPolicy.js';
 import {
@@ -74,8 +75,6 @@ import { expandWellTokens } from './wellRange.js';
 import { legacyClarificationFromRequests } from './clarifications.js';
 import {
   clarificationAskCount,
-  clarificationLoopEscalation,
-  clarificationLoopRequestIds,
 } from './clarificationLoopAsk.js';
 
 /** The inner key of the model's mint structured token.
@@ -1688,7 +1687,8 @@ export function foldAnswersIntoShorthand(
         // No declaration for the arg ⇒ null (unchanged behaviour — the string/
         // array arms already returned null for a numeric/absent slot). No ref,
         // wrong ref kind, or unit mismatch ⇒ null (never guess).
-        if (!declared || refValue === null || ref?.kind !== 'quantity' || ref.unit !== declared.unit) {
+        const unit = declared?.unit ?? calculationUnit(loc.argument);
+        if (!unit || refValue === null || ref?.kind !== 'quantity' || ref.unit !== unit) {
           return null;
         }
         action[loc.argument] = refValue;
@@ -2185,18 +2185,7 @@ export function shorthandResultFromCompile(
   options?: {
     review?: AgentResult['requirementsReview'];
     onDeck?: boolean;
-    /**
-     * L2-FREEFORM-1 H4 (OQ4 ruling): the conversation's prior per-requestId
-     * ask ledger (from the PREVIOUS done result's `loopAskCounts` — the
-     * fold-free re-extraction seam) or the held intent's ledger (the fold
-     * seam). The needs-clarification branch advances it by THIS turn's asks
-     * (clarificationAskCount) and, when a requestId reaches its SECOND
-     * occurrence, flips the result into the honest escalation (error names
-     * the unresolvable noun — composed from requestId-scoped data, never a
-     * vocabulary literal — while the card channel STAYS: the refusal never
-     * removes the question). Absent ⇒ first ask ⇒ today's byte-identical
-     * cards-only shape.
-     */
+    /** Historical counts are diagnostics only. */
     priorLoopAskCounts?: Record<string, number>;
     /**
      * D3 (CARD1-D3 ruling l2t1430 §3 read path (i)): the precomputed
@@ -2241,42 +2230,12 @@ export function shorthandResultFromCompile(
       requests[0].prompt = 'Event preview incomplete. '+requests[0].prompt;
     }
     const legacy = legacyClarificationFromRequests(requests);
-    // L2-FREEFORM-1 H4 (OQ4 ruling): the requestId-identity loop detector.
-    // THIS turn's asks advance the ledger unconditionally (count = prior +
-    // this turn's content-keyed ids — stable across compiles,
-    // paraphrase-invariant); a count reaching 2 flips `looped` (N=1) — the
-    // honest escalation, with the QUESTION intact (B7: the card channel
-    // stays beside the error; the pick still works). Absent prior ⇒ first
-    // ask ⇒ the cards-only shape, with the count riding so the NEXT turn
-    // (fold re-hold or fold-free re-extraction) can see it.
+    // Unanswered fields can span several user turns while other decisions change.
     const prior = options?.priorLoopAskCounts;
     const counts =
       requests.length > 0
         ? clarificationAskCount(prior, requests.map((r) => r.id))
         : {};
-    const loopedIds = clarificationLoopRequestIds(counts);
-    const loopedRequests = requests.filter((r) => loopedIds.includes(r.id));
-    if (loopedRequests.length > 0) {
-      const nounShape = loadNounShape();
-      const loopedFacts = loopedRequests.map((r) => {
-        const fact = r.unresolvedFact;
-        return {
-          label: extractHumanLabel(fact?.label ?? r.query ?? '') ?? r.query ?? fact?.label ?? '',
-          ...(typeof fact?.reason === 'string' && fact.reason.trim() !== '' ? { reason: fact.reason } : {}),
-          ...(fact && nounShape ? { mintRefused: !isMintableLabel(extractHumanLabel(fact.label) ?? fact.label, nounShape) } : {}),
-        };
-      });
-      return {
-        success: true,
-        events: [],
-        error: clarificationLoopEscalation(loopedFacts),
-        ...(review ? {requirementsReview:review} : {}),
-        ...(requests.length > 0 ? { clarificationRequests: requests } : {}),
-        ...(legacy ? { clarification: legacy } : {}),
-        ...(Object.keys(counts).length > 0 ? { loopAskCounts: counts } : {}),
-        shorthand: shorthandYaml,
-      };
-    }
     return {
       success: true,
       ...(review ? {requirementsReview:review} : {}),

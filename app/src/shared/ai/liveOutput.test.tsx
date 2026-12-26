@@ -48,3 +48,18 @@ it('offers a selectable snapshot if clipboard access fails', async () => {
   act(() => clearLiveOutput())
   expect(screen.queryByRole('textbox')).toBeNull()
 })
+
+it('opens automatically and respects manual collapse while new fragments arrive', async () => {
+  appendLiveOutput('turn', 'Start')
+  const view = render(<LiveModelOutput id="turn" streaming />)
+  const summary = screen.getByText(/Model output · live/)
+  expect(screen.getByText('Start')).toBeVisible()
+  summary.click()
+  act(() => {
+    appendLiveOutput('turn', ' and end')
+  })
+  expect(await screen.findByText('Start and end')).not.toBeVisible()
+  view.rerender(<LiveModelOutput id="turn" />)
+  summary.click()
+  expect(screen.getByText('Start and end')).toBeVisible()
+})

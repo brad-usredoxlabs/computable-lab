@@ -132,50 +132,24 @@ describe('M2: identity key derives from label, never from reason', () => {
 });
 
 // ====================================================================
-// M3 — mintRefused in looped escalation must use extracted label
-// ====================================================================
-describe('M3: looped escalation mintRefused uses extracted label', () => {
-  it('mintable blob label reports mintRefused:false in looped escalation', () => {
-    const blob = '{mint:{label:clofibrate,domain:chemical}}';
-    const fact = blobFact(blob, 'unknown-noun');
+// Repeated fields are recoverable, including a non-mintable name.
+it.each(['clofibrate','FBS with HepG2'])('keeps the extracted name %s available after a partial reply',label=>{
+  const fact=blobFact(`{mint:{label:${label},domain:chemical}}`);
+  const id=factRequestId(fact);
+  const result=shorthandResultFromCompile(makeCompileResult([fact]),'draft','',undefined,{priorLoopAskCounts:{[id]:2}});
+  expect(result.error).toBeUndefined();
+  expect(result.clarificationRequests?.[0]).toMatchObject({id,query:canonicalLabelKey(label)});
+  expect(result.loopAskCounts?.[id]).toBe(3);
+});
 
-    const compiled = makeCompileResult([fact]);
-    const requestId = factRequestId(fact);
-
-    const result = shorthandResultFromCompile(compiled, 'shorthand: test', '', undefined, {
-      priorLoopAskCounts: { [requestId]: 2 },
-    });
-
-    // With priorLoopAskCounts of 2, this enters looped escalation
-    expect(result.success).toBe(true);
-    expect(result.error).toBeDefined();
-    // The error should NOT include the mintRefused clause because "clofibrate" is mintable
-    expect(result.error).not.toContain('mint affordance is closed');
-    // The label in the error should be the extracted label "clofibrate"
-    expect(result.error).toContain('clofibrate');
-  });
-
-  it('non-mintable blob label reports mintRefused:true — refusal clause present', () => {
-    // "FBS with HepG2" is non-mintable per config/drafting/shorthand-drafting.yaml:52
-    // pattern 2: \\b[\\p{L}]{2,}\\s+(?:with|containing|including)\\s+[\\p{L}]{2,}
-    // (connective "with" flanked by multi-letter words)
-    const blob = '{mint:{label:FBS with HepG2,domain:chemical}}';
-    const fact = blobFact(blob, 'unknown-noun');
-
-    const compiled = makeCompileResult([fact]);
-    const requestId = factRequestId(fact);
-
-    const result = shorthandResultFromCompile(compiled, 'shorthand: test', '', undefined, {
-      priorLoopAskCounts: { [requestId]: 2 },
-    });
-
-    // With priorLoopAskCounts of 2, this enters looped escalation
-    expect(result.success).toBe(true);
-    expect(result.error).toBeDefined();
-    // The extracted label "FBS with HepG2" is non-mintable — the error MUST contain
-    // the refusal clause (this is the positive pin for M3)
-    expect(result.error).toContain('mint affordance is closed');
-    // The label in the error should be the extracted label "FBS with HepG2"
-    expect(result.error).toContain('FBS with HepG2');
-  });
+it('keeps a revised draft when a different field is still pending',()=>{
+  const amount={label:'volumeUl',reason:'missing-required-argument',
+    actionLocation:{actionIndex:0,action:'add_material',argument:'volumeUl'}};
+  const initial=shorthandResultFromCompile(makeCompileResult([blobFact('A'),amount]),'original','');
+  const result=shorthandResultFromCompile(makeCompileResult([amount]),'revised','',undefined,
+    {priorLoopAskCounts:initial.loopAskCounts!});
+  expect(result.error).toBeUndefined();
+  expect(result.shorthand).toBe('revised');
+  expect(result.events).toEqual([]);
+  expect(result.clarificationRequests?.map(q=>q.id)).toEqual([factRequestId(amount)]);
 });

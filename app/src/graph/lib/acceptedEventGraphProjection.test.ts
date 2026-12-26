@@ -108,3 +108,13 @@ it('reports component shares and earlier liquid once each in the chat snapshot',
   expect(well?.totalVolume_uL).toBe(200)
   expect(well?.materials.map(m=>m.volume_uL).sort((a,b)=>Number(a)-Number(b))).toEqual([25,75,100])
 })
+
+import projectionFixture from '../../../../server/src/contracts/fixtures/quantity-projection.json'
+it('agrees with calculation source discovery on the shared accepted history', () => {
+  const plate = {...createLabware('plate_96', 'Plate'), labwareId:'plate'}
+  const projection=buildAcceptedEventGraphProjection({
+    labwares:new Map([[plate.labwareId,plate]]), events:projectionFixture.events as PlateEvent[],
+    vocabPackId:'general',availableVerbs:['add_material'],
+  })
+  expect(projection.wellStateSnapshot?.[0]).toMatchObject(projectionFixture.expected)
+})

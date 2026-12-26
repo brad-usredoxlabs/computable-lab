@@ -1,3 +1,4 @@
+import {calculationUnit} from '../compiler/derive/quantityLexicon.js'
 import { sourceRecipe, matchSourceRecipe, microliters, type SavedSource } from '../ingestion/SourceRecipe.js'
 import { materialKey } from '../ingestion/ProtocolDocument.js'
 import { stringify } from 'yaml'
@@ -126,16 +127,26 @@ function protocolPassages(protocol: unknown, candidate: unknown, source: string)
     const volumes = rows(intent.constraints).filter(c => c.class === 'volume')
     const bound = object(volumes[0]?.bound)
     const unit = typeof bound.unit === 'string' && volumeUnitDefinition(bound.unit)
-    const material = roles[0]?.description
+    // A step can reference both the material added and the material already present.
+    // Narrow the recipe lookup only when one action explicitly names a role in the pinned text.
+    const actions = rows(row.actions)
+    const named = actions.length === 1 && !rows(row.branches).length ? actions[0]?.material : undefined
+    const key = typeof named === 'string' ? materialKey(named) : ''
+    const selected = roles.length <= 1 ? roles : roles.filter(role =>
+      key && typeof role.description === 'string' && materialKey(role.description) === key &&
+      typeof actions[0]?.sourceText === 'string' && quote.includes(actions[0].sourceText) &&
+      (' ' + materialKey(actions[0].sourceText).replace(/[.,;:]$/,'') + ' ').includes(' ' + key + ' '))
+    const role = selected.length === 1 ? selected[0] : undefined
+    const material = role?.description
     const stated = typeof material === 'string' && material.trim() ? extractQuantity(materialKey(quote),materialKey(material)) : null
     const volumeUl = step.realizationMode !== 'documentation-only' && !step.subGraphRef &&
       rows(row.actions).length === 1 && !rows(row.branches).length && roles.length === 1 &&
       volumes.length === 1 && volumes[0]?.bindingKind === 'vendor_default' && bound.dimension === 'volume' &&
       unit && typeof bound.value === 'number' && bound.value > 0 && stated?.kind === 'volume' &&
       stated.value === bound.value && stated.unit === unit.unit ? bound.value * unit.scale : undefined
-    const recipe = roles.length === 1 && typeof material === 'string' && material.trim()
+    const recipe = typeof material === 'string' && material.trim()
       ? sourceRecipe(candidate,source,material) : undefined
-    return [{stepId, ordinal, kind, quote, material, recipe, savedSource:undefined as SavedSource|undefined, roleId: roles[0]?.roleId, volumeUl}]
+    return [{stepId, ordinal, kind, quote, material, recipe, savedSource:undefined as SavedSource|undefined, roleId: role?.roleId, volumeUl}]
   })
 }
 
@@ -207,10 +218,11 @@ export function hasVerifiedProtocol(context: Context) {
 
 // A run-scoped conversation can travel to a page without a mounted editor.
 // Recover only the authorized turn's single revision pin. Never select by title or route.
+type ProtocolContext = Pick<Context, 'runId' | 'attachedProtocol' | 'activeDeckScope' | typeof evidence>
 export async function loadProtocolEquipment(
   ctx: AppContext,
   actor: string,
-  context: Context,
+  context: ProtocolContext,
   sources: ChatTurn['sources'] = [],
 ) {
   const { runId, attachedProtocol: attached } = context
@@ -267,6 +279,7 @@ export async function loadProtocolEquipment(
     protocolId: view.protocolId,
     revision: view.revisionRef.id,
     roles: {
+      material: roleSummaries(object(payload.roles).materialRoles),
       labware: roleSummaries(object(payload.roles).labwareRoles),
       instrument: roleSummaries(object(payload.roles).instrumentRoles),
     },
@@ -464,4 +477,45 @@ export function protocolRequirements(context: Context, prompt: string, pattern?:
     // Unsupported source vocabulary or shape: use the ordinary interpretation path.
     return
   }
+}
+
+// A reviewed calculation belongs to the requested, verified instruction. The
+// browser's focused step may still refer to the previous instruction.
+export function offerStepCalculations(context: Context, prompt: string, result: AgentResult) {
+  const run = context.runId
+  const protocol = context.attachedProtocol
+  if (!run || !protocol?.revisionRef?.id || !result.clarificationRequests?.length ||
+      (object(context).editorMode ?? object(context).mode) !== 'plan') return
+  const passage = requestedPassage(context, prompt, loadShorthandDraftingPolicy()?.protocolStepRequest)
+  if (!passage) return
+  const step = { protocolId: protocol.recordId, revisionId: protocol.revisionRef.id, stepId: passage.stepId }
+  for (const request of result.clarificationRequests) {
+    const location = request.unresolvedFact?.actionLocation
+    if (!location?.action || !location.argument || typeof location.actionIndex !== 'number' ||
+        request.unresolvedFact?.reason !== 'missing-required-argument') continue
+    const unit = calculationUnit(location.argument)
+    if (!request.clarifyControl && unit && defaultScientistIntentVocabulary().argContracts(location.action)
+        .some(field=>field.kind==='quantity' && field.name===location.argument)) {
+      request.clarifyControl = {kind:'quantity',label:location.argument,unit,question:request.prompt,source:'Declared quantity unit'}
+    }
+    const control=request.clarifyControl
+    if (control?.kind !== 'quantity') continue
+    const target = [location.action, location.actionIndex + 1, location.argument].join(' · ')
+    control.calculation = { run, step, target }
+    request.prompt = 'Plan the ' + control.label + ' in ' + control.unit +
+      '. You can keep measurement inputs pending until execution.'
+    if (result.clarification?.id === request.id) result.clarification.prompt = request.prompt
+  }
+  return passage
+}
+
+// Resolve the exact source again for a button click, including restored chat cards.
+export async function pinnedFormulaSource(ctx: AppContext, actor: string, runId: string,
+  step: {protocolId: string; revisionId: string; stepId: string}) {
+  const context: ProtocolContext = {
+    runId,
+    attachedProtocol: {recordId: step.protocolId, revisionRef: {id: step.revisionId}, steps: []},
+  }
+  await loadProtocolEquipment(ctx, actor, context)
+  return context[evidence]?.passages?.find(p => p.stepId === step.stepId)?.quote
 }

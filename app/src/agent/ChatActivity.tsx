@@ -5,6 +5,11 @@ export function ChatActivity({ events }: { events?: AiStreamEvent[] }) {
   const statuses: string[] = []
   let phase = ''
   for (const event of events ?? []) {
+    if (event.type === 'pipeline_diagnostics') {
+      for (const d of event.diagnostics) statuses.push(`${d.pass_id}.${d.code} (${d.severity}) — ${d.message}`)
+      phase = ''
+      continue
+    }
     if (event.type !== 'status') continue
     const message = event.message
     const next = message.replace(/… \d+s$/, '…')
@@ -15,7 +20,7 @@ export function ChatActivity({ events }: { events?: AiStreamEvent[] }) {
     else statuses.push(message)
     phase = next
   }
-  if (statuses.length < 2) return null
+  if (statuses.length < 2 && !events?.some(event => event.type === 'pipeline_diagnostics')) return null
   return <details className="chat-log__activity"><summary>Activity details</summary>
     <ol>{statuses.map((message,index) => <li key={index}>{message}</li>)}</ol>
   </details>

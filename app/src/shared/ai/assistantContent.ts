@@ -13,7 +13,7 @@ export function buildAssistantContent(events: AiStreamEvent[]): string {
         modelText += ev.delta
         break
       case 'status':
-        status = ev.message
+        status = 'Preparing response…'
         break
       case 'thinking':
         break
@@ -51,7 +51,7 @@ export function buildAssistantContent(events: AiStreamEvent[]): string {
         parts.push(`Error: ${ev.message}`)
         break
       case 'pipeline_diagnostics':
-        // Diagnostics are rendered as a separate system message, not appended here.
+        // Diagnostics remain available in Activity details.
         break
     }
   }

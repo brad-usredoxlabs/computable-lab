@@ -436,16 +436,7 @@ export interface EditorContext {
   journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };
   /** Current labware definitions. */
   labwares: LabwareSummary[];
-  /**
-   * L2-FREEFORM-1 H4 (OQ4 ruling): the conversation's per-requestId ask
-   * ledger from the PREVIOUS done result (result.loopAskCounts) — the
-   * fold-free re-extraction seam. A non-1:1 clarification answer drop
-   * consumes the held intent and re-extracts (zero model calls); without
-   * this wire channel the occurrence count would reset there and a
-   * paraphrase loop could never flip. Absent on every context that carries
-   * no prior ledger (exactOptionalPropertyTypes: key ABSENT, never
-   * undefined).
-   */
+  /** Diagnostic counts from the prior delivery. They never block discussion. */
   loopAskCounts?: Record<string, number>;
   /** Current event summary — string from frontend, or structured object. */
   eventSummary: string | {
@@ -736,7 +727,7 @@ export interface AgentClarificationRequest {
    * key is ABSENT via a conditional spread, never `undefined` — bait 5).
    */
   clarifyControl?:
-    | { kind: 'quantity'; label: string; value: number; unit: string; source: string; question: string }
+    | { kind: 'quantity'; label: string; value?: number; unit: string; source: string; question: string; calculation?: { run: string; step: { protocolId: string; revisionId: string; stepId: string }; target: string; proposal?: import('../knowledge/FormulaProposal.js').FormulaProposal } }
     | { kind: 'wells'; question: string };
   /**
    * L2-P1-CREATE-DOOR-1 (unit absdoor): a DECLARED ABSENCE — set (via

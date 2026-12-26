@@ -1,7 +1,5 @@
-import { canInspectPrompts, withInferenceDiagnostics } from '../../ai/inferenceDiagnostics.js';
-import { createConnection, type Socket } from 'node:net';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { withInferenceDiagnostics } from '../../ai/inferenceDiagnostics.js';
+import { liveModelSink } from './liveModelSink.js';
 /**
  * REST handlers for the AI agent endpoints.
  */
@@ -261,37 +259,6 @@ export async function shorthandCancel(
   const clearedHold = clearHeldShorthandIntent(key);
   const clearedBindings = clearAcceptedShorthandBindings(key);
   return { cleared: clearedHold || clearedBindings };
-}
-
-// Only clients that discard these frames before recording the conversation
-// advertise support. Bypass durable task events for this connection-only feed.
-function liveModelSink(request: FastifyRequest, reply: FastifyReply, actor: string) {
-  if (request.headers['x-cl-live-model'] !== '1') return {};
-  const runtime = process.env.XDG_RUNTIME_DIR || '/run/user/' + process.getuid?.();
-  const path = join(runtime, 'cl-qwen-output-' + actor + '.sock');
-  let monitor: Socket | undefined;
-  let checked = false;
-  const inspect = request.headers['x-cl-prompt-inspection'] === '1' &&
-    canInspectPrompts(actor)
-  return {
-    ...(inspect ? {onPromptInspection(frame: import('../../ai/promptInspection.js').PromptFrame) {
-      if (!reply.raw.destroyed && !reply.raw.writableEnded)
-        reply.raw.write('data: '+JSON.stringify({type:'prompt_inspection',frame})+'\n\n')
-    }} : {}),
-    onLocalModelOutput(text: string) {
-    if (!checked && !reply.raw.destroyed && !reply.raw.writableEnded) {
-      checked = true;
-      if (/^[\w-]+$/.test(actor) && existsSync(path)) {
-        monitor = createConnection(path);
-        monitor.on('error', () => monitor?.destroy());
-        reply.raw.once('close', () => monitor?.end());
-      }
-    }
-    if (monitor && !monitor.destroyed && !monitor.writableEnded) monitor.write(text);
-    if (!reply.raw.destroyed && !reply.raw.writableEnded) {
-      reply.raw.write(`data: ${JSON.stringify({ type: 'thinking', text })}\n\n`);
-    }
-  } };
 }
 
 /**

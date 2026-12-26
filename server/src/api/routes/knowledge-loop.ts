@@ -1,3 +1,8 @@
+import { liveModelSink } from '../handlers/liveModelSink.js';
+import { withInferenceDiagnostics } from '../../ai/inferenceDiagnostics.js';
+import { formulaBrief, proposeFormula } from '../../knowledge/FormulaProposal.js';
+import {FormulaRecords} from '../../knowledge/FormulaRecords.js';
+import {calculateRequest,publishRequest,definition,validateFormula,quantity} from '../../knowledge/Formula.js';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AppContext } from '../../server.js';
@@ -43,6 +48,60 @@ export function registerKnowledgeLoop(app: FastifyInstance, ctx: AppContext) {
       routes.get<{ Params: { id: string } }>('/mechanisms/:id', (req) =>
         runKnowledgeView(ctx, actor(req), undefined, req.params.id),
       );
+      routes.get<{ Params: { run: string } }>('/formulas/:run', (req) => {
+        const { unit } = z.object({unit: z.string().max(40).optional()}).parse(req.query);
+        return new FormulaRecords(ctx,actor(req)).list(req.params.run,unit);
+      });
+      routes.get<{Params:{run:string}}>('/formulas/:run/capabilities',async req=>{
+        const {discoverFormulaCapabilities}=await import('../../knowledge/FormulaCatalog.js');
+        return discoverFormulaCapabilities(ctx,actor(req),req.params.run,'');
+      });
+      routes.post('/formulas/validate', req=>{
+        const {formula,unit}=z.object({formula:definition,unit:formulaBrief.shape.unit}).strict().parse(req.body);
+        validateFormula(formula);
+        if(unit)quantity({value:1,unit:formula.output.unit},unit);
+        return {valid:true,output:formula.output};
+      });
+      routes.post('/formulas/bindings', req => new FormulaRecords(ctx,actor(req)).bindings(
+        calculateRequest.pick({run:true,formula:true,step:true}).parse(req.body)));
+      routes.post('/formulas/draft', async (req, reply) => {
+        const input = z.union([formulaBrief.extend({run:calculateRequest.shape.run.optional()}), calculateRequest.pick({run:true,target:true,step:true})
+          .required({step:true}).partial({target:true}).extend({unit:formulaBrief.shape.unit})]).parse(req.body);
+        const ai = ctx.formulaModel?.();
+        if (!ai) return reply.code(503).send({error:'Formula drafting is unavailable.'});
+        const draft = async (brief: Parameters<typeof proposeFormula>[1]) => {
+          if (req.headers.accept !== 'text/event-stream' || req.headers['x-cl-live-model'] !== '1')
+            return proposeFormula(ai, brief);
+          reply.hijack();
+          for (const [key, value] of Object.entries(reply.getHeaders())) {
+            if (value !== undefined) reply.raw.setHeader(key, value);
+          }
+          reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream',
+            'Cache-Control': 'private, no-store', 'X-Accel-Buffering': 'no' });
+          const controller = new AbortController();
+          reply.raw.once('close', () => controller.abort());
+          try {
+            const result = await withInferenceDiagnostics(liveModelSink(req, reply, actor(req)), 'Formula editor',
+              () => proposeFormula(ai, brief, controller.signal));
+            reply.raw.end('data: ' + JSON.stringify({type:'done', result}) + '\n\n');
+          } catch {
+            if (!reply.raw.destroyed) reply.raw.end('data: {"type":"error","message":"Formula drafting failed."}\n\n');
+          }
+          return reply;
+        };
+        const {discoverFormulaCapabilities} = await import('../../knowledge/FormulaCatalog.js');
+        const capabilities = async (description:string) => input.run
+          ? discoverFormulaCapabilities(ctx,actor(req),input.run,description) : {};
+        if ('description' in input) return draft({description:input.description,...(input.unit?{unit:input.unit}:{}),...await capabilities(input.description)});
+        const { pinnedFormulaSource } = await import('../../ai/protocolEquipment.js');
+        const { run, step, target, unit } = input;
+        const description = await pinnedFormulaSource(ctx, actor(req), run, step);
+        if (!description) return reply.code(422).send({error:'The pinned step text is unavailable. Describe the calculation instead.'});
+        return draft({ ...await capabilities(description.slice(0,3000)), description:description.slice(0,3000), ...(target ? {target} : {}), ...(unit ? {unit} : {}),
+          citation:[step.protocolId,step.revisionId,step.stepId].join(' · ') });
+      });
+      routes.post('/formulas',req=>new FormulaRecords(ctx,actor(req)).publish(publishRequest.parse(req.body)));
+      routes.post('/calculations',req=>new FormulaRecords(ctx,actor(req)).calculate(calculateRequest.parse(req.body)));
       routes.get('/options', async (req) => {
         const view = await ctx.sourceReads?.view({ userId: actor(req) });
         if (!view) throw new SourceUnavailable();

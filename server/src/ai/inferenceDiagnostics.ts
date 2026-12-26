@@ -1,3 +1,4 @@
+import { jsonTextRequest } from './jsonTextRequest.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { InferenceConfig } from '../config/types.js'
 import type { PromptSink } from './promptInspection.js'
@@ -20,7 +21,10 @@ export function withInferenceDiagnostics<T>(sink: DiagnosticSink, turn: string, 
 }
 
 export function localOutputEnabled(config: InferenceConfig) {
-  return config.liveQwenOutput && config.provider === 'openai-compatible' && /^qwen/i.test(config.model)
+  return config.liveModelOutput ?? legacyMonitor(config)
+}
+export function legacyMonitor(config: InferenceConfig) {
+  return !!config.liveQwenOutput && config.provider === 'openai-compatible' && /^qwen/i.test(config.model)
 }
 export function canInspectPrompts(actor: string) {
   return !!process.env.CL_PROMPT_INSPECTORS?.split(',').some((id) => id.trim() === actor)
@@ -32,22 +36,12 @@ export function canInspectPrompts(actor: string) {
 export function streamingRequest(config: InferenceConfig, request: CompletionRequest): CompletionRequest {
   if (
     !scope.getStore()?.sink.onLocalModelOutput ||
-    !localOutputEnabled(config) ||
+    !localOutputEnabled(config) || !legacyMonitor(config) || config.supportsJsonObject === true ||
     request.response_format?.type !== 'json_object' ||
     request.tools?.length
   )
     return request
-  const { response_format, ...wire } = request
-  const messages = [...request.messages]
-  const first = messages[0]
-  const instruction =
-    'Return exactly one JSON object with the requested fields and types. Do not wrap the answer in Markdown or include any other text.'
-  if (first?.role === 'system' && typeof first.content === 'string') {
-    messages[0] = { ...first, content: first.content + '\n\n' + instruction }
-  } else {
-    messages.unshift({ role: 'system', content: instruction })
-  }
-  return { ...wire, messages }
+  return jsonTextRequest(request)
 }
 
 // Diagnostic data goes only to the current connection or a private, short-lived job buffer.
@@ -58,12 +52,12 @@ export function observeCompletion(config: InferenceConfig, request: CompletionRe
   if (!context || !output || !localOutputEnabled(config)) return
   const label = context.turn + ' · ' + stage + ' · call ' + ++context.calls
   inspectRequest(request, context.sink.onPromptInspection, label)
-  const observer = traceOutput(output, label)
+  const observer = traceOutput(output, label + ' · ' + config.model, legacyMonitor(config))
   context.validation = observer.diagnostic
   return observer
 }
 
-export function traceOutput(output: (text: string) => void, label: string) {
+export function traceOutput(output: (text: string) => void, label: string, legacy = true) {
   function send(text: string) {
     try {
       output(text)
@@ -84,7 +78,7 @@ export function traceOutput(output: (text: string) => void, label: string) {
       const delta = chunk.choices?.[0]?.delta
       const reasoning = delta?.reasoning_content || delta?.reasoning
       if (reasoning) sawReasoning = true
-      display('Thinking', reasoning)
+      if (legacy) display('Thinking', reasoning)
       if (delta?.content !== reasoning) display('Response', delta?.content)
       if (Array.isArray(delta?.tool_calls))
         for (const [index, tool] of delta.tool_calls.entries()) {
@@ -95,7 +89,7 @@ export function traceOutput(output: (text: string) => void, label: string) {
     },
     finish(ok: boolean) {
       if (!ok) send('\n── Stream interrupted ──\n')
-      else if (!sawReasoning) send('\n── No reasoning stream received from the provider. ──\n')
+      else if (legacy && !sawReasoning) send('\n── No reasoning stream received from the provider. ──\n')
     },
     diagnostic(message: string) {
       display('Validation', message + '\n')

@@ -53,6 +53,8 @@ types:
   claim: knowledge/claim.schema.yaml
   evidence: knowledge/evidence.schema.yaml
   paper_observation: knowledge/paper-observation.schema.yaml
+  derivation_model: knowledge/derivation-model.schema.yaml
+  calculation: knowledge/calculation.schema.yaml
   measurement_definition: knowledge/measurement-definition.schema.yaml
   semantic_object: knowledge/semantic-object.schema.yaml
   quantity: core/datatypes/quantity.schema.yaml

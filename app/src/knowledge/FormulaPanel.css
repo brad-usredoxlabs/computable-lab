@@ -1,0 +1,181 @@
+.calc-launch {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 8px 0;
+  min-width: 0;
+}
+.calc-launch button {
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+}
+.calc-launch .calc-ai {
+  color: var(--cl-accent);
+  border-color: transparent;
+  background: transparent;
+}
+.calc-summary {
+  width: 100%;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  background: var(--cl-bg-elev-2);
+  border-radius: 7px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.calc-summary div {
+  padding-top: 7px;
+}
+.calc-summary div + div {
+  border-top: 1px solid var(--cl-border);
+  margin-top: 7px;
+}
+.calc-summary small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+.calc-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(720px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--cl-text);
+  background: var(--cl-bg-elev);
+  border: 1px solid var(--cl-border);
+  border-radius: 14px;
+  box-shadow: 0 14px 60px #101e3830;
+  font: 14px/1.5 system-ui;
+  overflow-wrap: anywhere;
+  scroll-padding-top: 100px;
+}
+.calc-dialog::backdrop {
+  background: #12233e66;
+}
+.calc-dialog header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--cl-bg-elev);
+  border-bottom: 1px solid var(--cl-border);
+  padding: 14px 22px;
+}
+.calc-dialog header small {
+  color: var(--cl-accent);
+  font-weight: 600;
+}
+.calc-dialog h3,
+.calc-dialog h5 {
+  margin: 0;
+  font-size: 18px;
+}
+.calc-dialog h4 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+.calc-dialog .knowledge-disclosure {
+  padding: 14px 22px 22px;
+  margin: 0;
+}
+.calc-dialog fieldset > p:first-child {
+  margin-top: 0;
+}
+.calc-dialog summary {
+  cursor: pointer;
+  color: var(--cl-accent);
+  padding: 6px 0;
+}
+.calc-dialog :is(button, input, textarea, select) {
+  font: inherit;
+  padding: 7px 10px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--cl-border);
+  color: var(--cl-text);
+  background: var(--cl-bg-elev);
+  box-sizing: border-box;
+}
+.calc-dialog :is(button, select) {
+  cursor: pointer;
+}
+.calc-dialog button:hover {
+  border-color: var(--cl-accent);
+}
+.calc-dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.calc-dialog label {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.calc-dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.calc-dialog .calc-row {
+  padding: 14px 16px;
+  background: var(--cl-bg-elev-2);
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.calc-row summary {
+  font-size: 13px;
+}
+.calc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.calc-dialog form > button:not([type='button']),
+.calc-dialog .calc-actions button {
+  color: var(--cl-on-accent, white);
+  background: var(--cl-accent);
+  border-color: transparent;
+}
+.calc-dialog form > div {
+  min-width: 0;
+}
+.calc-dialog .calc-source {
+  padding: 12px;
+  background: var(--cl-bg-elev-2);
+  border-radius: 8px;
+  align-self: stretch;
+}
+.calc-dialog .calc-source > span {
+  font-weight: 600;
+}
+.calc-dialog [role='alert'] {
+  padding: 8px 12px;
+  border-left: 3px solid #da9833;
+  background: color-mix(in srgb, #da9833 9%, transparent);
+  font-size: 13px;
+}
+.calc-dialog form > details {
+  grid-column: 1/-1;
+}
+.calc-source-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.calc-dialog :is(h3, h4, h5) {
+  font-weight: 600;
+}

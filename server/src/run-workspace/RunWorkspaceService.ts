@@ -242,7 +242,7 @@ function wellGroupMatchesRun(
   return sourceRefId === runId || sourceRefId === eventGraphId || labwareIds.has(sourceRefId);
 }
 
-function measurementMatchesRun(payload: MeasurementPayload, runId: string, eventGraphId: string | undefined): boolean {
+export function measurementMatchesRun(payload: MeasurementPayload, runId: string, eventGraphId: string | undefined): boolean {
   if (payload.sourceRunRef) return payload.sourceRunRef.id === runId;
   const graphRefId = payload.eventGraphRef?.id;
   return Boolean(eventGraphId && graphRefId === eventGraphId);

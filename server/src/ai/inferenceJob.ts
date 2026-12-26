@@ -8,6 +8,7 @@ export type JobBinding = {
   requestId: string;
   kind: 'interpret' | 'revise';
   original?: string;
+  clarificationContext?: {asked:string;open:ReturnType<typeof import('./conversationalClarification.js').openQuestions>;draft?:string};
   statements?: Array<{sourceTurn:string; text:string}>;
   confirmed?: Array<{requestId:string; question:string; value:string; sourceTurn:string}>;
   draftTurn?: string;

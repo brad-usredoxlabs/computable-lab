@@ -1,3 +1,4 @@
+import {formulaPrompt} from './FormulaContext.js';
 import { committedChat } from './warm/ChatWarmup.js';
 import type { PromptPart } from './promptInspection.js';
 import { projectUse } from '../agent-runtime/ScientificIntent.js';
@@ -296,6 +297,7 @@ function editorContextSections(context: EditorContext): string[] {
     formatProtocolStepContext(context),
     formatLocalProtocolSetup(context),
     formatAttachedProtocol(context),
+    formulaPrompt(context),
     formatWorkingFocus(context),
   ].filter((text): text is string => !!text);
 }
@@ -503,6 +505,7 @@ export function buildVolatileContextMessage(context: EditorContext, sources?:Pro
   if(context.recordFacets?.length)add('Record facets','CURRENT RECORD FACETS (authorized saved narrative and revisions; edit only through the declared native review):\n'+JSON.stringify(context.recordFacets));
   if(context.nativeInteraction)add('Native interaction','CURRENT NATIVE INTERACTION (authorized saved fields, measured results and review context):\n'+JSON.stringify(context.nativeInteraction));
   if(context.runExecution)add('Run evidence','NATIVE RUN EXECUTION (read-only actual evidence; run_execution proposes native review, never execution by rendering):\n'+JSON.stringify(context.runExecution));
+  const formulas=formulaPrompt(context);if(formulas)add('Formulas and calculations',formulas);
   if(context.protocolLibrary)add('Protocol library','NATIVE PROTOCOL LIBRARY (authorized current inputs; use protocol_method for native publication/build review, compose_workstate for separate attachment):\n'+JSON.stringify(context.protocolLibrary));
 
   const selectedWells = formatSelectedWells(context.selectedWells);

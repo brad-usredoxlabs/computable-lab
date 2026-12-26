@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { defineConfig, type Plugin } from 'vite'
 import { resolve } from 'node:path'
 import { realpathSync } from 'node:fs'
@@ -122,7 +123,11 @@ export default defineConfig({
         resolve(__dirname, '..', '..'),
         ...((): string[] => {
           try {
-            return [realpathSync(resolve(__dirname, '..', 'node_modules'))]
+            return [
+              realpathSync(resolve(__dirname, '..', 'node_modules')),
+              // KaTeX fonts can live under a separately linked app dependency tree.
+              resolve(createRequire(import.meta.url).resolve('katex/dist/katex.min.css'), '../fonts'),
+            ]
           } catch {
             return []
           }

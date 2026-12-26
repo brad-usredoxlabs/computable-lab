@@ -356,7 +356,7 @@ export interface AiClarificationRequest {
    * Absent when the server stamps none (no declaration).
    */
   clarifyControl?:
-    | { kind: 'quantity'; label: string; value: number; unit: string; source: string; question: string }
+    | { kind: 'quantity'; label: string; value?: number; unit: string; source: string; question: string; calculation?: { run: string; step: { protocolId: string; revisionId: string; stepId: string }; target: string; proposal?: import('../knowledge/FormulaPanel').FormulaProposal } }
     | { kind: 'wells'; question: string }
   /**
    * L2-CLARIFY-CARD-1 (defect 5, ruling l2t1951 Q1) — the VERBATIM

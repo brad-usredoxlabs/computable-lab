@@ -24,7 +24,8 @@ export async function completionText(
         (value) => typeof value === 'string' && value.length,
       )
       if (typeof delta?.content === 'string' && delta.content !== reasoning) content += delta.content
-      if (choice?.finish_reason) finishReason = choice.finish_reason
+      if (choice?.delta?.tool_calls?.length) finishReason = 'tool_calls'
+      if (choice?.finish_reason && finishReason !== 'tool_calls') finishReason = choice.finish_reason
     }
     completed = true
     return { content, finishReason, diagnostic: observer?.diagnostic }

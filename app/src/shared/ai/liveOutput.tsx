@@ -1,3 +1,4 @@
+import { ScientificMarkdown } from './ScientificMarkdown'
 import { clearPromptFrames } from './PromptInspector'
 import { copyPlainText } from '../copyPlainText'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -42,19 +43,21 @@ export function ModelOutput({text, snapshot, streaming, retention}:{
 }) {
   const body = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const [formatted, setFormatted] = useState(false)
   useLayoutEffect(() => {
     if (body.current && follow.current) body.current.scrollTop = body.current.scrollHeight
-  }, [text])
+  }, [text, formatted])
   if (!text) return null
   return <details open style={{ marginBlock: '0.5rem' }}>
-    <summary style={{ cursor: 'pointer' }}>Qwen output · {streaming ? 'live' : retention}</summary>
+    <summary style={{ cursor: 'pointer' }}>Model output · {streaming ? 'live' : retention}</summary>
+    <button type="button" onClick={() => setFormatted(value => !value)}>{formatted ? 'Show raw output' : 'Show formatted output'}</button>
     <CopyOutput read={snapshot} streaming={streaming} />
     <div ref={body} aria-live="off" style={{
       userSelect: 'text', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', overflowY: 'auto',
       maxHeight: '14rem', fontSize: '0.9em', padding: '0.5rem', borderLeft: '2px solid currentColor',
     }} onScroll={({ currentTarget: el }) => {
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-    }}>{text}</div>
+    }}>{formatted ? <ScientificMarkdown text={text} streaming={streaming}/> : text}</div>
   </details>
 }
 
@@ -75,7 +78,7 @@ function CopyOutput({ read, streaming }: { read: ()=>string|undefined, streaming
       <button type="button" onClick={() => void copy()}>Copy output</button>
       <span role="status">{status}</span>
     </div>
-    {manual && <textarea aria-label="Qwen output to copy" readOnly rows={6} style={{width:'100%'}}
+    {manual && <textarea aria-label="Model output to copy" readOnly rows={6} style={{width:'100%'}}
       value={manual} onFocus={event => event.currentTarget.select()} />}
   </>
 }

@@ -134,7 +134,16 @@ function Choices({ children }: { children: (choices: Choice[]) => ReactNode }) {
     );
   return choices ? <>{children(choices)}</> : <p role="status">Loading knowledge records…</p>;
 }
-export function KnowledgeDisclosure({ title, children }: { title: string; children: ReactNode }) {
+export function KnowledgeDisclosure({
+  title,
+  children,
+  shortcut,
+}: {
+  title: string;
+  children: ReactNode;
+  shortcut?: (show: () => void) => ReactNode;
+}) {
+  const details = useRef<HTMLDetailsElement>(null);
   const identity = useOptionalCurrentUser()?.currentUserId ?? getCurrentUserId();
   const [open, setOpen] = useState(false),
     [focused, setFocused] = useState(true);
@@ -149,10 +158,16 @@ export function KnowledgeDisclosure({ title, children }: { title: string; childr
     };
   }, []);
   return (
-    <details className="knowledge-disclosure" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{title}</summary>
-      {open && focused && <div key={identity ?? ''}>{children}</div>}
-    </details>
+    <>
+      {!open &&
+        shortcut?.(() => {
+          if (details.current) details.current.open = true;
+        })}
+      <details ref={details} className="knowledge-disclosure" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>{title}</summary>
+        {open && focused && <div key={identity ?? ''}>{children}</div>}
+      </details>
+    </>
   );
 }
 

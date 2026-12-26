@@ -598,6 +598,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
             </div>
           </details>
         </>}
+        conversational={!!task?.view && task.view.state.binding.threadId===chat.threadId && !activeTask?.currentActionId}
         messages={compositionMessages(chat.messages,task?.view,chat.threadId).map(message=>{
           // Older assistant turns have only the final prose and its tool trace.
           if (!selection?.through && !chat.isStreaming && activeTask && !activeTask.currentActionId &&
@@ -625,7 +626,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         {...(chat.statusRecoveredFrom ? { recoveredFrom: chat.statusRecoveredFrom } : {})}
         prompt={prompt}
         onPromptChange={value=>{setPrompt(value);warm.activity()}}
-        onSend={() => {
+        onSend={prompt => {
           if(session?.workspaceThreadPending || chat.isThreadLoading || chat.isAccepting)return
           const requested=prompt.trim().match(/^(?:implement|run|start) phase (\d+)[.!]?$/i)
           if(plan && requested && !['completed','cancelled'].includes(plan.status)){
@@ -644,8 +645,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
               !plan && !composition && !activeTask?.currentActionId && !selection?.through &&
               settledTurn?.phase==='responded' && settledTurn.delivery?.result.clarificationRequests?.length &&
               activeTask?.prompt?.trim()===prompt.trim()
+            const replying = task?.view?.state.binding.threadId===chat.threadId && activeTask && !activeTask.currentActionId &&
+              !!settledTurn?.delivery?.deliveryId && chat.messages.at(-1)?.id===settledTurn.delivery.deliveryId &&
+              !selection?.through && settledTurn?.phase==='responded' && settledTurn.delivery?.result.clarificationRequests?.length
             const taskPurpose=chat.projectConversation && (restart || /^\/plan\s+/.test(prompt)) ? 'new-task' as const :
-              plan && ['active','paused'].includes(plan.status) && !activeTask?.currentActionId ? 'revise' as const : undefined
+              replying || (plan && ['active','paused'].includes(plan.status) && !activeTask?.currentActionId) ? 'revise' as const : undefined
             if(selectedUse||taskPurpose) chat.sendPrompt(prompt,undefined,{...(selectedUse?{intendedUse:selectedUse}:{}),...(taskPurpose?{taskPurpose}:{})})
             else chat.sendPrompt(prompt)
           }

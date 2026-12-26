@@ -165,7 +165,7 @@ describe('ChatLog — L2-SUITE-A-uifix3 D3-CHROME: a restored transcript renders
     // PRESERVED: the QUESTION (the message content) still reads in the
     // transcript — "render neither" suppresses the inputs, not the record of
     // what was asked.
-    expect(screen.getByText(beadPrompt)).toBeTruthy()
+    expect(screen.getByText((_, node) => node?.tagName === 'P' && node.textContent === beadPrompt)).toBeVisible()
   })
 
   it('a restored option-bearing (choice) historical card turn renders no option buttons either (no inputs for historical turns)', () => {
@@ -206,7 +206,7 @@ describe('ChatLog — L2-SUITE-A-uifix3 D3-CHROME: a restored transcript renders
     expect(screen.queryByRole('button', { name: '1. Whole-mixture supplement' })).toBeNull()
     expect(screen.queryByRole('button', { name: '2. Preceding-noun in-house recipe' })).toBeNull()
     // The question (content) still reads.
-    expect(screen.getByText(choicePrompt)).toBeTruthy()
+    expect(screen.getByText((_, node) => node?.tagName === 'P' && node.textContent === choicePrompt)).toBeVisible()
   })
 
   it('control (PRESERVED): a LIVE legacy-only card turn still renders its answerable search input', () => {

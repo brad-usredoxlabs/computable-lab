@@ -1,3 +1,4 @@
+import { ScientificMarkdown } from '../../shared/ai/ScientificMarkdown'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChatLog } from '../../agent/ChatLog'
 import { apiClient } from '../../shared/api/client'
@@ -30,11 +31,11 @@ export function InquiryConversation({ selection, detach }: { selection: Selectio
   const gaps = view.visible.filter(e => e.type === 'gap')
   const gap = gaps.find(e => e.id === target)
   const [draftError, setDraftError] = useState('')
-  async function send(propose = false) {
+  async function send(propose = false, draft = prompt) {
     const instruction = gap ? 'Describe what the next investigation should clarify about this gap.'
       : target ? 'Revise this hypothesis in light of the evidence discussed.'
       : previous.current.length ? 'Draft one interpretation of the most recent comparison we discussed.' : ''
-    const text = prompt.trim() || (propose ? instruction : '')
+    const text = draft.trim() || (propose ? instruction : '')
     if (!text || pending.current || !view.question) return
     if (text.length > 1000) {
       setMessages(old => [...old, { id: 'limit' + old.length, role: 'system', timestamp: Date.now(),
@@ -117,16 +118,16 @@ export function InquiryConversation({ selection, detach }: { selection: Selectio
       </>}
     </div>}
     <ChatLog messages={messages} isStreaming={busy} prompt={prompt} onPromptChange={setPrompt}
-      onSend={() => void send()} onCancel={cancel}
+      onSend={draft => void send(false, draft)} onCancel={cancel}
       renderContent={message => {
         const answer = answers[message.id]
         if (!answer) return null
         const references = view.visible.filter(e => answer.citations.includes(e.id) || answer.cautions.includes(e.id))
         return <>
-          {answer.points?.map((point, index) => <p key={index}>{point.text}{' '}
+          {answer.points?.map((point, index) => <div key={index}><ScientificMarkdown reply lead={index === 0} text={point.text}/>{' '}
             {point.citations.map(id => <button className="harness-chat-pane__citation" key={id}
               title={view.byId.get(id)?.text} type="button" onClick={() => select(id)}>[{number(id)}]</button>)}
-          </p>)}
+          </div>)}
           <details>
             <summary>Check wording against {references.length} entries{answer.cautions.length > 0 && ' · Includes cautions'}</summary>
             <div className="harness-chat-pane__references">

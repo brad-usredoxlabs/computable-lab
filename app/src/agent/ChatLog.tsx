@@ -1,3 +1,6 @@
+import { chatEnterHint, createChatEnter } from '../shared/ai/chatEnter'
+import { ScientificMarkdown } from '../shared/ai/ScientificMarkdown'
+import { clarificationText } from '../../../server/src/ai/clarificationText'
 import {PendingMaterialReview,journeyLabel,journeyPrompt} from './PendingMaterialReview'
 import { TemplateAnswer } from '../collections/LabwareTemplates'
 import { InventoryLink } from './InventoryLink'
@@ -52,6 +55,8 @@ import { ANSWER_KIND_WORD } from '../shared/taptab/slashMenu/tokens'
 import './ChatLog.css'
 
 export interface ChatLogProps {
+  /** The host can continue an authorized task from ordinary composer text. */
+  conversational?: boolean
   sourceMixture?: SourcePlateSelection
   /** Current review cards/diagnostics scroll with the conversation. */
   trailingContent?: ReactNode
@@ -66,7 +71,7 @@ export interface ChatLogProps {
   composerDisabled?: boolean
   prompt: string
   onPromptChange: (value: string) => void
-  onSend: () => void
+  onSend: (draft: string) => void
   onCancel: () => void
   /** Host review handler; absent -> the Review-action button is omitted. */
   onReview?: (proposal: Record<string, unknown>, userRequest?: string) => void
@@ -266,7 +271,28 @@ export function clarificationBubbleText(content: string): string {
   return clarificationAnsweredText(content)
 }
 
-export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions, responseActions }: ChatLogProps) {
+function AssistantReply({message, text}: {message: ChatMessage, text: string}) {
+  const citations = message.sourceCitations
+  const cite = useCallback((part: string) => <CitedText text={part} citations={citations}/>, [citations])
+  return <ScientificMarkdown reply text={clarificationBubbleText(text)} streaming={message.isStreaming}
+    renderText={citations?.length ? cite : undefined} copy/>
+}
+
+function OptionalFields({enabled, children}: {enabled:boolean; children:ReactNode}) {
+  if (!enabled) return <>{children}</>
+  return <details className="chat-fields">
+    <summary>Show fields and tools</summary>
+    {children}
+  </details>
+}
+
+function canDiscuss(message?:ChatMessage) {
+  return message?.role === 'assistant' && !message.cllDesign && !!message.clarificationRequests?.length &&
+    message.clarificationRequests.every(q => !q.inspectionChoice && !q.cllDecision && !('conflictWithTurn' in q))
+}
+
+export function ChatLog({ conversational, sourceMixture, renderContent, messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions, responseActions }: ChatLogProps) {
+  const enter = useRef(createChatEnter()).current
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const followingRef = useRef(true)
@@ -418,6 +444,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
     request: AiClarificationRequest,
     shownPrompts: Set<string>,
     originalPrompt?: string,
+    shorthand?:string,
   ) {
     const options = request.options ?? []
     const selected = options.find(option => option.id === sourceMixture?.plate?.id)
@@ -460,6 +487,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
         <ClarifyAssumedChip
           requestId={request.id}
           control={request.clarifyControl}
+          shorthand={shorthand} location={request.unresolvedFact?.actionLocation}
           onAnswer={(answer) => onClarificationPick(clarificationAnswerPrompt(answer, request), answer, request)}
         />
       ) : hasDeclaredSlot && onClarificationPick && request.clarifyControl?.kind === 'wells' ? (
@@ -587,7 +615,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
   // conditional spread keeps the key ABSENT on a clean turn (never an empty
   // attribute, never `undefined`), the same discipline the sibling lineage
   // uses at MessageLog.tsx:225 / useChatThread.ts:239.
-  return <aside className="sequence-chat" {...(recoveredFrom ? { 'data-recovered-from': recoveredFrom.driver } : {})}>
+  return <aside data-conversational={conversational} className="sequence-chat" {...(recoveredFrom ? { 'data-recovered-from': recoveredFrom.driver } : {})}>
     <div className="sequence-chat-transcript">
     <div className="sequence-chat-messages" ref={scrollerRef} onScroll={onScroll} role="log" aria-label="Conversation" aria-live="polite" tabIndex={0}>
       <div className="sequence-chat-content" ref={contentRef}>
@@ -607,6 +635,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
           // isClarificationAnswered). Answered -> both bulky arms come off
           // the DOM and ONE compact row stands in for them. Unanswered ->
           // the arms below render byte-unchanged.
+          const conversationalTurn = !!conversational && canDiscuss(message)
           const hasClarification = Boolean(message.clarification) || Boolean(message.clarificationRequests?.length)
           const answered = hasClarification && isClarificationAnswered(messages, index)
           // L2-P1-RELOAD-CLARIFIER-1 (tailanswer): the same adjacency rule
@@ -730,15 +759,18 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
               ) : <pre className="chat-log-intent-card__body">{message.cllDesign.source}</pre>}
               <details>
                 <summary>Compiler report ({message.cllDesign.diagnostics.length} diagnostics)</summary>
-                <pre className="chat-log-intent-card__body">{message.content}</pre>
+                <ScientificMarkdown text={message.content}/>
               </details>
             </section>
           )}
+          {conversationalTurn && <div className="chat-question"><AssistantReply message={message}
+            text={clarificationText(message.clarificationRequests!, message.content)}/></div>}
           {message.shorthand !== undefined && (
             // L2-CHAT-UI-1 LEG A (A2): the scientist-intent shorthand —
             // VERBATIM in a <pre>, marked off above the content, read-only
             // (OQ-3 ruled: no edit/recompile round-trip in the universal card).
-            <div className="chat-log-intent-card" data-testid="chat-log-intent-card">
+            <details className="chat-log-intent-card" data-testid="chat-log-intent-card">
+              <summary>Draft details{diagnostics.length ? " · " + diagnostics.length + " diagnostics" : ""}</summary>
               {submitted && <details>
                 <summary>Model submission before compilation</summary>
                 <pre className="chat-log-intent-card__body">{submitted}</pre>
@@ -747,9 +779,9 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
               <pre className="chat-log-intent-card__body" data-testid="chat-log-intent-card-body">{message.shorthand}</pre>
               {diagnostics.length > 0 && <details>
                 <summary>Compiler diagnostics ({diagnostics.length})</summary>
-                <pre className="chat-log-intent-card__body">{diagnostics.join('\n')}</pre>
+                <pre className="chat-log-intent-card__body sci-error">{diagnostics.join('\n')}</pre>
               </details>}
-            </div>
+            </details>
           )}
           {/* L2-CLARIFY-PICKER-1 P2 (advc-c1 DEFECT 4): the bubble renders the
               mention tokens as the SAME readable-token sentence as the
@@ -762,7 +794,9 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
               so printing it here too would be the double-print. Every other
               bubble (loop escalation, a prose answer, a non-verbatim content)
               prints as-is. */}
-          {!message.cllDesign && !bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
+          {!conversationalTurn && !message.cllDesign && !bubbleIsOwnedPrompt ? (renderContent?.(message) ?? (message.role === 'assistant'
+            ? <AssistantReply message={message} text={message.content}/>
+            : <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>)) : null}
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}
           {/* L2-SUITE-A-uifix1 F1: exactly ONE clarification arm per message.
@@ -780,7 +814,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
               ABSENT from the DOM, not hidden). */}
           {answered ? (
             <div className="chat-log-clarification-answered" data-testid="chat-log-clarification-answered">
-              {designForm
+              {conversationalTurn ? null : designForm
                 ? (answerMessage?.clarificationAnswers?.length ? 'Submitted design answers' : 'Earlier design questions')
                 : <>Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}</>}
               {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'material' && (request.absence || request.journey)).map(request => {
@@ -802,6 +836,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
                 return original ? <MaterialResumeButton key={request.id} request={request} autoResume={Boolean(new URLSearchParams(window.location.search).get('materialReturnRequest')) || message.clarificationRequests?.filter(fact => fact.kind === 'material' && (fact.absence || fact.journey)).length === 1} disabled={composerDisabled || isStreaming}
                   onPick={(answer, binding) => onClarificationPick(original, answer, request, binding)} /> : null
               })}
+              <OptionalFields enabled={conversationalTurn}>
               {message.clarificationRequests && rendersGroupedCard && onClarificationSubmit ? (
                 // L2-CLARIFY-CARD-1 (P4): ONE card per sentence (one slot per
                 // fact, one Submit, one answered row). The single-request and
@@ -812,6 +847,7 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
                 <ChatClarificationCard
                   key={`card-${message.id}`}
                   requests={message.clarificationRequests}
+                  shorthand={message.shorthand}
                   designForm={designForm ? message.cllDesign?.form : undefined}
                   allowPartial={designForm}
                   disabled={designForm && Boolean(composerDisabled || isStreaming || (message.restored && !restoredAnswerable))}
@@ -827,8 +863,10 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
                   request,
                   shownPrompts,
                   messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content,
+                  message.shorthand,
                 ))
               )}
+              </OptionalFields>
             </>
           )}
         </div>
@@ -838,8 +876,24 @@ export function ChatLog({ sourceMixture, renderContent, messages, isStreaming, c
     </div>
     {!following && <button className="sequence-chat-latest" onClick={followLatest}>Latest messages <span aria-hidden="true">↓</span></button>}
     </div>
-    <form className="sequence-chat-composer" onSubmit={event => { event.preventDefault(); if (!isStreaming && !composerDisabled && prompt.trim()) onSend() }}>
-      <label className="sequence-chat-composer__label"><span className="sequence-chat-visually-hidden">Message</span><textarea rows={2} placeholder="Message…" value={prompt} onChange={event => onPromptChange(event.target.value)}/></label>
+    <form className="sequence-chat-composer" onSubmit={event => { event.preventDefault(); enter.reset(); if (!isStreaming && !composerDisabled && prompt.trim()) onSend(prompt) }}>
+      <label className="sequence-chat-composer__label"><span className="sequence-chat-visually-hidden">Message</span><textarea rows={2} placeholder={conversational && canDiscuss(messages.at(-1)) ? "Reply or ask a question…" : "Message…"} value={prompt}
+        title={chatEnterHint} aria-description={chatEnterHint}
+        onBlur={enter.reset} onPointerDown={enter.reset} onCompositionStart={enter.reset}
+        onChange={event => {
+          const { inputType } = event.nativeEvent as InputEvent
+          if (inputType !== 'insertLineBreak' && inputType !== 'insertParagraph') enter.reset()
+          onPromptChange(event.target.value)
+        }}
+        onKeyDown={event => {
+          const {selectionStart, selectionEnd, value} = event.currentTarget
+          const action = enter.press(event.nativeEvent, selectionStart, value,
+            !isStreaming && !composerDisabled && selectionStart === selectionEnd)
+          if (action?.send) {
+            event.preventDefault()
+            onSend(action.send)
+          }
+        }}/></label>
       {composerDisabled && <p className="sequence-chat-composer__status" role="status">Loading conversation…</p>}
       <div className="sequence-chat-composer__actions">
         {composerActions}

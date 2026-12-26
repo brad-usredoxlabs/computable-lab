@@ -18,6 +18,7 @@
  * `record(request, answer)` — the existing per-slot sink; no new callback, no
  * new state channel, no second Submit).
  */
+import { FormulaPanel } from '../knowledge/FormulaPanel'
 import { useState } from 'react'
 import type { AiClarificationAnswer, AiClarificationRequest } from '../types/ai'
 
@@ -30,6 +31,8 @@ export interface ClarifyAssumedChipProps {
   onAnswer: (answer: AiClarificationAnswer) => void
   /** Grouped cards stage edits until the shared Submit answers action. */
   onDraft?: (answer?: AiClarificationAnswer) => void
+  shorthand?: string
+  location?: {actionIndex?:number;argument?:string}
   fieldLabel?: string
   /** Disabled while the turn is busy (the card's `disabled`). */
   disabled?: boolean
@@ -40,12 +43,11 @@ export function ClarifyAssumedChip({
   control,
   onAnswer,
   onDraft,
-  fieldLabel,
+  fieldLabel,shorthand,location,
   disabled,
 }: ClarifyAssumedChipProps) {
-  // Seeded with the ASSUMED value (the DATA's number) — but the slot is NOT
-  // answered by that seed; the scientist must approve or edit.
-  const [text, setText] = useState(String(control.value))
+  // A planned calculation starts blank until the scientist supplies or chooses a quantity.
+  const [text, setText] = useState(control.calculation || control.value == null ? '' : String(control.value))
 
   const asAnswer = (raw: string): AiClarificationAnswer | undefined => {
     const parsed = Number(raw)
@@ -60,45 +62,82 @@ export function ClarifyAssumedChip({
   const answer = asAnswer(text)
   const [edited, setEdited] = useState(false)
 
+  const field = (
+      <div className="clarify-assumed-chip" data-testid="clarify-assumed-chip">
+        <span className="clarify-assumed-chip__label">{control.label}</span>
+        <input
+          className="clarify-assumed-chip__value"
+          data-testid="clarify-assumed-value"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setEdited(true)
+            onDraft?.(asAnswer(e.target.value))
+          }}
+          disabled={disabled}
+          aria-label={
+            fieldLabel ??
+            (control.calculation
+              ? control.label
+              : `${control.label} (assumed ${control.value} ${control.unit})`)
+          }
+        />
+        <span className="clarify-assumed-chip__unit">{control.unit}</span>
+        {(!onDraft || !edited) && (
+          <>
+            {!control.calculation && (
+              <span className="clarify-assumed-chip__badge" data-testid="clarify-assumed-badge">
+                (assumed)
+              </span>
+            )}
+            <button
+              type="button"
+              className="clarify-assumed-chip__approve"
+              data-testid="clarify-assumed-approve"
+              disabled={disabled || !answer}
+              onClick={() => {
+                if (!answer) return
+                setEdited(true)
+                onAnswer(answer)
+              }}
+              title={control.source}
+              data-source={control.source}
+            >
+              Use{' '}
+              {answer?.label ?? (control.calculation ? control.label : `${control.value} ${control.unit}`)}
+            </button>
+          </>
+        )}
+      </div>
+  )
   return (
-    <div className="clarify-assumed-chip" data-testid="clarify-assumed-chip">
-      <span className="clarify-assumed-chip__label">{control.label}</span>
-      <input
-        className="clarify-assumed-chip__value"
-        data-testid="clarify-assumed-value"
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value)
-          setEdited(true)
-          onDraft?.(asAnswer(e.target.value))
-        }}
-        disabled={disabled}
-        aria-label={fieldLabel ?? `${control.label} (assumed ${control.value} ${control.unit})`}
-      />
-      <span className="clarify-assumed-chip__unit">{control.unit}</span>
-      {(!onDraft || !edited) && (
-        <>
-          <span className="clarify-assumed-chip__badge" data-testid="clarify-assumed-badge">
-            (assumed)
-          </span>
-          <button
-            type="button"
-            className="clarify-assumed-chip__approve"
-            data-testid="clarify-assumed-approve"
-            disabled={disabled || !answer}
-            onClick={() => {
-              if (!answer) return
-              setEdited(true)
-              onAnswer(answer)
-            }}
-            title={control.source}
-            data-source={control.source}
-          >
-            Use {answer?.label ?? `${control.value} ${control.unit}`}
-          </button>
-        </>
+    <>
+      {control.calculation && <div className="plan-quantity">
+        <strong>{control.label}</strong>
+        <p>Planning · No measurement needed now.</p>
+      </div>}
+      {!disabled && control.calculation && (
+        <FormulaPanel
+          {...control.calculation}
+          planning
+          eventPlan={shorthand && location?.argument && location.actionIndex!==undefined ? {
+            shorthand:shorthand.trim(),argument:location.argument,actionIndex:location.actionIndex,unit:control.unit
+          }:undefined}
+          unit={control.unit}
+          onUse={(value, id) => {
+            const calculated = asAnswer(String(value))
+            if (!calculated) return
+            setText(String(value))
+            setEdited(true)
+            onAnswer({ ...calculated, label: calculated.label + ' from ' + id })
+          }}
+        />
       )}
-    </div>
+      {control.calculation ? <details className="plan-fixed">
+        <summary>{edited && answer ? answer.label : 'Enter fixed ' + control.label}</summary>
+        {field}
+      </details> : field}
+    </>
   )
 }

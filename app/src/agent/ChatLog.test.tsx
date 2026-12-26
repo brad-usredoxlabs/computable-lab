@@ -48,6 +48,7 @@ describe('sequence conversation scrolling', () => {
     try {
       rerender(<ChatLog {...props} isStreaming messages={[{ ...reply, isStreaming: true }]} />)
       const trace = screen.getByText('Trace text')
+      expect(trace.closest('details')?.open).toBe(true)
       grow()
       rerender(<ChatLog {...props} messages={[{ ...reply, isStreaming: false, content: 'Final answer' }]} />)
       const answer = screen.getByText('Final answer')
@@ -883,4 +884,40 @@ describe('Editable grouped clarification answers', () => {
       { requestId: 'qty2', value: '40' },
     ])
   })
+})
+
+it('keeps prose in the conversation and exposes the structured controls only on demand', () => {
+  const questions = ['Which container?', 'Which label?'].map(prompt => ({
+    prompt, id:prompt, kind:'parameter' as const, menuProvider:'choice' as const, options:[],
+  }))
+  const assistant = {...message('a','assistant','The original request is ready for review.'),clarificationRequests:questions}
+  const submit=vi.fn()
+  const onSend=vi.fn()
+  const input={...props,conversational:true,onSend,onClarificationSubmit:submit,prompt:'Use A. What labels are available?'}
+  const {rerender}=render(<ChatLog {...input} messages={[assistant]}/>)
+  for (const {prompt} of questions) expect(screen.getByText((_, node) => node?.textContent === prompt, {selector:'.chat-question p'})).toBeVisible()
+  expect(screen.getByText('Submit answers')).not.toBeVisible()
+  fireEvent.click(screen.getByText('Show fields and tools'))
+  expect(screen.getByText('Submit answers')).toBeVisible()
+  fireEvent.click(screen.getByText('Send'))
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(submit).not.toHaveBeenCalled()
+  rerender(<ChatLog {...input} messages={[assistant,message('b','user',input.prompt)]}/>)
+  expect(screen.queryByText(/Answered:/)).toBeNull()
+  for (const {prompt} of questions) expect(screen.getByText((_, node) => node?.textContent === prompt, {selector:'.chat-question p'})).toBeVisible()
+})
+
+it('lets the browser insert the first newline and sends the original draft on the next Enter', () => {
+  const onSend = vi.fn()
+  const {rerender} = render(<ChatLog {...props} messages={[]} prompt="hello" onSend={onSend}/>)
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', {name: 'Message'})
+  editor.setSelectionRange(5, 5)
+  expect(fireEvent.keyDown(editor, {key:'Enter'})).toBe(true)
+  expect(onSend).not.toHaveBeenCalled()
+  fireEvent.input(editor, {target:{value:'hello\n'}, inputType:'insertLineBreak'})
+  rerender(<ChatLog {...props} messages={[]} prompt={'hello\n'} onSend={onSend}/>)
+  editor.setSelectionRange(6, 6)
+  expect(fireEvent.keyDown(editor, {key:'Enter'})).toBe(false)
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(onSend).toHaveBeenCalledWith('hello')
 })

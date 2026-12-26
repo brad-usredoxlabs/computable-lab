@@ -326,6 +326,10 @@ function validateInferenceConfig(inference: unknown, path: string): asserts infe
       throw new ConfigValidationError('Expected named chat budgets in whole tokens', `${path}.chatThinkingBudgets`, levels);
     }
   }
+  for (const key of ['liveModelOutput','supportsJsonObject']) {
+    if (i[key] !== undefined && typeof i[key] !== 'boolean')
+      throw new ConfigValidationError(key + ' must be a boolean', path + '.' + key, i[key]);
+  }
   if (i.liveQwenOutput !== undefined && typeof i.liveQwenOutput !== 'boolean') {
     throw new ConfigValidationError('liveQwenOutput must be a boolean', `${path}.liveQwenOutput`, i.liveQwenOutput);
   }

@@ -1,7 +1,10 @@
+import {openQuestions} from '../ai/conversationalClarification.js';
+import {clarificationText} from '../ai/clarificationText.js';
+import {loadFormulaContext, formulaContext} from '../ai/FormulaContext.js';
 import {savedDeckSummaries} from '../ai/deckAddresses.js';
 import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareAssociation, pendingAssociation,
         libraryComponent, prefetchLibrary} from './UniversalController.js';
-import {loadProtocolEquipment,loadStepFormulation} from '../ai/protocolEquipment.js';
+import {loadProtocolEquipment,loadStepFormulation,offerStepCalculations} from '../ai/protocolEquipment.js';
 import {runProcedureContext} from '../ingestion/resolveRunProcedure.js';
 import {closingQuestions} from '../ai/closingQuestions.js';
 import {draftInspection} from './editorInspection.js';
@@ -193,6 +196,39 @@ export class ChatTaskService {
      let loop:ObjectiveLoop|undefined
      const scope=effectiveContext[projectUse]
      const reads:import('../ai/discoveryReads.js').DiscoveryReads={};
+     const sourceReads=this.ctx.sourceReads;
+     let inspectedRecords=false;
+     if(sourceReads)reads.search_records=async query=>{
+       signal.throwIfAborted();
+       const view=await sourceReads.view({userId:actor});
+       const needle=query.toLowerCase();
+       const candidates=[...view.entries.values()].filter(e=>view.ids.has(e.recordId) &&
+         (e.recordId===query || e.title?.toLowerCase().includes(needle)));
+       const exact=(e:typeof candidates[number])=>Number(e.recordId===query || e.title?.toLowerCase()===needle);
+       const matches=candidates.sort((a,b)=>exact(b)-exact(a)).slice(0,discoveryPolicy.batchSize+1);
+       const records=await view.records(matches.map(e=>e.recordId));
+       const results=[];
+       for(const record of records){
+         signal.throwIfAborted();
+         const revision=token(record);
+         const entry=view.entries.get(record.recordId);
+         if(!entry || !revision)continue;
+         const pin={recordId:record.recordId,revision};
+         await this.checkSources(actor,current,{...currentTurn,sources:[pin]});
+         if(!currentTurn.sources.some(s=>s.recordId===pin.recordId))currentTurn.sources.push(pin);
+         inspectedRecords=true;
+         results.push({...pin,title:entry.title,kind:entry.kind});
+       }
+       return results;
+     };
+     const catalog=(effectiveContext as EditorContext & {[formulaContext]?:string})[formulaContext];
+     if(catalog)reads.inspect_plan=async query=>{
+       inspectedRecords=true;
+       signal.throwIfAborted();
+       await this.checkSources(actor,current,currentTurn);
+       return (JSON.parse(catalog) as unknown[]).filter(item=>query.toLowerCase()==='all' ||
+         JSON.stringify(item).toLowerCase().includes(query.toLowerCase()));
+     };
      const personal=this.ctx.scientificWorkspace
      if(personal)reads.inspect_workspace=async query=>{
        const data=await personal.dashboard(actor)
@@ -387,7 +423,7 @@ export class ChatTaskService {
        if(intent==='answer' && currentTurn.mode!=='dialogue' && result.success && !result.error &&
           !result.refusal && !result.clarificationRequests?.length && !result.clarification && !result.clarificationNeeded &&
           !hasNativeTaskProposal(result) && !result.cllDesign && !result.shorthand){
-         const questions=closingQuestions(answer, currentTurn.messageId)
+         const questions=effectiveContext[committedChat]?.job?.clarificationContext ? undefined : closingQuestions(answer, currentTurn.messageId)
          if(questions)result={...result,...questions,notes:result.notes?.length?result.notes:[answer]}
        }
        if(!loop)break
@@ -438,7 +474,7 @@ export class ChatTaskService {
        const proposal = await proposalsFor(this.ctx.store).compileChat(study,actor,result.reasoningIntent.model,result.reasoningIntent.fields,read);
        result = {success:true, inquiryProposal:proposal, notes:['Review the proposed reasoning entry below. Nothing has been saved.']};
      }
-     if(library || association)await this.checkSources(actor,current,currentTurn);
+     if(library || association || inspectedRecords)await this.checkSources(actor,current,currentTurn);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      // Persist the durable chat-objective plan BEFORE any navigation. The plan
@@ -478,6 +514,14 @@ export class ChatTaskService {
        const {inventoryOffer}=await import('./DesignInventory.js');
        const inventory=await inventoryOffer(this.ctx,actor,project.recordId,result.cllDesign,currentTurn.messageId);
        if(inventory)result={...result,cllDesign:{...result.cllDesign,inventory}};
+     }
+     // Offer the editor without starting a separate inference job for every open quantity.
+     offerStepCalculations(effectiveContext,current.prompt,result);
+     if(!waiting.length && !submitted?.length && currentTurn.mode!=='dialogue' &&
+        result.success && !result.error && !result.refusal && !result.cllDesign && !result.procedureSource &&
+        !result.clarificationNeeded && result.clarificationRequests?.length &&
+        !result.clarificationRequests.some(q=>q.cllDecision || q.inspectionChoice || q.conflictWithTurn)){
+       result.clarificationNeeded=streamedAnswer.trim() || clarificationText(result.clarificationRequests);
      }
      // Only suggest names from this task's captured deck. A label is never a record binding.
      if(result.cllDesign && result.clarificationRequests?.length){
@@ -684,6 +728,7 @@ export class ChatTaskService {
      const contextSources=effectivePolicy.contextSources??['protocolLibrary','runExecution'];
      if(!contextSources.includes('protocolLibrary'))delete effectiveContext.protocolLibrary;
      if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
+     if(!interaction && context.runId)await loadFormulaContext(this.ctx,actor,effectiveContext,currentTurn.sources).catch(()=>undefined);
      if (!interaction && context.runId && currentTurn.mode!=='dialogue') {
        await loadProtocolEquipment(this.ctx,actor,effectiveContext,currentTurn.sources).catch(()=>undefined);
        await loadStepFormulation(this.ctx,actor,effectiveContext,currentTurn.prompt??current.prompt,currentTurn.sources).catch(()=>undefined);
@@ -710,6 +755,13 @@ export class ChatTaskService {
        job:{turn:currentTurn.messageId,revision:state.revision,requestId:currentTurn.requestId??current.requestId,
          kind:revise?'revise':'interpret',...(revise?{original:current.prompt,
            statements:before.statements,
+           ...(!correcting && !currentTurn.answers?.length && before.pending.length ? {
+             clarificationContext:{
+               asked:before.issuer?.delivery?.result.clarificationNeeded || clarificationText(before.pending),
+               open:openQuestions(before.pending),
+               ...(before.draft?.delivery?.result.shorthand ? {draft:before.draft.delivery.result.shorthand} : {})
+             }
+           }:{}),
            confirmed:[...memory.confirmed.values()],
            ...(correcting?{invalidateDraft:true}:before.draft?{draftTurn:before.draft.messageId}:{}),
            ...(!correcting && before.draft===before.issuer && before.issuer?.delivery?.result.shorthand && before.pending.some(q=>q.unresolvedFact)

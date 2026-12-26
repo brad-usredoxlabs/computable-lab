@@ -285,6 +285,7 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  formulaModel?: () => import('./knowledge/InquiryRead.js').InquiryModel | undefined;
   scientificWorkspace?: import('./workspace/ScientificWorkspace.js').ScientificWorkspace;
   protocolAuthoring?: {
     workbench: import('./ingestion/ProtocolSourceWorkbench.js').ProtocolSourceWorkbench
@@ -870,6 +871,7 @@ export async function createServer(
   // that flip a managed record's state without the API gate get audited.
   ctx.store.setLifecycleBypassAudit({ engine: ctx.lifecycleEngine, audit: auditService });
   let inquiryModel: import('./knowledge/InquiryRead.js').InquiryModel | undefined;
+  ctx.formulaModel = () => inquiryModel;
   const recordHandlers = createRecordHandlers(
     ctx.store,
     ctx.indexManager,
@@ -1490,7 +1492,10 @@ export async function createServer(
         },
       );
       currentOrchestrator = orchestrator;
-      inquiryModel = { client: inferenceClient, model: inferenceConfig.model };
+      const { completionText } = await import('./ai/completionText.js');
+      inquiryModel = { client: inferenceClient, model: inferenceConfig.model,
+        collectText: (request, stage) => completionText(inferenceClient, request, inferenceConfig, stage),
+      };
       // Wire the orchestrator into the protocol-builder handlers (for draft endpoint).
       pbOrchestratorRef.current = orchestrator;
       currentWarmup = createPromptWarmupManager({

@@ -1866,6 +1866,7 @@ it('offers the pinned formulation first for a role ID and rejects altered table 
     const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
       {model:'test-model'},{maxTurns:1},orchestratorDeps())
     const result=await agent.run({...RUN_CHAT_REQUEST,context,prompt})
+    expect(result.success,JSON.stringify(result.shorthandRejections)).toBe(true)
     expect(result.clarificationRequests?.find(r=>r.kind==='material')).toMatchObject({protocolFormulationName:material,journey:{doors:expect.arrayContaining([expect.objectContaining({surface:'formulation-create'})])}})
     table.rows[0]!.Amount='99 ml'
     expect(protocolFormulation(doc,await load())).toBeUndefined()
@@ -1936,6 +1937,21 @@ it('binds a saved protocol recipe in a fresh chat and retains the step volume be
      expect(result.shorthand).not.toContain('composition:')
      expect(result.notes?.join(' ')).not.toContain('Demoted')
    }
+   // A second role participates but is not the addition. Require source evidence
+   // before selecting the named recipe, and never infer a default volume here.
+   payload.roles.materialRoles.unshift({roleId:'existing',description:'Original sample'})
+   payload.steps[0]!.intent.materialNeeds.unshift({need:'existing'})
+   const addition=records[0]!.payload.steps![0]!.actions[0]!
+   expect(await load()).toEqual([])
+   Object.assign(addition,{sourceText,material:name})
+   expect(await load()).toEqual(['RCP-blue','MSP-blue','MAT-base','VPR-colour'])
+   const multi=requestedPassage(context,prompt,loadShorthandDraftingPolicy()?.protocolStepRequest)
+   expect(multi?.roleId).toBe('blend')
+   expect(multi?.volumeUl).toBeUndefined()
+   Object.assign(addition,{sourceText:'fabricated'})
+   expect(await load()).toEqual([])
+   payload.roles.materialRoles.shift()
+   payload.steps[0]!.intent.materialNeeds.shift()
    denied='VPR-colour'
    expect(await load()).toEqual([])
    const passage=requestedPassage(context,prompt,loadShorthandDraftingPolicy()?.protocolStepRequest)
@@ -1950,3 +1966,23 @@ it('binds a saved protocol recipe in a fresh chat and retains the step volume be
    expect(await load()).toEqual([])
  }finally{spy.mockRestore()}
 })
+
+it.each([true,false])('keeps compiler fields with conversational text, inline=%s',async inline=>{
+  const {committedChat}=await import('./warm/ChatWarmup.js');
+  const first=shorthandCall(AMBIGUOUS_YAML);
+  const text='I haven’t verified the name yet.';
+  const model=stubModel([{toolCalls:[{...first,args:{...first.args,...(inline?{text}:{})}}]},
+    {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text}}]}]);
+  const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+    {model:'fixture'},{maxTurns:2},orchestratorDeps());
+  const result=await agent.run({...RUN_CHAT_REQUEST,prompt:'Is there a match?',context:{...RUN_CHAT_REQUEST.context,
+    [committedChat]:{actor:'user',conversationId:'chat',access:'acl',taskId:'one',history:[],
+      job:{kind:'revise',turn:'next',revision:1,requestId:'r',original:'Prepare a draft',clarificationContext:{asked:'Which name?',open:[]}}}}});
+  expect(result.error).toBeUndefined();
+  expect(result.clarificationNeeded).toBe(text);
+  expect(parseShorthandForChat(result.shorthand!).intentId).toBe('chat-add-mystery');
+  expect(result.clarificationRequests?.length).toBeGreaterThan(0);
+  expect(result.events).toEqual([]);
+  expect(model.callCount()).toBe(inline?1:2);
+  if(!inline)expect(model.captured[1]?.messages.at(-1)).toMatchObject({role:'tool',content:expect.stringContaining('incomplete draft')});
+});

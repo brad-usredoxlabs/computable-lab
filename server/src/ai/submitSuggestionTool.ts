@@ -473,7 +473,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
           type: 'string',
           minLength: 1,
           maxLength: 800,
-          description: 'answer only: the model\'s direct response to a question. Cite only facts from the injected surface context; never invent identifiers or references.',
+          description: 'For answer or event_shorthand: the model\'s direct response to a question. Cite only facts from the injected surface context; never invent identifiers or references.',
         },
         variantId: {
           type: 'string',
@@ -859,7 +859,8 @@ export function interactiveIntentTool(definition: ToolDefinition): ToolDefinitio
   tool.function.description = 'Submit one proposed intent, clarification or answer.';
   const fields = tool.function.parameters.properties as Record<string, Record<string, unknown>>;
   const labels: Record<string, string> = {
-    intent: 'Requested operation.',
+    intent: 'Requested operation. Use answer for discussion and lookup without editing.',
+    text: 'Your reply to the scientist. Required for answer, optional with event_shorthand.',
     shorthand: 'event_shorthand scientist-intent YAML. Include intentId and actions.',
     gcReview: 'gc_review proposal for the current review.',
     runExecution: 'run_execution proposal for the selected run.',
@@ -982,7 +983,7 @@ export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntent
   if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'event_edit' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'protocol_method' || intent === 'run_execution' || intent === 'gc_review' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
     return {
       intent,
-      ...(intent === 'gc_review' && typeof args.text === 'string' && args.text.trim() ? {text:args.text} : {}),
+      ...((intent === 'gc_review' || intent === 'event_shorthand') && typeof args.text === 'string' && args.text.trim() ? {text:args.text} : {}),
       ...(typeof args.platformId === 'string' && args.platformId.trim().length > 0 ? { platformId: args.platformId.trim() } : {}),
       ...(typeof args.variantId === 'string' && args.variantId.trim().length > 0 ? { variantId: args.variantId.trim() } : {}),
       ...(intent === 'protocol_edit' && Array.isArray(args.ops) ? { ops: args.ops } : {}),

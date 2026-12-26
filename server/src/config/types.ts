@@ -319,6 +319,10 @@ export interface InferenceConfig {
   timeoutMs?: number;
   /** Opt in to a live-only feed from the local Qwen endpoint. */
   liveQwenOutput?: boolean;
+  /** Connection-only response and validation diagnostics. */
+  liveModelOutput?: boolean;
+  /** Set false for text-only JSON generation. Strict schemas remain strict. */
+  supportsJsonObject?: boolean;
   /** Named reasoning budgets advertised to chat. Zero disables thinking. */
   chatThinkingBudgets?: Record<string, number>;
   /** Max tokens per completion (default 4096) */

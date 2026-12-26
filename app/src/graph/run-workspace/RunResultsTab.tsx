@@ -1,3 +1,4 @@
+import {FormulaPanel} from '../../knowledge/FormulaPanel'
 import { RunKnowledgePanel } from '../../knowledge/RunKnowledgePanel'
 import { Link } from 'react-router-dom'
 import type { UseAiChatReturn } from '../../shared/hooks/useAiChat'
@@ -28,6 +29,7 @@ export function RunResultsTab({ summary, runId, chat, interpretation, assembly, 
         Open Results Mode
       </Link>
       <ResultInterpretationPanel interpretation={interpretation} workspace={workspace} />
+      <FormulaPanel run={runId} measurements={workspace?.measurements??[]}/>
       <RunKnowledgePanel run={runId} measurements={workspace?.measurements??[]}/>
       <EvidenceAssemblyPanel assembly={assembly} workspace={workspace} />
       <Slot name="run-workspace.claim-draft" runId={runId} chat={chat} onRefresh={async () => {}} />

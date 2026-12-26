@@ -710,3 +710,66 @@ it('pins the saved deck for a run question started on an empty material search',
  const saved=await f.make().attach(f.actor,f.binding)
  expect(saved!.state.tasks[0]!.chatTurn!.sources.map(s=>s.recordId)).toContain(graph.recordId)
 })
+
+it('carries open questions and a held draft through a prose reply without confirming values',async()=>{
+ const f=await setup();
+ const asked='Which container should I use, and can the amount wait?';
+
+ const shorthand='intentId: draft\nactions:\n  - action: transfer\n    source: A\n';
+ const first=await f.make().run(f.actor,'Plan a transfer','run-workspace',f.context,async()=>({
+   success:true,shorthand,clarificationNeeded:asked,clarificationRequests:['Container','Amount'].map(id=>({
+     id,kind:'parameter' as const,origin:'harness' as const,prompt:id+'?',options:[]
+   }))
+ }),vi.fn());
+ expect(first.clarificationNeeded).toBe(asked);
+ const {state}=await f.make().attach(f.actor,f.binding);
+ const context={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'reply'},
+   agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
+ const next=vi.fn(async (_emit:unknown,_instruction:unknown,effective?:EditorContext)=>{
+   expect(effective?.[committedChat]?.job).toMatchObject({kind:'revise',original:'Plan a transfer',confirmed:[],
+     clarificationContext:{asked,draft:shorthand,open:[{prompt:'Container?'},{prompt:'Amount?'}]}});
+   return {success:true,notes:['The amount can wait.']};
+ });
+ const reply=await f.make().run(f.actor,'Use B. I do not know the amount yet. Can it wait?','run-workspace',context,next,vi.fn());
+ expect(reply.error).toBeUndefined();
+ expect(next).toHaveBeenCalledOnce();
+ const restored=(await f.make().attach(f.actor,f.binding)).state;
+ expect(restored.activeTaskId).toBe(state.activeTaskId);
+ expect(restored.tasks[0]!.turns?.[0]?.answers).toBeUndefined();
+});
+
+it('restricts lookup to readable metadata and keeps the original draft across an answer and reload',async()=>{
+ const f=await setup();
+ const study=await create(f.ctx,'study',{kind:'study',recordId:'STU-LOOKUP',shortSlug:'lookup',title:'Blue Ribbon'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const draft='intentId: fixture\nactions: []';
+ const first=await f.make().run(f.actor,'Prepare a report','run-workspace',f.context,async()=>({
+   success:true,shorthand:draft,clarificationNeeded:'Which study and dates?',
+   clarificationRequests:[{id:'range',origin:'harness',kind:'parameter',prompt:'Which dates?',options:[]}]
+ }),vi.fn());
+ expect(first.error).toBeUndefined();
+ const {state}=await f.make().attach(f.actor,f.binding);
+ const records=vi.fn(async()=>[study]);
+ f.ctx.sourceReads={view:async()=>({ids:new Set([study.recordId]),records,entries:new Map([
+   [study.recordId,{recordId:study.recordId,title:'Blue Ribbon',kind:'study'}],
+   ['hidden',{recordId:'hidden',title:'Blue Secret',kind:'study'}]
+ ])})} as never;
+ const context={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'lookup'},
+   agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
+ const reply=await f.make().run(f.actor,'Is Blue available?','run-workspace',context,async(emit,_,effective)=>{
+   const hits=await effective![committedChat]!.reads!.search_records!('Blue');
+   expect(hits).toEqual([{recordId:study.recordId,title:'Blue Ribbon',kind:'study',revision:token(study)}]);
+   emit?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer'}});
+   emit?.({type:'text_delta',delta:'I found Blue Ribbon.\n\nWhich one should I use?'});
+   return {success:true};
+ },vi.fn());
+ expect(reply.error).toBeUndefined();
+ expect(records).toHaveBeenCalledWith([study.recordId]);
+ const restored=await f.make().attach(f.actor,f.binding);
+ expect(restored.projection.turnPurpose).toBe('revise');
+ const task=restored.state.tasks.at(-1)!;
+ expect(task.turns?.at(-1)?.sources).toContainEqual({recordId:study.recordId,revision:token(study)});
+ expect(task.turns?.at(-1)?.mode).toBe('dialogue');
+ expect(task.chatTurn?.delivery?.result.shorthand).toBe(draft);
+ expect(task.turns?.at(-1)?.delivery?.result.notes?.[0]).toContain('Blue Ribbon');
+});

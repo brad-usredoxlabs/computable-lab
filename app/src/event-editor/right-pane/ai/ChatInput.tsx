@@ -17,6 +17,9 @@
  * on the wire from messages typed in the dock.
  */
 
+import { chatEnterHint, createChatEnter } from '../../../shared/ai/chatEnter'
+import { Extension } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import Document from '@tiptap/extension-document'
@@ -74,13 +77,16 @@ export function ChatInput({
   // re-render.
   const editorRef = useRef<Editor | null>(null)
 
-  const send = useCallback(async () => {
-    const trimmed = text.trim()
+  const enter = useRef(createChatEnter()).current
+  const send = useCallback(async (draft = text) => {
+    enter.reset()
+    if (isStreaming || disabled) return
+    const trimmed = draft.trim()
     if (!trimmed) return
     setText('')
     editorRef.current?.commands.clearContent()
     await onSend(trimmed)
-  }, [text, onSend])
+  }, [text, onSend, isStreaming, disabled, enter])
 
   // Track the latest send fn in a ref so the editor's keydown handler
   // (registered once at mount) always calls the current closure.
@@ -89,10 +95,11 @@ export function ChatInput({
     sendRef.current = send
   }, [send])
 
-  const isStreamingRef = useRef(isStreaming)
+  const blocked = useRef(isStreaming || disabled)
   useEffect(() => {
-    isStreamingRef.current = isStreaming
-  }, [isStreaming])
+    blocked.current = isStreaming || disabled
+    enter.reset()
+  }, [isStreaming, disabled, enter])
 
   const editor = useEditor({
     extensions: [
@@ -103,7 +110,32 @@ export function ChatInput({
       Placeholder.configure({
         placeholder:
           placeholder ??
-          'Ask anything. /l labware · /m material · @ for ontology · Enter to send.',
+          'Ask anything. /l labware · /m material · @ for ontology · Double-tap Enter to send.',
+      }),
+      // TipTap runs later extensions first. Give open suggestion menus
+      // first refusal on Enter, then insert one hard break per single tap.
+      Extension.create({
+        name: 'chatEnter',
+        addProseMirrorPlugins() {
+          const editor = this.editor
+          return [new Plugin({
+            props: {
+              handleKeyDown(view, event) {
+                if (view.composing) {
+                  enter.reset()
+                  return false
+                }
+                const {from, empty} = view.state.selection
+                const action = enter.press(event, from, event.key === 'Enter' ? editorToText(editor) : '',
+                  !blocked.current && empty)
+                if (!action) return false
+                if (action.send) void sendRef.current(action.send)
+                else return editor.commands.setHardBreak()
+                return true
+              },
+            },
+          })]
+        },
       }),
       MentionNode,
       buildSlashMenuExtension({
@@ -112,25 +144,15 @@ export function ChatInput({
       buildOntologyCopilotExtension(),
     ],
     editorProps: {
-      attributes: { class: 'chat-input__editor' },
-      handleKeyDown(_view, event) {
-        // Enter sends; Shift-Enter inserts a hard break — matches the
-        // legacy dock and the prior textarea behavior. Don't send while
-        // a stream is in flight (the Send button is replaced by Stop in
-        // that state).
-        if (
-          event.key === 'Enter' &&
-          !event.shiftKey &&
-          !event.ctrlKey &&
-          !event.metaKey
-        ) {
-          event.preventDefault()
-          if (!isStreamingRef.current) void sendRef.current()
-          return true
-        }
-        return false
+      attributes: { class: 'chat-input__editor', title: chatEnterHint, 'aria-description': chatEnterHint },
+      handleDOMEvents: {
+        pointerdown: enter.reset,
+        compositionstart: enter.reset,
+        paste: enter.reset,
+        drop: enter.reset,
       },
     },
+    onBlur: enter.reset,
     onUpdate({ editor }) {
       setText(editorToText(editor))
     },
@@ -148,12 +170,13 @@ export function ChatInput({
   useEffect(() => {
     if (prefill === undefined) return
     if (prefill === lastPrefillRef.current) return
+    enter.reset()
     lastPrefillRef.current = prefill
     if (!editor) return
     editor.commands.setContent(`<p>${escapeHtml(prefill)}</p>`)
     setText(prefill)
     editor.commands.focus('end')
-  }, [prefill, editor])
+  }, [prefill, editor, enter])
 
   return (
     <div className="chat-input" data-testid="chat-input">

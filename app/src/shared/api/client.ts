@@ -1906,14 +1906,14 @@ export function fetchApi(
   return fetch(url, { ...options, headers: { ...baseHeaders, ...options.headers } })
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}, read?: (response: Response) => Promise<T>): Promise<T> {
   try {
     const response = await fetchApi(path, options)
     if (!response.ok) {
       throw await ApiError.fromResponse(response)
     }
 
-    return await response.json() as T
+    return read ? await read(response) : await response.json() as T
   } catch (error) {
     if (ApiError.isApiError(error)) {
       throw error

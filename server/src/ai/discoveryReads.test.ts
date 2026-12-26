@@ -72,3 +72,39 @@ it('compiles a known destination before calling the model or retrieving examples
   expect(completeStream).not.toHaveBeenCalled();
   expect(examples).not.toHaveBeenCalled();
 });
+
+it('answers a lookup on another surface and ends repeated identical reads within the turn',async()=>{
+ const search_records=vi.fn(async()=>[{recordId:'A',title:'Blue',revision:'r1'}]);
+ const requests:CompletionRequest[]=[];
+ const client={completeStream:async function*(request:CompletionRequest){
+   requests.push(request);
+   const reply=requests.length<=2?{intent:'discover',discovery:{tool:'search_records',query:'Blue'}}:{intent:'answer',text:'I found Blue.'};
+   yield {id:'response',choices:[{index:0,finish_reason:'tool_calls',delta:{tool_calls:[
+     {index:0,id:'read-'+requests.length,type:'function',function:{name:'agent_intent',arguments:JSON.stringify(reply)}},
+   ]}}]};
+ }} as InferenceClient;
+ const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'fixture'},{maxTurns:1},{surfaces});
+ const events:unknown[]=[];
+ const result=await agent.run({surface:'analysis',forceDraftTool:true,prompt:'Is Blue available?',onEvent:e=>events.push(e),
+   context:{...context,[committedChat]:{actor:'a',conversationId:'c',taskId:'t',access:'acl',history:[],reads:{search_records}}}});
+ expect(result.success).toBe(true);
+ expect(events).toContainEqual({type:'text_delta',delta:'I found Blue.'});
+ expect(requests).toHaveLength(3);
+ expect(JSON.stringify(requests.at(-1)?.tools)).not.toContain('search_records');
+ expect(search_records).toHaveBeenCalledTimes(2);
+ expect(await retrieve('inspect_plan',{query:'all'},undefined,2,1000)).toMatchObject({status:'unavailable'});
+ expect(await retrieve('inspect_plan',{query:'all'},{inspect_plan:async()=>[{status:'pending'}]},2,1000)).toMatchObject({executionAuthorized:false,results:[{status:'pending'}]});
+});
+
+it('accepts plain prose from a provider without tool calls on a discussion turn',async()=>{
+ const reply='I cannot verify that from the records available.';
+ const completeStream=vi.fn(async function*(){
+   yield {id:'reply',choices:[{index:0,finish_reason:'stop',delta:{role:'assistant',content:reply}}]};
+ });
+ const agent=createAgentOrchestrator({completeStream} as unknown as InferenceClient,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'fixture'},{maxTurns:2},{surfaces});
+ const result=await agent.run({surface:'analysis',forceDraftTool:true,prompt:'Is that verified?',
+   context:{...context,[committedChat]:{actor:'a',conversationId:'c',taskId:'t',access:'acl',history:[],
+     job:{kind:'revise',turn:'r',revision:1,requestId:'r',clarificationContext:{asked:'Which one?',open:[]}}}}});
+ expect(result.notes).toEqual([reply]);
+ expect(completeStream).toHaveBeenCalledOnce();
+});

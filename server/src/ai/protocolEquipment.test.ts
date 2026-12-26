@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { groundEquipment, equipmentSteps, proposeEquipment, passageDuration } from './protocolEquipment.js'
+import { offerStepCalculations, groundEquipment, equipmentSteps, proposeEquipment, passageDuration } from './protocolEquipment.js'
 import {
   clarificationsFromUnresolvedFacts,
   parseShorthandForChat,
@@ -141,8 +141,22 @@ it('uses a single verified step volume on new and restored drafts without borrow
     const services={store:{get:async()=>candidate},authorizationService:{canAccess:async()=>true}}
     expect(requestedPassage(ctx,'implement step 4',pattern)).toBeUndefined()
     await loadProtocolEquipment(services as never,'actor',ctx)
+    const {pinnedFormulaSource}=await import('./protocolEquipment.js')
+    const pin={protocolId:recordId,revisionId:revisionRef.id,stepId:step.stepId}
+    expect(await pinnedFormulaSource(services as never,'actor','RUN-1',pin)).toBe(text)
+    expect(await pinnedFormulaSource(services as never,'actor','RUN-1',{...pin,revisionId:'stale'})).toBeUndefined()
     const passage=requestedPassage(ctx,'implement step 4\n',pattern)
     expect(passage).toMatchObject({quote:text,volumeUl:2000})
+    const questions=clarificationsFromUnresolvedFacts([{label:'volumeUl',reason:'missing-required-argument',
+      actionLocation:{action:'add_material',argument:'volumeUl',actionIndex:0}}])
+    const result={success:true,events:[],clarificationRequests:questions}
+    const plan={...ctx,editorMode:'plan',focusedProtocolStepId:'another'}
+    offerStepCalculations(plan,'implement step 3',result)
+    offerStepCalculations({...plan,editorMode:'execute'} as EditorContext,'implement step 4',result)
+    expect(questions[0]?.clarifyControl).not.toHaveProperty('calculation')
+    offerStepCalculations(plan,'implement step 4',result)
+    expect(questions[0]?.clarifyControl).toMatchObject({calculation:{run:ctx.runId,step:{stepId:'step-a',protocolId:recordId,revisionId:revisionRef.id}}})
+    expect(questions[0]?.prompt).toContain('pending')
     const draft=parseShorthandForChat('intentId: example\nactions:\n  - action: add_material\n    material: blue dye\n    labware: dish')
     expect(withProtocolVolume(draft,passage).actions[0]?.volumeUl).toBe(2000)
     expect(requestedPassage(ctx,'implement step 3',pattern)).toBeUndefined()

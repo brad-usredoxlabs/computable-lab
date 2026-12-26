@@ -37,6 +37,8 @@ import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pan
 // kind wins over the generic picker/options/typed fallback) and ride the
 // card's existing `record(request, answer)` sink — no new state, no new
 // Submit, no change to `allAnswered`.
+import { useAgentTask } from './AgentTaskProvider'
+import type { ProtocolIdentityRef, ProtocolStepSummary } from '../event-editor/protocol/ProtocolSelectionContext'
 import { ClarifyAssumedChip } from './ClarifyAssumedChip'
 import { CllFields } from './CllFields'
 import { CllDecisionInput } from './CllDecisionInput'
@@ -78,6 +80,7 @@ export interface ChatClarificationCardProps {
   shownPrompts: Set<string>
   /** CLL collects outstanding answers on the server across turns. */
   designForm?: NonNullable<AiAgentResult['cllDesign']>['form']
+  shorthand?: string
   allowPartial?: boolean
   disabled?: boolean
   /**
@@ -108,6 +111,7 @@ export function ChatClarificationCard(props: ChatClarificationCardProps) {
 
 function QuestionGroup({
   requests: incoming,
+  shorthand,
   review,
   turnKey,
   shownPrompts,
@@ -119,6 +123,7 @@ function QuestionGroup({
 }: ChatClarificationCardProps) {
   // The one pick per slot, keyed by the request's OWN identity (the same
   // request.id the picker + the panel use). Never prefilled (never-guess).
+  const state = useAgentTask()?.view?.state
   const requests = [...new Map(incoming.map((request) => [request.id, request])).values()]
   const [picks, setPicks] = useState(new Map<string, AiClarificationAnswer>())
   // The DECLARED surface registry (the authority for door routes), loaded only
@@ -169,11 +174,24 @@ function QuestionGroup({
     onClarificationSubmit(clarificationAnswersPrompt(answers, requests), answers, requests)
   }
 
+  const plans = requests.flatMap(({clarifyControl: control}) =>
+    control?.kind === 'quantity' && control.calculation ? [control.calculation] : [])
+  const planning = plans.length > 0
+  const plan = plans[0]
+  const editor = state?.tasks.find(t => t.taskId === state.activeTaskId)?.context.editorContext as
+    {runId?:string; attachedProtocol?:ProtocolIdentityRef & {steps?:ProtocolStepSummary[]}} | undefined
+  const protocol = editor?.attachedProtocol
+  const pinned = plan && editor?.runId === plan.run && protocol?.recordId === plan.step.protocolId &&
+    protocol.revisionRef?.id === plan.step.revisionId && Array.isArray(protocol.steps) &&
+    plans.every(p => p.run === plan.run && p.step.protocolId === plan.step.protocolId &&
+      p.step.revisionId === plan.step.revisionId && p.step.stepId === plan.step.stepId)
+    ? protocol.steps.find(s => s.stepId === plan.step.stepId) : undefined
   return (
-    <div className="chat-clarification-card" data-testid="chat-clarification-card">
+    <div className="chat-clarification-card" data-planning={planning} data-testid="chat-clarification-card">
       <p className="chat-clarification-card__title">
-        {picks.size} of {requests.length} answered
+        {planning && <span className="plan-badge">Planning{pinned?.ordinal ? " · Step " + pinned.ordinal : ""}</span>} {picks.size} of {requests.length} answered
       </p>
+      {pinned?.label && <strong className="plan-heading">{pinned.label}</strong>}
       {designForm && requests.every(request => request.cllDecision) ? (
         <CllFields form={designForm} requests={requests} disabled={!!disabled} record={record} />
       ) : requests.map((request, index) => {
@@ -224,6 +242,9 @@ function QuestionGroup({
         // surface, not the generic picker/options/typed fallback. No new
         // state, no new Submit, `allAnswered` unchanged.
         const controlKind = request.clarifyControl?.kind
+        const isPlan = request.clarifyControl?.kind === 'quantity' && !!request.clarifyControl.calculation
+        const materialMiss = planning && request.kind === 'material' && absence && request.journey?.doors.length && !request.protocolFormulationName
+        const sameAction = planning && step !== undefined && requests[index-1]?.unresolvedFact?.actionLocation?.actionIndex === step
         const declaredAnswer = (answer?: AiClarificationAnswer) => record(request, answer)
         return (
           <section
@@ -232,7 +253,7 @@ function QuestionGroup({
             data-testid="chat-clarification-slot"
             data-request-id={request.id}
           >
-            {context && <strong className="chat-clarification-card__context">{context}</strong>}
+            {context && !sameAction && !(pinned && !contents.length && requests.every(r => r.unresolvedFact?.actionLocation?.actionIndex === step)) && <strong className="chat-clarification-card__context">{context}</strong>}
             {request.slot !== undefined ? (
               <span
                 className="chat-clarification-card__slot-identity"
@@ -241,7 +262,7 @@ function QuestionGroup({
                 {request.slot}
               </span>
             ) : null}
-            {!promptAlreadyShown ? <p className="chat-clarification-card__prompt">{journeyPrompt(request)}</p> : null}
+            {materialMiss ? <div className="plan-material"><strong>Material</strong><span>Needs a match</span><p>{absence?.mention}</p></div> : !isPlan && !promptAlreadyShown ? <p className="chat-clarification-card__prompt">{journeyPrompt(request)}</p> : null}
             {/* Exactly ONE answer surface per slot (spec item 2): the DECLARED
                 ABSENCE first (CREATE-DOOR-1: the server's named miss + the ONE
                 create row to the existing /lab/labware/new surface — an ANCHOR,
@@ -299,7 +320,7 @@ function QuestionGroup({
                                 : `${summary} (no declared route is available)`
                             }
                           >
-                            {journeyLabel(request,door)}
+                            {materialMiss && door.surface === 'material-acquisition' ? 'Find material' : journeyLabel(request,door)}
                           </JourneyDoorLink>
                         </li>
                       )
@@ -319,6 +340,7 @@ function QuestionGroup({
               <ClarifyAssumedChip
                 requestId={request.id}
                 control={request.clarifyControl}
+                shorthand={shorthand} location={request.unresolvedFact?.actionLocation}
                 onAnswer={declaredAnswer}
                 onDraft={declaredAnswer}
                 fieldLabel={fieldLabel}

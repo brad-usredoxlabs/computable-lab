@@ -487,6 +487,8 @@ it('separates the submitted draft from compiler changes and the clarification ca
     clarificationRequests: ['first', 'second'].map(id => ({ id, kind: 'parameter' as const, menuProvider: 'choice' as const, prompt: id, options: [] })),
   }] })
   render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+  expect(screen.getByText('compiled draft')).not.toBeVisible()
+  fireEvent.click(screen.getByText(/^Draft details/))
   expect(screen.getByText('compiled draft')).toBeVisible()
   fireEvent.click(screen.getByText('Model submission before compilation'))
   expect(screen.getByText('original model draft')).toBeVisible()

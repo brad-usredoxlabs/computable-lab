@@ -20,6 +20,9 @@ export function knowledgeDependencyIds(value: unknown): string[] {
   const p = object(value);
   let sources: unknown;
   switch (p.kind) {
+    case 'derivation-model':
+      sources = p.previous;
+      break;
     case 'record-revision':
       return knowledgeDependencyIds(p.snapshot);
     case 'paper-observation':
@@ -28,6 +31,7 @@ export function knowledgeDependencyIds(value: unknown): string[] {
     case 'measurement-definition':
       sources = [p.pool, p.target, p.fractionOf];
       break;
+    case 'calculation':
     case 'run-prediction':
     case 'dataset-definition':
     case 'dataset-export':
@@ -52,6 +56,9 @@ export function knowledgeDependencyIds(value: unknown): string[] {
 export function frozenKnowledgeRecord(payload: unknown): boolean {
   const p = object(payload);
   switch (p.kind) {
+    case 'derivation-model':
+      return Boolean(p.formulaFamily);
+    case 'calculation':
     case 'run-prediction':
     case 'dataset-definition':
     case 'dataset-export':

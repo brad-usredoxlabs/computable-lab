@@ -19,3 +19,9 @@ it('shows streamed answers once and retains distinct follow-up notes', () => {
   ]
   expect(buildAssistantContent(events)).toBe('The question is saved.\n\nCheck the source.')
 })
+
+it('keeps model counters and transport details out of the conversation',()=>{
+ const events:AiStreamEvent[]=[{type:'status',message:'Model is thinking · 777 updates… 54s'}]
+ expect(buildAssistantContent(events)).toBe('Preparing response…')
+ expect(buildAssistantContent([...events,{type:'done',result:{success:true,events:[],notes:[],clarificationNeeded:'I found two candidates.'}}])).toBe('I found two candidates.')
+})

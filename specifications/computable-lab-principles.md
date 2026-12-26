@@ -228,6 +228,26 @@ Record physical moves as events with the object's identity, origin, destination 
 
 From a saved run alone and its authorized records, a scientist must be able to find the events for an instruction, trace an event back to its instruction and identify downstream dependencies. Chat history, display order and label matching cannot establish identity. Mark uncertain historical links as unresolved until reviewed. Keep independently authored events distinguishable.
 
+## 20. Give the AI the Tools to Solve the Problem
+
+**Assume the AI can solve the problem until evidence shows otherwise.** Give it the scientist’s goal, relevant context, authorized tools and a clear description of the expected output. Leave the method open unless the scientist or a governing rule specifies it.
+
+When a proposal fails, first check what the AI could see and do. If it guessed an unsupported unit, expose the unit registry. If a tool rejected its proposal, return the specific diagnostic. Add guidance about how to solve the problem only when a reproducible failure persists with the necessary information and tools available.
+
+CL still validates every proposal. The scientist retains control over consequential actions.
+
+## 21. Build Scientific Capabilities Once and Expose Them Across Surfaces
+
+Give scientists and agents access to the same authorized sources, units, validation and provenance. Keep provider differences in adapters and interaction choices in each surface. A change of model or editor must preserve the meaning of a saved plan.
+
+Test the same representative case through each supported path. Document any limitations and make unavailable capabilities visible. Planning can identify where a future measurement will come from. Execution supplies the observation.
+
+## 22. Conversation First, Structure on Demand
+
+Ask for missing information in ordinary language. Let the scientist answer several questions at once, correct the premise, raise a concern or leave a measurement for execution. Keep the discussion attached to the draft.
+
+Offer structured editors when they help with precision, inspection or record selection. CL validates proposed changes and keeps approval separate from discussion.
+
 ## Engineering acceptance checks
 
 For each changed scientific capability, provide evidence for the applicable checks in review. Identify the code path and test for each claim. Explain any limits on coverage.
@@ -236,6 +256,7 @@ For each changed scientific capability, provide evidence for the applicable chec
 2. **Equivalent outcomes.** Hold inputs fixed and compare direct and AI entry points, including bindings, quantities, repeated events, diagnostics and policy decisions. Check both success and refusal.
 3. **Durable provenance.** Reload without chat history. Trace both directions after reordering steps and invoking a child procedure twice. Verify that retrying a save creates no duplicates.
 4. **Deferred values.** Save and reopen a plan with a missing measurement. Verify that the dependent operation waits, independent work remains available and supplying the result resolves the dependency.
+5. **AI guidance.** When adding instructions that prescribe a method, show the failure that motivated them, what the model could access and how the same task performed with and without the guidance.
 
 Run `npm run test:scientific-contracts` for the baseline checks on step save payloads, event identity, revision inspection and preview requirements. Extend coverage for the changed behavior. Passing this subset alone does not demonstrate end-to-end compliance.
 
@@ -290,6 +311,7 @@ The conditioned medium **is** the context. You can't describe the material witho
 11. **Keep AI troubleshooting local** — let authorized users inspect and copy model-emitted reasoning alongside the corresponding tool calls and compiler diagnostics.
 12. **Separate planning from approval** — show the chosen revision and its evidence in the current task, and defer to existing QMS rules for governed actions.
 13. **Distinguish infrastructure from inventory** — propose additions and moves within the declared constraints. Preserve object identity and check the resulting workspace at the relevant point in the run.
+14. **Equip the AI first** — check for missing context, tools or diagnostics before prescribing a solution.
 
 ---
 

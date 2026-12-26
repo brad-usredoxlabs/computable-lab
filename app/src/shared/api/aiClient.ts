@@ -451,6 +451,10 @@ export async function* streamPipelineSSE(
     return
   }
 
+  yield* readPipelineSSE(response)
+}
+
+export async function* readPipelineSSE(response: Response): AsyncGenerator<AiStreamEvent> {
   if (!response.body) {
     yield { type: 'error', message: 'No response body (streaming not supported)' }
     return

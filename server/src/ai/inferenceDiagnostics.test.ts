@@ -140,3 +140,14 @@ it('delivers the first diagnostic chunk before the answer exists without changin
   expect(request.response_format.type).toBe('json_object')
   expect(result.content).toBe('{}')
 })
+
+it.each(['openai','openai-compatible'] as const)('supports %s text-only JSON and generic model diagnostics', async provider=>{
+  const input={provider,baseUrl:'http://localhost:9999',model:'test-model',liveModelOutput:true,supportsJsonObject:false}
+  const fetch=vi.fn(async()=>new Response('data: '+JSON.stringify({choices:[{delta:{content:'{"ok":true}'},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n'))
+  vi.stubGlobal('fetch',fetch)
+  const output=vi.fn()
+  const response=await withInferenceDiagnostics({onLocalModelOutput:output},'Check',()=>completionText(createInferenceClient(input),{model:input.model,response_format:{type:'json_object'},messages:[{role:'user',content:'test'}]},input,'Draft'))
+  expect(response.content).toBe('{"ok":true}')
+  expect(JSON.parse(vi.mocked(globalThis.fetch).mock.calls[0]![1]!.body as string)).not.toHaveProperty('response_format')
+  expect(output).toHaveBeenCalledWith(expect.stringContaining('test-model'))
+})

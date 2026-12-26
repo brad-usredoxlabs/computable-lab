@@ -6535,3 +6535,8 @@
   border-radius: 5px;
 }
 .event-editor .workspace-nav input { flex: 1 1 70px; max-width: 260px; min-width: 60px; }
+.event-editor .lawn__title .bench-layout-toggle {
+  margin-left:10px; font:12px system-ui; letter-spacing:normal;
+  text-transform:none; color:var(--cl-accent); border:0; background:transparent; cursor:pointer;
+}
+.event-editor .bench-frame .tile > .tile__name { -webkit-line-clamp:3; font-size:10.5px; }

@@ -2056,6 +2056,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
           )
 
           if (event.type === 'pipeline_diagnostics') {
+            if (taskObserver.current) continue
             const lines = event.diagnostics
               .map((d) => `- ${d.pass_id}.${d.code} (${d.severity}): ${d.message}`)
               .join('\n')
@@ -2376,7 +2377,7 @@ export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, e
                 m.id === assistantId
                   ? {
                       ...m,
-                      content: result.error ?? (result.sequenceProposal ? 'Proposal ready for review in the sequence workspace.' : result.clarification?.prompt ?? result.clarificationNeeded ?? content),
+                      content: result.error ?? (result.sequenceProposal ? 'Proposal ready for review in the sequence workspace.' : result.clarificationNeeded ?? result.clarification?.prompt ?? content),
                       streamEvents: [...accumulated],
                       ...(result.sequenceProposal ? { sequenceProposal: result.sequenceProposal, sequenceProposalRequest: prompt } : {}),
                       events: normalizedPreviewEvents,

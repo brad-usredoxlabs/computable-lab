@@ -10,7 +10,12 @@ const str = (value: unknown) => typeof value === 'string' ? value : '';
 const ids = (value: unknown): string[] => Array.isArray(value) ? value.map(str).filter(Boolean) : [];
 const retracted = (p: Row) => p.status === 'retracted' || !!p.retraction;
 type Read = (id: string) => Promise<RecordEnvelope | null>;
-export type InquiryModel = { client: Pick<InferenceClient, 'complete'>; model: string };
+export type InquiryModel = {
+  client: Pick<InferenceClient, 'complete'>;
+  model: string;
+  collectText?: (request: import('../ai/types.js').CompletionRequest, stage: string) =>
+    ReturnType<typeof import('../ai/completionText.js').completionText>;
+};
 
 function describe(record: RecordEnvelope) {
   const raw = object(record.payload);

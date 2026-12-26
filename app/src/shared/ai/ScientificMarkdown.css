@@ -1,0 +1,92 @@
+.scientific-markdown {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  --sci-rule: var(--cl-border, #aab3be);
+  /* The dark accents must stand apart from the surrounding near-white prose
+     while remaining legible on both chat surfaces (#161b22 and #1c232c). */
+  --sci-link: light-dark(#003c92, #1590ff);
+}
+.scientific-markdown.scientific-markdown :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6) { margin: 0; }
+.scientific-markdown.scientific-markdown p { white-space: pre-line; }
+.scientific-markdown.scientific-markdown > * + :not(:first-child) { margin-block-start: .65em; }
+.scientific-markdown :is(h1,h2,h3,h4,h5,h6) { font-weight: 650; line-height: 1.3; font-size: 1.05em; }
+.scientific-markdown h1 { font-size: 1.25em; }
+.scientific-markdown h2 { font-size: 1.14em; }
+.scientific-markdown :is(ul,ol) { padding-inline-start: 1.5em; }
+.scientific-markdown ul { list-style: disc; }
+.scientific-markdown ol { list-style: decimal; }
+.scientific-markdown li + li { margin-top: .2em; }
+.scientific-markdown .task-list-item { list-style: none; }
+.scientific-markdown .task-list-item > input { width: auto; margin-inline: -1.4em .35em; }
+.scientific-markdown blockquote { padding-inline-start: .8em; border-inline-start: 3px solid var(--sci-rule); }
+.scientific-markdown a { color: var(--sci-link); text-decoration: underline; }
+.scientific-markdown button { color: var(--sci-link); }
+.scientific-markdown :is(.sci-table,.katex-display,pre) { max-width: 100%; overflow-x: auto; }
+.scientific-markdown table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.scientific-markdown :is(th,td) { text-align: left; padding: .3em .65em; border-bottom: 1px solid var(--sci-rule); }
+.scientific-markdown :not(pre) > code { background: color-mix(in srgb,currentColor 9%,transparent); border-radius: .25em; padding: .1em .3em; font-size: .93em; }
+.scientific-markdown .sci-code { background: #24292e; color: #e1e4e8; border-radius: .4em; padding: .65em .9em; }
+.sci-code > div { display: flex; justify-content: space-between; color: #bdc6ce; font-size: .9em; }
+.sci-code pre { white-space: pre; color: inherit; background: transparent; font-size: .94em; padding-top: .45em; }
+.scientific-markdown button.sci-copy { margin-left: auto; font: inherit; font-size: .87em; padding: .1em 0; background: none; color: inherit; border: none; cursor: pointer; }
+.scientific-markdown > button.sci-copy { color: var(--cl-text-dim, #596777); }
+.sci-copy:is(:hover,:focus-visible) { text-decoration: underline; }
+.sci-formula, .scientific-markdown .katex { color: light-dark(#500098,#b26bff); }
+.sci-result { color: light-dark(#004921,#13a65c); }
+.sci-pending { color: light-dark(#693800,#e97000); }
+.sci-error { color: light-dark(#920019,#ff505f); }
+.chat-log-msg > :is(.scientific-markdown,.chat-question) { min-width: 0; max-width: 100%; }
+@media (hover: hover) {
+  .scientific-markdown:not(:hover):not(:focus-within) > button.sci-copy { opacity: 0; }
+}
+
+.scientific-markdown[data-reply] {
+  font-size: .9375rem;
+  line-height: 1.62;
+  max-inline-size: min(100%, 68ch);
+  text-wrap: pretty;
+}
+.scientific-markdown[data-reply] > p + p { margin-block-start: .9em; }
+.scientific-markdown[data-reply] > :is(h1,h2,h3):not(:first-child) { margin-top: 1.35em; }
+.scientific-markdown[data-reply] :is(strong, h1, h2, h3) { color: light-dark(#102957,#ffffff); font-weight: 650; }
+.reply-term { color: light-dark(#4c008a,#c660ff); font-weight: 600; }
+.scientific-markdown[data-reply] li::marker { color: inherit; font-weight: 650; }
+.scientific-markdown[data-reply] li + li { margin-block-start: .5em; }
+.scientific-markdown[data-reply] :is(ul,ol) + p { margin-block-start: 1em; }
+.reply-step { color: light-dark(#003883,#1590ff); font-weight: 600; }
+.reply-quantity { color: light-dark(#004945,#00a39a); font-weight: 600; font-variant-numeric: tabular-nums; }
+.scientific-markdown[data-reply] button.reply-id {
+  display: inline;
+  background: none;
+  padding: 0;
+  border: 0;
+  color: light-dark(#253e60,#b26bff);
+  font: inherit;
+  font-size: .9em;
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: .22em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.scientific-markdown[data-reply] button.reply-id:is(:hover,:focus-visible) {
+  color: var(--sci-link);
+  text-decoration-style: solid;
+}
+
+/* Use one uninterrupted accent across inline emphasis and scientific terms. */
+.scientific-markdown[data-reply] .reply-lead,
+.scientific-markdown[data-reply] .reply-lead :is(.reply-term,.reply-step,.reply-quantity) {
+  color: var(--sci-link);
+  font-weight: 750;
+}
+
+.scientific-markdown[data-reply] :is(h1,h2,h3,h4,h5,h6,.reply-section),
+.scientific-markdown[data-reply] :is(h1,h2,h3,h4,h5,h6,.reply-section) :is(strong,.reply-lead,.reply-term,.reply-step,.reply-quantity) {
+  color: light-dark(#893300, #ff901a);
+  font-weight: 700;
+}

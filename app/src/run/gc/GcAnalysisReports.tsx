@@ -1,3 +1,4 @@
+import { ScientificMarkdown } from '../../shared/ai/ScientificMarkdown'
 import './GcComparisonMatrix.css'
 import {useEffect,useState} from 'react'
 import {request} from '../../shared/api/client'
@@ -31,6 +32,6 @@ export function GcAnalysisReports({runId,reports}:{runId:string;reports:GcReport
  return <section className="gc-matrix" aria-label="Saved GC Analysis reports" data-journey-board="gc-analysis-publish" tabIndex={-1}><h2>Saved analysis reports</h2>
   {!reports.length&&<p>No report has been published for this run.</p>}
   {error&&<p role="alert">{error}</p>}
-  {reports.map(report=><article key={report.ref?.id??report.title}><h3>{report.title}</h3>{report.available?<><p>{report.summary}</p>{!!report.alignedCells&&<p role="status">{report.alignedCells} cell(s) matched on an alignment-expected retention-time basis; measured retention times are unchanged.</p>}<p>Accepted {report.createdAt} · {report.metric?.label} ({report.metric?.unit})</p>{(['csv','json','html','md'] as const).map(format=><button type="button" key={format} disabled={!!busy} onClick={()=>void download(String(report.ref.id),format)}>{format==='html'?'Download printable HTML':format==='md'?'Download Markdown':'Download '+format.toUpperCase()}</button>)}</>:<p role="alert">{report.diagnostic??'Report source evidence is unavailable.'}</p>}</article>)}
+  {reports.map(report=><article key={report.ref?.id??report.title}><h3>{report.title}</h3>{report.available?<><ScientificMarkdown text={report.summary ?? ""}/>{!!report.alignedCells&&<p role="status">{report.alignedCells} cell(s) matched on an alignment-expected retention-time basis; measured retention times are unchanged.</p>}<p>Accepted {report.createdAt} · {report.metric?.label} ({report.metric?.unit})</p>{(['csv','json','html','md'] as const).map(format=><button type="button" key={format} disabled={!!busy} onClick={()=>void download(String(report.ref.id),format)}>{format==='html'?'Download printable HTML':format==='md'?'Download Markdown':'Download '+format.toUpperCase()}</button>)}</>:<p role="alert">{report.diagnostic??'Report source evidence is unavailable.'}</p>}</article>)}
  </section>
 }

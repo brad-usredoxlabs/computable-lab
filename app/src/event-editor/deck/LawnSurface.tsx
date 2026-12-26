@@ -1,3 +1,4 @@
+import { separateTiles } from './benchLayout'
 import {inspectionWellStatuses} from '../protocol/inspectionView'
 import { useLayoutEffect, useCallback, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { usePhysicalEditor } from '../WorkspaceView'
@@ -112,6 +113,22 @@ export function LawnSurface({ widthMm, heightMm, title, fit = false, primary = f
       ),
     [state.preview, surfaceId],
   )
+
+  const [exact, showExact] = useState(false)
+  const offsets = useMemo(() => {
+    if (!fit || design || ghostLawnPlacements.length) return new Map<string, {left:number; top:number}>()
+    const tiles = lawnPlacements.flatMap(p => {
+      const equipment = state.equipments[p.equipmentId ?? p.labwareId]
+      const labware = state.labwares[p.labwareId]
+      const footprint = p.entityKind === 'equipment'
+        ? equipment && equipmentFootprintMm(equipment,p.orientation,primary ? 'primary' : 'side')
+        : labware && labwareFootprintMm(labware,p.orientation === 'portrait' ? 'portrait' : 'landscape')
+      if (!footprint) return []
+      return [{id:p.placementId,left:Math.round(p.location.xMm/scale),top:Math.round(p.location.yMm/scale),
+        w:Math.round(footprint.length/scale),h:Math.round(footprint.width/scale)}]
+    })
+    return separateTiles(tiles,widthPx,heightPx)
+  }, [fit,design,ghostLawnPlacements,lawnPlacements,state.equipments,state.labwares,primary,scale,widthPx,heightPx])
 
   const screenToLawnMm = useCallback(
     (clientX: number, clientY: number): { xMm: number; yMm: number } | null => {
@@ -246,6 +263,9 @@ export function LawnSurface({ widthMm, heightMm, title, fit = false, primary = f
     <section className={`lawn${primary ? ' lawn--primary' : ''}`} aria-label={title}>
       <div className="lawn__title">
         <span>{title}</span>
+        {offsets.size > 0 && <button type="button" className="bench-layout-toggle"
+          title="Separate overlapping tiles without changing saved positions"
+          onClick={() => showExact(!exact)}>{exact ? 'Separate overlaps' : 'Show saved positions'}</button>}
       </div>
       <div ref={frame} className={fit ? 'bench-frame' : undefined} style={fit ? { '--bench-aspect': widthMm / heightMm } as React.CSSProperties : { display: 'contents' }}>
       <div
@@ -280,7 +300,7 @@ export function LawnSurface({ widthMm, heightMm, title, fit = false, primary = f
               <div
                 key={placement.placementId}
                 className="lawn__tile-anchor"
-                style={{
+                style={(!exact && offsets.get(placement.placementId)) || {
                   left: Math.round(placement.location.xMm / scale),
                   top: Math.round(placement.location.yMm / scale),
                 }}
@@ -309,7 +329,7 @@ export function LawnSurface({ widthMm, heightMm, title, fit = false, primary = f
             <div
               key={placement.placementId}
               className="lawn__tile-anchor"
-              style={{ left: leftPx, top: topPx }}
+              style={(!exact && offsets.get(placement.placementId)) || { left: leftPx, top: topPx }}
             >
               <LabwareTile
                 labware={labware}
