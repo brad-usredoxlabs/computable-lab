@@ -245,7 +245,7 @@ describe('GC standard review — calibration approval', () => {
 
 describe('GC adapter declarations expose the new operations', () => {
   it('registers identify-gc-standard and approve-gc-calibration with resolvable request schemas', async () => {
-    // Component declarations are authored one per file under config/agent/components.
+    // Component declarations are authored one per file at components/<id>/native.yaml.
     const manifest = await readComponentDeclarationData();
     const operations = Object.values(manifest).flatMap(
       (entry) => entry.discovery?.operations ?? [],

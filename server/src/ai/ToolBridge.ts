@@ -19,6 +19,7 @@ export const AGENT_ALLOWED_TOOLS = [
   'record_search',
   'search_records',
   'component_catalogue',
+  'preview_component',
   // Schema
   'schema_get',
   // Validation
@@ -63,6 +64,7 @@ export const DOMAIN_TOOL_SUBSETS = {
   'event-graph': [
     ...sourceAgentToolNames,
     'component_catalogue',
+    'preview_component',
     'lookup_surfaces',
     'record_get',
     'record_list',
@@ -82,6 +84,7 @@ export const DOMAIN_TOOL_SUBSETS = {
   'meaning': [
     ...sourceAgentToolNames,
     'component_catalogue',
+    'preview_component',
     'lookup_surfaces',
     'record_get',
     'record_list',
@@ -98,6 +101,7 @@ export const DOMAIN_TOOL_SUBSETS = {
   'evidence': [
     ...sourceAgentToolNames,
     'component_catalogue',
+    'preview_component',
     'lookup_surfaces',
     'record_get',
     'record_list',

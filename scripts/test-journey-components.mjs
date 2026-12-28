@@ -1,4 +1,5 @@
-import {readFileSync,readdirSync} from 'node:fs';
+import {nativeDeclarations} from '../server/component-files.mjs';
+import {readFileSync} from 'node:fs';
 import {parse} from '../server/node_modules/yaml/dist/index.js';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -7,7 +8,7 @@ const suites={server:['src/analysis/GcSampleCollection.test.ts','src/agent-runti
 const shared=parse(readFileSync(new URL('../config/agent/component-qualification.yaml',import.meta.url),'utf8'));
 // Component declarations are authored one per file; read them in sorted order so
 // the assembled suite list is deterministic.
-const adapters={adapters:Object.fromEntries(readdirSync(new URL('../config/agent/components',import.meta.url)).filter(name=>name.endsWith('.yaml')).sort().map(name=>{const declaration=parse(readFileSync(new URL('../config/agent/components/'+name,import.meta.url),'utf8'));return [declaration.id,declaration];}))};
+const adapters={adapters:nativeDeclarations()};
 const journeys=parse(readFileSync(new URL('../config/agent/journey-qualification.yaml',import.meta.url),'utf8'));
 for(const workspace of ['server','app'])shared[workspace].push(...Object.values(adapters.adapters).flatMap(a=>a.discovery?.qualification?.[workspace]??[]),...Object.values(journeys.journeys).flatMap(j=>j[workspace]));
 for(const workspace of ['server','app'])suites[workspace]=[...new Set([...suites[workspace],...shared[workspace]])];

@@ -221,3 +221,45 @@ describe('conversation-owned material acquisition', () => {
     expect(f.compile).not.toHaveBeenCalled();
   });
 });
+
+it.runIf(process.env.CHAT_BASELINE_BROWSER==='1').each(['existing','reviewed'] as const)(
+  'shares pinned material evidence between Chromium and a terminal client (%s)',async source=>{
+    const {chromium}=await import('playwright');
+    const {default:Fastify}=await import('fastify');
+    const {registerMaterialTaskRoutes}=await import('../api/routes/material-tasks.js');
+    const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!;
+    const id=opened.state.conversationId,scope={taskId:task.taskId,actionId:task.actions[0]!.actionId};
+    const app=Fastify(),browser=await chromium.launch({headless:true});
+    try{
+      const identity={resolveRequestUser:async(req:{headers:Record<string,unknown>})=>({userId:req.headers['x-cl-session']==='fixture'?actor:null})};
+      registerMaterialTaskRoutes(app,{...f.ctx,localIdentityService:identity as typeof f.ctx.localIdentityService},f.root,()=>f.compile);
+      const origin=await app.listen({host:'127.0.0.1',port:0}),headers={'x-cl-session':'fixture','content-type':'application/json'};
+      const url=origin+'/agent/material-tasks/'+id,operation=origin+'/agent/interactions/'+id;
+      const page=await browser.newPage({extraHTTPHeaders:headers});
+      await page.goto(url);
+      expect((await fetch(url)).status).toBe(401);
+      if(source==='existing'){
+        await create(f.ctx,'material',{kind:'material',id:'MAT-EXISTING',name:'Reagent',domain:'chemical'});
+        const response=await page.evaluate(async ({operation,scope})=>{
+          const r=await fetch(operation+'/select',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...scope,recordId:'MAT-EXISTING'})});
+          return {ok:r.ok,body:await r.text()};
+        },{operation,scope});
+        expect(response.ok,response.body.slice(0,300)).toBe(true);
+      }else{
+        const review=await vendorReview(f,true);
+        await f.make().update(id,{...scope,workingValues:{},review});
+        const save=(reviewHash:string)=>fetch(operation+'/save',{method:'POST',headers,body:JSON.stringify({...scope,review:{...review,reviewHash}})});
+        expect((await save('forged')).ok).toBe(false);
+        const saved=await save(review.reviewHash);
+        expect(saved.ok,(await saved.text()).slice(0,300)).toBe(true);
+      }
+      const terminal=(await (await fetch(url,{headers})).json()).state.tasks[0].actions[0];
+      const web=await page.evaluate(async url=>(await (await fetch(url)).json()).state.tasks[0].actions[0],url);
+      expect(web.status).toBe('consumed');
+      expect(web.boundResult.references.material).toBeDefined();
+      expect(web.boundResult).toEqual(terminal.boundResult);
+      expect(web.continuation.result).toEqual(terminal.continuation.result);
+      expect(f.compile).toHaveBeenCalledTimes(1);
+      await expectUnchangedGraph(f);
+    }finally{await browser.close();await app.close()}
+  },60000);

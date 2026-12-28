@@ -238,7 +238,7 @@ describe('declarative policy and adoption inventory', () => {
   });
   it('accounts for every installed/unimplemented controller family and recorded writer owner', async () => {
     const inventory = await yaml('specifications/provenance-retrieval-adoption.yaml'); valid(inventory, inventorySchema);
-    // Component declarations are authored one per file under config/agent/components.
+    // Component declarations are authored one per file at components/<id>/native.yaml.
     const adapters = await readComponentDeclarationData();
     expect(inventory.adapters.map((item: any) => item.id).sort()).toEqual(Object.keys(adapters).sort());
     for (const adapter of inventory.adapters) expect(adapter.installed).toBe((adapters[adapter.id] as { implemented: boolean }).implemented);

@@ -114,7 +114,7 @@ describe('JourneyEvidenceStore', () => {
     expect(rejected[0]!.reason).toBeInstanceOf(JourneyEvidenceStoreError);
     expect((rejected[0]!.reason as JourneyEvidenceStoreError).rule).toBe('revision_exists');
     const onDisk = JSON.parse(await readFile(store.bundlePath(JOURNEY, 20), 'utf8')) as JourneyEvidenceBundle;
-    expect(onDisk).toEqual(first); // the file equals the winner's bytes — no silent overwrite of the loser over the winner
+    expect(onDisk).toEqual(settled[0]!.status === 'fulfilled' ? first : second);
   });
 
   it('(AC2) a stored document edited on disk: verify names that ref_id with expected ≠ actual, twice byte-stably; load returns null', async () => {

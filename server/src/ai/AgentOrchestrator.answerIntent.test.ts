@@ -276,7 +276,7 @@ it.each(['project-details','ingestion','unbound'])('keeps design decisions acros
     const answer=await chat.run(actor,question,'analysis',{...await next('fourth'),draftDeck},
       async(forward,_,ctx)=>inspect.run({prompt:question,context:ctx!,surface:'analysis',...(forward?{onEvent:forward}:{})}),vi.fn());
     expect(answer.success,answer.error).toBe(true);
-    expect(requests[0]?.tool_choice).toBe('required');
+    expect(requests[0]?.tool_choice).toBe('auto');
     expect(requests[0]?.tools?.map(t=>t.function.name)).toEqual(['agent_intent','list_plates','inspect_plate','inspect_well','inspect_library']);
     expect(requests[0]?.messages.at(-1)?.content).toContain('Library plate 1');
     expect(requests[0]?.messages.at(-1)?.content).toContain('Example C');

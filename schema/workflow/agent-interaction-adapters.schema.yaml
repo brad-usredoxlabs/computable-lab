@@ -31,7 +31,6 @@ properties:
         - implemented
         - owner
         - maxSteps
-        - minAutoPlanRequests
         - maxOutputTokens
         - plannerGuidance
         properties:
@@ -43,9 +42,6 @@ properties:
             type: integer
             minimum: 1
             maximum: 16
-          minAutoPlanRequests:
-            type: integer
-            minimum: 2
           maxOutputTokens:
             description: Optional explicit completion cap including reasoning. Null uses the advertised model allowance, or leaves the limit to the provider when metadata is unavailable.
             type: [integer, 'null']
@@ -84,7 +80,7 @@ $defs:
   registryPolicy:
     description: >
       The single shared policy file, config/agent/interaction-adapters.yaml.
-      Component declarations live one per file under config/agent/components
+      Component declarations live one per file at components/<id>/native.yaml
       and are never duplicated here.
     type: object
     additionalProperties: false

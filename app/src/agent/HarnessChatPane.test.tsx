@@ -420,6 +420,22 @@ describe('HarnessChatPane', () => {
   })
 })
 
+it('requests a composition only for an explicit command in the active thread',()=>{
+  const chat=stubChat({threadId:'thread-a'})
+  const task={taskId:'t',prompt:'Original request',context:{},chatTurn:{messageId:'one',phase:'responded'}}
+  const compose=vi.fn().mockResolvedValue(undefined)
+  const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+    compose,view:{state:{binding:{threadId:'thread-a'},tasks:[task],activeTaskId:'t'},projection:{}},
+  } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+  try {
+    render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    fireEvent.change(screen.getByLabelText('Message',{exact:true}),{target:{value:'/compose Use my correction'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    expect(compose).toHaveBeenCalledWith('compile','Use my correction')
+    expect(chat.sendPrompt).not.toHaveBeenCalled()
+  } finally {controller.mockRestore()}
+})
+
 it('shows the source of a project goal and submits a correction only with the next message',()=>{
   const sendPrompt=vi.fn()
   const chat=stubChat({threadId:'thread-a',projectConversation:true,sendPrompt})
@@ -570,7 +586,7 @@ it('offers corpus capture only for completed replies owned by the current thread
   }finally{controller.mockRestore()}
 })
 
-it('starts fresh when a pending project request is repeated and keeps ordinary revisions',()=>{
+it('keeps a repeated request in the conversation until the user explicitly starts another task',()=>{
   const binding={threadId:'repeat',endpoint:'browser',scope:'STU-a'}
   const chat=stubChat({projectConversation:true,threadId:binding.threadId})
   const task={taskId:'p',prompt:'Review the dimensions',actions:[],context:{},turns:[
@@ -585,7 +601,7 @@ it('starts fresh when a pending project request is repeated and keeps ordinary r
       fireEvent.click(screen.getByRole('button',{name:'Send'}))
     }
     expect(chat.sendPrompt).toHaveBeenNthCalledWith(1,'Change the width')
-    expect(chat.sendPrompt).toHaveBeenNthCalledWith(2,task.prompt,undefined,{taskPurpose:'new-task'})
+    expect(chat.sendPrompt).toHaveBeenNthCalledWith(2,task.prompt)
   } finally {controller.mockRestore()}
 })
 

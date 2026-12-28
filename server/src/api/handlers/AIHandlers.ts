@@ -297,7 +297,6 @@ export function createAIHandlers(
           ...(attachments ? { attachments } : {}),
           ...(clarificationAnswers ? { clarificationAnswers } : {}),
           ...(deterministicOnly !== undefined ? { deterministicOnly } : {}),
-          ...(!deterministicOnly ? { forceDraftTool: true } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
         });
         return result;
@@ -402,7 +401,6 @@ export function createAIHandlers(
           ...(attachments ? { attachments } : {}),
           ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(deterministicOnly !== undefined ? { deterministicOnly } : {}),
-          ...(!deterministicOnly&&!discussionInstruction ? { forceDraftTool: true } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           // L2-INTENTID-REDRAFT-1 (leg B): the event-editor surface, conditional
           // spread — absent (not undefined) when the body carried none, so a

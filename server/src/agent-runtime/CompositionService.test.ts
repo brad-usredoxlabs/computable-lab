@@ -159,11 +159,16 @@ it('checks every saved component before native Apply, not just the last returned
  const source=(await f.ctx.store.get('MAT-BEFORE-APPLY-0'))!;await f.ctx.store.update({envelope:{...source,payload:{...source.payload,name:'changed before Apply'}}});
  await expect(f.controller().get(f.id)).rejects.toThrow(/result changed/i);expect((await f.ctx.store.get('EVG-COMPOSITION'))!.payload.events).toEqual([]);
 });
-it('resumes proposal generation after the chat reply was persisted and never repeats inference on duplicate delivery',async()=>{
- const f=await setup(),propose=vi.fn(async()=>f.proposal),execute=vi.fn(),chats=new ChatTaskService(f.ctx,f.root,propose),before=await f.ctx.store.list({});
- await chats.run(f.actor,f.prompt,'run-workspace',f.context,execute,vi.fn());
- const state=await f.runtime.get(f.id);expect(state.tasks[0]!.composition!.status).toBe('proposed');expect(propose).toHaveBeenCalledTimes(1);expect(execute).not.toHaveBeenCalled();
- await chats.run(f.actor,f.prompt,'run-workspace',f.context,execute,vi.fn());expect(propose).toHaveBeenCalledTimes(1);expect(await f.ctx.store.list({})).toEqual(before);
+it('only proposes on explicit request and replays that request without inference',async()=>{
+ const f=await setup(),propose=vi.fn(async()=>f.proposal),execute=vi.fn(),chats=new ChatTaskService(f.ctx,f.root),before=await f.ctx.store.list({});
+ for(let i=0;i<2;i++)await chats.run(f.actor,f.prompt,'run-workspace',f.context,execute,vi.fn());
+ const state=await f.runtime.get(f.id);
+ expect(state.tasks[0]!.composition).toBeUndefined();
+ expect(execute).not.toHaveBeenCalled();
+ const service=new CompositionService(f.ctx,f.root,f.actor,f.compile,propose);
+ const command={taskId:f.taskId,expectedRevision:state.revision,commandId:'explicit',instruction:f.prompt};
+ for(let i=0;i<2;i++)expect((await service.compile(f.id,command)).state.tasks[0]!.composition!.status).toBe('proposed');
+ expect(propose).toHaveBeenCalledTimes(1);expect(await f.ctx.store.list({})).toEqual(before);
 });
 it('plans from the declared candidate sections only, never a full component contract',async()=>{
  const f=await setup(),received:unknown[]=[];
@@ -220,11 +225,14 @@ it.each(['proposed','completed'] as const)('retires a %s route on an explicit or
  }
  const oldPlan=old.state.tasks[0]!.composition!,propose=vi.fn(async()=>f.proposal),context={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'revised-original'},agentTaskTurn:{conversationId:f.id,taskId:f.taskId,expectedRevision:old.state.revision,purpose:'revise' as const}};
  const prompt='Use 3 uL of the first ingredient and 2 uL of the second in the original wells.';
- await new ChatTaskService(f.ctx,f.root,propose).run(f.actor,prompt,'run-workspace',context,async()=>{
+ await new ChatTaskService(f.ctx,f.root).run(f.actor,prompt,'run-workspace',context,async()=>{
   const held=heldOriginal,yaml=held.yaml.replace('volumeUl: 1','volumeUl: 3');holdShorthandIntent(f.key,{...held,yaml,doc:parseShorthandForChat(yaml)});
   const result=structuredClone(f.result);await new CreationJourneyCheckpoint(f.root,f.ctx.store).capture(f.actor,prompt,'run-workspace',context,result);return result;
  },vi.fn());
- const current=await f.runtime.get(f.id),task=current.tasks[0]!;expect(current.activeTaskId).toBe(f.taskId);expect(current.tasks).toHaveLength(1);expect(task.composition!.id).not.toBe(oldPlan.id);expect(propose).toHaveBeenCalledTimes(1);
+ const revised=await f.runtime.get(f.id);
+ expect(revised.tasks[0]!.composition).toBeUndefined();
+ const current=(await new CompositionService(f.ctx,f.root,f.actor,f.compile,propose).compile(f.id,{taskId:f.taskId,expectedRevision:revised.revision,commandId:'explicit-revision',instruction:prompt})).state;
+ const task=current.tasks[0]!;expect(current.activeTaskId).toBe(f.taskId);expect(current.tasks).toHaveLength(1);expect(task.composition!.id).not.toBe(oldPlan.id);expect(propose).toHaveBeenCalledTimes(1);
  expect(task.compositionHistory?.at(-1)?.id).toBe(oldPlan.id);expect(task.context.intentPrompt).toBe(prompt);expect(task.actions).toHaveLength(phase==='completed'?2:0);
  if(phase==='completed'){
   let next=await f.make().start(f.id,{taskId:f.taskId,expectedRevision:current.revision,commandId:'start-revised',reviewHash:task.composition!.reviewHash});

@@ -1,5 +1,5 @@
-import {readFile,readdir} from 'node:fs/promises';
-import {join} from 'node:path';
+import {readFile} from 'node:fs/promises';
+import {nativeFiles} from '../../component-files.mjs';
 import {fileURLToPath} from 'node:url';
 import {definitions,validateJourneyInstallation} from '../journeys/PresentationRegistry.js';
 import {nativeHandlerType} from './InteractionHandlers.js';
@@ -12,14 +12,15 @@ const SCHEMA='https://computable-lab.com/schema/computable-lab/workflow/componen
 type Context=Pick<AppContext,'validator'|'schemaDir'>;
 /** A projection of existing registrations; discovery has no actor, task, record
  * lookup, native constructor, acceptance or execution capability. */
-async function buildInstalled(ctx:Context,registryPath?:string|URL){
+async function buildInstalled(ctx:Context,registryPath?:string|URL,contractsOnly=false){
  const registry=await loadInteractionAdapters(ctx,registryPath),installation=await interactionInstallation(ctx,registry);
- const journeyDefinitions=definitions(),journeyInstallation=await validateJourneyInstallation(ctx,journeyDefinitions);
- const components=installation.components.map(({id,spec,reasons,capability,surface,review,profile})=>({
+ const journeyDefinitions=contractsOnly?[]:definitions();
+ const journeyInstallation=contractsOnly?[]:await validateJourneyInstallation(ctx,journeyDefinitions);
+ const components=installation.components.map(({id,spec,reasons,contractInstalled,surfaceInstalled,capability,surface,review,profile})=>({
   id,owner:spec.owner,
   conformance:{profile,qualification:'not-evaluated' as const},
   journeys:journeyDefinitions.filter(d=>Object.values(d.steps).some(s=>s.adapter===id)).map(d=>journeyInstallation.find(j=>j.id===d.id)!),
-  availability:{scope:'installation' as const,declared:true,implemented:spec.implemented,installed:reasons.length===0,context:'not-evaluated' as const,executionAuthorized:false as const,reasons},
+  availability:{...(contractsOnly?{contractInstalled,surfaceInstalled}:{}),scope:'installation' as const,declared:true,implemented:spec.implemented,installed:reasons.length===0,context:'not-evaluated' as const,executionAuthorized:false as const,reasons},
   contract:spec.discovery??null,
   ...(spec.implemented?{
    capability:{id:spec.capability,status:capability?.status??null},
@@ -55,18 +56,17 @@ function declarationPath(registryPath?:string|URL){
 export async function declarationRevision(registryPath?:string|URL){
  const path=declarationPath(registryPath);
  if(registryPath!==undefined)return hash(await readFile(path,'utf8'));
- const names=(await readdir(path)).filter(name=>name.endsWith('.yaml')).sort();
- const parts=await Promise.all([readFile(sharedPolicyFile,'utf8'),...names.map(name=>readFile(join(path,name),'utf8'))]);
+ const parts=await Promise.all([readFile(sharedPolicyFile,'utf8'),...[...nativeFiles(path).values()].map(file=>readFile(file,'utf8'))]);
  return hash(parts.join('\n---\n'));
 }
 /** The unfiltered, schema-validated installation projection for the current
  * declaration revision. Callers filter it; the compiler keeps this authoritative
  * form for validation. */
-async function staticCatalogue(ctx:Context,registryPath?:string|URL):Promise<ComponentCatalogue>{
+async function staticCatalogue(ctx:Context,registryPath?:string|URL,contractsOnly=false):Promise<ComponentCatalogue>{
  let revision:string;
  try{revision=await declarationRevision(registryPath);}
  catch{throw new AgentRuntimeError('The interaction adapter declaration is unavailable.',503);}
- const path=declarationPath(registryPath);
+ const path=JSON.stringify([declarationPath(registryPath),contractsOnly]);
  let bucket=cache.get(ctx);
  if(!bucket)cache.set(ctx,bucket=new Map());
  const existing=bucket.get(path);
@@ -77,7 +77,7 @@ async function staticCatalogue(ctx:Context,registryPath?:string|URL):Promise<Com
   if(existing.pending)return existing.pending;
  }
  const entry:Entry={revision};
- const pending=buildInstalled(ctx,registryPath).then(
+ const pending=buildInstalled(ctx,registryPath,contractsOnly).then(
   value=>{entry.value=value;return value;},
   error=>{if(bucket!.get(path)===entry)bucket!.delete(path);throw error;},
  );
@@ -86,8 +86,8 @@ async function staticCatalogue(ctx:Context,registryPath?:string|URL):Promise<Com
 }
 export async function discoverComponents(ctx:Context,raw:unknown={},options:{registryPath?:string|URL}={}){
  if(!ctx.validator.validate(raw,SCHEMA).valid)throw new AgentRuntimeError('Invalid component discovery query.',400);
- const query=raw as {query?:string;componentId?:string;availability?:'all'|'installed'};
- const all=await staticCatalogue(ctx,options.registryPath);
+ const query=raw as {view?:'contracts';query?:string;componentId?:string;availability?:'all'|'installed'};
+ const all=await staticCatalogue(ctx,options.registryPath,query.view==='contracts');
  const needle=query.query?.trim().toLowerCase();
  // An unfiltered read is the cached authoritative projection itself, so a caller
  // can prove it was served from the current declaration revision.

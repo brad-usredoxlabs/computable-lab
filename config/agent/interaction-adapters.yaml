@@ -7,7 +7,6 @@ discovery:
     implemented: true
     owner: CC-05b
     maxSteps: 8
-    minAutoPlanRequests: 2
     maxOutputTokens: null
     plannerGuidance: Propose a bounded sequential composition of installed components for this original instruction. Use only supplied requestIds and component IDs. Cover every supplied request exactly once. Choose the order from the scientific objective and declared prerequisites; after dependencies must precede their consumers. Inputs must name declared start ports with schema-compatible values or prior outputs; native review fields are collected in their ordinary forms. The controller supplies the origin port from each request's verified checkpoint. Never include origin in inputs; when no other start ports are needed, omit inputs entirely. Do not invent checkpoints, references, success, engines, credentials or journeys. Return only the propose_journey tool call. Native saves and the original Apply retain their own review. A revision preserves completed steps and the current edited step, and may change only remaining work. Ingredient identities use material-acquisition. Use
       formulation-preparation only when resolving the whole source formulation or cell suspension; its declared coverage can resolve the other ingredient requests of that same source action.

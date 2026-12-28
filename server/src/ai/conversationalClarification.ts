@@ -26,6 +26,6 @@ export function conversationalReply(choice?: CompletionResponse['choices'][numbe
   }
   if (typeof value !== 'string') return;
   const text = value.trim();
-  if (text && !/^(?:[\[{]|`{3})|<think>/i.test(text)) return text;
+  if (text && !/<think>/i.test(text)) return text;
   return undefined;
 }

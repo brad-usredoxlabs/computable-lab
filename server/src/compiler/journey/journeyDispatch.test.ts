@@ -180,7 +180,7 @@ function stubRouteOptions() {
   const noop = async () => ({});
   return {
     recordHandlers: {
-      listRecords: noop, listRevisions: noop, draftCopy: noop, acceptGraph: noop,
+      previewMoves: noop, readInquiry: noop, listRecords: noop, listRevisions: noop, draftCopy: noop, acceptGraph: noop,
       getRecord: noop, createRecord: noop, updateRecord: noop, deleteRecord: noop,
       listClaims: noop, checkClaimDuplicates: noop, listDanglingReferences: noop,
     } as never,

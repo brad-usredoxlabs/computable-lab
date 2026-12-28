@@ -1,6 +1,6 @@
 import {resolveWorkflow} from './WorkflowAdmission.js';
 import {dnaOperationConsent} from "./DnaOperationConsent.js";
-import {inspectGenomicsHandoff} from '../sequences/GenomicsHandoff.js';
+import {GENOMICS_HANDOFF_SCHEMA,inspectGenomicsHandoff} from '../sequences/GenomicsHandoff.js';
 import {affectedDependencies} from '../sequences/ConservationWorkspace.js';
 import {sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
 import {resolveSequenceProjects} from '../sequences/SequenceProjectScope.js';
@@ -98,6 +98,17 @@ export class DnaAlignmentTaskService {
     await this.inspectEntry(inputs);
     const evidence=await alignmentEvidence(this.ctx,this.actor,{collectionRef:String(object(inputs.collectionRef).id)}),reader=this.sequences().forReading(),filing=await resolveSequenceProjects(reader,source.input,evidence.collection),record=await reader.read(evidence.collectionId),config=await import('../sequences/sequenceRuntime.js').then(m=>m.sequenceConfig('alignment'));
     return {input:{...filing,studyId:filing.studyId??'',collectionRef:inputs.collectionRef,componentEntry:true},workingValues:{collection:{recordId:object(record.payload).sourceRecordId,revisionRef:inputs.collectionRef},fields:{stage:'result',selection:evidence.members.map(m=>m.revisionId),label:evidence.collection.label,parameters:config.parameters,alignmentSelection:{}}}};
+  }
+  /** A saved selection binds three native references. Check their recorded
+   * revisions and lineage without creating new revision records on a read. */
+  static async verifySavedOutput(ctx:AppContext,actor:string,action:RuntimeAction,output:string,schema:string){
+    if(output!=='alignmentHandoff'||schema!==GENOMICS_HANDOFF_SCHEMA+'#/$defs/alignment'||!action.boundResult)return;
+    const {alignmentRun,alignmentArtifact,collectionRevision}=action.boundResult.references;
+    if(!alignmentRun||!alignmentArtifact||!collectionRevision)return;
+    await verifyInteractionReferences(ctx,actor,action.boundResult);
+    const evidence=await alignmentEvidence(ctx,actor,{runId:alignmentRun.recordId});
+    if(evidence.producing.artifactId!==alignmentArtifact.recordId||evidence.collectionId!==collectionRevision.recordId)return;
+    return {recordId:alignmentRun.recordId,revision:alignmentRun.revision,recordKind:'analysis-run'};
   }
   /** Reuse authority for the declared alignmentHandoff output. The generic
    * handoff is verified natively (producing run, artifact and collection

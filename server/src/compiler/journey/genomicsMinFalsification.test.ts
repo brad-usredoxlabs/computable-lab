@@ -9,9 +9,7 @@
  * The committed declaration carries only catalogue-existing refs and lints
  * clean; the planted variant reactivates those beats with the ids the report
  * names and asserts journey_capability_not_in_catalogue for exactly them.
- * The catalogue id set itself is pinned (9 ids, sorted — u1nucsearch moved
- * the set deliberately from 8 to 9): a future capability addition must
- * update PINNED_CATALOGUE_IDS deliberately.
+ * The shared admission fixture pins the reviewed catalogue.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -28,21 +26,7 @@ const DECLARATION = resolve(ROOT, 'config/journey/declarations/journey-genomics-
 const CAPABILITIES_DIR = resolve(ROOT, 'config/journey/capabilities');
 const SCHEMA_DIR = resolve(ROOT, 'schema');
 
-// The 9 shipped capability ids, sorted — the "capability set" pin.
-// u1nucsearch moved this set DELIBERATELY (8 -> 9) by admitting F1; both
-// count pins (here and capabilityCatalogue.labwareDef.test.ts) move in the
-// same commit. A future capability addition must update it deliberately.
-const PINNED_CATALOGUE_IDS = [
-  'journey.labware-definition-create',
-  'journey.labware-instance-place',
-  'journey.material-create',
-  'journey.material-library-search',
-  'journey.ncbi-gene-search',
-  'journey.ncbi-nucleotide-search',
-  'journey.noun-create-from-document',
-  'journey.ontology-lookup',
-  'journey.vendor-web-search',
-];
+import { PINNED_CATALOGUE_IDS } from './shippedCatalogue.fixture.js';
 // Every capability the composition needs and the catalogue does not supply:
 // the ids the report names (F2-F4 — F1 is admitted, not missing). The
 // planted document below is refused on exactly these — a journey-hiding or
@@ -67,7 +51,7 @@ beforeAll(async () => {
 });
 
 describe('genomics-min falsification gate (data, linted against real registries)', () => {
-  it('pins the real catalogue id set (9 ids, sorted) — capability set', () => {
+  it('pins the real catalogue id set (sorted) — capability set', () => {
     expect(catalogue.map((c) => c.capability_id).sort()).toEqual(PINNED_CATALOGUE_IDS);
   });
 

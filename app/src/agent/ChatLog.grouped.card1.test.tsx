@@ -185,7 +185,7 @@ describe('L2-CLARIFY-CARD-1 (P4): one card per sentence, one Submit, one answere
   it('after the batch turn renders EXACTLY ONE answered row (count, not textContent)', () => {
     const messages: ChatMessage[] = [
       clarMessage,
-      { id: 'm2', role: 'user', content: 'the batch answer sentence', timestamp: 1 },
+      { id: 'm2', role: 'user', content: 'the batch answer sentence', clarificationAnswers:[fakeAnswer(req1),fakeAnswer(req2)], timestamp: 1 },
     ]
     render(<ChatLog {...props} onClarificationSubmit={vi.fn()} onClarificationPick={vi.fn()} messages={messages} />)
     // One batch submit = one user message = one answered row.

@@ -1,4 +1,5 @@
 version: 1
+taskView: all-components
 id: controller
 required: true
 factReader: controller

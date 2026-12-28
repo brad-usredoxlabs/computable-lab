@@ -11,3 +11,9 @@
 !records/
 !records/seed/
 !records/seed/**
+!server/component-files.*
+!server/scripts/
+server/scripts/**
+!server/scripts/generate-component-handlers.mjs
+!components/
+!components/**

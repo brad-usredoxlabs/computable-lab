@@ -69,6 +69,7 @@ function stubModel(responses: Array<Record<string, unknown>>) {
     const spec = responses[Math.min(call, responses.length - 1)]!;
     call += 1;
     const delta: Record<string, unknown> = { role: 'assistant' };
+    if (typeof spec.content==='string') delta.content=spec.content;
     if (Array.isArray(spec.toolCalls)) {
       delta.tool_calls = spec.toolCalls.map((tc, i) => ({
         index: i,
@@ -82,7 +83,7 @@ function stubModel(responses: Array<Record<string, unknown>>) {
       choices: [{ index: 0, delta, finish_reason: Array.isArray(spec.toolCalls) ? 'tool_calls' : 'stop' }],
     } as unknown as CompletionResponse;
   });
-  return { client: { complete: vi.fn(), completeStream } as never, callCount: () => completeStream.mock.calls.length };
+  return { completeStream, client: { complete: vi.fn(), completeStream } as never, callCount: () => completeStream.mock.calls.length };
 }
 
 function shorthandCall(yaml: string) {
@@ -749,3 +750,19 @@ describe('L2-FREEFORM-1 H5 — the doc-discussion prose deliverable marker (OQ3)
     expect(result.proseDeliverable).toBeUndefined();
   });
 });
+
+it.each(['run-workspace','analysis','sequences'] as const)('accepts plain discussion and quoted drafts without tool coercion on %s',async surface=>{
+  const content='Example only.\n\n```yaml\nintentId: quoted\nactions: []\n```\n\nWhich one should I use?'
+  const model=stubModel([{content}])
+  const executeTool=vi.fn()
+  const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool},
+    {baseUrl:'http://test.invalid',model:'fixture'},{maxTurns:2},orchestratorDeps())
+  const deltas:string[]=[]
+  const result=await agent.run({context:runRequest([]).context,surface,prompt:'Explain this example.',
+    onEvent:e=>{if(e.type==='text_delta') deltas.push(e.delta)}})
+  expect(result).toMatchObject({success:true,proseDeliverable:true,notes:[content]})
+  expect(deltas.join('')).toBe(content)
+  expect(model.callCount()).toBe(1)
+  expect(model.completeStream.mock.calls[0]![0].tool_choice).toBe('auto')
+  expect(executeTool).not.toHaveBeenCalled()
+})

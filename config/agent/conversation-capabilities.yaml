@@ -114,4 +114,4 @@ entries:
     output: Declared outputs and destinations
     permission: Installed components only, controller preflight required
     presentation: Journey review
-    guidance: Inspect transitions via component_catalogue. Only the controller can validate and start a journey.
+    guidance: Inspect transitions via component_catalogue. Discuss the options in ordinary prose. In web chat, /compose requests a proposed plan for eligible pending requests. Starting it requires separate review.

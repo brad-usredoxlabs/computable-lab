@@ -1482,7 +1482,7 @@ export async function createServer(
         agentConfig,
         {
           ...placeholderDeps,
-          componentDiscovery: () => discoverComponents(ctx),
+          componentDiscovery: () => discoverComponents(ctx,{view:'contracts'}),
           // PROTO-AI-12 §4 — the shadow-router block rides the same deps seam
           // as the rest of the AI config (ontology at :1055,
           // assuranceThreshold at :1065). MISSING block = fully OFF inside the
@@ -1532,7 +1532,7 @@ export async function createServer(
         // precedent). Unresolved ⇒ null ⇒ the ledger REFUSES the read.
         async (request) => (await ctx.localIdentityService.resolveRequestUser(request)).userId,
         new CreationJourneyCheckpoint(aiThreadsRoot, ctx.store),
-        new ChatTaskService(ctx, aiThreadsRoot,compositionProposer,materialTaskCompile),
+        new ChatTaskService(ctx, aiThreadsRoot,materialTaskCompile),
       );
       ingestionAIHandlersImpl = createIngestionAIHandlers(orchestrator, ctx.store);
       materialAIHandlersImpl = createMaterialAIHandlers(orchestrator, ctx.store);

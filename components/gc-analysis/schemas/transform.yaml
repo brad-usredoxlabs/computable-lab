@@ -1,0 +1,3 @@
+slope: {type: number, label: Slope}
+intercept: {type: number, label: Intercept, unit: min}
+standard: {type: number, label: Standard retention time, unit: min}

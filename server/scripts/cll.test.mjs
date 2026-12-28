@@ -1152,7 +1152,7 @@ test('an installed synthetic type can plan through declarations alone', () => {
         prefix: 'LABEL-',
         physical: false,
       };
-    if (path === 'config/agent/components/local-record-creation.yaml') {
+    if (path === 'components/local-record-creation/native.yaml' || path === 'config/agent/components/local-record-creation.yaml') {
       data.discovery.directCreationKinds.push('fixture_label');
       data.outputs.fixture_label = { recordKind: 'fixture_label', schema };
     }
@@ -1261,5 +1261,87 @@ test('operation descriptions expose the same checked parameter dependencies and 
   assert.match(
     run(['query', 'DESCRIBE OPERATION transfer;']).stdout,
     /target provision-or-select · depends on targetFormat/,
+  );
+});
+
+const plateFile = fileURLToPath(new URL('../../examples/plates/review.yaml', import.meta.url));
+test('plate viewer shares graph replay, overlays, inspection and step boundaries', () => {
+  const show = ['plate', 'show', '@demo', '--file', plateFile];
+  const text = run([...show, '--by', 'material']).stdout;
+  assert.match(text, /Amber \+ Blue/);
+  assert.doesNotMatch(text, /\x1b/);
+  assert.match(run([...show, '--by', 'volume']).stdout, /C +10 +10 +35 +25/);
+  const inspected = run(['plate', 'inspect', plateFile, 'c3', '--format=json']);
+  const well = JSON.parse(inspected.stdout);
+  assert.equal(well.volumeUl, 35);
+  assert.deepEqual(well.history, ['first', 'second']);
+  assert.equal(JSON.parse(run([...show, '--at', 'first', '--format=json']).stdout).wells.C3.volumeUl, 10);
+  const changes = JSON.parse(
+    run(['plate', 'diff', plateFile, '--from', 'step-1', '--to', 'step-2', '--format=json']).stdout,
+  );
+  assert.equal(changes.wells.C3.state, 'Changed');
+  assert.equal(changes.wells.A1.state, 'Unchanged');
+  assert.equal(changes.wells.A12.state, 'Added');
+  assert.match(run(['plate', 'inspect', plateFile, 'Z99'], '', 2).stderr, /outside/);
+  assert.match(run([...show, '--at', 'stale'], '', 2).stderr, /Unknown event/);
+});
+
+test('plate viewer uses CLL draft positions and preserves unknowns', () => {
+  const src =
+    'DESIGN d USING serial_dilution ON ?dest WITH direction=right_to_left, points=8, targetFormat="96-well";';
+  const view = JSON.parse(run(['plate', 'show', '-', '--format=json'], src).stdout);
+  assert.deepEqual(view.wells.A1, { state: 'Planned', point: 8 });
+  assert.equal(view.wells.A8.point, 1);
+  assert.equal(view.wells.B1.state, 'Unassigned');
+  assert.match(run(['plate', 'show', '-'], src.replace('points=8', 'points=?n'), 2).stderr, /Layout pending/);
+  const unknown = JSON.parse(run(['plate', 'inspect', '@plate', 'B2', '--fixture', '--format=json']).stdout);
+  assert.equal(unknown.unused.reason, 'unknown');
+  const diff = run([
+    'plate',
+    'diff',
+    '@prior_plate',
+    '--fixture',
+    '--from',
+    'yesterday_close',
+    '--to',
+    'current',
+  ]);
+  assert.match(diff.stdout, /Removed/);
+});
+
+test('plate viewer paginates large grids, keeps focus visible and escapes terminal controls', async () => {
+  const { renderPlate } = await import('./cll-plate.mjs');
+  const { plateSource } = await import('./plate-projection.mjs');
+  const load = await plateSource(plateFile, 'demo', {});
+  const plate = await load();
+  plate.name = '\x1b[2J';
+  plate.wells.A1.materials = ['\x1b[31m'];
+  const narrow = renderPlate(plate, { width: 18, by: 'material' });
+  assert.doesNotMatch(narrow, /\x1b/);
+  assert.equal(narrow.split('\n').filter((line) => line.startsWith(' A ')).length, 3);
+  const focus = renderPlate(plate, { width: 18, height: 14, cursor: 'H12', color: true });
+  assert.match(focus, /\x1b\[7;1m/);
+  assert.match(focus, /H12  Occupied/);
+  assert.doesNotMatch(focus, /\n A /);
+});
+
+test('plate viewer preserves AA through AF on a 1536-well plate and rejects pending volumes', () => {
+  const graph = {
+    labwares: [{ labwareId: 'large', addressing: { type: 'grid', rows: 32, columns: 48 } }],
+    events: [
+      {
+        event_type: 'add_material',
+        eventId: 'pending',
+        details: { labwareId: 'large', wells: ['AF48'], material: 'Example' },
+      },
+    ],
+  };
+  const inspect = ['plate', 'inspect', '-', 'AF48'];
+  assert.match(run(inspect, JSON.stringify(graph), 2).stderr, /Pending volume/);
+  graph.events[0].details.volumeUl = 12.3456;
+  assert.match(run(inspect, JSON.stringify(graph)).stdout, /AF48  Occupied  12.3 µL/);
+  assert.equal(
+    JSON.parse(run([...inspect, '--format=json'], JSON.stringify(graph)).stdout).volumeUl,
+    12.3456,
   );
 });

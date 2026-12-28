@@ -1,3 +1,5 @@
+import { installedBundles, previewRequest, previewHelp } from '../compiler/bundles.js';
+import { chatReadHelp, type ChatRead } from '../cll/chatRead.js';
 import { z } from 'zod';
 import type { DocumentEvidence } from './DocumentEvidence.js';
 import type { ExampleRef } from '../corpus/ExampleRetrieval.js';
@@ -5,6 +7,7 @@ import type { ToolDefinition } from './types.js';
 
 // Supplied by the authenticated task owner, never by a browser context field.
 export type DiscoveryReads = {
+  query_cll?: (query:string, limit:number)=>Promise<ChatRead>;
   search_records?: (query:string)=>Promise<unknown[]>;
   inspect_plan?: (query:string)=>Promise<unknown[]>;
   inspect_workspace?: (query:string)=>Promise<unknown[]>;
@@ -14,6 +17,7 @@ export type DiscoveryReads = {
 
 const query = z.strictObject({query:z.string().trim().min(1).max(256)});
 const selectors = {
+  query_cll: chatReadHelp,
   search_records: 'Find readable records by title or exact ID. Results are candidates, never selections.',
   inspect_plan: 'Inspect saved calculations, formulas and expected inputs in the current run. Query by name, ID or all.',
   inspect_workspace: 'Read my personal workspace. Query jobs, notifications, records, intake or a job ID. Never modifies jobs.',
@@ -27,10 +31,13 @@ export const retrievalTools:ToolDefinition[] = Object.entries(selectors).map(([n
   }},
 }));
 
+export const previewParameters = z.toJSONSchema(previewRequest);
+retrievalTools.push({type:'function',function:{name:'preview_component',description:previewHelp,parameters:previewParameters as ToolDefinition['function']['parameters']}});
+
 // UTF-8 byte length conservatively bounds content tokens for byte-fallback
 // tokenizers. Account for framing separately in the request inspector.
 export async function retrieve(name:string, raw:unknown, reads:DiscoveryReads|undefined, count:number, budget:number) {
-  const input=query.parse(raw);
+
   const results:unknown[]=[];
   const response=(status:string)=>({status,executionAuthorized:false,untrusted:true,results});
   let partial=false;
@@ -41,7 +48,18 @@ export async function retrieve(name:string, raw:unknown, reads:DiscoveryReads|un
       partial=true;
     }
   }
-  if ((name==='search_records' || name==='inspect_plan') && reads?.[name]) {
+  if(name==='preview_component'){
+    const preview=await installedBundles().request(raw);
+    add(preview);
+    return response(partial?'partial':'diagnostics' in preview && preview.diagnostics?'unavailable':'available');
+  }
+  const input=query.parse(raw);
+  if (name==='query_cll' && reads?.query_cll) {
+    const read=await reads.query_cll(input.query,count);
+    if(read.error)return {...response('unavailable'),error:read.error};
+    partial=!!read.partial;
+    read.rows.forEach(add);
+  } else if ((name==='search_records' || name==='inspect_plan') && reads?.[name]) {
     for(const item of await reads[name](input.query))add(item);
   } else if(name==='inspect_workspace' && reads?.inspect_workspace){
     for(const item of await reads.inspect_workspace(input.query))add(item);

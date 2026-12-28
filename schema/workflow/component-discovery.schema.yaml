@@ -4,6 +4,9 @@ title: Read-only discovery of Conversation Controller components
 type: object
 additionalProperties: false
 properties:
+  view:
+    const: contracts
+    description: Omit presentation maps and report contract and surface installation separately. Execution always requires independent authorization and review.
   query:
     type: string
     maxLength: 200
@@ -135,6 +138,10 @@ $defs:
                 declared:
                   type: boolean
                 implemented:
+                  type: boolean
+                contractInstalled:
+                  type: boolean
+                surfaceInstalled:
                   type: boolean
                 installed:
                   type: boolean

@@ -108,3 +108,65 @@ it('accepts plain prose from a provider without tool calls on a discussion turn'
  expect(result.notes).toEqual([reply]);
  expect(completeStream).toHaveBeenCalledOnce();
 });
+
+it.each(['analysis','run-workspace'])('lets %s inspect CLL, query and respond in prose',async surface=>{
+ const {chatRead}=await import('../cll/chatRead.js');
+ const requests:CompletionRequest[]=[];
+ const events:unknown[]=[];
+ const client={completeStream:async function*(request:CompletionRequest){
+   requests.push(request);
+   const query=['DESCRIBE TYPE records;', 'SELECT r.title FROM records AS r;'][requests.length-1];
+   if(!query){
+     yield {id:'answer',choices:[{index:0,finish_reason:'stop',delta:{role:'assistant',content:'I found Blue.'}}]};
+     return;
+   }
+   const args={intent:'discover',discovery:{tool:'query_cll',query}};
+   yield {id:'query',choices:[{index:0,finish_reason:'tool_calls',delta:{tool_calls:[
+     {index:0,id:'q'+requests.length,type:'function',function:{name:'agent_intent',arguments:JSON.stringify(args)}}
+   ]}}]};
+ }} as InferenceClient;
+ const pin=vi.fn(async()=>{});
+ const reads:DiscoveryReads={query_cll:(query,count)=>chatRead(query,count,async()=>({
+   ids:new Set(['A']),entries:new Map([['A',{recordId:'A',title:'Blue'}]]),
+   records:async()=>[{recordId:'A',meta:{contentSha:'r1'}}],
+ } as never),pin)};
+ const executeTool=vi.fn();
+ const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool},{model:'fixture'},{maxTurns:1},{surfaces});
+ const result=await agent.run({surface,forceDraftTool:true,prompt:'Which titles are available?',onEvent:e=>events.push(e),
+   context:{...context,[committedChat]:{actor:'a',conversationId:'c',taskId:'t',access:'acl',history:[],reads,
+     job:{kind:'revise',turn:'r',revision:1,requestId:'r',clarificationContext:{asked:'Which one?',open:[]}}}}});
+ expect(JSON.stringify(requests[0]?.tools)).toContain('query_cll');
+ expect(JSON.parse(requests[1]!.messages.at(-1)!.content!)).toMatchObject({results:[{fields:{title:'text'}}]});
+ expect(JSON.parse(requests[2]!.messages.at(-1)!.content!)).toMatchObject({executionAuthorized:false,untrusted:true,results:[{values:['Blue'],revision:'r1'}]});
+ expect(events).toContainEqual(expect.objectContaining({type:'tool_result',toolName:'query_cll',success:true}));
+ expect(pin).toHaveBeenCalledOnce();
+ expect(result.success).toBe(true);
+ expect(result.notes).toEqual(['I found Blue.']);
+ expect(executeTool).not.toHaveBeenCalled();
+});
+
+it('inspects and previews a bundle from an ordinary chat turn without invoking the write bridge',async()=>{
+ const requests:CompletionRequest[]=[];
+ const operation='bundle_percent_change';
+ const replies=[
+  {intent:'discover',discovery:{tool:'preview_component',operation}},
+  {intent:'discover',discovery:{tool:'preview_component',operation,inputs:{baseline:8,reading:10}}},
+  {intent:'answer',text:'The reading increased by 25%.'},
+ ];
+ const client={completeStream:async function*(request:CompletionRequest){
+  const reply=replies[requests.length];
+  requests.push(structuredClone(request));
+  yield {id:'response',choices:[{index:0,finish_reason:'tool_calls',delta:{tool_calls:[
+   {index:0,id:'preview-'+requests.length,type:'function',function:{name:'agent_intent',arguments:JSON.stringify(reply)}},
+  ]}}]};
+ }} as InferenceClient;
+ const executeTool=vi.fn();
+ const agent=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool},{model:'test'},{maxTurns:1},{surfaces});
+ const result=await agent.run({surface:'analysis',forceDraftTool:true,prompt:'What is the relative change from 8 to 10?',context});
+ expect(result.success).toBe(true);
+ expect(requests).toHaveLength(3);
+ const read=(i:number)=>JSON.parse(requests[i]!.messages.at(-1)!.content!).results[0];
+ expect(read(1)).toMatchObject({operation,inputs:{baseline:{type:'number'}}});
+ expect(read(2)).toMatchObject({revision:read(1).revision,executionAuthorized:false,output:{change:25}});
+ expect(executeTool).not.toHaveBeenCalled();
+});

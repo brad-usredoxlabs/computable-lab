@@ -1,13 +1,20 @@
-import {readFileSync} from 'node:fs';
-import {parse} from 'yaml';
 import type {RuntimeTask} from '../agent-runtime/types.js';
+import {definitions,mainStepOrder} from './PresentationRegistry.js';
 
-/** Installation metadata only. Scientific readiness requires the native reader. */
+/** A task can suggest a view. Only native evidence establishes progress. */
 export function taskJourneyDefinition(task:RuntimeTask):string|undefined {
- const components=task.actions.map(action=>action.adapterId);
- if(components.some(id=>['sequence-library','dna-alignment','oligo-comparison','sequence-regions','primer-design','sequence-specificity'].includes(id??'')))return 'genomics';
- components.push(...(task.composition?.steps.map(step=>step.component)??[]));
+ const actions=task.actions.map(action=>action.adapterId);
+ const components=[...actions,...(task.composition?.steps.map(step=>step.component)??[])];
  if(!components.length)return undefined;
- const declaration=parse(readFileSync(new URL('../../../config/journey/presentation/controller.yaml',import.meta.url),'utf8'));
- return components.every(id=>id&&Object.hasOwn(declaration.steps,id))?'controller':undefined;
+ const matches=definitions().filter(view=>{
+  if(view.taskView==='primary-action'){
+   const adapters=new Set(mainStepOrder(view).map(id=>view.steps[id]!.adapter));
+   return actions.some(id=>id && adapters.has(id));
+  }
+  if(view.taskView!=='all-components')return false;
+  const adapters=new Set(Object.values(view.steps).map(step=>step.adapter));
+  return components.every(id=>id && adapters.has(id));
+ });
+ // A mixed task has no preferred view when multiple declarations match.
+ return matches.length===1?matches[0]!.id:undefined;
 }

@@ -49,7 +49,7 @@ it('keeps existing composition contract hashes stable when admission metadata is
  for(const component of catalogue.components.filter(c=>c.availability.installed)){
   const {conformance:_new,...legacy}=component,{aiContext:_inspection,conformanceProfile:_profile,nativeProposal:_proposal,qualification:_qualification,continuation:_continuation,...writeContract}=component.contract!;
   const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
-  const before=contentHash({component:{...legacy,contract:writeContract},composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
+  const before=contentHash({component:{...legacy,contract:writeContract},composition:{...catalogue.composition,minAutoPlanRequests:2},schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
   expect(componentContractHash(ctx,catalogue,component)).toBe(before);
  }
  expect(catalogue.components.find(c=>c.id==='gc-analysis')!.conformance).toEqual({profile:'native-ai-v1',qualification:'not-evaluated'});
@@ -98,6 +98,12 @@ it.each(['capability','surface','nativeReviewAdapter','restoration','inheritedHa
  await writeFile(path,stringify(doc));
  const result=await discoverComponents(ctx,{}, {registryPath:path});
  expect(result.components.find(c=>c.id==='material-acquisition')?.availability.installed).toBe(false);
+ if(field==='surface'){
+  const contracts=await discoverComponents(ctx,{view:'contracts',componentId:'material-acquisition'},{registryPath:path});
+  expect(contracts.components[0]?.availability).toMatchObject({contractInstalled:true,surfaceInstalled:false,installed:false,executionAuthorized:false});
+  expect(contracts.components[0]?.journeys).toEqual([]);
+  expect(contracts.components[0]?.contract).toEqual(result.components.find(c=>c.id==='material-acquisition')?.contract);
+ }
  expect(result.components.find(c=>c.id==='labware-creation')?.availability.installed).toBe(true);
  expect(result.diagnostics.length).toBeGreaterThan(0);
 });
@@ -118,6 +124,11 @@ it('serves the same read-only catalogue over HTTP and the AI/MCP tool; unknown d
   const response=await app.inject('/agent/components?availability=installed');expect(response.statusCode,response.body).toBe(200);
   const bridge=createToolBridge(registry);expect(bridge.getToolDefinitions().some(t=>t.function.name==='component_catalogue')).toBe(true);
   const tool=await bridge.executeTool('component_catalogue',{availability:'installed'});expect(tool.success).toBe(true);expect(JSON.parse(tool.content)).toEqual(response.json());
+  const contracts=await app.inject('/agent/components?view=contracts&componentId=material-acquisition');
+  expect(contracts.statusCode).toBe(200);
+  const viaTool=await bridge.executeTool('component_catalogue',{view:'contracts',componentId:'material-acquisition'});
+  expect(JSON.parse(viaTool.content)).toEqual(contracts.json());
+  expect(contracts.json().components[0].availability).toMatchObject({contractInstalled:true,surfaceInstalled:true,executionAuthorized:false});
   expect((await app.inject('/agent/components/qpcr-analysis')).statusCode).toBe(404);
   expect((await app.inject('/agent/components?execute=true')).statusCode).toBe(400);
   expect((await bridge.executeTool('component_catalogue',{execute:true})).success).toBe(false);

@@ -55,3 +55,13 @@ The task runtime exposes `search_records` for readable titles and exact IDs, and
 Direct answers leave pending drafts attached. An incomplete shorthand submission can include a reply. If the model omits it, the same inference loop can use the compiler result and remaining authorized reads to answer. This continuation cannot submit a replacement action. Structured submissions still fold deterministically. Historical ask counts remain available for diagnostics.
 
 The targeted replay uses synthetic records. Provider trials must use a disposable task and a read-only fixture. A live trial on the configured provider verified one record lookup on the analysis surface. Other providers, long conversations and every combination of editor and model have yet to be exercised.
+
+### Conversation changes · 26 December 2026
+
+An interactive response can end with public text alone. Tool schemas describe available operations. The JSON and streaming chat handlers leave tool choice open. Structured machine jobs and repair of an explicit submission retain their output contracts. Reasoning and tool arguments have their own inspection channels.
+
+Only explicit structured requests create fields. The browser and task runtime no longer derive requests from punctuation, headings or a later user message. A prose turn can keep the same task active. Authorized conversation history supplies context for discussion. Explicit field submissions retain their own evidence and revision checks.
+
+Project chat can request `plan_work` for dependent objectives or `resume_plan` for an unfinished set. The controller supplies the available tool, checks sources on resume and enforces review boundaries. A structured response to a pending objective can also resume it. Scientists can still request a reviewable plan with `/plan`. Numbered lists, repeated messages and phrases such as “and then” have no special planning meaning.
+
+The compiler remains authoritative. Its incomplete draft can accompany a direct response or be returned as feedback for an authorized lookup and reply. The feedback turn is read-only. A requested revision goes through the normal proposal and validation path. Existing optional editors, explicit decisions, approvals and legacy stored fields remain available.

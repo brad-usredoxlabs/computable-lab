@@ -859,8 +859,8 @@ export function interactiveIntentTool(definition: ToolDefinition): ToolDefinitio
   tool.function.description = 'Submit one proposed intent, clarification or answer.';
   const fields = tool.function.parameters.properties as Record<string, Record<string, unknown>>;
   const labels: Record<string, string> = {
-    intent: 'Requested operation. Use answer for discussion and lookup without editing.',
-    text: 'Your reply to the scientist. Required for answer, optional with event_shorthand.',
+    intent: 'Requested operation. Ordinary conversation can use plain text.',
+    text: 'Your reply to the scientist. Required for answer, optional alongside a supported proposal.',
     shorthand: 'event_shorthand scientist-intent YAML. Include intentId and actions.',
     gcReview: 'gc_review proposal for the current review.',
     runExecution: 'run_execution proposal for the selected run.',

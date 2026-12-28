@@ -1,4 +1,3 @@
-import { savedAnswerQuestions } from '../ai/closingQuestions.js';
 import { AgentRuntimeError } from './AgentTaskRuntime.js';
 import type { AgentClarificationAnswer, AgentClarificationRequest, AgentResult } from '../ai/types.js';
 import type { ChatTurn, RuntimeTask } from './types.js';
@@ -62,7 +61,6 @@ export function taskFacts(task: RuntimeTask, exclude?: string) {
     pending = result.clarificationRequests ?? [];
     issuer = turn;
   }
-  if (!pending.length) pending = savedAnswerQuestions(issuer)?.clarificationRequests ?? [];
   const byTurn = new Map<string, Answer[]>();
   for (const { sourceTurn, requestId, value, question } of confirmed.values()) {
     const entries = byTurn.get(sourceTurn) ?? [];

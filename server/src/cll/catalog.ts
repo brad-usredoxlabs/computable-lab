@@ -19,6 +19,8 @@ interface Schema {
   allOf?: { if?: Field; then?: Field }[];
 }
 export interface CatalogSources {
+  components?: ReturnType<typeof import('../compiler/bundles.js').componentInventory>;
+  bundles?: import('../compiler/bundles.js').BundleContract[];
   manifest: {
     version: 1;
     provisionalConcepts?: string[];
@@ -35,7 +37,7 @@ export interface CatalogSources {
   registry: { version: string; operations: { id: string; primitive?: string }[] };
   intentSchemaId: string;
 }
-export type MetadataAccess = (kind: 'type' | 'operation' | 'field' | 'relationship', name: string) => boolean;
+export type MetadataAccess = (kind: 'component' | 'type' | 'operation' | 'field' | 'relationship', name: string) => boolean;
 
 export class CatalogError extends Error {
   code: string;
@@ -234,12 +236,22 @@ export function createCatalog(sources: CatalogSources, allows: MetadataAccess) {
     });
   }
 
+  for (const contract of sources.bundles ?? []) {
+    if (!allows('operation', contract.operation)) continue;
+    add(operations, {
+      name: contract.operation, id: contract.operation, source: 'component-bundle',
+      version: contract.version, schemaRef: null, access: 'metadata-only', details: contract,
+    });
+  }
+
   function query(document: Document) {
     if (document.version !== '0.1')
       throw new CatalogError('CLL_UNSUPPORTED', 'Unsupported CLL AST version.', document.span);
     // Validate the entire batch before resolving any requested names.
     const requests = document.statements.map((s, index) => {
       if (s.kind === 'inspect') {
+        if (s.command === 'SHOW' && s.topic === 'COMPONENTS')
+          return { map: null, index, name: null, span: s.span };
         if (s.command === 'SHOW' && (s.topic === 'TYPES' || s.topic === 'OPERATIONS'))
           return { map: s.topic === 'TYPES' ? types : operations, index, name: null, span: s.span };
         if (
@@ -256,6 +268,8 @@ export function createCatalog(sources: CatalogSources, allows: MetadataAccess) {
       );
     });
     return requests.map(({ map, index, name, span }) => {
+      if (!map) return { statement: index, kind: 'component',
+        entries: (sources.components ?? []).filter(c => allows('component', c.id)) };
       const kind = map === types ? 'type' : 'operation';
       if (name === null) {
         const entries = [...map.values()]

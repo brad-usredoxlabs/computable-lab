@@ -1,3 +1,4 @@
+import { nativeRelativePath } from '../../component-files.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
@@ -44,7 +45,7 @@ export function creationContracts(
     if (!path) continue;
     try {
       if (!/^[a-z][a-z0-9-]*$/.test(rule.owner)) continue;
-      const component = load('config/agent/components/' + rule.owner + '.yaml');
+      const component = load(nativeRelativePath(rule.owner));
       const schema = load('schema/' + path);
       const lint = load('schema/' + rule.lint);
       const owner = owners[rule.owner];

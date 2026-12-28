@@ -1,3 +1,4 @@
+import { createResolveSpineFromContext } from '../resolve/index.js';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 import { createAgentOrchestrator } from './AgentOrchestrator.js';
@@ -51,96 +52,6 @@ it('bounds replay, supersedes open choices and emits complete JSON on oversized 
   expect(JSON.parse(boundedDiscovery({ private: 'X'.repeat(discoveryPolicy.resultBytes) }))).toHaveProperty(
     'error',
   );
-});
-it('offers only installed continuations and falls through on an unregistered choice', async () => {
-  const f = await recordHarness();
-  try {
-    const catalogue = await discoverComponents(f.ctx);
-    const read = vi.fn(async () => catalogue);
-    const lookup = createSurfaceDiscovery(registry, read);
-    const complete = vi.fn(async () => ({
-      choices: [{finish_reason:'stop',message:{role:'assistant',content:'{"route":"invented","mode":"start"}'}}],
-    }));
-    const client = {complete} as unknown as InferenceClient;
-    const prompt = 'Retrieve sequences and then align them.';
-    expect(await lookup.journey(prompt, '/runs/some-run', 'test', client)).toBeUndefined();
-    expect(await lookup.journey(prompt.repeat(32), '/splash', 'test', client)).toBeUndefined();
-    expect(read).not.toHaveBeenCalled();
-    expect(await lookup.journey(prompt, '/splash', 'test', client)).toBeUndefined();
-    expect(complete).toHaveBeenCalledTimes(1);
-    const target = catalogue.components.find(c=>c.id==='dna-alignment')!;
-    target.availability.installed = false;
-    expect(await lookup.journey(prompt, '/splash', 'test', client)).toBeUndefined();
-    expect(complete).toHaveBeenCalledTimes(1);
-  } finally {
-    await f.close();
-  }
-});
-it('admits a GC-scoped run thread through the declared segment wildcard and refuses unlisted origins', async () => {
-  const f = await recordHarness();
-  try {
-    const catalogue = await discoverComponents(f.ctx);
-    const read = vi.fn(async () => catalogue);
-    const lookup = createSurfaceDiscovery(registry, read);
-    const complete = vi.fn(async () => ({
-      choices: [{finish_reason:'stop',message:{role:'assistant',content:'{"route":"sequence-library/align-collection","mode":"start"}'}}],
-    }));
-    const client = {complete} as unknown as InferenceClient;
-    const prompt = 'Retrieve sequences and then align them.';
-    // The declared '/runs/*/gc' pattern admits the GC-scoped run thread: one
-    // '*' matches exactly the run segment, so the journey lookup runs and the
-    // thread receives its durable-plan marker from the declared routes.
-    const gc = await lookup.journey(prompt, '/runs/RUN-123/gc', 'test', client);
-    expect(gc?.route.id).toBe('sequence-library/align-collection');
-    expect(complete).toHaveBeenCalledTimes(1);
-    // Origins the declared policy does not list — including segment-count and
-    // literal-segment mismatches — are refused before any model request.
-    expect(await lookup.journey(prompt, '/knowledge/records', 'test', client)).toBeUndefined();
-    expect(await lookup.journey(prompt, '/runs/RUN-123/gc/deep', 'test', client)).toBeUndefined();
-    expect(await lookup.journey(prompt, '/runs/RUN-123', 'test', client)).toBeUndefined();
-    expect(complete).toHaveBeenCalledTimes(1);
-  } finally {
-    await f.close();
-  }
-});
-it('composes multi-hop routes from the declared handoffs alone: one registry extension unlocks the next path', async () => {
-  const f = await recordHarness();
-  try {
-    const seen: string[][] = [];
-    const complete = vi.fn(async (request: CompletionRequest) => {
-      const routes = JSON.parse(request.messages[1]!.content.split('\n\n')[0]!.split('\n').slice(1).join('\n')) as Array<{id: string; components: string[]}>;
-      seen.push(routes.map(route => route.id));
-      expect(routes.every(route => route.components.length <= discoveryPolicy.journeyLookup.maxRouteSteps)).toBe(true);
-      return {choices: [{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({route:'sequence-library/align-collection/dna-alignment/review-regions',mode:'start'})}}]};
-    });
-    const client = {complete} as unknown as InferenceClient;
-    const prompt = 'Retrieve sequences and then align them and review the conserved regions.';
-    // Phase 1: the registry WITHOUT the review-regions handoff declaration.
-    // The multi-hop path does not exist for the routing code to compose.
-    const withoutHandoff = structuredClone(await discoverComponents(f.ctx));
-    const alignment = withoutHandoff.components.find(component => component.id === 'dna-alignment')!;
-    alignment.contract!.continuation!.destinations = [];
-    const phaseOne = createSurfaceDiscovery(registry, async () => withoutHandoff);
-    expect(await phaseOne.journey(prompt, '/splash', 'test', client)).toBeUndefined();
-    expect(seen[0]).toContain('sequence-library/align-collection');
-    expect(seen[0]).not.toContain('sequence-library/align-collection/dna-alignment/review-regions');
-    // Phase 2: the SAME routing code with one compatible handoff declared.
-    // The new path is unlocked by the declaration alone — zero routing edits.
-    const phaseTwo = createSurfaceDiscovery(registry, async () => discoverComponents(f.ctx));
-    const resolved = await phaseTwo.journey(prompt, '/splash', 'test', client);
-    expect(resolved?.route.id).toBe('sequence-library/align-collection/dna-alignment/review-regions');
-    expect(resolved?.route.components).toEqual(['sequence-library', 'dna-alignment', 'sequence-regions']);
-    const installed = (await discoverComponents(f.ctx)).components;
-    expect(resolved?.route.titles).toEqual(resolved!.route.components.map(id => installed.find(component => component.id === id)!.contract!.title));
-    expect(resolved?.route.edges.map(edge => edge.id)).toEqual(['align-collection', 'review-regions']);
-    expect(resolved?.route.edges[1]!.bindings).toEqual({alignmentHandoff: 'alignmentHandoff'});
-    // The route-ID scheme: a single hop keeps its original source/edge
-    // identity; a multi-hop name interleaves the intermediate components.
-    expect(seen[1]).toContain('sequence-library/align-collection');
-    expect(seen[1]).toContain('sequence-library/align-collection/dna-alignment/review-regions');
-  } finally {
-    await f.close();
-  }
 });
 it('runs a bounded surface and contract read before the forced terminal intent', async () => {
   const f = await recordHarness();
@@ -221,3 +132,30 @@ it('discovers a particular view of the run editor from the registry', () => {
     decision:{ids:['run-design'],unresolved:false},view:'plate'
   })
 })
+
+it.each(['/','/splash','/runs/RUN-123/gc'])('uses one ordinary turn for questions, plans and explicit starts from %s',async originRoute=>{
+  const f=await recordHarness();
+  try {
+    for(const [prompt,start] of [
+      ['What can I import and review here?',false],
+      ['Describe importing and reviewing papers. Only give me the plan.',false],
+      ['Start in Sequence Library and then help me review.',true],
+    ] as const){
+      const reply=start?{intent:'workspace_action',action:{action:'open-surface',surface:'sequence-library'}}:{intent:'answer',text:'You can review a source before saving it.'};
+      const client={
+        complete:vi.fn(),
+        completeStream:vi.fn(async function*(){
+          yield {id:'result',choices:[{index:0,delta:{tool_calls:[{index:0,id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify(reply)}}]},finish_reason:'tool_calls'}]};
+        }),
+      } as InferenceClient;
+      const orchestrator=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test'},{maxTurns:1},{store:f.ctx.store,resolveSpine:createResolveSpineFromContext(f.ctx),surfaces:registry,componentDiscovery:()=>discoverComponents(f.ctx,{view:'contracts'})});
+      const events:string[]=[];
+      const context={labwares:[],eventSummary:'',availableVerbs:[],journeyThread:{originRoute,endpoint:'sequences' as const,threadId:'ordinary',messageId:'one'}};
+      const result=await orchestrator.run({context,prompt,forceDraftTool:true,onEvent:event=>events.push(event.type)});
+      expect(result.success,JSON.stringify(result)).toBe(true);
+      expect(client.complete).not.toHaveBeenCalled();
+      expect(client.completeStream).toHaveBeenCalledTimes(1);
+      expect(events.includes('agent_action')).toBe(start);
+    }
+  }finally{await f.close()}
+});

@@ -1,3 +1,4 @@
+import { componentInventory, installedBundles, previewRequest, previewHelp } from '../../compiler/bundles.js';
 import {z} from 'zod';
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {AppContext} from '../../server.js';
@@ -12,7 +13,7 @@ const sections=Object.keys(discoveryPolicy.sections) as [string,...string[]];
  * the same registry and catalogue, so equivalent requests agree by construction. */
 function discoveryFor(ctx:AppContext){
  let resolver:ReturnType<typeof createSurfaceDiscovery>|undefined;
- return()=>resolver??=createSurfaceDiscovery(loadDefaultSurfacesRegistry(ctx.schemaDir),()=>discoverComponents(ctx));
+ return()=>resolver??=createSurfaceDiscovery(loadDefaultSurfacesRegistry(ctx.schemaDir),()=>discoverComponents(ctx,{view:'contracts'}));
 }
 const text=(value:unknown)=>({content:[{type:'text' as const,text:typeof value==='string'?value:JSON.stringify(value)}]});
 /** Neither tool accepts an argument it does not declare, so an execution or
@@ -28,17 +29,24 @@ const failure=(error:unknown)=>({isError:true,content:[{type:'text' as const,tex
  * the same response budget as the in-process chat tool. */
 export function registerComponentCatalogueTool(server:McpServer,ctx:AppContext,registry?:ToolRegistry){
  const discovery=discoveryFor(ctx);
- dualRegister(server,registry,'component_catalogue','Read declared Conversation Controller component sections by component or surface ID. Returns canonical IDs, the requested fields and a revision per component; unknown IDs are reported and oversized reads are refused. Omit ids/section for the full administrative catalogue. Read-only: does not start tasks, authorize actions, save records or run engines.',{
+ const bundles=installedBundles();
+ dualRegister(server,registry,'preview_component',previewHelp,previewRequest.shape,async args=>{
+  const result=await bundles.request(args);
+  return {...text(result),...('diagnostics' in result && result.diagnostics?{isError:true}:{})};
+ });
+ dualRegister(server,registry,'component_catalogue','Read declared Conversation Controller component sections by component or surface ID. Returns canonical IDs, the requested fields and a revision per component; unknown IDs are reported and oversized reads are refused. Use view=inventory alone for native, reserved and preview declarations. Omit ids/section for the full administrative catalogue. Read-only: does not start tasks, authorize actions, save records or run engines.',{
   ids:z.array(z.string().min(1).max(160)).max(discoveryPolicy.batchSize).optional(),
   section:z.enum(sections).optional(),
+  view:z.enum(['contracts','inventory']).optional(),
   query:z.string().max(200).optional(),componentId:z.string().regex(/^[a-z][a-z0-9-]*$/).optional(),availability:z.enum(['all','installed']).optional(),
  },async args=>{
   try{
-   if(!only(args,['ids','section','query','componentId','availability']))return failure(new Error('Unknown component_catalogue argument.'));
+   if(!only(args,['ids','section','view','query','componentId','availability']))return failure(new Error('Unknown component_catalogue argument.'));
+   if(args.view==='inventory')return only(args,['view'])?text(componentInventory()):failure(new Error('Use inventory on its own.'));
    // Section inspection shares the chat implementation, parser and budget.
    if(args.ids!==undefined||args.section!==undefined)
     return text(boundedDiscovery(await discovery().read(contractTool.function.name,{ids:args.ids,section:args.section})));
-   return text(await discoverComponents(ctx,{...(args.query!==undefined?{query:args.query}:{}),...(args.componentId!==undefined?{componentId:args.componentId}:{}),...(args.availability!==undefined?{availability:args.availability}:{})}));
+   return text(await discoverComponents(ctx,{...(args.view?{view:args.view}:{}),...(args.query!==undefined?{query:args.query}:{}),...(args.componentId!==undefined?{componentId:args.componentId}:{}),...(args.availability!==undefined?{availability:args.availability}:{})}));
   }
   catch(error){return failure(error);}
  });

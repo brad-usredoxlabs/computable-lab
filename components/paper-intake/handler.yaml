@@ -1,0 +1,2 @@
+module: PaperIntakeTaskService
+export: PaperIntakeTaskService

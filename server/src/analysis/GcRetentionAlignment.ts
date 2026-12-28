@@ -65,10 +65,7 @@ const finite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
 
 /** f maps standard retention time onto sample retention time. */
-export const retentionForward = (
-  transform: GcRetentionTransform,
-  standardRtMin: number,
-) => transform.slope * standardRtMin + transform.intercept;
+export { retentionForward } from "../../../components/gc-analysis/handler.mjs";
 
 /** The exact inverse: sample minutes back onto the standard axis. */
 export const retentionInverse = (

@@ -7,7 +7,7 @@ import {interactionInstallation,loadInteractionAdapters} from '../agent-runtime/
 import {factReaders} from './JourneyFacts.js';
 import type {FactSet,JourneyView} from './types.js';
 export const presentationSchema='https://computable-lab.com/schema/computable-lab/workflow/journey-presentation.schema.yaml';
-export interface Definition {version:1;id:string;required:boolean;factReader:string;factSchema:string;contextSchema:string;title:string;steps:Record<string,{label:string;description:string;board:string;adapter:string;operations:string[];completion:Predicate;claims:string[];recovery:string[];faults:{applicable:string[];inapplicable:Record<string,string>};revision:{consumes:string[];owner:string;annotationReuse:boolean}}>}
+export interface Definition {version:1;taskView?:'primary-action'|'all-components';id:string;required:boolean;factReader:string;factSchema:string;contextSchema:string;title:string;steps:Record<string,{label:string;description:string;board:string;adapter:string;operations:string[];completion:Predicate;claims:string[];recovery:string[];faults:{applicable:string[];inapplicable:Record<string,string>};revision:{consumes:string[];owner:string;annotationReuse:boolean}}>}
 export const definitions=():Definition[]=>readdirSync(new URL('../../../config/journey/presentation/',import.meta.url)).filter(n=>n.endsWith('.yaml')).sort().map(n=>parse(readFileSync(new URL('../../../config/journey/presentation/'+n,import.meta.url),'utf8')));
 export const boardManifest=()=>parse(readFileSync(new URL('../../../config/journey/boards.yaml',import.meta.url),'utf8')) as {version:1;boards:Array<{id:string;surface:string;adapter:string}>};
 /** A step whose declared revision consumes a parent action is a child-role

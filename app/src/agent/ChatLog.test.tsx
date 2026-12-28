@@ -258,7 +258,7 @@ describe('L2-CHAT-UI-1 LEG A — the universal chat standard', () => {
     expect(assistantRow.textContent).toContain('assistant words')
   })
 
-  it('(3) an ANSWERED legacy-block clarification (a following user turn) is compacted: BOTH bulky arms GONE from the DOM, one compact row with answer + question', () => {
+  it('(3) an ANSWERED legacy-block clarification (an explicit submission) is compacted: BOTH bulky arms GONE from the DOM, one compact row with answer + question', () => {
     const question = 'Which enzyme should cut this?'
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Cut the plasmid'),
@@ -266,7 +266,7 @@ describe('L2-CHAT-UI-1 LEG A — the universal chat standard', () => {
         id: 'clar-1', prompt: question, entityType: 'sequence',
         options: [{ id: 'opt-1', label: 'EcoRI' }, { id: 'opt-2', label: 'BamHI' }],
       } },
-      message('answer', 'user', 'Use EcoRI for sequence.'),
+      { ...message('answer', 'user', 'Use EcoRI for sequence.'), clarificationAnswers: [{requestId:'clar-1',value:'selected'}] },
       message('after', 'assistant', 'Done with EcoRI.'),
     ]} />)
     // The bulky arm is ABSENT, not hidden — asserts GONE.
@@ -289,7 +289,7 @@ describe('L2-CHAT-UI-1 LEG A — the universal chat standard', () => {
       message('u0', 'user', 'Draft the formulation'),
       { ...message('clar', 'assistant', question), clarificationRequests: [request],
         clarification: { id: 'req-1', prompt: question, entityType: 'material', menuProvider: '/m', query: 'clofibrate', allowCreateLocal: true, options: [] } },
-      message('answer', 'user', 'Use clofibrate for req-1.'),
+      { ...message('answer', 'user', 'Use clofibrate for req-1.'), clarificationAnswers: [{requestId:'req-1',value:'selected'}] },
     ]} />)
     // The typed arm's card (its pinned testid) is gone, the picker is gone,
     // the legacy block is gone — one compact row instead of both arms.
@@ -589,7 +589,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'),
+      { ...message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
       message('after', 'assistant', 'Added 100 ul of DMEM to A1.'),
     ]} />)
     const row = screen.getByTestId('chat-log-clarification-answered')
@@ -602,7 +602,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use [[material-spec:MSP-DRAFT-EVG_CELLROX-01|DMEM + FBS]] for material.'),
+      { ...message('answer', 'user', 'Use [[material-spec:MSP-DRAFT-EVG_CELLROX-01|DMEM + FBS]] for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
     ]} />)
     const row = screen.getByTestId('chat-log-clarification-answered')
     expect(row.textContent).not.toMatch(/\[\[material/)
@@ -615,7 +615,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use the DMEM from the stock fridge for material.'),
+      { ...message('answer', 'user', 'Use the DMEM from the stock fridge for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
     ]} />)
     const row = screen.getByTestId('chat-log-clarification-answered')
     expect(row).toHaveTextContent('Use the DMEM from the stock fridge for material.')
@@ -635,7 +635,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     const view = render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'),
+      { ...message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
     ]} />)
     // The user bubble shows the sentence, not the raw token.
     expect(view.baseElement.textContent).toContain('Use DMEM (material record MAT-dmem-ykg0) for material.')

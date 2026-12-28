@@ -1,3 +1,4 @@
+import { PINNED_CATALOGUE_IDS } from './shippedCatalogue.fixture.js';
 // @vitest-environment node
 /**
  * L2-JOURNEY-LABWARE-DEF-1 (u2acap2): the two governed-write capability
@@ -57,25 +58,13 @@ const createRecordKinds = new Set(
 );
 
 describe('labware-definition journey capability declarations (u2acap2)', () => {
-  it('(a) admits the real shipped directory: nine descriptors, empty diagnostics', async () => {
+  it('(a) admits the real shipped directory: reviewed descriptors, empty diagnostics', async () => {
     const result = await loadCapabilityCatalogueDir(CAPABILITIES_DIR, new Set(AGENT_ALLOWED_TOOLS));
     // ok:true carries no diagnostics; name them if the catalogue refused.
     expect(result.ok ? [] : result.diagnostics).toEqual([]);
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
-    expect(result.capabilities.map((c) => c.capability_id)).toEqual([
-      'journey.labware-definition-create',
-      'journey.labware-instance-place',
-      'journey.material-create',
-      'journey.material-library-search',
-      'journey.ncbi-gene-search',
-      // u1nucsearch moved this pin deliberately (8 -> 9), in the same commit
-      // as PINNED_CATALOGUE_IDS in genomicsMinFalsification.test.ts.
-      'journey.ncbi-nucleotide-search',
-      'journey.noun-create-from-document',
-      'journey.ontology-lookup',
-      'journey.vendor-web-search',
-    ]);
+    expect(result.capabilities.map((c) => c.capability_id)).toEqual(PINNED_CATALOGUE_IDS);
   });
 
   it('(b) cross-checks the registry with no loader: both handler_refs and output record kinds are covered', async () => {

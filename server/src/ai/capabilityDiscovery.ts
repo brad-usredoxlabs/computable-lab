@@ -1,3 +1,4 @@
+import { installedBundles } from '../compiler/bundles.js';
 import {committedChat} from './warm/ChatWarmup.js';
 import { readFileSync } from 'node:fs';
 import { hash } from '../agent-runtime/ComponentProjection.js';
@@ -89,6 +90,17 @@ export function capabilityDiscovery({ context, tools, allowed, catalogue, limit 
       ...((entry.requires==='procedure'||entry.requires==='formulation') && capabilities?.[entry.requires]==='needs-run' ? {guidance:'Find the saved document first. Ask which readable run should receive it.'}:{}),
       ...(entry.requires==='inspection' && capabilities?.inspection==='needs-plate' ? {guidance:'Ask which plate or draft to inspect. Do not infer well contents.'}:{}),
       effects:(entry.requires==='procedure'||entry.requires==='formulation')?'Links a provisional source for review':entry.intent?'Proposal subject to compiler and controller review':'Read-only discovery'}));
+
+  if(allowed.includes('preview_component')){
+    for(const c of installedBundles().list()){
+      entries.push({id:c.operation,title:c.title,owner:c.owner,version:c.version,requires:'components',
+        terms:[c.operation,c.title,...c.terms],tool:'preview_component',
+        guidance:c.description+' Inspect with operation '+c.operation+' before supplying inputs.',
+        input:Object.keys(c.inputs).join(', '),output:Object.keys(c.outputs).join(', '),
+        inputSchema:c.inputs,outputSchema:c.outputs,prerequisites:c.rules.constraints,
+        permission:'Preview only',presentation:'Data',effects:'Computes a preview from supplied values only'});
+    }
+  }
 
   // Read the installed contracts at most once per turn. Never cache an
   // actor's effective menu or infer readiness from installation.

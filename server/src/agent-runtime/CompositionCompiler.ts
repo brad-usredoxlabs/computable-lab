@@ -27,7 +27,9 @@ export function componentContractHash(ctx:Pick<AppContext,'validator'>,catalogue
  const {conformance:_admission,...identity}=component;
  // Keep existing editor and run reviews valid when installing project chat.
  // The actual origin owner is also checked on each transition.
- const composition={...catalogue.composition};
+ // Version 1 hashes included the retired automatic planner threshold.
+ // Preserve its serialized value only for review identity.
+ const composition={...catalogue.composition,minAutoPlanRequests:2};
  if(origin && origin!=='project-details' && composition.origins){
    composition.origins={...composition.origins};
    delete composition.origins['project-details'];

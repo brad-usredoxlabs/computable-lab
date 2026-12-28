@@ -1,3 +1,4 @@
+import { componentInventory, installedBundles } from '../src/compiler/bundles.ts';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import Ajv from 'ajv/dist/2020.js';
@@ -41,7 +42,9 @@ export function loadCatalogSources(load = read) {
   }
   const intentSchemaId = load('schema/workflow/scientist-intent.schema.yaml').$id;
   return {
+    get components() { return componentInventory(); },
     manifest,
+    bundles: installedBundles().list(),
     schemas,
     vocabulary,
     registry,

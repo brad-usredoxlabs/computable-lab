@@ -10,6 +10,8 @@ import { CatalogError } from '../src/cll/catalog.ts';
 import { CllSyntaxError, formatCll, parseCll } from '../src/cll/index.ts';
 
 const usage = `CLL 0.1 — offline authoring
+  cll preview OPERATION [JSON_INPUTS] [--revision HASH]
+  cll plate show|inspect|diff  (see cll plate --help)
   cll console [--profile offline|fixture] [--project STU-fixture] [--fixture]
   cll migrate [--format json] PATH
   cll propose --fixture PATH
@@ -28,12 +30,13 @@ const usage = `CLL 0.1 — offline authoring
   cll query [--format json] TEXT
   cll query [--format json] --file PATH
 
-Use - for stdin. Query supports SHOW TYPES, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
+Use - for stdin. Query supports SHOW TYPES, SHOW COMPONENTS, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
 Use query --fixture for SELECT, DEFINE VIEW, SHOW FACTS or ASSUMPTIONS FOR name,
 and SHOW HISTORY, LINEAGE, COMPOSITION or PROVENANCE OF @alias on synthetic data. No records are resolved or changed.`;
 
 class UsageError extends Error {}
 function options() {
+  if (process.argv[2] === 'plate') return { command: 'plate', values: {} };
   let parsed;
   try {
     parsed = parseArgs({
@@ -67,6 +70,10 @@ function options() {
     positionals: [command, argument, ...rest],
   } = parsed;
   if (values.help || values.version) return { help: values.help ? usage : 'cll 0.1' };
+  if (command === 'preview') {
+    if (!argument || rest.length>1 || Object.keys(values).some(k=>k!=='revision')) throw new UsageError(usage);
+    return { command, path:argument, values, inputs:rest[0] };
+  }
   if (command !== 'qualify' && values.disposable) throw new UsageError(usage);
   if (command === 'propose') {
     if (!argument || rest.length || !values.fixture || Object.keys(values).some((k) => k !== 'fixture'))
@@ -177,6 +184,11 @@ function replace(path, source, formatted) {
 }
 function printCatalog(results) {
   for (const { kind, entries } of results) {
+    if (kind === 'component') {
+      for (const c of entries)
+        console.log(c.id, c.source, c.version, c.operations.map(o => o.id + ' (' + o.acceptance + ')').join(', '));
+      continue;
+    }
     for (const { name, source, version, details, schemaRef } of entries) {
       console.log([kind.toUpperCase(), name, source, 'v' + version].join('  '));
       if (!details) continue;
@@ -488,11 +500,23 @@ let structuredOutput =
   process.argv.includes('--format=json') ||
   process.argv.some((x, i) => x === '--format' && process.argv[i + 1] === 'json');
 try {
-  const { command, path, values, help, semantic, topic } = options();
+  const { command, path, values, help, semantic, topic, inputs } = options();
   structuredOutput =
     ['query', 'check', 'bind', 'show', 'explain', 'qualify', 'migrate'].includes(command) &&
     values.format === 'json';
-  if (help) console.log(help);
+  if (command === 'preview') {
+    const { installedBundles } = await import('../src/compiler/bundles.ts');
+    let data;
+    try { data=inputs===undefined?undefined:JSON.parse(inputs); }
+    catch { throw new UsageError('Expected JSON inputs.'); }
+    const result=await installedBundles().request({operation:path,inputs:data,revision:values.revision});
+    console.log(JSON.stringify(result));
+    if(result.diagnostics)process.exitCode=1;
+  } else if (command === 'plate') {
+    const { plateCommand } = await import('./cll-plate.mjs');
+    try { await plateCommand(process.argv.slice(3)); }
+    catch (error) { throw new UsageError(error.message.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ')); }
+  } else if (help) console.log(help);
   else if (command === 'qualify') {
     const { qualify, markdown } = await import('./cll-qualify.mjs');
     const report = await qualify({ disposable: values.disposable });

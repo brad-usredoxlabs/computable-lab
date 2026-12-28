@@ -236,10 +236,10 @@ gaps:
   resolution: Adopt source/branch/native review into the same conversation task with typed save/attach outcomes
     and cold recovery. Verified in test-prompts/conversation-controller-cc08-20261120.md.
   sources:
-  - path: config/agent/components/protocol-workbench.yaml
+  - path: components/protocol-workbench/native.yaml
     contains:
     - 'id: protocol-workbench'
-  - path: config/agent/components/protocol-handoff.yaml
+  - path: components/protocol-handoff/native.yaml
     contains:
     - 'id: protocol-handoff'
 - id: PG-02

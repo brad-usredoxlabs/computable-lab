@@ -147,21 +147,6 @@ function clarificationRequest(clarification: AiClarification): AiClarificationRe
   }
 }
 
-/**
- * L2-CHAT-UI-1 LEG A (A4) — clarify-then-compact, as a PURE render-time
- * derivation over the messages array (no reducer state, no surface
- * branching). A clarification turn (carrying `clarification` and/or
- * `clarificationRequests`) is ANSWERED iff a following user message exists:
- * answering sends the answer as the next chat turn (HarnessChatPane ->
- * useAiChat appends the user message), so the answer is the
- * immediately-following user turn by construction. Generic adjacency rule —
- * one predicate gates BOTH arms (the uifix1 F1 single-arm gate: both the
- * legacy block and the typed requests come off the same answered state).
- */
-function isClarificationAnswered(messages: ChatMessage[], index: number): boolean {
-  return messages[index + 1]?.role === 'user'
-}
-
 /** The question's prompt for the compact row (typed arm first — canonical). */
 function clarificationQuestion(message: ChatMessage): string | undefined {
   return message.clarificationRequests?.[0]?.prompt ?? message.clarification?.prompt
@@ -380,7 +365,7 @@ export function ChatLog({ conversational, sourceMixture, renderContent, messages
     // of what was asked while dropping the dead chrome. Live turns carry no
     // `restored` flag and render byte-unchanged (the controls pin this).
     // L2-P1-RELOAD-CLARIFIER-1 (tailanswer): the ONE exception — a restored
-    // turn that is UNANSWERED (the isClarificationAnswered adjacency rule)
+    // turn that is still open
     // and is the LAST message is the live open question rehydrated on
     // reload (pending intent is restored on reload, context §2.6 — and
     // never a record): it keeps its answer surface so the person can still
@@ -630,22 +615,16 @@ export function ChatLog({ conversational, sourceMixture, renderContent, messages
             : message.role === 'system'
               ? 'chat-log-msg chat-log-msg--system'
               : 'chat-log-msg chat-log-msg--assistant'
-          // L2-CHAT-UI-1 LEG A (A4): the ONE answered predicate (pure
-          // render-time derivation over the messages array — see
-          // isClarificationAnswered). Answered -> both bulky arms come off
-          // the DOM and ONE compact row stands in for them. Unanswered ->
-          // the arms below render byte-unchanged.
           const conversationalTurn = !!conversational && canDiscuss(message)
           const hasClarification = Boolean(message.clarification) || Boolean(message.clarificationRequests?.length)
-          const answered = hasClarification && isClarificationAnswered(messages, index)
-          // L2-P1-RELOAD-CLARIFIER-1 (tailanswer): the same adjacency rule
-          // that names a restored turn ANSWERED also names the ONE restored
-          // turn that is still open — unanswered AND the last message. Only
-          // that one keeps its answer surface (renderClarificationBlock
-          // below); a restored turn followed by another message is
-          // historical and stays input-less (the D3-CHROME pin).
+          // Only a matching submission answers a structured request.
+          const next = messages[index + 1]
+          const ids = message.clarificationRequests?.map(q=>q.id) ?? [message.clarification?.id]
+          const answered = next?.role === 'user' && ids.every(id=>id && next.clarificationAnswers?.some(a=>a.requestId===id))
+          const historical = hasClarification && (answered || (conversationalTurn && index < messages.length - 1)
+            || messages.slice(index+1).some(m=>m.role==='assistant' && !m.isStreaming))
           const restoredAnswerable = Boolean(message.restored) && !answered && index === messages.length - 1
-          const answerMessage = answered ? messages.slice(index + 1).find((m) => m.role === 'user') : undefined
+          const answerMessage = answered ? next : undefined
           // BGATE-FIX D3 (render-side dedupe — see renderTypedClarification):
           // the typed cards print a prompt only when it is NOT already on
           // screen.
@@ -708,7 +687,7 @@ export function ChatLog({ conversational, sourceMixture, renderContent, messages
           const designForm = Boolean(message.clarificationRequests?.length && message.clarificationRequests.every(r => r.cllDecision))
           const rendersGroupedCard = (designForm || (message.clarificationRequests?.length ?? 0) > 1)
             && onClarificationSubmit !== undefined
-          const typedCardRendersOwnedPrompt = !answered
+          const typedCardRendersOwnedPrompt = !historical
             && (message.clarificationRequests ?? []).some(
               (r) => r.prompt === message.content && (rendersGroupedCard || requestRendersOwnedPrompt(r)),
             )
@@ -812,11 +791,11 @@ export function ChatLog({ conversational, sourceMixture, renderContent, messages
               same answered predicate: an answered clarifier renders the
               compact row instead (the bulky picker/option list must be
               ABSENT from the DOM, not hidden). */}
-          {answered ? (
-            <div className="chat-log-clarification-answered" data-testid="chat-log-clarification-answered">
+          {historical ? (
+            <div className="chat-log-clarification-answered" data-testid={answered?'chat-log-clarification-answered':undefined}>
               {conversationalTurn ? null : designForm
                 ? (answerMessage?.clarificationAnswers?.length ? 'Submitted design answers' : 'Earlier design questions')
-                : <>Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}</>}
+                : !answered ? null : <>Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}</>}
               {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'material' && (request.absence || request.journey)).map(request => {
                 const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
                 return original ? <MaterialResumeButton key={request.id} request={request} disabled={composerDisabled || isStreaming}

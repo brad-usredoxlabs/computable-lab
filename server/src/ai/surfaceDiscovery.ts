@@ -1,12 +1,11 @@
-import { retrievalTools } from './discoveryReads.js';
-import { jobMessages } from './universalPrompt.js';
+import { retrievalTools, previewParameters } from './discoveryReads.js';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import type { ComponentCatalogue } from '../agent-runtime/ComponentCatalogue.js';
 import { hash, projectComponents, projectForPlanning } from '../agent-runtime/ComponentProjection.js';
 import type { SurfacesRegistry, SurfaceSpec } from '../surfaces/surfaces.js';
-import type { CompletionRequest, InferenceClient, ToolDefinition } from './types.js';
+import type { ToolDefinition } from './types.js';
 
 const positive = z.number().int().positive();
 const strings = z.array(z.string().min(1)).min(1);
@@ -29,16 +28,6 @@ export const discoveryPolicy = z
     grounding: z.strictObject({ fields: strings }),
     navigationPrefixes: strings,
     scopeSuffixes: strings,
-    journeyLookup: z.strictObject({
-      origins: strings,
-      connectors: strings,
-      maxPromptChars: positive,
-      maxRequestBytes: positive,
-      timeoutMs: positive,
-      maxTokens: positive,
-      maxRouteSteps: positive,
-      instruction: z.string().min(1),
-    }),
   })
   .parse(parse(readFileSync(new URL('../../../config/agent/surface-discovery.yaml', import.meta.url), 'utf8')));
 
@@ -114,6 +103,7 @@ export function withDiscoveryIntent(terminal: ToolDefinition, offered = discover
       query: surfaceParams.properties.query,
       ids,
       section: componentParams.properties.section,
+      ...(offered.some(t=>t.function.name==='preview_component')?previewParameters.properties:{}),
     },
     required: ['tool'],
     additionalProperties: false,
@@ -237,16 +227,6 @@ function describe(s: SurfaceSpec, reason: string) {
     component: s.taskAdapter,
   };
 }
-/** Journey route shapes are module-level and exported: the discovery object
- * returned by createSurfaceDiscovery exposes `journey`, whose inferred return
- * type names these types, and declaration emit can only reference exported
- * names. Pure type declarations — no runtime surface, no policy. */
-export type JourneyEdge = { id: string; from: string; to: string; title: string; bindings: Record<string, string> };
-export interface JourneyRoute {
-  id: string; entry: string; destination: string;
-  from: string; purpose: string; next: string; step: string;
-  components: string[]; titles: string[]; edges: JourneyEdge[];
-}
 export function createSurfaceDiscovery(
   registry: SurfacesRegistry,
   catalogue?: () => Promise<ComponentCatalogue>,
@@ -307,96 +287,6 @@ export function createSurfaceDiscovery(
     const view = Object.entries(result.candidates[0]?.views ?? {}).find(([id,names]) =>
       [id,...names].some(alias => normalize(alias) === normalize(term)))?.[0];
     return {...result, view};
-  }
-  async function journey(prompt: string, origin: string, model: string, client: InferenceClient) {
-    const routing = policy.journeyLookup;
-    // Origins are declared policy data. A '*' in a declared pattern matches
-    // exactly one path segment, so '/runs/*/gc' admits the GC-scoped run
-    // threads without hardcoding any surface or route here.
-    const originAdmitted = routing.origins.some(o => {
-      if (!o.includes('*')) return o === origin;
-      const pattern = o.split('/'), actual = origin.split('/');
-      return pattern.length === actual.length && pattern.every((part, i) => part === '*' || part === actual[i]);
-    });
-    if (!catalogue || !originAdmitted || prompt.length > routing.maxPromptChars) return;
-    const words = ' ' + normalize(prompt) + ' ';
-    if (!routing.connectors.some(c => words.includes(' ' + c + ' '))) return;
-    // Only advertise registered transitions with installed endpoints and a standalone chat entry.
-    // Selection cannot bind records or authorize the downstream operation.
-    const installed = (await catalogue()).components.filter(c => c.availability.installed && c.surface && c.contract);
-    const routes: JourneyRoute[] = [];
-    for (const source of installed) {
-      const contract = source.contract!;
-      const entry = registry.get(source.surface!.id);
-      if (contract.chatEntry !== 'compiled-surface' || !entry || entry.navigationReview || Object.keys(entry.params ?? {}).length ||
-          contract.continuation?.entry.requiredInputs.length) continue;
-      // Compose routes from the individually declared handoffs, transitively and
-      // bounded by maxRouteSteps. Every hop is a declaration read; nothing here
-      // invents a destination, a binding or a route-specific branch. A route ID
-      // names the source plus each declared edge, with intermediate components
-      // between hops, so a single hop keeps its original source/edge identity.
-      const walk = (node: (typeof installed)[number], edgePath: JourneyEdge[], components: string[]) => {
-        if (edgePath.length) {
-          const last = installed.find(c => c.id === components[components.length - 1])!;
-          const lastSurface = last.surface && registry.get(last.surface.id);
-          const segments = [components[0]!];
-          for (let i = 0; i < edgePath.length; i++) {
-            segments.push(edgePath[i]!.id);
-            if (i < edgePath.length - 1) segments.push(components[i + 1]!);
-          }
-          routes.push({
-            id: segments.join('/'), entry: entry.id, destination: lastSurface?.id ?? '',
-            from: contract.title, purpose: contract.purpose,
-            next: last.contract!.title, step: edgePath[edgePath.length - 1]!.title,
-            components: [...components],
-            titles: components.map(id => installed.find(c => c.id === id)!.contract!.title),
-            edges: edgePath.map(edge => ({ ...edge })),
-          });
-        }
-        if (components.length >= routing.maxRouteSteps) return;
-        for (const edge of node.contract!.continuation?.destinations ?? []) {
-          const target = installed.find(c => c.id === edge.component);
-          const destination = target?.surface && registry.get(target.surface.id);
-          if (!destination || !target?.contract || components.includes(target.id)) continue;
-          walk(target,
-            [...edgePath, { id: edge.id, from: node.id, to: target.id, title: edge.title, bindings: { ...edge.bindings } }],
-            [...components, target.id]);
-        }
-      };
-      walk(source, [], [source.id]);
-    }
-    if (!routes.length) return;
-    const selection = z.strictObject({ route: z.string(), mode: z.enum(['start', 'describe']) });
-    const request: CompletionRequest = {
-      model,
-      enableThinking: false,
-      temperature: 0,
-      max_tokens: routing.maxTokens,
-      messages: jobMessages(routing.instruction + '\n' + JSON.stringify(routes), prompt),
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'registered_journey',
-          strict: true,
-          schema: {
-            type: 'object',
-            properties: {
-              route: { type: 'string', enum: ['none', ...routes.map(r => r.id)] },
-              mode: { type: 'string', enum: ['start', 'describe'] },
-            },
-            required: ['route', 'mode'],
-            additionalProperties: false,
-          },
-        },
-      },
-    };
-    if (Buffer.byteLength(JSON.stringify(request)) > routing.maxRequestBytes) return;
-    const reply = await client.complete(request, AbortSignal.timeout(routing.timeoutMs));
-    const choice = reply.choices[0];
-    if (choice?.finish_reason !== 'stop' || !choice.message.content) return;
-    const decision = selection.parse(JSON.parse(choice.message.content));
-    const route = routes.find(r => r.id === decision.route);
-    return route ? { route, mode: decision.mode, tokens: reply.usage?.prompt_tokens } : undefined;
   }
   async function read(name: string, raw: unknown) {
     if (name !== contractTool.function.name || !catalogue)
@@ -459,5 +349,5 @@ export function createSurfaceDiscovery(
   function sectionPaths(sections: readonly string[]) {
     return [...new Set(sections.flatMap((section) => policy.sections[section] ?? []))];
   }
-  return { prefix, revision, resolve, navigation, read, sectionPaths, journey };
+  return { prefix, revision, resolve, navigation, read, sectionPaths };
 }

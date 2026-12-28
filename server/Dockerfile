@@ -22,6 +22,10 @@ RUN npm ci
 # Copy source code
 COPY server/tsconfig.json ./
 COPY server/src/ ./src/
+COPY server/component-files.* ./
+COPY server/scripts/generate-component-handlers.mjs ./scripts/
+COPY components/ /app/components/
+COPY config/agent/ /app/config/agent/
 
 # Build TypeScript
 RUN npm run build
@@ -48,11 +52,13 @@ RUN npm ci --production && npm cache clean --force
 
 # Copy built application
 COPY --from=builder /app/server/dist ./dist
+COPY server/component-files.mjs ./
 
 # Copy schemas (bundled with server)
 COPY schema/ /app/schema/
 COPY records/seed/ /app/records/seed/
 COPY config/ /app/config/
+COPY components/ /app/components/
 RUN ln -s ../schema schema && ln -s ../config config
 
 # Create workspace directory

@@ -73,7 +73,7 @@ it('composes a durable three-step plan from the individually declared handoffs, 
  expect(gc.steps.map(step=>step.component)).toEqual(['gc-review','gc-analysis']);
  expect(gc.steps[1]!.bindings).toEqual({annotatedStandard:{step:'step-1',output:'annotatedStandard'}});
 },60000);
-it('persists the plan before navigation and replays the same request idempotently',async()=>{
+it('ignores unsolicited route markers and preserves an existing plan on replay',async()=>{
  const f=await recordHarness();fixtures.push(f);
  const chat=new ChatTaskService(f.ctx,f.root);
  let conversationId='';
@@ -86,8 +86,9 @@ it('persists the plan before navigation and replays the same request idempotentl
  expect(result.success).toBe(true);expect(conversationId).not.toBe('');
  const state=await new AgentTaskRuntime(f.ctx,f.root,actor).get(conversationId);
  const task=state.tasks.find(item=>item.taskId===state.activeTaskId)!;
- const plan=task.promptJourney!;
- expect(plan).toBeDefined();
+ expect(task.promptJourney).toBeUndefined();
+ const plan=await new PromptJourneyService(f.ctx,f.root,actor).plan({...marker,prompt:task.prompt,origin:{requestId:task.requestId,binding:state.binding,messageId:'m-chat-1'}});
+ await new AgentTaskRuntime(f.ctx,f.root,actor).storePromptJourney(conversationId,task.taskId,state.revision,plan,{key:'legacy-m-chat-1',payload:{plan:plan.id}});
  expect(plan.origin.routeId).toBe('sequence-library/align-collection');
  expect(plan.steps.map(step=>step.component)).toEqual(['sequence-library','dna-alignment']);
  expect(plan.status).toBe('started');expect(plan.currentStep).toBe('step-1');

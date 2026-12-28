@@ -6,7 +6,7 @@ import {object,token} from '../revisions/RecordRevisionService.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {InteractionController,type InteractionOperation} from './InteractionController.js';
-import {compileComposition,compositionCandidates,compositionOrigin,verifyComposition} from './CompositionCompiler.js';
+import {compileComposition,compositionCandidates,verifyComposition} from './CompositionCompiler.js';
 import {discoverComponents} from './ComponentCatalogue.js';
 import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import type {MaterialTaskCompile} from './MaterialTaskService.js';
@@ -44,6 +44,7 @@ export class CompositionService {
     if(!input.instruction)throw new AgentRuntimeError('A journey proposal or explicit revision instruction is required.',400);
     if(!this.proposer)throw new AgentRuntimeError('The journey planner is temporarily unavailable.',503);
     const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
+    if(!candidates.length)throw new AgentRuntimeError('There are no eligible requests to compose in this task.',409);
     // The model plans from declared sections of the selected candidates only. The
     // authoritative catalogue stays server-side for compiler validation below.
     const planning=projectCatalogueForPlanning(catalogue,candidates.map(candidate=>candidate.component));
@@ -58,18 +59,6 @@ export class CompositionService {
    if(input.instruction)plan.instruction=input.instruction;
    return projectAgentTask(this.ctx,await this.runtime.storeComposition(id,task.taskId,input.expectedRevision,plan,{key:input.commandId,payload:input}));
   });
- }
- async autoPlan(id:string){
-  const state=await this.runtime.get(id),task=this.task(state);if(task.composition||task.currentActionId||!this.proposer)return state;
-  const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
-  if(task.chatTurn?.delivery?.result.clarificationRequests?.some(request=>request.protocolFormulationName))return state;
-  // Eligibility depends on the saved task's installed return contract,
-  // independent of the page that happens to submit the answer.
-  const owner=catalogue.composition.origins?.[compositionOrigin(state,task)];
-  if(!owner || !Object.hasOwn(compositionResumeOwners,owner))return state;
-  if(new Set(candidates.map(c=>c.requestId)).size<catalogue.composition.minAutoPlanRequests)return state;
-  const answers=task.turns?.flatMap(turn=>turn.answers??[]);
-  return (await this.compile(id,{taskId:task.taskId,expectedRevision:state.revision,commandId:'automatic-'+task.requestId,instruction:answers?.length?JSON.stringify(answers):String(task.context.intentPrompt??task.prompt)})).state;
  }
  async start(id:string,raw:unknown){
   const input=this.request(raw);

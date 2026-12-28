@@ -378,12 +378,12 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
   const compose=useCallback(async(operation:'start'|'compile'|'reject'|'defer',instruction?:string)=>{
     await writes.current
     const state=current.current,task=state&&taskOf(state),plan=task?.composition
-    if(!state||!task||!plan)throw new Error('The compiled journey is unavailable.')
+    if(!state||!task||(!plan && (operation!=='compile'||!instruction?.trim())))throw new Error('The compiled journey is unavailable.')
     const owner=observed.current
     if(operation==='defer'&&(!instruction||task.currentActionId!==instruction))return
     if(operation!=='defer')setLoading(true)
     setError('')
-    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:uuidv4(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(operation==='defer'&&instruction?{actionId:instruction}:instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start'||operation==='defer')}
+    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:uuidv4(),...(operation==='start'?{reviewHash:plan!.reviewHash}:{}),...(operation==='defer'&&instruction?{actionId:instruction}:instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start'||operation==='defer')}
     catch(cause){if(owner===observed.current)setError((cause as Error).message);throw cause}
     finally{if(owner===observed.current)setLoading(false)}
   },[adopt])

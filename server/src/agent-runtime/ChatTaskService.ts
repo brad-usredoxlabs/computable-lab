@@ -1,12 +1,12 @@
+import {chatRead} from '../cll/chatRead.js';
 import {openQuestions} from '../ai/conversationalClarification.js';
 import {clarificationText} from '../ai/clarificationText.js';
 import {loadFormulaContext, formulaContext} from '../ai/FormulaContext.js';
 import {savedDeckSummaries} from '../ai/deckAddresses.js';
-import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareAssociation, pendingAssociation,
+import {normalizeWorkspace, controllerWorkspace, controllerRoute, prepareAssociation,
         libraryComponent, prefetchLibrary} from './UniversalController.js';
 import {loadProtocolEquipment,loadStepFormulation,offerStepCalculations} from '../ai/protocolEquipment.js';
 import {runProcedureContext} from '../ingestion/resolveRunProcedure.js';
-import {closingQuestions} from '../ai/closingQuestions.js';
 import {draftInspection} from './editorInspection.js';
 import { bindDecisions, clarificationForm, isDesignAnswer, taskFacts } from './TaskFacts.js';
 import { withTaskInference } from '../ai/taskInference.js';
@@ -31,7 +31,6 @@ import {withReadActor} from '../security/SourceReadService.js';
 import {projectWorkspaceTask} from './WorkspaceTaskEntry.js';
 import {CompositionService} from './CompositionService.js';
 import {discoverComponents} from './ComponentCatalogue.js';
-import type {CompositionProposer} from './compositionTypes.js';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parse} from 'yaml';
@@ -49,7 +48,7 @@ import type {NativeReadTools} from '../ai/NativeReadTools.js';
 import {recordContextFacets} from '../ai/RecordContextFacets.js';
 
 export class ChatTaskService {
- constructor(private readonly ctx:AppContext,private readonly root:string,private readonly proposer?:CompositionProposer,private readonly compiler?:import('./MaterialTaskService.js').MaterialTaskCompile){}
+ constructor(private readonly ctx:AppContext,private readonly root:string,private readonly compiler?:import('./MaterialTaskService.js').MaterialTaskCompile){}
  async attach(actor:string,binding:ConversationBinding){
   const state=await new AgentTaskRuntime(this.ctx,this.root,actor).attach({binding});
   await conversationProjectSource(this.ctx,actor,state.binding.scope);
@@ -198,6 +197,15 @@ export class ChatTaskService {
      const reads:import('../ai/discoveryReads.js').DiscoveryReads={};
      const sourceReads=this.ctx.sourceReads;
      let inspectedRecords=false;
+     if(sourceReads)reads.query_cll=async(query,limit)=>chatRead(query,limit,async()=>{
+       signal.throwIfAborted();
+       return sourceReads.view({userId:actor});
+     },async pins=>{
+       signal.throwIfAborted();
+       await this.checkSources(actor,current,{...currentTurn,sources:[...currentTurn.sources,...pins]});
+       for(const pin of pins)if(!currentTurn.sources.some(s=>s.recordId===pin.recordId))currentTurn.sources.push(pin);
+       inspectedRecords=true;
+     });
      if(sourceReads)reads.search_records=async query=>{
        signal.throwIfAborted();
        const view=await sourceReads.view({userId:actor});
@@ -270,25 +278,28 @@ export class ChatTaskService {
          if (found.refs.length) capture.examples=[...new Map([...(capture.examples??[]),...found.refs].map(r=>[r.id,r])).values()];
          return found;
        };
-       // Use the original request on clarification turns, including tasks begun
-       // before automatic planning shipped. Never start a second manual plan.
-       const original=current.prompt??prompt
-       // A browser already on the deck has completed the navigation clause.
-       // Keep the full prompt on the task and plan only the remaining work.
-       const onDeck=isDeckSurface(surface) || object(context).activeTabKind==='deck'
-       if(onDeck)scope.onDeck=true
-       const goal=onDeck ? original.replace(/^(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:navigate\s+to|go\s+to|open|show(?:\s+me)?|return\s+to|switch\s+to)\s+(?:the\s+)?(?:plate[ -]layout(?:\s+view)?|event[ -]editor)\s*,?\s+(?:and(?:\s+then)?|then)\s+(?=\S)/i,'') : original
-       const last=[current.chatTurn,...current.turns??[]].reverse().find(t=>t&&t.messageId!==currentTurn.messageId)
-       const prior=last?.capture
-       const lastStatus=prior?.objectives?.at(-1)?.status
-       const saved=prior?.workPlan && (!lastStatus || lastStatus==='waiting'||lastStatus==='failed'||lastStatus==='blocked') ? prior : undefined
-       const compound=/\b(?:and then|then|after that|followed by)\b|\band\s+(?:do|perform|create|add|open|show|navigate|draft|set up|compare|summarize|review|run|prepare|build|check)\b|(?:^|\n)\s*2[.)]\s+/i.test(original)
-       if(!planningOnly&&!current.agentPlan&&!current.currentActionId&&(saved||(!followup&&compound))){
-         if(saved)for(const sourceTurn of [current.chatTurn,...current.turns??[]]){
-           if(sourceTurn?.capture?.workPlan)await this.checkSources(actor,current,sourceTurn)
+       if(isDeckSurface(surface) || object(context).activeTabKind==='deck')scope.onDeck=true
+       // A saved plan may be resumed explicitly. A digression never advances its cursor.
+       const prior=[current.chatTurn,...current.turns??[]].reverse().find(t=>t?.messageId!==currentTurn.messageId && t?.capture?.workPlan)?.capture
+       const status=prior?.objectives?.at(-1)?.status
+       const saved=prior?.workPlan && (!status || ['waiting','failed','blocked'].includes(status)) ? prior : undefined
+       if(!planningOnly && !current.agentPlan && !current.currentActionId && (!followup || saved)){
+         const start:NonNullable<typeof scope.startObjectives>=async steps=>{
+           if(loop)throw new Error('A plan is already active.')
+           if(saved)for(const sourceTurn of [current.chatTurn,...current.turns??[]]){
+             if(sourceTurn?.capture?.workPlan)await this.checkSources(actor,current,sourceTurn)
+           }
+           const plan=new ObjectiveLoop(current.prompt??prompt,capture,message=>emit({type:'status',message}),saved)
+           if(!saved)plan.checks=steps.map(s=>s.check)
+           plan.steps??=steps.map(s=>s.title)
+           loop=plan
+           Object.defineProperty(scope,'planning',{value:plan})
          }
-         loop=new ObjectiveLoop(goal,capture,message=>emit({type:'status',message}),saved)
-         Object.defineProperty(scope,'planning',{value:loop})
+         Object.defineProperty(scope,'startObjectives',{value:start})
+         if(saved?.workPlan){
+           scope.resumeObjectives=saved.workPlan
+           if(submitted?.length)await start([])
+         }
        }
        const graphFallback:GraphFallback=async(result,generate)=>{
          const review=result.requirementsReview
@@ -302,7 +313,7 @@ export class ChatTaskService {
          const pinned={...currentTurn,sources:[...currentTurn.sources,...found.pins]}
          await this.checkSources(actor,current,pinned)
          const turns=[current.chatTurn,...current.turns??[]].flatMap(t=>t?[{prompt:t.prompt,answers:t.answers}]:[])
-         const draft=await proposeGraph(result,this.ctx.validator,{goal,turns},found.evidence,generate)
+         const draft=await proposeGraph(result,this.ctx.validator,{goal:current.prompt??prompt,turns},found.evidence,generate)
          await this.checkSources(actor,current,pinned)
          const allowed=new Set((await readableCitationReferences(this.ctx)).map(c=>c.citationId))
          if(draft.status==='proposal' && draft.citationIds.some(id=>!allowed.has(id)))
@@ -417,19 +428,19 @@ export class ChatTaskService {
          if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)
        }
        signal.throwIfAborted();
+       const previousLoop=loop
        result=await execute(forward,currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute)
        signal.throwIfAborted();
        streamedAnswer=answer
-       if(intent==='answer' && currentTurn.mode!=='dialogue' && result.success && !result.error &&
-          !result.refusal && !result.clarificationRequests?.length && !result.clarification && !result.clarificationNeeded &&
-          !hasNativeTaskProposal(result) && !result.cllDesign && !result.shorthand){
-         const questions=effectiveContext[committedChat]?.job?.clarificationContext ? undefined : closingQuestions(answer, currentTurn.messageId)
-         if(questions)result={...result,...questions,notes:result.notes?.length?result.notes:[answer]}
-       }
+       if(intent==='answer' && result.success && !result.error && !result.refusal && answer.trim() && !result.clarificationRequests?.length && !result.shorthand)
+         result={...result,proseDeliverable:true,notes:result.notes?.length?result.notes:[answer]};
+       if(!intent && result.proseDeliverable && answer.trim())intent='answer'
        if(!loop)break
        await this.checkSources(actor,current,currentTurn)
        await facets.verifyCurrent()
        const queued=navigations.length>beforeNavigation
+       // A planning tool schedules the first objective with its own evidence and permissions.
+       if(!previousLoop && result.success && !result.error && !boundary && !queued)continue
        const more=loop.finish(result,answer,intent,boundary||navigations.length>1,queued?navigations.at(-1)?.action.surface:undefined)
        if(loop.pauseReason){
          streamedAnswer=loop.pauseReason
@@ -482,23 +493,6 @@ export class ChatTaskService {
      // handoff declarations; the marker itself authorizes no navigation or
      // science. Persistence is best-effort: a failed compile never fails the
      // delivered receipt note and never fabricates a plan.
-     if(result.success&&!result.refusal&&result.promptJourney){
-      try{
-       const {PromptJourneyService}=await import('./PromptJourney.js');
-       const journey=result.promptJourney;
-       const fresh=await runtime.get(state.conversationId);
-       const journeyPlan=await new PromptJourneyService(this.ctx,this.root,actor).plan({routeId:journey.routeId,mode:journey.mode,entry:journey.entry,destinations:journey.destinations,prompt,origin:{requestId,binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})},messageId:thread.messageId}});
-       await runtime.storePromptJourney(state.conversationId,task.taskId,fresh.revision,journeyPlan,{key:'journey-'+contentHash(thread.messageId),payload:{routeId:journey.routeId,mode:journey.mode,entry:journey.entry,destinations:journey.destinations,prompt,messageId:thread.messageId}});
-       state=await runtime.get(state.conversationId);
-       // Lightweight planning provenance: actor-private journal capture of the
-       // compiled plan (plan identity, planner model when present, input and
-       // candidate hashes, step list). Best-effort like the plan itself: a failed
-       // capture never fails the delivered turn and never fabricates provenance.
-       try{
-        await this.ctx.actionProvenance?.recordJourneyCompilation?.({actor,planId:journeyPlan.id,revision:journeyPlan.revision,...(typeof journey.model==='string'&&journey.model?{plannerModel:journey.model}:{}),origin:{requestId,routeId:journey.routeId,messageId:thread.messageId},steps:journeyPlan.steps.map(step=>({id:step.id,component:step.component,title:step.title,status:step.status})),prompt,edges:journeyPlan.origin.edges});
-       }catch(error){console.warn('[prompt-journey] planning provenance not captured:',(error as Error).message)}
-      }catch(error){console.warn('[prompt-journey] plan not persisted:',(error as Error).message)}
-     }
      if(result.success&&!result.refusal&&navigations.length){
       const registry=await loadInteractionAdapters(this.ctx);
       for(const event of navigations){
@@ -635,9 +629,6 @@ export class ChatTaskService {
     }
    }
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
-   // A source decision or a prepared procedure already owns its continuation.
-   const associationResult=currentTurn.delivery?.result.workingLink || currentTurn.delivery?.result.procedureDraft || pendingAssociation(currentTurn);
-   if(!associationResult&&!currentTurn.delivery?.result.cllDesign&&!waiting.length&&!planningOnly&&this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);
    emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -805,8 +796,8 @@ export class ChatTaskService {
       const answer =
         result.error ||
         result.clarificationNeeded ||
-        result.clarificationRequests?.map(q=>q.id+' — '+q.prompt).join('\n') ||
         result.notes?.join('\n') ||
+        result.clarificationRequests?.map(q=>q.prompt).join('\n') ||
         'The request is ready for review.';
       history.push(
         { role: 'user', content: (turn.answers?.length ? JSON.stringify(turn.answers) : delivery.prompt.trim()).slice(0, 8000) },

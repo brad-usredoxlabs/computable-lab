@@ -2,7 +2,7 @@
 
 > The foundational principles that distinguish computable-lab from laboratory information management hacks. These principles govern how the system is designed, how data is captured, and how the AI reasons over experimental knowledge.
 
-**Last Updated:** 2026-12-25
+**Last Updated:** 2026-12-27
 **Author:** Brad (computable-lab founder)
 **Status:** Canonical — these are the principles that define the project.
 
@@ -248,6 +248,24 @@ Ask for missing information in ordinary language. Let the scientist answer sever
 
 Offer structured editors when they help with precision, inspection or record selection. CL validates proposed changes and keeps approval separate from discussion.
 
+## 23. The Conversation Belongs to the Scientist and the AI
+
+Computable Lab provides context, capabilities, memory and scientific guarantees. The AI determines how to conduct the conversation. **Ordinary language is a complete and valid response.** Introduce structure when an operation requires it.
+
+Conversational restrictions require demonstrated evidence of failure. Limit each restriction to the specific failure it addresses.
+
+## 24. Scientific Capabilities Are Independent of Presentation
+
+**A scientific operation has the same meaning in every client.** Components declare their inputs, outputs, prerequisites, consequences and evidence. The authorized service validates the operation and records its provenance. Clients choose how to present the same underlying facts and decisions.
+
+Provide structured projections that a browser, terminal, AI agent or program can inspect. A specialized viewer may be essential for a particular review. If a client cannot present the evidence needed for that decision, explain the limitation and preserve the task, selection and revision when handing off to a capable client.
+
+## 25. Capabilities Compose Dynamically
+
+**Scientists and AI agents may combine discoverable capabilities as the work unfolds.** Each component declares what it needs and what it produces. The receiving component verifies that the supplied result satisfies its requirements. A developer need not enumerate every possible route to a valid input.
+
+Require a sequence only where a scientific dependency, governing procedure or explicit choice by the scientist calls for it. Preserve the freedom to pause, ask questions, revise a plan or reuse an existing result. Check permissions, evidence, revisions and required approvals on every path. Record what actually happened so the work can be resumed and reproduced.
+
 ## Engineering acceptance checks
 
 For each changed scientific capability, provide evidence for the applicable checks in review. Identify the code path and test for each claim. Explain any limits on coverage.
@@ -257,6 +275,8 @@ For each changed scientific capability, provide evidence for the applicable chec
 3. **Durable provenance.** Reload without chat history. Trace both directions after reordering steps and invoking a child procedure twice. Verify that retrying a save creates no duplicates.
 4. **Deferred values.** Save and reopen a plan with a missing measurement. Verify that the dependent operation waits, independent work remains available and supplying the result resolves the dependency.
 5. **AI guidance.** When adding instructions that prescribe a method, show the failure that motivated them, what the model could access and how the same task performed with and without the guidance.
+6. **Presentation independence.** Compare the same revision in two supported clients. Verify that the evidence, permitted decisions and saved result agree. Exercise a handoff when a client lacks a required viewer.
+7. **Dynamic composition.** Reach the same operation through a different valid route or a previously saved result. Verify that a missing, stale or unauthorized input still blocks the dependent operation and that unrelated work can continue.
 
 Run `npm run test:scientific-contracts` for the baseline checks on step save payloads, event identity, revision inspection and preview requirements. Extend coverage for the changed behavior. Passing this subset alone does not demonstrate end-to-end compliance.
 
@@ -312,6 +332,8 @@ The conditioned medium **is** the context. You can't describe the material witho
 12. **Separate planning from approval** — show the chosen revision and its evidence in the current task, and defer to existing QMS rules for governed actions.
 13. **Distinguish infrastructure from inventory** — propose additions and moves within the declared constraints. Preserve object identity and check the resulting workspace at the relevant point in the run.
 14. **Equip the AI first** — check for missing context, tools or diagnostics before prescribing a solution.
+15. **Share scientific meaning across clients** — preserve the evidence and revision when changing how a task is displayed.
+16. **Compose capabilities as needed** — use verified results, honor required dependencies and let the scientist choose when to follow a reusable workflow.
 
 ---
 

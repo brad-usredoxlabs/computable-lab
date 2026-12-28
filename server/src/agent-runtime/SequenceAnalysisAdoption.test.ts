@@ -43,6 +43,15 @@ it('reviews settings through generic native AI, freezes producing settings and i
  let view=await f.make().get(f.id),review=(await f.make().review(f.id))!;expect(review.canAccept,JSON.stringify(review.diagnostics)).toBe(true);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);
  view=await f.make().save(f.id,{...scope(view),review:tuple(review)});expect(current(view).action.workingValues.fields.parameters).toEqual({strategy:'globalpair',maxIterations:2});
  const finished=await f.make().save(f.id,{...scope(view),input:{operation:'execute-mafft'}}),runId=object(current(finished).action.continuation?.nativeSelection).alignmentRunId as string;
+ const schema='https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml#/$defs/alignment';
+ const savedAction=current(finished).action;
+ const verify=()=>DnaAlignmentTaskService.verifySavedOutput(f.ctx,actor,savedAction,'alignmentHandoff',schema);
+ const beforeVerification=contentHash(await f.ctx.store.list());
+ expect(await verify()).toMatchObject({recordId:runId,recordKind:'analysis-run'});
+ expect(contentHash(await f.ctx.store.list())).toEqual(beforeVerification);
+ const stale=structuredClone(savedAction);
+ stale.boundResult!.references.alignmentArtifact!.revision='stale';
+ await expect(DnaAlignmentTaskService.verifySavedOutput(f.ctx,actor,stale,'alignmentHandoff',schema)).rejects.toThrow();
  expect((await f.make().save(f.id,{...scope(view),input:{operation:'execute-mafft'}})).state.activeTaskId).toBeNull();expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(1);
  const inspected=await f.make().start({...f.input,binding:{...f.input.binding,threadId:'inspect-saved'},requestId:'inspect-entry',alignmentRef:{kind:'record',type:'analysis-run',id:runId}}),id=inspected.state.conversationId;
  const controller=new InteractionController(f.ctx,f.root,actor),snapshot=(await controller.chatContext(id))!,tools=(await controller.chatReadTools(id,snapshot))!;

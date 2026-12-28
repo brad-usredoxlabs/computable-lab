@@ -1,0 +1,2 @@
+baseline: {type: number, label: Baseline reading}
+reading: {type: number, label: New reading in the same unit}

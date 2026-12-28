@@ -1,0 +1,4 @@
+constraints:
+  - {left: slope, test: gt, right: 0, code: positive_slope, message: The slope must be positive.}
+  - {left: standard, test: gte, right: 0, code: negative_time, message: The standard retention time must be nonnegative.}
+bindings: {slope: slope, intercept: intercept, standard: standard}

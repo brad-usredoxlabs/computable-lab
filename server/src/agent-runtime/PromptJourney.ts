@@ -1,8 +1,7 @@
 import type {AppContext} from '../server.js';
 import {AgentTaskRuntime,AgentRuntimeError} from './AgentTaskRuntime.js';
 import {discoverComponents} from './ComponentCatalogue.js';
-import {inspectGenomicsHandoff,GENOMICS_HANDOFF_SCHEMA} from '../sequences/GenomicsHandoff.js';
-import {alignmentEvidence} from '../sequences/SequenceAnalysisInspection.js';
+import {nativeHandlerType} from './InteractionHandlers.js';
 import {contentHash,object,token} from '../revisions/RecordRevisionService.js';
 import type {ComponentCatalogue} from './ComponentCatalogue.js';
 import type {AgentTaskState,RuntimeAction,RuntimeTask} from './types.js';
@@ -185,10 +184,11 @@ export class PromptJourneyService {
   if(!action||!outputs.length)return {completed:false};
   const phase=String(object(action.workingValues.execution).phase);
   if(unstablePhases.includes(phase))return {completed:false,...(step.id===plan.currentStep?{reason:String(object(action.workingValues.execution).error??'The declared native execution has not produced a verified successful result.')}:{})};
-  const declaration=componentFor(step.component)?.contract?.continuation;
+  const component=componentFor(step.component);
+  const declaration=component?.contract?.continuation;
   const verified:Record<string,{recordId:string;revision:string;recordKind:string}>={};
   for(const output of outputs){
-   const found=await this.verifyOutput(action,output,declaration).catch(()=>undefined);
+   const found=await this.verifyOutput(action,output,declaration,component?.restoration).catch(()=>undefined);
    if(found)verified[output]=found;
   }
   if(Object.keys(verified).length<outputs.length)return {completed:false};
@@ -208,11 +208,16 @@ export class PromptJourneyService {
  /** Verify one declared output against the action's native receipts. Only a
  * saved value at the exact observed revision with current access counts; a
  * queued or failed engine run never satisfies the step. */
- private async verifyOutput(action:RuntimeAction,output:string,declaration:{outputs:Record<string,{schema:string;acceptedPaths:string[]}>}|undefined){
+ private async verifyOutput(action:RuntimeAction,output:string,declaration:{outputs:Record<string,{schema:string;acceptedPaths:string[]}>}|undefined,restoration?:string){
   // An accepted native save receipt is the verification, whatever the
   // surrounding action status is: a pending review later in the flow does not
   // undo an already accepted, exact-revision output.
   const values=object(action.workingValues);
+  // A native verifier owns the whole port, including failure. Do not
+  // downgrade a failed lineage check to a generic record lookup.
+  const port=declaration?.outputs?.[output];
+  const verify=restoration && nativeHandlerType(restoration)?.verifySavedOutput;
+  if(verify && port)return verify(this.ctx,this.actor,action,output,port.schema);
   // 1. Server-verified bound references from the native result.
   const reference=action.boundResult?.references?.[output];
   if(reference){
@@ -230,23 +235,6 @@ export class PromptJourneyService {
     const ref=object(found);
     if(typeof ref.id==='string'&&(!schema||this.ctx.validator.validate(found,schema).valid))return this.verifyReference(String(ref.id),undefined,ref.type==='record-revision'?'record-revision':undefined);
    }
-  }
-  // 3. A declared genomics alignment handoff is verified natively against its
-  // producing run, artifact and collection. A queued or failed run never
-  // qualifies, and the native inspection re-checks access and lineage.
-  if(schema===GENOMICS_HANDOFF_SCHEMA+'#/$defs/alignment'){
-   const selection=object(action.continuation?.nativeSelection);
-   const runId=reference?.recordId??(typeof selection.alignmentRunId==='string'?selection.alignmentRunId:undefined);
-   if(!runId)return undefined;
-   const run=await this.ctx.store.get(runId);
-   if(!run||!token(run))return undefined;
-   if(!await this.ctx.authorizationService.canAccess(this.actor,'read',run))return undefined;
-   const body=object(run.payload),snapshot=object(body.snapshot);
-   if(String(body.status??snapshot.status)!=='succeeded')return undefined;
-   const evidence=await alignmentEvidence(this.ctx,this.actor,{runId});
-   const port={handoffType:'alignment',runRef:{kind:'record',type:'record-revision',id:runId},artifactRef:{kind:'record',type:'record-revision',id:evidence.producing.artifactId},collectionRef:{kind:'record',type:'record-revision',id:evidence.collectionId}};
-   await inspectGenomicsHandoff(this.ctx,this.actor,port);
-   return {recordId:runId,revision:token(run)!,recordKind:'analysis-run'};
   }
   return undefined;
  }

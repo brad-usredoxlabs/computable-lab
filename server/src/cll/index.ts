@@ -415,6 +415,8 @@ function parse(source: string, proposalMode = false) {
     }
     if (is('SHOW')) {
       take('SHOW');
+      if (word('COMPONENTS', true))
+        return { kind: 'inspect', command: 'SHOW', topic: 'COMPONENTS', target: null, span: span(from) };
       const extra = ['PROVISIONAL', 'DEPENDENCIES', 'CHANGES'].find((t) => word(t, true));
       const history = !extra && word('HISTORY', true);
       const topic = history

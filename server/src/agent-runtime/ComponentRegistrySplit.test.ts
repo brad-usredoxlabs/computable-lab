@@ -1,9 +1,13 @@
+import {execFileSync} from 'node:child_process';
+import {nativeHandlerType} from './InteractionHandlers.js';
 import {afterEach,describe,expect,it} from 'vitest';
-import {existsSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {nativeFiles,nativePath} from '../../component-files.mjs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {parse} from 'yaml';
-import {componentDeclarationsDir,interactionInstallation,loadInteractionAdapters,readComponentDeclarationData,sharedPolicyFile} from './InteractionAdapters.js';
+import {interactionInstallation,loadInteractionAdapters,readComponentDeclarationData,sharedPolicyFile} from './InteractionAdapters.js';
 import {discoverComponents} from './ComponentCatalogue.js';
 import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
 import {recordHarness,BASE} from '../contracts/recordHarness.js';
@@ -14,19 +18,24 @@ const DECLARED=['dna-alignment','formulation-preparation','gc-analysis','gc-revi
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{await Promise.all(fixtures.splice(0).map(f=>f.close()));});
 async function setup(){const f=await recordHarness();fixtures.push(f);return f;}
-function listed(){return readdirSync(componentDeclarationsDir).filter(name=>name.endsWith('.yaml'));}
 function keysOf(value:unknown):string[]{return value&&typeof value==='object'?Object.keys(value as object).sort():[];}
 
 /**
  * M3 — the registry is authored as one validated declaration per component under
- * config/agent/components, plus one shared policy file. These tests pin that the
+ * components/<id>/native.yaml, plus one shared policy file. These tests pin that the
  * split preserves every reference, and that the two failure modes the split
  * introduces (a duplicate identity and a broken handoff) are refused.
  */
 describe('component registry split',()=>{
+ it('keeps generated factories current and preserves shared native services',()=>{
+  execFileSync(process.execPath,['scripts/generate-component-handlers.mjs','--check']);
+  expect(nativeHandlerType('oligo-intake')).toBe(nativeHandlerType('oligo-comparison'));
+  expect(nativeHandlerType('gc-analysis')).not.toBe(nativeHandlerType('gc-review'));
+  expect(nativeHandlerType('image-analysis')).toBeUndefined();
+ });
  it('authors exactly one declaration per component and one shared policy file',()=>{
-  const names=listed();
-  expect(names.map(name=>name.replace(/\.yaml$/,'')).sort()).toEqual([...DECLARED].sort());
+  const names=[...nativeFiles().keys()];
+  expect(names.sort()).toEqual([...DECLARED].sort());
   expect(new Set(names).size).toBe(names.length);
   // The authored layout holds no second editable copy of a component contract.
   const policy=parse(readFileSync(sharedPolicyFile,'utf8')) as Record<string,unknown>;
@@ -68,14 +77,19 @@ describe('component registry split',()=>{
 
  it('refuses a duplicate component identity',async()=>{
   const {ctx}=await setup();
-  const spare=join(componentDeclarationsDir,'__duplicate-probe.yaml');
-  expect(existsSync(spare)).toBe(false);
+  const dir=mkdtempSync(join(tmpdir(),'component-test-'));
   try{
-   // A second file re-declaring gc-review is caught twice over: the file name
-   // must match the declared identity, and no identity may appear twice.
-   writeFileSync(spare,readFileSync(join(componentDeclarationsDir,'gc-review.yaml')));
-   await expect(loadInteractionAdapters(ctx)).rejects.toThrow(/does not match its file name|Duplicate component identity/);
-  }finally{rmSync(spare,{force:true});}
+   const content=readFileSync(nativePath('gc-review')!);
+   writeFileSync(join(dir,'probe.yaml'),content);
+   await expect(loadInteractionAdapters(ctx,dir)).rejects.toThrow(/does not match its file name/);
+   rmSync(join(dir,'probe.yaml'));
+   writeFileSync(join(dir,'gc-review.yaml'),content);
+   expect((await loadInteractionAdapters(ctx,dir)).adapters['gc-review']?.implemented).toBe(true);
+   const packages=join(dir,'components');
+   mkdirSync(join(packages,'gc-review'),{recursive:true});
+   writeFileSync(join(packages,'gc-review','native.yaml'),content);
+   expect(()=>nativeFiles(dir,packages)).toThrow(/Duplicate component identity/);
+  }finally{rmSync(dir,{recursive:true});}
  });
 
  it('refuses a handoff to a component that is not declared',async()=>{

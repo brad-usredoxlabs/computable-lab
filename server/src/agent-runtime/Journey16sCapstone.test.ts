@@ -46,8 +46,8 @@ import {PrimerDesignTaskService} from './PrimerDesignTaskService.js';
 import {SpecificityTaskService} from './SpecificityTaskService.js';
 import {PromptJourneyService} from './PromptJourney.js';
 import {discoverComponents} from './ComponentCatalogue.js';
-import {createSurfaceDiscovery,discoveryPolicy} from '../ai/surfaceDiscovery.js';
-import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
+
+
 import {ActionProvenanceService} from '../provenance/ActionProvenanceService.js';
 import {targetSetSchema} from '../knowledge/paper/TargetSet.js';
 import {declaration} from '../sequences/conservationTestFixtures.js';
@@ -61,7 +61,7 @@ import {object,contentHash,token,RecordRevisionService} from '../revisions/Recor
 import {taskRoot} from './WorkspaceTaskEntry.js';
 import {ComponentReadinessError} from './ComponentContinuation.js';
 import type {ToolRegistry} from '../ai/ToolRegistry.js';
-import type {InferenceClient,CompletionRequest,CompletionResponse} from '../ai/types.js';
+
 import type {RuntimeAction,RuntimeTask} from './types.js';
 
 const actor='USR-CONTRACT';
@@ -187,29 +187,10 @@ describe('journey 16S capstone: declared route, durable plan and planning proven
    expect(component.availability.installed,id).toBe(true);
    expect(component.availability.reasons,id).toEqual([]);
   }
-  // The journey lookup selects the capstone route through a stub planner client.
-  // The route is enumerated only from declared handoffs; the request stays inside
-  // the declared byte budget and carries the configured planner model identity.
-  const registry=loadDefaultSurfacesRegistry(new URL('../../../schema',import.meta.url).pathname);
-  const requests:CompletionRequest[]=[];
-  const client={
-   complete:async(request:CompletionRequest):Promise<CompletionResponse>=>{requests.push(request);return {choices:[{finish_reason:'stop',message:{content:JSON.stringify({route:ROUTE_ID,mode:'start'})}}],usage:{prompt_tokens:1234}} as CompletionResponse},
-   completeStream:async()=>{},
-  } as unknown as InferenceClient;
-  const discovery=createSurfaceDiscovery(registry,async()=>catalogue);
-  const selected=await discovery.journey(PROMPT,'/','capstone-planner-model',client);
-  expect(selected).toBeDefined();
-  expect(selected!.route.id).toBe(ROUTE_ID);
-  expect(selected!.route.components).toEqual(['sequence-library','dna-alignment','sequence-regions','primer-design','sequence-specificity']);
-  expect(selected!.route.edges.map(edge=>edge.id)).toEqual(['align-collection','review-regions','design-assay','check-specificity']);
-  expect(selected!.tokens).toBe(1234);
-  expect(requests).toHaveLength(1);
-  expect(requests[0]!.model).toBe('capstone-planner-model');
-  expect(Buffer.byteLength(JSON.stringify(requests[0]!))).toBeLessThanOrEqual(discoveryPolicy.journeyLookup.maxRequestBytes);
   // The durable plan compiles only from the resolved route and the individually
   // declared handoffs: five steps, four declared edges, bound ports at each hop.
   const journey=new PromptJourneyService(f.ctx,f.root,actor);
-  const plan=await journey.plan({routeId:selected!.route.id,mode:'start',entry:selected!.route.entry,destinations:selected!.route.components.slice(1),prompt:PROMPT,origin:{requestId:'REQ-CAPSTONE',binding:{endpoint:'sequences',threadId:'capstone-thread'},messageId:'MSG-CAPSTONE'}});
+  const plan=await journey.plan({routeId:ROUTE_ID,mode:'start',entry:'sequence-library',destinations:['dna-alignment','sequence-regions','primer-design','sequence-specificity'],prompt:PROMPT,origin:{requestId:'REQ-CAPSTONE',binding:{endpoint:'sequences',threadId:'capstone-thread'},messageId:'MSG-CAPSTONE'}});
   expect(plan.id).toMatch(/^PJ-[a-f0-9]{24}$/);
   expect(plan.steps.map(step=>step.component)).toEqual(['sequence-library','dna-alignment','sequence-regions','primer-design','sequence-specificity']);
   expect(plan.origin.edges.map(edge=>edge.id)).toEqual(['align-collection','review-regions','design-assay','check-specificity']);
@@ -222,7 +203,7 @@ describe('journey 16S capstone: declared route, durable plan and planning proven
   // Planning provenance: an actor-private journal capture of the compiled plan.
   const provenance=new ActionProvenanceService(f.ctx,join(f.root,'var','ai-threads'));
   const steps=plan.steps.map(step=>({id:step.id,component:step.component,title:step.title,status:step.status}));
-  const compilation={actor,planId:plan.id,revision:plan.revision,plannerModel:'capstone-planner-model',origin:{requestId:'REQ-CAPSTONE',routeId:selected!.route.id,messageId:'MSG-CAPSTONE'},steps,prompt:PROMPT,edges:plan.origin.edges};
+  const compilation={actor,planId:plan.id,revision:plan.revision,plannerModel:'capstone-planner-model',origin:{requestId:'REQ-CAPSTONE',routeId:ROUTE_ID,messageId:'MSG-CAPSTONE'},steps,prompt:PROMPT,edges:plan.origin.edges};
   const captureId=await provenance.recordJourneyCompilation(compilation);
   expect(captureId).toMatch(/^JPC-[A-F0-9]{32}$/);
   const journal=provenance.journal;

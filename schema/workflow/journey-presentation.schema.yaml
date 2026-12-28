@@ -20,6 +20,8 @@ properties:
   factReader:
     type: string
     minLength: 1
+  taskView:
+    enum: [primary-action, all-components]
   contextSchema: *id001
   title: *id001
   steps:

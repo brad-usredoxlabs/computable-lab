@@ -3,6 +3,18 @@ contract: specifications/journey-component-contract.md
 implementation_receipt: specifications/journey-component-implementation-20261123.md
 adoption_complete: false
 families:
+  - id: paper-intake
+    required: true
+    owner: Paper Intake
+    definition: controller
+    implementation: implemented
+    native: not_run
+    projection: not_run
+    browser: not_run
+    note: Registered with a controller board. Full adoption qualification remains pending.
+    evidence:
+      - components/paper-intake/native.yaml
+      - config/journey/presentation/controller.yaml
   - id: material-acquisition
     required: true
     owner: CC-04

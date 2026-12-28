@@ -1,0 +1,7 @@
+constraints:
+  - {left: baseline, test: gt, right: 0, code: positive_baseline, message: Use a positive baseline for this comparison.}
+steps:
+  - {as: difference, op: subtract, left: reading, right: baseline}
+  - {as: ratio, op: divide, left: difference, right: baseline}
+  - {as: result, op: multiply, left: ratio, right: 100}
+bindings: {change: result}

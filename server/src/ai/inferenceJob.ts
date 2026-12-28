@@ -19,8 +19,8 @@ export type JobBinding = {
 export type JobKind = JobBinding['kind'] | 'clarify' | 'repair' | 'explain';
 
 const outputs = {
-  interpret: 'proposal or discovery',
-  revise: 'revised proposal',
+  interpret: 'reply, discovery or proposal',
+  revise: 'reply or revised proposal',
   repair: 'corrected proposal or blocker',
   explain: 'supported answer',
   clarify: 'grouped decisions',

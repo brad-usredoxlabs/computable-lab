@@ -3,7 +3,7 @@ $id: https://computable-lab.com/schema/computable-lab/workflow/component-declara
 title: One Conversation Controller component declaration
 description: >
   A single authored component declaration, one per file under
-  config/agent/components. The file name is the canonical component ID and the
+  components/<id>/native.yaml. The directory name is the canonical component ID and the
   declared `id` must name it, so a duplicate or mis-filed declaration fails
   validation instead of silently shadowing another component. Shared policy
   (the registry title, guidance and composition budget) lives in exactly one

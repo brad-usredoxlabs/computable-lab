@@ -46,7 +46,7 @@ it('returns identical IDs, selected fields, revisions and missing results over M
  registerComponentCatalogueTool(mcp,ctx,registry);
  try{
   const bridge=createToolBridge(registry,['component_catalogue','lookup_surfaces']);
-  const resolver=createSurfaceDiscovery(loadDefaultSurfacesRegistry(ctx.schemaDir),()=>discoverComponents(ctx));
+  const resolver=createSurfaceDiscovery(loadDefaultSurfacesRegistry(ctx.schemaDir),()=>discoverComponents(ctx,{view:'contracts'}));
   for(const [ids,section] of [
    [['sequence-library','dna-alignment'],'transitions'],
    [['sequence-library','dna-alignment'],'inputs'],
@@ -86,7 +86,7 @@ it('keeps every full contract out of the sequence acceptance model request and a
   }),
  } as InferenceClient;
  const writes=(['create','update','delete'] as const).map(method=>vi.spyOn(ctx.store,method));
- const orchestrator=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test'},{maxTurns:1},{surfaces:loadDefaultSurfacesRegistry(ctx.schemaDir),componentDiscovery:()=>discoverComponents(ctx)});
+ const orchestrator=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:vi.fn()},{model:'test'},{maxTurns:1},{surfaces:loadDefaultSurfacesRegistry(ctx.schemaDir),componentDiscovery:()=>discoverComponents(ctx,{view:'contracts'})});
  const result=await orchestrator.run({context:{labwares:[],eventSummary:'',availableVerbs:[]},prompt:'What does Sequence Library produce that Multiple Sequence Alignment can accept?',forceDraftTool:true});
  expect(result.success,JSON.stringify(result)).toBe(true);
  expect(requests).toHaveLength(3);

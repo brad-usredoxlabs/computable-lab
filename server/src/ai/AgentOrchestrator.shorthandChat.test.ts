@@ -1112,8 +1112,7 @@ actions:
         });
         await f.ctx.authorizationService.ensureOwnerPolicy(study, actor);
         const before = await f.ctx.store.list({});
-        const plan = vi.fn();
-        const chat = () => new ChatTaskService(f.ctx, root, plan);
+        const chat = () => new ChatTaskService(f.ctx, root);
         const binding = { endpoint: 'browser' as const, scope: id, threadId: 'cold-thread' };
         const page = (route: string, messageId: string) => ({
           labwares: [],
@@ -1217,9 +1216,9 @@ actions:
         expect(result.events).toEqual([]);
         expect((await answer()).requirementsReview).toEqual(result.requirementsReview);
         expect(model.callCount()).toBe(2);
-        expect(plan).not.toHaveBeenCalled();
         const saved = (await chat().attach(actor, binding))!.state;
         expect(saved.tasks).toHaveLength(1);
+        expect(saved.tasks[0]?.composition).toBeUndefined();
         expect(saved.activeTaskId).toBe(state.activeTaskId);
         const task = saved.tasks[0]!;
         expect(await f.ctx.store.list({})).toEqual(before);
@@ -1248,7 +1247,7 @@ actions:
       const actor='USR-CONTRACT',id='STU-LAYOUT',root=join(f.root,'var','ai-threads');
       const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'layout',title:'Layout'});
       await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
-      const plan=vi.fn(),chat=new ChatTaskService(f.ctx,root,plan);
+      const chat=new ChatTaskService(f.ctx,root);
       const binding={endpoint:'browser' as const,scope:id,threadId:'layout-thread'};
       const context={labwares:[],eventSummary:'',availableVerbs:[],
         ...(workspace ? {route:'/lab/labware/new'} : {studyId:id,recordId:id,activeTabKind:'project-details'}),
@@ -1267,9 +1266,9 @@ actions:
         {label:'Shelf plate',mentions:[{contents:'Unknown blue',positions:['A1']}]},
         {label:'Stock rack',mentions:[{contents:'Unknown gold',positions:['A1']}]},
       ]);
-      expect(plan).not.toHaveBeenCalled();
       const restored=await new ChatTaskService(f.ctx,root).attach(actor,binding);
       expect(restored?.projection.turnPurpose).toBe('revise');
+      expect(restored?.state.tasks[0]?.composition).toBeUndefined();
       if (workspace) expect(restored?.projection.originRoute).toBe('/lab/labware/new');
       expect(restored?.state.tasks[0]?.context.checkpoints).toBeUndefined();
       expect(restored?.state.tasks[0]?.chatTurn?.delivery?.result.requirementsReview).toEqual(result.requirementsReview);
@@ -1343,7 +1342,7 @@ it('keeps the answers from a grouped project clarification through draft compila
     const actor='USR-CONTRACT', id='STU-ANSWERS', root=join(f.root,'var','ai-threads');
     const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'answers',title:'Answers'});
     await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
-    const chat=new ChatTaskService(f.ctx,root,vi.fn());
+    const chat=new ChatTaskService(f.ctx,root);
     const binding={endpoint:'browser' as const,scope:id,threadId:'answers-thread'};
     const context={labwares:[],eventSummary:'',availableVerbs:[],
       journeyThread:{...binding,messageId:'one',originRoute:'/ingestion'}};
@@ -1489,7 +1488,7 @@ it('uses the latest authorized project correction on a different task without ad
   }finally{await f.close()}
 })
 
-it('plans a compound project request on ordinary Send and reuses objectives after clarification',async()=>{
+it('uses the optional plan_work tool and reuses objectives after clarification',async()=>{
   const {recordHarness,create}=await import('../contracts/recordHarness.js')
   const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js')
   const {AgentTaskRuntime}=await import('../agent-runtime/AgentTaskRuntime.js')
@@ -1507,7 +1506,7 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
     const prompt='Review the project and then summarize its findings'
     const steps=['Read the records','Report findings']
     const model=stubModel([
-      {content:JSON.stringify({steps,checks:['answer','answer']})},
+      {toolCalls:[{name:'plan_work',args:{steps:steps.map(title=>({title,check:'answer'}))}}]},
       {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'event_shorthand',clarificationRequests:[{id:'title',kind:'parameter',prompt:'Which document?'}]}}]},
       {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:'Document one contains findings'}}]},
       {toolCalls:[{name:AGENT_INTENT_TOOL_NAME,args:{intent:'answer',text:'Summary'}}]}
@@ -1519,7 +1518,7 @@ it('plans a compound project request on ordinary Send and reuses objectives afte
     expect(saved.tasks[0]?.chatTurn?.capture?.workPlan).toEqual(steps)
     expect(saved.tasks[0]?.agentPlan).toBeUndefined()
     expect(saved.tasks[0]?.chatTurn?.capture?.objectiveChecks).toEqual(['answer','answer'])
-    expect(model.captured[0]?.tools).toBeUndefined()
+    expect(model.captured[0]?.tools?.some(t=>t.function.name==='plan_work')).toBe(true)
     expect(JSON.stringify(model.captured[1]?.messages)).toContain('Read the records')
     const ref={conversationId:saved.conversationId,taskId:saved.activeTaskId!,purpose:'revise' as const,expectedRevision:saved.revision}
     await chat.run(actor,'First','analysis',{...page('two'),agentTaskTurn:ref},
@@ -1550,7 +1549,7 @@ it.each(['project-details','deck'])('requests a tool-free graph review when expa
     const actor='USR-CONTRACT',id='STU-GRAPH'
     const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'graph',title:'Graph'})
     await f.ctx.authorizationService.ensureOwnerPolicy(study,actor)
-    const chat=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'),vi.fn())
+    const chat=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'))
     search.mockResolvedValue({pins:[],evidence:{status:'available',documents:[
       {recordId:'doc',title:'Reference',passages:[{citationId:'s',excerpt:'Reference excerpt'}]}]}})
     const call=shorthandCall(JSON.stringify({intentId:'layout-review',actions:[
@@ -1984,5 +1983,6 @@ it.each([true,false])('keeps compiler fields with conversational text, inline=%s
   expect(result.clarificationRequests?.length).toBeGreaterThan(0);
   expect(result.events).toEqual([]);
   expect(model.callCount()).toBe(inline?1:2);
+  if(!inline)expect(model.captured[1]?.tools?.some(t=>t.function.name===AGENT_INTENT_TOOL_NAME)).toBeFalsy();
   if(!inline)expect(model.captured[1]?.messages.at(-1)).toMatchObject({role:'tool',content:expect.stringContaining('incomplete draft')});
 });

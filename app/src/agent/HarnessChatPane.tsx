@@ -1,5 +1,4 @@
 import {SavedEventReview} from './SavedEventReview'
-import { savedAnswerQuestions } from '../../../server/src/ai/closingQuestions'
 import {ChatCorpus} from './ChatCorpus'
 import { savedSourceMap } from '../event-editor/projects/DraftMixture'
 import { DraftLayout, useConversationDeck } from '../event-editor/projects/DraftLayout'
@@ -600,14 +599,6 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         </>}
         conversational={!!task?.view && task.view.state.binding.threadId===chat.threadId && !activeTask?.currentActionId}
         messages={compositionMessages(chat.messages,task?.view,chat.threadId).map(message=>{
-          // Older assistant turns have only the final prose and its tool trace.
-          if (!selection?.through && !chat.isStreaming && activeTask && !activeTask.currentActionId &&
-              task?.view?.state.binding.threadId === chat.threadId && message.role === 'assistant' &&
-              message.id === chat.messages.at(-1)?.id && message.id === settledTurn?.delivery?.deliveryId &&
-              !message.clarificationRequests?.length && !message.clarification) {
-            const recovered = savedAnswerQuestions(settledTurn)
-            if (recovered) return {...message, content: recovered.clarificationNeeded, clarificationRequests: recovered.clarificationRequests}
-          }
           // A missing capability cannot be answered through a clarification field.
           if(!message.clarificationRequests?.some(q=>q.unresolvedFact?.reason==='unrealized-declared-argument') ||
              !plan?.steps.some(s=>s.messageId+'-reply'===message.id))return message
@@ -628,6 +619,18 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         onPromptChange={value=>{setPrompt(value);warm.activity()}}
         onSend={prompt => {
           if(session?.workspaceThreadPending || chat.isThreadLoading || chat.isAccepting)return
+          const compose=prompt.trim().match(/^\/compose(?:\s+([\s\S]+))?$/)
+          if(compose && task){
+            if(!activeTask || task.view?.state.binding.threadId!==chat.threadId || task.loading ||
+               chat.isStreaming || activeTask.currentActionId || selection?.through){
+              task.reportError('Open the current conversation and finish any active review before composing a plan.')
+              return
+            }
+            warm.cancel()
+            void task.compose('compile',compose[1] || activeTask.prompt).catch(()=>{})
+            setPrompt('')
+            return
+          }
           const requested=prompt.trim().match(/^(?:implement|run|start) phase (\d+)[.!]?$/i)
           if(plan && requested && !['completed','cancelled'].includes(plan.status)){
             const index=Number(requested[1])-1
@@ -639,16 +642,10 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
             runPhase(index)
           } else {
             warm.cancel()
-            // A standalone repeat can arrive in an empty transcript while the
-            // controller still holds an earlier round of questions and answers.
-            const restart = task?.view?.state.binding.threadId===chat.threadId &&
-              !plan && !composition && !activeTask?.currentActionId && !selection?.through &&
-              settledTurn?.phase==='responded' && settledTurn.delivery?.result.clarificationRequests?.length &&
-              activeTask?.prompt?.trim()===prompt.trim()
             const replying = task?.view?.state.binding.threadId===chat.threadId && activeTask && !activeTask.currentActionId &&
               !!settledTurn?.delivery?.deliveryId && chat.messages.at(-1)?.id===settledTurn.delivery.deliveryId &&
               !selection?.through && settledTurn?.phase==='responded' && settledTurn.delivery?.result.clarificationRequests?.length
-            const taskPurpose=chat.projectConversation && (restart || /^\/plan\s+/.test(prompt)) ? 'new-task' as const :
+            const taskPurpose=chat.projectConversation && /^\/plan\s+/.test(prompt) ? 'new-task' as const :
               replying || (plan && ['active','paused'].includes(plan.status) && !activeTask?.currentActionId) ? 'revise' as const : undefined
             if(selectedUse||taskPurpose) chat.sendPrompt(prompt,undefined,{...(selectedUse?{intendedUse:selectedUse}:{}),...(taskPurpose?{taskPurpose}:{})})
             else chat.sendPrompt(prompt)

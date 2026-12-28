@@ -1,0 +1,12 @@
+format: 1
+id: relative-change
+version: 1.0.0
+owner: Computable Lab
+title: Relative change
+description: Compare a reading with a positive baseline and express the change as a percentage.
+terms: [percent change, relative change, percentage increase]
+operations:
+  - name: bundle_percent_change
+    inputs: schemas/readings.yaml
+    outputs: schemas/change.yaml
+    rules: compiler/change.yaml

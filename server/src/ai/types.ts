@@ -415,7 +415,10 @@ export interface EditorContext {
   draftDeck?: unknown;
   deckInspection?: unknown;
   intendedUse?: string;
-  [projectUse]?: { onDeck?:boolean; graphFallback?:import('./graphFallback.js').GraphFallback; planning?:import('../agent-runtime/ObjectiveLoop.js').ObjectivePrompt; examples?:()=>Promise<string>; projectId?:string; preview?:true; inspection?:ReturnType<typeof import('../agent-runtime/editorInspection.js').draftInspection>; priorDesign?:import('../cll/chat.js').CllDesign; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
+  [projectUse]?: {
+    startObjectives?:(steps:Array<{title:string;check:'answer'|'preview'|'navigation'}>)=>Promise<void>;
+    resumeObjectives?:string[];
+    onDeck?:boolean; graphFallback?:import('./graphFallback.js').GraphFallback; planning?:import('../agent-runtime/ObjectiveLoop.js').ObjectivePrompt; examples?:()=>Promise<string>; projectId?:string; preview?:true; inspection?:ReturnType<typeof import('../agent-runtime/editorInspection.js').draftInspection>; priorDesign?:import('../cll/chat.js').CllDesign; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
   [documentEvidence]?: DocumentEvidence;
   [committedChat]?: ChatScope;
   /** Registry decisions from prior delivered turns in this actor's conversation. */
@@ -849,12 +852,6 @@ export interface AgentResult {
   /** Exact actor-authorized references retained with this delivery, without source excerpts. */
   sourceCitations?:import('../retrieval/types.js').ChatCitation[];
   componentTransition?:{transitionId:string};
-  /** Server-owned marker that the fast journey lookup resolved a declared route
-   * for this ordinary chat objective. ChatTaskService persists the durable plan
-   * from the registry; the marker itself authorizes no navigation or science.
-   * `model` names the planner model identity when the route selection came from
-   * a configured model; it is absent on seeded or stub paths, never fabricated. */
-  promptJourney?:{routeId:string;mode:'start'|'describe';entry:string;destinations:string[];model?:string};
   /** Unaccepted proposal for the server-bound native component. The task
    * controller validates/compiles it; no client action is authorized by it. */
   nativeProposal?: Record<string,unknown>;

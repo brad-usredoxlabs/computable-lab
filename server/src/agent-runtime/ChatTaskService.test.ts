@@ -411,7 +411,7 @@ it.each([true,false])('retains the native preview when the summary succeeds or f
  const actor='USR-CONTRACT',id='STU-OBJECTIVES'
  const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'objectives',title:'Objectives'})
  await f.ctx.authorizationService.ensureOwnerPolicy(study,actor)
- const service=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'),vi.fn())
+ const service=new ChatTaskService(f.ctx,join(f.root,'var','ai-threads'))
  const binding={endpoint:'browser' as const,scope:id,threadId:'draft-summary'}
  const page={labwares:[],eventSummary:'',availableVerbs:[],studyId:id,recordId:id,
    journeyThread:{...binding,messageId:'one',originRoute:'/project/'+id}}
@@ -419,10 +419,12 @@ it.each([true,false])('retains the native preview when the summary succeeds or f
  let calls=0
  const send=()=>service.run(actor,'Can you navigate to the plate layout view and then draft a layout and then summarize it','event-editor',page,async(forward,_,context)=>{
    const scope=context![projectUse]!
-   const planning=scope.planning!
-   expect(planning.goal).toBe('draft a layout and then summarize it')
-   planning.checks=['preview','answer']
-   const prompt=planning.begin(steps)
+   if(!scope.planning){
+     expect(calls).toBe(0)
+     await scope.startObjectives!([{title:steps[0]!,check:'preview'},{title:steps[1]!,check:'answer'}])
+     return {success:true}
+   }
+   const prompt=scope.planning.begin(steps)
    if(++calls===1){
      forward!({type:'tool_call',toolName:'agent_intent',args:{intent:'event_shorthand',intendedUse:'design'}})
      return {success:true,events:[{eventId:'sample',event_type:'sample',verb:'sample',vocabPackId:'general',details:{},
@@ -651,7 +653,7 @@ it('links a hypothetical CLL plate on a restored project task without reserving 
  expect(await f.ctx.store.get(plate.recordId)).toEqual(before);
 });
 
-it('keeps closing questions from a final answer attached to the same task, including older deliveries', async()=>{
+it('keeps prose attached without deriving fields from English during delivery or reload', async()=>{
  const f=await setup()
  const text='I found the document.\n\nTo proceed, tell me:\n- Which run should this protocol be attached to? (Select one first.)\n- A run is required.'
  const result=await f.make().run(f.actor,'Attach the document','run-workspace',f.context,async emit=>{
@@ -659,16 +661,15 @@ it('keeps closing questions from a final answer attached to the same task, inclu
    emit?.({type:'text_delta',delta:text})
    return {success:true}
  },vi.fn())
- const prompt='Which run should this protocol be attached to?'
  const id='answer-question-request-one-1'
- expect(result.clarificationRequests).toMatchObject([{id,prompt}])
+ expect(result.clarificationRequests).toBeUndefined()
  expect(result.notes).toEqual([text])
  const view=(await f.make().attach(f.actor,f.binding))!
  expect(view.projection.turnPurpose).toBe('revise')
  const task=view.state.tasks[0]!
  task.chatTurn!.delivery!.result={success:true,notes:[text]}
  const {bindDecisions}=await import('./TaskFacts.js')
- expect(bindDecisions(task,2,[{requestId:id,value:'Example'}]).answers).toEqual([{requestId:id,value:'Example',question:prompt}])
+ expect(bindDecisions(task,2,[{requestId:id,value:'Example'}]).answers).toEqual([])
  expect(bindDecisions(task,2,[{requestId:id+'x',value:'Example'}]).answers).toEqual([])
 })
 
@@ -757,6 +758,10 @@ it('restricts lookup to readable metadata and keeps the original draft across an
  const context={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'lookup'},
    agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
  const reply=await f.make().run(f.actor,'Is Blue available?','run-workspace',context,async(emit,_,effective)=>{
+   const read=await effective![committedChat]!.reads!.query_cll!('SELECT r.title FROM records AS r WHERE r.kind = "study";',3);
+   expect(read).toMatchObject({partial:false,rows:[{recordId:study.recordId,revision:token(study),values:['Blue Ribbon']}]});
+   expect(records).toHaveBeenCalledTimes(1);
+   expect(records).toHaveBeenCalledWith([study.recordId]);
    const hits=await effective![committedChat]!.reads!.search_records!('Blue');
    expect(hits).toEqual([{recordId:study.recordId,title:'Blue Ribbon',kind:'study',revision:token(study)}]);
    emit?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer'}});

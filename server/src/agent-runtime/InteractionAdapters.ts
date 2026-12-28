@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
-import {readFile,readdir} from 'node:fs/promises';
-import {join} from 'node:path';
+import {readFile} from 'node:fs/promises';
+import {legacyDir,nativeDeclarations,nativeFiles,nativePath} from '../../component-files.mjs';
 import {fileURLToPath} from 'node:url';
 import {parse} from 'yaml';
 import type {ReadContext} from '../readContext.js';
@@ -39,22 +39,15 @@ export interface ComponentContract {
 }
 export interface InteractionRegistry {
  version:1;
- discovery:{title:string;guidance:string;composition:{implemented:boolean;owner:'CC-05b';maxSteps:number;minAutoPlanRequests:number;maxOutputTokens:number|null;plannerGuidance:string;origins?:Record<string,string>;sourceLinks?:Array<{contextField:string;recordPath:string}>}};
+ discovery:{title:string;guidance:string;composition:{implemented:boolean;owner:'CC-05b';maxSteps:number;maxOutputTokens:number|null;plannerGuidance:string;origins?:Record<string,string>;sourceLinks?:Array<{contextField:string;recordPath:string}>}};
  adapters:Record<string,InteractionAdapter>;
 }
 export interface ComponentDeclaration extends InteractionAdapter {id:string}
 const COMPONENT_SCHEMA='https://computable-lab.com/schema/computable-lab/workflow/component-declaration.schema.yaml';
 const REGISTRY_SCHEMA='https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml';
 const SHARED_POLICY=new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url);
-const COMPONENTS_DIR=new URL('../../../config/agent/components/',import.meta.url);
-/** Authoring layout: exactly one validated declaration per component, plus one
- * shared policy file. Loading is deterministic — declarations are read in sorted
- * file order, the declared `id` must name its file, and a repeated identity or a
- * malformed declaration fails loudly instead of shadowing another component.
- * A `.yaml` path still loads one combined document, which is what the
- * administrative and mutation tests supply. */
-/** The authored declaration directory. One file per component, named by ID. */
-export const componentDeclarationsDir=fileURLToPath(COMPONENTS_DIR);
+const COMPONENTS_DIR=legacyDir;
+export const componentDeclarationsDir=legacyDir;
 /** The one shared policy file that every declaration is read against. */
 export const sharedPolicyFile=fileURLToPath(SHARED_POLICY);
 /** Read the authored declarations without validating them. This is a view of
@@ -63,15 +56,7 @@ export const sharedPolicyFile=fileURLToPath(SHARED_POLICY);
  * the declared data go through here so they cannot drift from the authored files.
  * Files are read in sorted order, so the result is deterministic. */
 export async function readComponentDeclarationData():Promise<Record<string,InteractionAdapter>>{
- const names=(await readdir(componentDeclarationsDir)).filter(name=>name.endsWith('.yaml')).sort();
- const adapters:Record<string,InteractionAdapter>={};
- for(const name of names){
-  const declaration=parse(await readFile(join(componentDeclarationsDir,name),'utf8')) as ComponentDeclaration;
-  if(declaration.id!==name.replace(/\.yaml$/,''))throw new AgentRuntimeError('A component declaration does not match its file name: '+name+' declares '+declaration.id,503);
-  if(Object.hasOwn(adapters,declaration.id))throw new AgentRuntimeError('Duplicate component identity: '+declaration.id,503);
-  const {id:_id,...spec}=declaration;void _id;adapters[declaration.id]=spec;
- }
- return Object.fromEntries(Object.entries(adapters).sort(([a],[b])=>a.localeCompare(b)));
+ return nativeDeclarations() as Record<string,InteractionAdapter>;
 }
 /** Read the one shared policy file. */
 export async function readSharedPolicy():Promise<Pick<InteractionRegistry,'version'|'discovery'>>{
@@ -80,21 +65,23 @@ export async function readSharedPolicy():Promise<Pick<InteractionRegistry,'versi
 /** Synchronous single-declaration read for callers that must stay synchronous,
  * such as the task projection. Undefined when the component is not declared. */
 export function readComponentDeclaration(id:string):InteractionAdapter|undefined{
- if(!/^[a-z][a-z0-9-]*$/.test(id))return undefined;
- try{return parse(readFileSync(join(componentDeclarationsDir,id+'.yaml'),'utf8')) as InteractionAdapter|undefined;}
- catch{return undefined;}
+ const path=nativePath(id);
+ if(!path)return undefined;
+ const declaration=parse(readFileSync(path,'utf8')) as ComponentDeclaration;
+ if(declaration.id!==id)throw new AgentRuntimeError('Mismatched component identity: '+id,503);
+ return declaration;
 }
 async function loadDeclarations(ctx:Pick<Context,'validator'>,directory:string):Promise<Record<string,InteractionAdapter>>{
- const names=(await readdir(directory)).filter(name=>name.endsWith('.yaml')).sort();
- if(!names.length)throw new AgentRuntimeError('No component declarations are installed.',503);
+ const files=nativeFiles(directory);
+ if(!files.size)throw new AgentRuntimeError('No component declarations are installed.',503);
  const adapters:Record<string,InteractionAdapter>={},owners:Record<string,string>={};
- for(const name of names){
+ for(const [expected,name] of files){
   let raw:unknown;
-  try{raw=parse(await readFile(join(directory,name),'utf8'));}catch{throw new AgentRuntimeError('A component declaration is unavailable: '+name,503);}
+  try{raw=parse(await readFile(name,'utf8'));}catch{throw new AgentRuntimeError('A component declaration is unavailable: '+name,503);}
   const valid=ctx.validator.validate(raw,COMPONENT_SCHEMA);
   if(!valid.valid)throw new AgentRuntimeError('The component declaration is invalid: '+name+' '+valid.errors.map(e=>e.path+' '+e.message).join('; '),503);
   const declaration=raw as ComponentDeclaration,id=declaration.id;
-  if(id!==name.replace(/\.yaml$/,''))throw new AgentRuntimeError('A component declaration does not match its file name: '+name+' declares '+id,503);
+  if(id!==expected)throw new AgentRuntimeError('A component declaration does not match its file name: '+name+' declares '+id,503);
   if(Object.hasOwn(adapters,id))throw new AgentRuntimeError('Duplicate component identity: '+id,503);
   // The registry key is the canonical identity; it is not part of the declaration.
   const {id:_id,...spec}=declaration;
@@ -143,6 +130,7 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
  const reviews=object(parse(await readFile(new URL('../../../config/drafting/adapters.yaml',import.meta.url),'utf8'))).adapters;
  const components=Object.entries(registry.adapters).sort(([a],[b])=>a.localeCompare(b)).map(([id,spec])=>{
   const reasons:string[]=[],capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability),surface=surfaces.get(spec.surface),review=object(object(reviews)[spec.nativeReviewAdapter]);
+  const surfaceInstalled=!!surface&&surface.taskAdapter===id&&Array.isArray(capability?.surfaces)&&capability.surfaces.includes(spec.surface);
   if(!spec.implemented)reasons.push(`Not implemented; owner ${spec.owner}.`);
   else{
    if(!spec.discovery?.provenance&&!admission.legacyProvenanceComponents?.includes(id))reasons.push('Declare the shared origin, capture, version linkage, source access and retrieval contract before admission.');
@@ -150,7 +138,7 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    reasons.push(...operationConsentReasons(consentPolicy,spec.discovery,admission.legacyConsentComponents.includes(id),admission.legacyConsentOperations?.[id]??[]));
    if(!admission.legacyComponents.includes(id)&&spec.discovery?.conformanceProfile!==admission.requiredProfile)reasons.push('New components must enroll in '+admission.requiredProfile+'.');
    if(!capability)reasons.push('Capability is not admitted.');
-   if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');
+
    const workingOnly=review.workingOnly===true && spec.discovery?.recovery?.nativeReview==='working-draft' && spec.discovery.operations?.every(op=>op.acceptance==='user-request');
    const nativeSaves=Array.isArray(review.operations)?review.operations:[];
    const reviewedSelection = review.reviewedSelection === true
@@ -207,7 +195,9 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    for(const relation of spec.relations??[])if(!Object.hasOwn(spec.outputs,relation.from)||!Object.hasOwn(spec.outputs,relation.to))reasons.push('Output relation names an undeclared binding.');
    for(const dependency of Object.values(spec.dependencies??{}))if(registry.adapters[dependency.adapter]?.resultType!==dependency.resultType)reasons.push('Dependency does not match a declared result type.');
   }
-  return {id,spec,reasons,capability,surface,review,profile:spec.discovery?.conformanceProfile??(admission.legacyComponents.includes(id)?'legacy' as const:'unenrolled' as const)};
+  const contractInstalled=reasons.length===0;
+  if(spec.implemented&&!surfaceInstalled)reasons.push('Surface does not match the admitted capability/interaction.');
+  return {id,spec,reasons,contractInstalled,surfaceInstalled,capability,surface,review,profile:spec.discovery?.conformanceProfile??(admission.legacyComponents.includes(id)?'legacy' as const:'unenrolled' as const)};
  });
  return {components,diagnostics:catalogue.ok?[]:catalogue.diagnostics};
 }

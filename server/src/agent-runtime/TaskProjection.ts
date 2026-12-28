@@ -1,4 +1,3 @@
-import { savedAnswerQuestions } from '../ai/closingQuestions.js';
 import { taskFacts } from './TaskFacts.js';
 import {journeyDestination,projectJourneyScope} from './JourneyDestination.js';
 import {independentAfterIntake} from './compositionTypes.js';
@@ -32,13 +31,24 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const task=state.tasks.find(task=>task.taskId===state.activeTaskId)??state.tasks.at(-1);
  if(!task)throw new AgentRuntimeError('This conversation has no task.',404);
  const action=task.actions.find(action=>action.actionId===task.currentActionId);
- const latestSaved=task.actions.filter(a=>a.status==='consumed'&&a.continuation).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)).at(-1),genomics=object(parse(readFileSync(new URL('../../../config/sequence-analysis/journey.yaml',import.meta.url),'utf8')).transitions);
+ const latestSaved=task.actions.filter(a=>a.status==='consumed'&&a.continuation).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)).at(-1);
  const originRoute=journeyDestination(ctx,state,task);
  let route=originRoute;
  const workspace=object(task.context.workspaceProjection),workspaceSurface=typeof workspace.surfaceId==='string'?loadDefaultSurfacesRegistry(ctx.schemaDir).get(workspace.surfaceId):undefined;
  if(!action&&workspaceSurface){const input=object(workspace.input),pattern=[workspaceSurface.path,...(workspaceSurface.paths??[])].find(path=>[...path.matchAll(/:([A-Za-z0-9_]+)/g)].every(m=>typeof input[m[1]!] ==='string'));if(pattern)route=pattern.replace(/:([A-Za-z0-9_]+)/g,(_match,key:string)=>encodeURIComponent(String(input[key])));}
 
- if(!action&&task.status==='completed'&&latestSaved?.adapterId&&Object.hasOwn(genomics,latestSaved.adapterId)){const savedUrl=object(latestSaved.continuation?.nativeSelection).url;if(typeof savedUrl==='string')route=savedUrl;}
+ if(!action&&task.status==='completed'&&latestSaved?.adapterId){
+  const url=object(latestSaved.continuation?.nativeSelection).url;
+  const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(latestSaved.surfaceId);
+  if(surface?.taskAdapter===latestSaved.adapterId && typeof url==='string' && url.startsWith('/') && !url.startsWith('//')){
+   const path=url.split(/[?#]/)[0]!;
+   const registered=[surface.path,...(surface.paths??[])].some(pattern=>{
+    const parts=path.split('/'),tokens=pattern.split('/');
+    return parts.length===tokens.length && tokens.every((token,i)=>token.startsWith(':')?!!parts[i]:parts[i]===token);
+   });
+   if(registered && new URL(url,'http://localhost').pathname===path)route=url;
+  }
+ }
  // A component may retain its registered native surface after completion.
  // The route still comes from trusted surface metadata and saved input pins.
  // Read the one declared component, not the whole registry: the projection is
@@ -82,9 +92,10 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
   return payload?{...payload,...(sources?{originRecordRevisions:sources.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))}:{})}:undefined;
  };
  const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal),journeyDefinition=taskJourneyDefinition(task);
- const recoveredQuestions=proposal && proposal === proposalTurn?.delivery && savedAnswerQuestions(proposalTurn);
- const awaiting=proposal&&(recoveredQuestions || hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).cllDesign||(proposal.result as AgentResult).requirementsReview||(proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
- const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
+ const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).cllDesign||(proposal.result as AgentResult).requirementsReview||(proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
+ const reply=proposal?.result as AgentResult|undefined;
+ const conversational=reply?.success && reply.proseDeliverable && !reply.error;
+ const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':(awaiting||conversational)?'revise':'new-task';
  const nextIntake=independentAfterIntake(task.composition,task.actions,action);
  return {state,projection:{...(nextIntake?{nextAfterIntake:nextIntake.query}:{}),route:url.pathname+url.search+url.hash,originRoute,binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
 }

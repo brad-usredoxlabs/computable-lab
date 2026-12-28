@@ -1,0 +1,32 @@
+# Synthetic viewer example. No inventory links or execution records.
+kind: event-graph
+labwares:
+  - labwareId: demo
+    name: Review plate
+    labwareType: plate_96
+    addressing: { type: grid, rows: 8, columns: 12 }
+events:
+  - eventId: first
+    stepId: step-1
+    event_type: add_material
+    details:
+      labwareId: demo
+      material: Blue
+      volume: { value: 10, unit: uL }
+      wells: [A1, A2, A3, B1, B2, B3, C1, C2, C3]
+  - eventId: second
+    stepId: step-2
+    event_type: add_material
+    details:
+      labwareId: demo
+      material: Amber
+      volume: { value: 25, unit: uL }
+      wells: [C3, C4, C5, D3, D4, D5, E3, E4, E5]
+  - eventId: third
+    stepId: step-2
+    event_type: add_material
+    details:
+      labwareId: demo
+      material: Reference
+      volume: { value: 50, unit: uL }
+      wells: [A12, B12, C12, D12, E12, F12, G12, H12]
