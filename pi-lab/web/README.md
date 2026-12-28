@@ -1,5 +1,7 @@
 # Pi-Lab sidebar preview
 
+See the [project handoff](HANDOFF.md) for the architecture, current limitations and implementation plan.
+
 The shared HarnessChatPane can switch between Pi-Lab and Classic. Both preview flags default to off. Use a separate lab data copy with its own Git remote and sessions. The sandbox label assumes that deployment setup. The flags alone do not isolate data.
 
 ## Setup
