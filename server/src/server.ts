@@ -2062,6 +2062,11 @@ export async function createServer(
           requireSessionIdentity:settings.requireVerifiedSessionIdentity==='deny' && request.routeOptions.url?.includes('/cll/review/')===true,
         })).userId;
       }, () => inquiryModel, ctx);
+      if (process.env.CL_PI_WEB === '1') {
+        const { registerPi } = await import(new URL('../../pi-lab/web/routes.mjs', import.meta.url).href);
+        registerPi(instance, async (req: import('fastify').FastifyRequest) =>
+          (await ctx.localIdentityService.resolveRequestUser(req, { requireSessionIdentity: true })).userId);
+      }
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
       registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer,()=>inquiryModel);
     }

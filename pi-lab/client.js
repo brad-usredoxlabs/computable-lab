@@ -173,6 +173,7 @@ export function client({
       );
     },
     async plate({ file, recordId, revision, name, well, at, from, to, by }, signal, cwd) {
+      if (file && process.env.PI_LAB_WEB === '1') throw Error('Use a live record ID in the browser.');
       if (Boolean(file) === Boolean(recordId) || (file && revision))
         throw Error('Choose a local file or a live record ID.');
       const action = from || to ? 'diff' : well ? 'inspect' : 'show';
@@ -282,6 +283,7 @@ export function client({
     },
     // Only the interactive /lab-pdf command receives a local path.
     async uploadPaper(reviewId, file, confirm) {
+      if (process.env.PI_LAB_WEB === '1') throw Error('Use the browser upload controls.');
       if (!/^PSR-[A-F0-9]{48}$/.test(reviewId)) throw Error('Invalid paper review ID.');
       const path = 'paper-intake/reviews/' + reviewId;
       const review = await request(path);

@@ -1,0 +1,214 @@
+.pi-shell,
+.pi-chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  color: var(--cl-text, inherit);
+  font: 14px/1.5 system-ui;
+}
+.pi-shell {
+  --pi-edge: var(--cl-border, #9baaad60);
+  --pi-tint: #13948013;
+  overflow: hidden;
+}
+.pi-shell button,
+.pi-shell input,
+.pi-shell textarea {
+  font: inherit;
+  box-sizing: border-box;
+  background: transparent;
+  border: 1px solid var(--pi-edge);
+  border-radius: 7px;
+  padding: 7px 11px;
+  color: inherit;
+  max-width: 100%;
+}
+.pi-shell button {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.pi-shell button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.pi-shell button:not(:disabled):hover {
+  background-color: var(--pi-tint);
+  border-color: #16877c;
+}
+.pi-shell button.pi-primary,
+.pi-tabs button[aria-pressed='true'],
+.pi-shell button.pi-primary:hover {
+  color: white;
+  background: #076d63;
+}
+.pi-bar,
+.pi-info,
+.pi-input > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pi-bar {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--pi-edge);
+}
+.pi-bar > span {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  font-weight: 650;
+}
+.pi-info {
+  padding: 9px 14px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.pi-info button,
+.pi-tabs button {
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pi-tabs {
+  display: flex;
+  gap: 4px;
+}
+.pi-log,
+.pi-sign {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 0 15px 18px;
+  overflow-wrap: anywhere;
+}
+.pi-sign {
+  padding: 16px;
+}
+.pi-sign input,
+.pi-sign label,
+.pi-welcome button,
+.pi-review button {
+  display: block;
+  width: 100%;
+  margin: 6px 0 12px;
+}
+.pi-welcome h2,
+.pi-sign h2 {
+  font-size: 21px;
+  margin: 12px 0 3px;
+  letter-spacing: -0.5px;
+}
+.pi-welcome p,
+.pi-sign p {
+  opacity: 0.8;
+  margin: 6px 0 18px;
+}
+.pi-welcome p:last-child {
+  font-size: 12px;
+  margin-top: 24px;
+}
+.pi-welcome button {
+  text-align: left;
+  padding: 11px 12px;
+}
+.pi-msg {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.pi-user {
+  margin: 12px 0 12px 12%;
+  background: var(--pi-tint);
+  border: 1px solid #15958146;
+  border-radius: 12px 12px 2px 12px;
+  padding: 10px 14px;
+}
+.pi-tool,
+.pi-progress {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.pi-tool {
+  font-family: monospace;
+}
+.pi-assistant {
+  white-space: normal;
+}
+.pi-note,
+.pi-review pre,
+.pi-review strong {
+  display: block;
+  white-space: pre-wrap;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pi-note {
+  font-family: monospace;
+  padding: 10px;
+  background: var(--pi-tint);
+}
+.pi-input,
+.pi-review,
+.pi-error {
+  border-top: 1px solid var(--pi-edge);
+  padding: 12px;
+}
+.pi-review {
+  max-height: 56%;
+  overflow: auto;
+  background: var(--pi-tint);
+}
+.pi-review button {
+  font-weight: 600;
+}
+.pi-input textarea {
+  width: 100%;
+  resize: vertical;
+  max-height: 180px;
+  margin-bottom: 6px;
+}
+.pi-error,
+.pi-sign [role='alert'] {
+  color: var(--cl-danger, #bc4d34);
+}
+.pi-tool summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.pi-tool pre {
+  white-space: pre-wrap;
+  max-height: 250px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 9px;
+  border-radius: 6px;
+  background: var(--pi-tint);
+}
+.pi-writes {
+  font: 13px/1.55 system-ui;
+}
+.pi-writes strong {
+  font-size: 16px;
+  display: block;
+  margin-top: 6px;
+}
+.pi-field {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--pi-edge);
+}
+.pi-field span,
+.pi-writes pre {
+  font: 12px/1.5 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pi-writes summary {
+  cursor: pointer;
+  margin-top: 12px;
+}
