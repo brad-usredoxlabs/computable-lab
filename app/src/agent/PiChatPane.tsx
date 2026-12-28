@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { API_BASE, getCurrentUserId, getSessionToken, setCurrentUserId } from '../shared/api/base'
 import { apiClient } from '../shared/api/client'
@@ -141,7 +142,7 @@ function LabNote({ text }: { text: string }) {
 function PiChatPane() {
   const token = getSessionToken()
   const [id] = useState(() => {
-    const key = sessionStorage.getItem(tabKey) || crypto.randomUUID()
+    const key = sessionStorage.getItem(tabKey) || uuidv4()
     sessionStorage.setItem(tabKey, key)
     return key
   })
