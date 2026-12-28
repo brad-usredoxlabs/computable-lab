@@ -1,0 +1,56 @@
+# Public query aliases and scalar links. Only targets visible in the same read view are projected.
+# Table names, synonyms and relationship names are language metadata, independent of any client.
+study:
+  table: projects
+  aliases: [project, studies]
+  terms: [project, study]
+experiment:
+  table: experiments
+  terms: [scientific question, experimental objective]
+  textFields: [scientificQuestion]
+  linkAliases: {projectId: studyId}
+  links: {studyId: study}
+run:
+  table: runs
+  terms: [experimental session, experiment execution]
+  linkAliases: {projectId: studyId}
+  links: {studyId: study, experimentId: experiment, methodEventGraphId: event_graph, plannedEventGraphId: event_graph, executedEventGraphId: event_graph}
+event_graph:
+  jsonFields: [events, labwares]
+  table: event_graphs
+  terms: [plate map, event history]
+  links: {runId: run, protocolId: protocol}
+protocol:
+  jsonFields: [steps]
+  table: protocols
+  terms: [procedure]
+claim:
+  table: claims
+  terms: [scientific statement]
+  textFields: [statement]
+  jsonFields: [paperStatement, subject, predicate, object]
+evidence:
+  table: evidence
+  terms: [support, refutation]
+  textFields: [assessment]
+  jsonFields: [supports, refutes, assesses, sources]
+calculation:
+  table: calculations
+  terms: [worksheet]
+  jsonFields: [model, step, inputs, result]
+derivation_model:
+  table: derivation_models
+  terms: [formula]
+  jsonFields: [inputs, steps, output, assumptions]
+material:
+  table: material
+  aliases: [materials]
+  terms: [material concept]
+  textFields: [name, domain]
+  jsonFields: [class, ontology_links]
+vendor_product:
+  table: vendor_product
+  aliases: [vendor_products]
+  terms: [catalog product]
+  textFields: [name, vendor, catalog_number, product_url]
+  jsonFields: [material_ref]

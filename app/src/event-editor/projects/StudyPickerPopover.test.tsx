@@ -173,7 +173,7 @@ describe('StudyPickerPopover', () => {
     const input = screen.getByTestId('study-picker-input') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'no-such-study' } })
     await waitFor(() => {
-      expect(screen.getByText(/No studies match/)).toBeTruthy()
+      expect(screen.getByText(/No projects match/)).toBeTruthy()
     })
   })
 

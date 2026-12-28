@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -eu
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export PI_LAB_ROOT="$root"
+umask 077
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/pi-lab"
+agent_dir="$config_dir/agent"
+sessions="${XDG_STATE_HOME:-$HOME/.local/state}/pi-lab/sessions"
+model=pi-lab/qwen4-orchestrator
+pi_bin="${PI_LAB_PI_BIN:-$HOME/.local/share/mise/installs/pi/latest/pi/pi}"
+# A bare "pi" on PATH may be a wrapper that injects another profile or prompt.
+if [[ ! -x "$pi_bin" ]]; then
+  echo "Set PI_LAB_PI_BIN to the absolute path of a plain Pi executable." >&2
+  exit 1
+fi
+if [[ ! -r "$agent_dir/models.json" ]]; then
+  echo "Configure $agent_dir/models.json using pi-lab/profile/models.example.json first." >&2
+  exit 1
+fi
+mkdir -p "$sessions"
+if [[ ! -e "$agent_dir/settings.json" ]]; then
+  cp "$root/pi-lab/profile/settings.json" "$agent_dir/settings.json"
+fi
+for arg in "$@"; do
+  case "${arg%%=*}" in
+    --) break ;;
+    --model|--models|--provider|--agent-dir|--session-dir|--system-prompt|--append-system-prompt|--extension|-e|--tools|-t|--skill|--prompt-template)
+      echo "Pi-Lab manages its own profile. Remove ${arg%%=*}." >&2
+      exit 2 ;;
+  esac
+done
+config="$config_dir/api"
+if [[ ! -v PI_LAB_API && -f "$config" ]]; then
+  export PI_LAB_API="$(cat "$config")"
+fi
+if [[ ${1:-} == --login ]]; then
+  shift
+  : "${PI_LAB_API:?Configure your lab API before signing in}"
+  printf 'Signing in to %s\n' "$PI_LAB_API" >&2
+  read -rp 'Lab username: ' username
+  read -rsp 'Lab password: ' password
+  printf '\n' >&2
+  PI_LAB_SESSION="$(printf '%s' "$password" | PI_LAB_SESSION='' node --input-type=module -e '
+    import {readFileSync} from "node:fs";
+    import {pathToFileURL} from "node:url";
+    const {client}=await import(pathToFileURL(process.env.PI_LAB_ROOT+"/pi-lab/client.js"));
+    try {process.stdout.write(await client().login(process.argv[1],readFileSync(0,"utf8")));}
+    catch(error){console.error(error.message);process.exitCode=1;}
+  ' -- "$username")"
+  unset password
+  export PI_LAB_SESSION
+fi
+if [[ -z ${PI_LAB_QWEN_KEY:-} && -r "$config_dir/qwen-key" ]]; then
+  PI_LAB_QWEN_KEY="$(<"$config_dir/qwen-key")"
+  export PI_LAB_QWEN_KEY
+fi
+if [[ -t 1 ]]; then printf 'Pi-Lab · %s\n' "$model" >&2; fi
+templates=()
+if [[ -d "$agent_dir/prompts" ]]; then
+  templates=(--prompt-template "$agent_dir/prompts")
+fi
+exec "$pi_bin" --agent-dir "$agent_dir" --session-dir "$sessions" \
+  --model "$model" --models "$model" --system-prompt "$(<"$root/pi-lab/profile/SYSTEM.md")" \
+  --no-extensions -e "$root/pi-lab/index.js" --no-builtin-tools --no-mcp \
+  --no-skills --no-context-files --no-prompt-templates "${templates[@]}" --no-approve "$@"

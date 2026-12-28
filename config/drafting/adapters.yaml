@@ -59,7 +59,79 @@ adapters:
       matchFields: [operation, runId, methodId]
   cll-record-change:
     domain: registry-records
-    operations: [UPDATE, RETIRE]
+    operations: [INSERT, UPDATE, RETIRE]
+    # Public catalogue type -> reviewed record contract. No implicit write
+    # access from a readable schema. Parent fields are creation-only.
+    records:
+      study:
+        prefix: STU-
+        fields: [title, description, license]
+        slug: title
+        defaults: {state: draft}
+        editableStates: [draft, in_progress]
+      experiment:
+        prefix: EXP-
+        fields: [title, scientificQuestion, description]
+        parents: {studyId: study}
+        slug: title
+        defaults: {state: draft}
+        editableStates: [draft, in_progress]
+      run:
+        prefix: RUN-
+        fields: [title, label, notes]
+        parents: {studyId: study, experimentId: experiment}
+        required: [title]
+        slug: title
+        defaults: {status: planned}
+        editableStatuses: [planned]
+      assertion:
+        prefix: ASN-
+        fields: [statement, scope, comparisonDescription]
+      evidence:
+        prefix: EVD-
+        citation: true
+        fields: [assessment]
+        required: [assessment, target, publication, page, quote, contextId, resultId]
+      claim:
+        prefix: CLM-
+        fields: [statement]
+        json: [paperStatement]
+        required: [paperStatement]
+      measurement:
+        prefix: MSR-
+        fields: [title, assayType, notes]
+      labware:
+        prefix: LBW-
+        fields: [name, labwareType, notes]
+        physical: true
+      protocol:
+        prefix: PRT-
+        fields: [title, description, overview, purpose, notes]
+        json: [steps]
+        defaults: {state: draft, version: "0.1.1"}
+        editableStates: [draft]
+      material_instance:
+        prefix: MINST-
+        fields: [name]
+        references: {material_ref: material}
+        required: [material_ref]
+        physical: true
+      vendor_product:
+        prefix: VPR-
+        fields: [name, vendor, catalog_number, grade, product_url]
+        references: {material_ref: material}
+        required: [material_ref]
+      material_lot:
+        prefix: LOT-
+        fields: [lot_number, batch_id]
+        references: {material_ref: material}
+        physical: true
+      aliquot:
+        prefix: ALQ-
+        fields: [name]
+        references: {parent_material_instance_ref: material_instance}
+        required: [name, parent_material_instance_ref]
+        physical: true
     kinds:
       equipment: { lifecycle: registry-ops, retireTo: archived }
       material: { lifecycle: lab-vocabulary-control, retireTo: deprecated }

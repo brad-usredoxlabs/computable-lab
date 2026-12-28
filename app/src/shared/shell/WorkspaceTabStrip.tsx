@@ -257,7 +257,7 @@ export function tabPath(tab: WorkspaceTab): string | null {
     case 'project-details':
       return null
     case 'record-create': {
-      const parent = tab.nodeType === 'run' ? tab.experimentId : (tab.nodeType === 'experiment' ? tab.studyId : undefined)
+      const parent = tab.nodeType === 'run' ? (tab.experimentId ?? tab.studyId) : (tab.nodeType === 'experiment' ? tab.studyId : undefined)
       return `/record/new/${tab.nodeType}${parent ? '/' + parent : ''}`
     }
     case 'record-edit':

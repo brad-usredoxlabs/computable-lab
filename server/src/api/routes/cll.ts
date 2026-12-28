@@ -1,3 +1,4 @@
+import { registerCllReads } from './cll-reads.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { InquiryModel } from '../../knowledge/InquiryRead.js';
 import { author, AuthorError, catalog, creationCatalog, installedContext } from '../../cll/author.js';
@@ -13,6 +14,7 @@ export function registerCllRoutes(
   getModel: () => InquiryModel | undefined,
   host?: AppContext,
 ) {
+  if (host?.sourceReads) registerCllReads(app, identity, host.sourceReads, host);
   if (host)
     for (const action of ['prepare', 'decide', 'history'] as const) {
       app.post('/cll/review/' + action, { bodyLimit: 256 * 1024 }, async (req, reply) => {
@@ -46,11 +48,24 @@ export function registerCllRoutes(
     reply.header('Cache-Control', 'no-store');
     const actor = await identity(req);
     if (!actor) return reply.code(401).send({ message: 'Select a lab user to author CLL.' });
-    const body = req.body as { profile?: unknown } | null;
+    const body = req.body as { profile?: unknown; kind?: unknown; source?: unknown } | null;
     if (body?.profile !== 'offline' && body?.profile !== 'fixture')
       return reply.code(400).send({ message: 'Choose an installed CLL profile.' });
     try {
-      const result = await author(body, publication(body.profile === 'fixture'), getModel);
+      if (
+        body.kind === 'review-sources' &&
+        (!host ||
+          body.profile !== 'offline' ||
+          Object.keys(body).some((key) => !['kind', 'profile', 'source'].includes(key)))
+      )
+        throw new AuthorError('Use a connected lab and supply CLL source.');
+      const result =
+        body.kind === 'review-sources' && host
+          ? await new InsertReviewService(host, actor, () => identity(req)).reviewSources(
+              body.source,
+              publication(false),
+            )
+          : await author(body, publication(body.profile === 'fixture'), getModel);
       if (actor !== (await identity(req)))
         return reply.code(403).send({ message: 'Authoring identity changed.' });
       return result;

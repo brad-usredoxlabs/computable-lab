@@ -1,8 +1,8 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/study.schema.yaml"
-title: "Study"
+title: "Project"
 description: >
-  A Study groups related Experiments under a shared scientific/organizational umbrella. It is NOT a container that enumerates child records. Experiments reference studyId.
+  A Project groups related scientific questions, experiments and runs. Each experiment belongs to one project. The stored record kind is study.
 
 type: object
 unevaluatedProperties: false
@@ -32,11 +32,11 @@ properties:
 
   title:
     type: string
-    description: "Human-readable title for the study."
+    description: "Human-readable title for the project."
 
   shortSlug:
     type: string
-    description: "URL-friendly short identifier for the study."
+    description: "URL-friendly short identifier for the project."
 
   state:
     type: string
@@ -44,7 +44,7 @@ properties:
 
   description:
     type: string
-    description: "Optional high-level description of the study."
+    description: "Optional high-level description of the project."
 
   # Project-level license, constrained to a fixed vocabulary (Creative Commons
   # family + private options). Experiments and runs inherit this value. The

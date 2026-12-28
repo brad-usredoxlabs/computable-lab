@@ -43,8 +43,8 @@ function RecordSurfaceChat({ recordId, nodeType, studyId }: {
   const aiContext = useMemo<AiContext>(() => ({
     surface: 'analysis',
     summary: isCreate
-      ? `Record creation — new ${nodeType} (study ${studyId})`
-      : `Record editor — ${recordId ?? '(unknown record)'} (study ${studyId})`,
+      ? `Record creation — new ${nodeType} (project ${studyId})`
+      : `Record editor — ${recordId ?? '(unknown record)'} (project ${studyId})`,
     surfaceContext: {
       studyId,
       ...(recordId ? { recordId } : {}),
@@ -106,7 +106,11 @@ function StandaloneRecordHostPage() {
   })
 
   // Resolve the owning study for the right-pane context (best-effort).
-  const [studyId, setStudyId] = useState<string>(SCRATCH_STUDY_ID)
+  const [resolvedStudyId, setStudyId] = useState<string>(SCRATCH_STUDY_ID)
+  const projectParent = nodeType === 'experiment' || (nodeType === 'run' && parentId?.startsWith('STU-'))
+  const experimentId = nodeType === 'run' && !projectParent ? parentId : undefined
+  const [owner, setOwner] = useState<{ experimentId: string; studyId?: string }>()
+  const studyId = (projectParent ? parentId : experimentId ? owner?.studyId : resolvedStudyId) ?? SCRATCH_STUDY_ID
   useEffect(() => {
     if (!recordId) return
     let cancelled = false
@@ -116,7 +120,8 @@ function StandaloneRecordHostPage() {
         if (cancelled) return
         const p = env?.payload as { studyId?: string; links?: { studyId?: string } } | undefined
         const sid = p?.studyId ?? p?.links?.studyId
-        if (sid) setStudyId(sid)
+        if (recordId.startsWith('STU-')) setStudyId(recordId)
+        else if (sid) setStudyId(sid)
       })
       .catch(() => {})
     return () => {
@@ -124,28 +129,19 @@ function StandaloneRecordHostPage() {
     }
   }, [recordId])
 
-  // In create mode a run's :parentId is the EXPERIMENT it hangs under (the
-  // route is /record/new/run/:experimentId). Resolve that experiment's study
-  // so the run is stamped with the correct studyId (a run belongs to a study
-  // through its experiment, not through the experiment's own id). Without this
-  // the run gets studyId=<experimentId> and no experimentId, orphaning it from
-  // the study tree (invisible on the project homepage and /runs).
+  // Resolve the experiment before mounting the form so a slow lookup cannot
+  // save a run to the scratch project or overwrite an in-progress draft.
   useEffect(() => {
-    if (nodeType !== 'run' || !parentId) return
+    if (!experimentId) return
     let cancelled = false
-    void apiClient
-      .getRecord(parentId)
-      .then((env) => {
-        if (cancelled) return
-        const p = env?.payload as { studyId?: string; links?: { studyId?: string } } | undefined
-        const sid = p?.studyId ?? p?.links?.studyId
-        if (sid) setStudyId(sid)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [nodeType, parentId])
+    void apiClient.getRecord(experimentId).then(env => {
+      if (cancelled) return
+      const p = env?.payload as { kind?: string; studyId?: string; links?: { studyId?: string } } | undefined
+      const sid = p?.studyId ?? p?.links?.studyId
+      setOwner(p?.kind === 'experiment' && sid ? { experimentId, studyId: sid } : { experimentId })
+    }).catch(() => { if (!cancelled) setOwner({ experimentId }) })
+    return () => { cancelled = true }
+  }, [experimentId])
 
   // Register/refresh the top-level tab so a deep link or refresh keeps it in
   // the strip (deep-link restore, Phase 4.3). openTab on an existing id
@@ -169,13 +165,13 @@ function StandaloneRecordHostPage() {
         id: recordCreateTabId(nt, parentId),
         kind: 'record-create',
         nodeType: nt,
-        title: 'New record',
-        ...(nt === 'run' && parentId ? { experimentId: parentId } : {}),
-        ...(nt === 'experiment' && parentId ? { studyId: parentId } : {}),
+        title: nt === 'study' ? 'New project' : `New ${nt}`,
+        ...(experimentId ? { experimentId } : {}),
+        ...(projectParent && parentId ? { studyId: parentId } : {}),
       }
       navigateActiveTab(tab)
     }
-  }, [recordId, nodeType, parentId, navigateActiveTab])
+  }, [recordId, nodeType, parentId, experimentId, projectParent, navigateActiveTab])
 
   const isCreate = !!nodeType
 
@@ -208,15 +204,17 @@ function StandaloneRecordHostPage() {
   const canShare =
     !isCreate && Boolean(recordId) && Boolean(sharePolicy?.isPolicyRoot && sharePolicy.canAdmin)
 
-  const handleClose = () => navigate('/projects')
+  if (experimentId && owner?.experimentId !== experimentId) return <p role="status">Loading experiment…</p>
+  if (experimentId && !owner?.studyId) return <p role="alert">Could not load the experiment’s project. <a href="/projects">Return to projects</a></p>
+  const handleClose = () => navigate(isCreate && parentId ? `/project/${studyId}` : '/projects')
 
   const leftPane = isCreate ? (
     <RecordCreatePanel
       key={`create:${nodeType}:${parentId ?? ''}`}
       nodeType={(nodeType as CreateNodeType)}
       studyId={nodeType === 'run' ? studyId : (parentId ?? studyId)}
-      experimentId={nodeType === 'run' && parentId ? parentId : undefined}
-      onCreated={() => navigate('/projects')}
+      experimentId={experimentId}
+      onCreated={id => nodeType === 'run' ? navigate(`/runs/${id}`) : handleClose()}
       onCancel={handleClose}
       // u3defprefill: the noun the door was opened with (?prefillName=), seeded
       // by the panel into the kind's SCHEMA-DECLARED label slot only. Passed

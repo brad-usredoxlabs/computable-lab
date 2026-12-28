@@ -1,0 +1,29 @@
+{
+  "providers": {
+    "pi-lab": {
+      "api": "openai-completions",
+      "baseUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "$PI_LAB_QWEN_KEY",
+      "authHeader": true,
+      "models": [
+        {
+          "id": "qwen4-orchestrator",
+          "name": "Qwen4 · Pi-Lab",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1048576,
+          "maxTokens": 16384,
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "supportsUsageInStreaming": true,
+            "supportsStrictMode": false,
+            "maxTokensField": "max_tokens",
+            "thinkingFormat": "openai"
+          }
+        }
+      ]
+    }
+  }
+}

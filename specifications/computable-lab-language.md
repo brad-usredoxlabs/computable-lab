@@ -113,14 +113,25 @@ SHOW LINEAGE OF @result;
 SHOW COMPOSITION OF @material;
 SHOW PROVENANCE OF @material;
 SHOW TYPES;
+SHOW KINDS;
+SHOW WRITABLE;
+DESCRIBE KIND run;
+SELECT r.kind, COUNT(*) FROM records AS r GROUP BY r.kind ORDER BY COUNT(*) DESC;
+SELECT r.title, r.status, s.title FROM runs AS r JOIN projects AS s ON r.projectId = s.id;
 SHOW OPERATIONS;
 DESCRIBE TYPE material_instance;
 DESCRIBE OPERATION serial_dilution;
 ```
 
+Use `projects` for the collection of projects. `studies` remains a compatible alias. The underlying record kind is `study`. On runs and experiments, `projectId` is a readable alias for the scalar `studyId`. It does not expand multi-project lists. Join `runs.experimentId` to `experiments.id` to group repeated executions. Unassigned runs are included when querying runs directly.
+
 A view is a named read expression evaluated against the caller's authorized snapshot. It cannot capture another actor's permissions. Saving or publishing a view to the shared catalog requires a separate governed operation.
 
-`SELECT` projects one row per matching source element and preserves multiplicity. Only `ORDER BY` promises an order. Ties require a stable key when order matters. A scientific assignment cannot depend on incidental storage order. Collection membership and graph traversal may be expressed through typed catalog functions. Implementations must diagnose an unsupported query shape before returning partial data as complete.
+`SELECT` projects one row per matching source element and preserves multiplicity. The live reader publishes authorized counts via `SHOW KINDS`, including zero for public kinds without visible records. Offline discovery describes the schema alone. `DESCRIBE KIND` lists table names, terms, scalar fields and links. A link is visible only when its target is readable. Status comes from the record payload.
+
+`COUNT(*)` counts rows after joins and filtering, before ordering and limiting. Without grouping it returns zero on empty input. With `GROUP BY`, each distinct tuple of fields yields one row and only grouped fields or counts can be selected or ordered. A host may truncate results separately and mark them partial.
+
+Only `ORDER BY` promises an order. Ties require a stable key when order matters. A scientific assignment cannot depend on incidental storage order. Collection membership and graph traversal may be expressed through typed catalog functions. Implementations must diagnose an unsupported query shape before returning partial data as complete.
 
 Phase 4 supports explicit joins. A scientist can match rows with a typed `ON` predicate or follow a declared relationship with `VIA`. Use inner, left, right and full joins, with explicit `CROSS JOIN` for a bounded Cartesian product. Temporal and spatial matches require typed constraints. Resolve both sides under the same authorized snapshot, preserve multiplicity and provenance, and report unknown cardinality. Never guess a relationship from matching field names. A host must publish the authorized relationship before a query can follow it.
 
@@ -188,17 +199,18 @@ operation: NAME ["(" [arguments] ")"]
 requirement: "REQUIRE"i ["EACH"i NAME "IN"i expr] "SATISFIES"i expr ["AT"i expr]
 bind: "BIND"i NAME "." NAME "=" expr
 view: "DEFINE"i "VIEW"i NAME "AS"i select
-select: "SELECT"i expr ("," expr)* "FROM"i expr "AS"i NAME join_clause* filters
+projection: expr | "COUNT"i "(" "*" ")"
+select: "SELECT"i projection ("," projection)* "FROM"i expr "AS"i NAME join_clause* filters
 join_clause: [join_mode] "JOIN"i expr "AS"i NAME ("ON"i expr | "VIA"i NAME)
            | "CROSS"i "JOIN"i expr "AS"i NAME
 join_mode: "INNER"i | ("LEFT"i | "RIGHT"i | "FULL"i) ["OUTER"i]
-filters: ["AS"i "OF"i expr] ["WHERE"i expr] ["ORDER"i "BY"i ordering ("," ordering)*]
-ordering: expr ["ASC"i | "DESC"i]
+filters: ["AS"i "OF"i expr] ["WHERE"i expr] ["GROUP"i "BY"i expr ("," expr)*] ["ORDER"i "BY"i ordering ("," ordering)*] ["LIMIT"i INTEGER]
+ordering: projection ["ASC"i | "DESC"i]
 inspect: "EXPLAIN"i ("INTENT"i | "PLAN"i) NAME
-       | "SHOW"i ("TYPES"i | "OPERATIONS"i)
+       | "SHOW"i ("TYPES"i | "KINDS"i | "OPERATIONS"i)
        | "SHOW"i ("ASSUMPTIONS"i | "UNRESOLVED"i | "CONFLICTS"i | "FACTS"i | "REQUIREMENTS"i) "FOR"i NAME
        | "SHOW"i ("LINEAGE"i | "COMPOSITION"i | "PROVENANCE"i | "DEVIATIONS"i) "OF"i reference
-       | "DESCRIBE"i ("TYPE"i | "OPERATION"i) NAME
+       | "DESCRIBE"i ("TYPE"i | "KIND"i | "OPERATION"i) NAME
 expr: conjunction ("OR"i conjunction)*
 conjunction: negation ("AND"i negation)*
 negation: "NOT"i negation | comparison
@@ -213,6 +225,7 @@ arguments: named ("," named)* | positional ("," positional)* ("," named)*
 positional: sum
 named: NAME "=" expr
 NAME: /[A-Za-z_][A-Za-z_0-9]*/
+INTEGER: /[0-9]+/
 NUMBER: /[0-9]+(\.[0-9]+)?/
 STRING: /"(?:[^"\\\x00-\x1f]|\\(?:["\\\/bfnrt]|u[0-9a-fA-F]{4}))*"/
 %ignore /[ \t\r\n]+/
@@ -679,7 +692,7 @@ Use a clean Git checkout. Failed qualification returns exit 1 with the findings.
 
 ## Single-row record proposals
 
-Use `INSERT INTO` to propose a permanent record for a biologist to review. Use `INSERT PROVISIONAL INTO` to plan a design-local material concept. Both are read-only. The [creation contract](computable-lab-language-insert.md) describes the remaining host checks and future write paths.
+Use `SHOW WRITABLE;` to list proposal targets and `DESCRIBE KIND experiment;` to inspect allowed fields. Use `INSERT INTO` for creation or `UPDATE experiment @"EXP-example" EXPECT REVISION "current-revision" SET title = "Revised" RETURNING title;` for an edit. Replace the example ID and revision with a current authorized read. Each change requires human review. Use `INSERT PROVISIONAL INTO` to plan a design-local material concept. The [write contract](computable-lab-language-insert.md) describes registration and host checks.
 
 ```cll
 INSERT PROVISIONAL INTO material (name, domain)
@@ -696,3 +709,9 @@ The installed material inputs are `name` and `domain`. Equipment accepts `name`,
 ```
 
 In the console, enter one statement at a time. In the editor, choose **Insert form** or paste the source. A resolved logical proposal has no execution authority. The query command rejects batches containing an insert. The CLI can save a revised source file with `bind` without creating a laboratory record.
+
+## Connected literature queries
+
+`SEARCH literature FOR "terms" LIMIT 8;` sends only the supplied query terms to Europe PMC. The optional limit is 1–25, subject to the caller's row limit. Results contain metadata and abstract excerpts. `DESCRIBE PUBLICATION "identifier";` looks up an exact PMID, PMCID or DOI and returns metadata and up to 24,000 characters of abstract. These two statements use authenticated connected queries. The offline CLI cannot perform network reads.
+
+`INGEST PUBLICATION "identifier";` goes to the paper intake proposal endpoint. It resolves one publication to a DOI or open PMC PDF. The review binds the actor and resolved citation. Approving rechecks both before recording the private source and attempting native PDF acquisition. An existing version is reused. Access barriers leave the selection available for manual upload. Only a versioned source can supply a full-text evidence selection.

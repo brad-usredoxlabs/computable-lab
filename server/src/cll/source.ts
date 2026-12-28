@@ -1,6 +1,8 @@
 import { nativeRelativePath } from '../../component-files.mjs';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import Ajv from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import type { ResolutionContext } from './resolve.js';
 import type * as Resolver from './resolve.js';
@@ -30,17 +32,74 @@ interface CreationDeclaration {
   physical: boolean;
   review: 'biologist';
 }
+// Compile only the selected field. Resolve schema references from the installed
+// catalogue on disk, never from a user-supplied URL or a network fetch.
+let schemaPaths: string[] | undefined;
+function fieldChecks(schema: any, load: (path: string) => any, fields: string[]) {
+  let ajv: Ajv | undefined;
+  return (field: string, value: unknown) => {
+    if (!fields.includes(field)) return;
+    if (!ajv) {
+      ajv = new Ajv({ strict: false, validateSchema: false, ownProperties: true });
+      addFormats(ajv);
+      ajv.addSchema(schema);
+    }
+    const pointer = schema.$id + '#/properties/' + field;
+    const attempted = new Set<string>();
+    for (;;) {
+      try {
+        const validate = ajv.getSchema(pointer);
+        if (!validate) return 'No installed schema for ' + field;
+        if (validate(value)) return;
+        const issue = validate.errors?.[0];
+        return (
+          field +
+          (issue?.instancePath ?? '') +
+          ' ' +
+          (issue?.keyword === 'const'
+            ? 'must equal ' + JSON.stringify(issue.params.allowedValue)
+            : (issue?.message ?? 'does not match its schema')) +
+          '.'
+        );
+      } catch (e) {
+        const id = (e as { missingSchema?: string }).missingSchema;
+        if (!id || attempted.has(id)) return 'Cannot resolve the installed schema for ' + field + '.';
+        attempted.add(id);
+        const file = id.split('/').at(-1);
+        schemaPaths ??= readdirSync(new URL('../../../schema/', import.meta.url), {
+          recursive: true,
+          encoding: 'utf8',
+        });
+        const dep = schemaPaths
+          .filter((p) => p.split('/').at(-1) === file)
+          .map((p) => load('schema/' + p))
+          .find((s) => s?.$id === id);
+        if (!dep) return 'Missing schema dependency for ' + field + ': ' + id;
+        ajv.addSchema(dep);
+      }
+    }
+  };
+}
+
 // Project installed capabilities only. A missing or drifted adapter leaves its type read-only.
+const citationFields: Record<string, string> = {
+  contextId: 'context record ID',
+  resultId: 'paper observation or analysis output artifact ID',
+  target: 'claim or assertion record ID',
+  publication: 'ready paper ID (PAPER- or PSR-)',
+  page: 'quoted page number',
+  quote: 'unique exact passage on this page',
+};
 export function creationContracts(
   manifest: Sources['manifest'],
   load = (path: string) => parse(readFileSync(new URL('../../../' + path, import.meta.url), 'utf8')),
 ) {
   const result = new Map<string, Resolver.CreationContract>();
-  if (!manifest.creation) return result;
+
   const owners = load('config/agent/native-creation.yaml').owners;
   const adapters = load('config/drafting/adapters.yaml').adapters;
   const policy = load('config/agent/operation-consent.yaml').provisionalRecords;
-  for (const [type, rule] of Object.entries(manifest.creation)) {
+  for (const [type, rule] of Object.entries(manifest.creation ?? {})) {
     const path = manifest.types?.[type];
     if (!path) continue;
     try {
@@ -113,11 +172,145 @@ export function creationContracts(
         contractRevision: digest(JSON.stringify([rule, schema, lint, policy?.[type]])),
         adapterRevision: digest(JSON.stringify([owner, adapter, component, edits])),
       });
+      Object.defineProperty(result.get(type)!, 'checkField', {
+        value: fieldChecks(schema, load, rule.fields),
+      });
     } catch {
       continue;
     }
   }
+  const edits = adapters['cll-record-change'];
+  if (
+    edits?.allowUpdates &&
+    edits.captureRevisionsOnUpdate &&
+    edits.humanReviewedCreate &&
+    ['INSERT', 'UPDATE'].every((op) => edits.operations?.includes(op))
+  ) {
+    for (const [type, spec] of Object.entries<Resolver.RegisteredWrite>(edits.records ?? {})) {
+      const path = manifest.types?.[type];
+      if (!path || manifest.creation?.[type]) continue;
+      const schema = load('schema/' + path);
+      const p = schema.properties;
+      const identity = p.recordId?.type === 'string' ? 'recordId' : 'id';
+      const kind = p.kind?.const;
+      const links = { ...spec.parents, ...spec.references };
+      if (spec.citation && type !== 'evidence') continue;
+      const virtual = spec.citation ? Object.keys(citationFields) : [];
+      const fields = [...virtual, ...spec.fields, ...(spec.json ?? []), ...Object.keys(links)];
+      const generated = [
+        'kind',
+        identity,
+        ...(spec.citation ? ['sources'] : []),
+        ...Object.keys(spec.defaults ?? {}),
+        ...(spec.slug ? ['shortSlug'] : []),
+      ];
+      const required = [
+        ...new Set<string>(
+          [...schema.required, ...(spec.required ?? [])].filter((k) => !generated.includes(k)),
+        ),
+      ];
+      if (
+        !kind ||
+        kind.replaceAll('-', '_') !== type ||
+        !/^[A-Z0-9]+-$/.test(spec.prefix) ||
+        p[identity]?.type !== 'string' ||
+        !spec.fields.length ||
+        new Set(fields).size !== fields.length ||
+        fields.some(
+          (k) =>
+            (!virtual.includes(k) && !Object.hasOwn(p, k)) ||
+            generated.includes(k) ||
+            [
+              'createdBy',
+              'updatedBy',
+              'state',
+              'status',
+              'lifecycleId',
+              'inquiry',
+              'inquiryIntent',
+              'designBasis',
+              'protocolRevisionRef',
+            ].includes(k),
+        ) ||
+        spec.fields.some((k) => p[k].type !== 'string') ||
+        Object.values(links).some((t) => !manifest.types?.[t]) ||
+        required.some((k) => !fields.includes(k)) ||
+        (spec.slug && (!p.shortSlug || !spec.fields.includes(spec.slug)))
+      )
+        continue;
+      result.set(type, {
+        version: 1,
+        owner: 'cll-record-change',
+        adapter: 'cll-record-change',
+        journey: '',
+        lint: 'native',
+        fields,
+        generated,
+        required,
+        returning: [identity, ...fields.filter((f) => !virtual.includes(f))],
+        duplicateKeys: [],
+        review: 'biologist',
+        physical: !!spec.physical,
+        provisional: false,
+        schemaId: schema.$id,
+        write: { ...spec, kind, identity },
+        ...(spec.citation ? {} : { changeRule: { lifecycle: '', retireTo: '' } }),
+        constraints: Object.fromEntries(
+          fields.map((k) => [
+            k,
+            {
+              ...(Object.hasOwn(p[k] ?? {}, 'const') ? { constant: p[k].const } : {}),
+              choices: p[k]?.enum ?? null,
+              minLength: p[k]?.minLength ?? 0,
+            },
+          ]),
+        ),
+        contractRevision: digest(JSON.stringify([spec, schema])),
+        adapterRevision: digest(JSON.stringify(edits)),
+      });
+      Object.defineProperty(result.get(type)!, 'checkField', {
+        value: fieldChecks(schema, load, [
+          ...spec.fields,
+          ...(spec.json ?? []),
+          ...Object.keys(spec.parents ?? {}),
+        ]),
+      });
+    }
+  }
   return result;
+}
+
+// Shared, public proposal metadata. This is never an authorization decision.
+export function describeWrite(name: string, c: Resolver.CreationContract) {
+  return {
+    name,
+    required: c.required,
+    ...(name === 'material'
+      ? { anchor: 'SEARCH materials FOR "term"; check for reuse. SEARCH ontology FOR "term"; use ANCHOR "hit-…" after VALUES or EXPECT REVISION for exact identity only. Check provider status on partial results.' }
+      : name === 'vendor_product'
+        ? { anchor: 'SEARCH vendors FOR "term"; use ANCHOR "hit-…" after VALUES for catalog provenance. Verify vendor, catalog_number and material_ref.' }
+        : {}),
+    fields: Object.fromEntries(
+      c.fields.map((key) => [
+        key,
+        c.write?.citation && Object.hasOwn(citationFields, key)
+          ? citationFields[key]
+          : c.write?.json?.includes(key)
+            ? 'constant' in c.constraints[key]!
+              ? 'Required literal ' + JSON.stringify(JSON.stringify(c.constraints[key]!.constant))
+              : 'JSON encoded as quoted text'
+            : c.write?.parents?.[key] || c.write?.references?.[key]
+              ? (c.write.parents?.[key] ?? c.write.references?.[key]) + ' record ID'
+              : (c.constraints[key]?.choices?.join(' | ') ?? 'text'),
+      ]),
+    ),
+    returning: c.returning,
+    provisional: c.provisional,
+    update: c.changeRule ? (c.write ? [...c.write.fields, ...(c.write.json ?? [])] : c.fields) : [],
+    retire: !!c.changeRule?.retireTo,
+    physicalAttestation: c.physical,
+    ...(c.write?.defaults ? { defaults: c.write.defaults } : {}),
+  };
 }
 
 type Names = Record<string, string>;

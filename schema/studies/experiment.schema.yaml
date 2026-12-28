@@ -2,7 +2,7 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/experiment.schema.yaml"
 title: "Experiment"
 description: >
-  An Experiment is a long-lived effort within a Study (e.g., "Validate Assay"). It captures intent (claims), scope, and lightweight management metadata. It does NOT embed assertions, evidence, runs, or event logs. Those are standalone records: Runs reference experimentId; meaning is bound to Claims/Assertions/EvidenceBundles.
+  An Experiment investigates a specific scientific question within one project. Multiple runs may address the same experiment. A project inquiry can supply the question and scientific intent.
 
 type: object
 unevaluatedProperties: false
@@ -36,11 +36,15 @@ properties:
   studyId:
     type: string
     pattern: "^STU-"
-    description: "Parent Study recordId."
+    description: "Parent project recordId."
 
   state:
     type: string
     description: "Workflow state (draft, in_progress, accepted, rejected, superseded, archived)."
+
+  scientificQuestion:
+    type: string
+    description: "Question investigated by this experiment when authored directly. For inquiry-linked experiments, inquiryIntent.questionId identifies the original project question."
 
   description:
     type: string
@@ -53,7 +57,7 @@ properties:
 
   inquiryIntent:
     type: object
-    description: Original scientific purpose of a draft experiment. Entry IDs refer to the append-only inquiry in the parent study.
+    description: Original scientific purpose of a draft experiment. Entry IDs refer to the append-only inquiry in the parent project.
     additionalProperties: false
     required: [studySha, questionId, gapId, intentId, decisionImpact]
     properties:

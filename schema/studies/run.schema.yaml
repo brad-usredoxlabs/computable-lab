@@ -2,7 +2,7 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/run.schema.yaml"
 title: "Run"
 description: >
-  A Run is a single execution session. It is a thin header that links to a run-timeline (activities) and optional run-editor-state (UI conveniences). Canonical plate state is derived from PlateEvents in protocol segments.
+  A Run represents one planned or actual execution. Several runs can belong to one experiment. Exploratory runs may remain unassigned.
 
 type: object
 unevaluatedProperties: false
@@ -37,12 +37,12 @@ properties:
   experimentId:
     type: string
     pattern: "^EXP-"
-    description: "Optional experiment recordId. Experiments are now optional grouping (saved views), not a required parent."
+    description: "Experiment this run addresses. Omit for an unassigned run."
 
   studyId:
     type: string
     pattern: "^STU-"
-    description: "Parent study (project) recordId. Convenience field — when projectIds is present, this is auto-populated from projectIds[0]."
+    description: "Primary project recordId. Convenience field — when projectIds is present, this is auto-populated from projectIds[0]."
 
   projectIds:
     type: array

@@ -509,7 +509,7 @@ export function RecordPreviewPanel({ className }: RecordPreviewPanelProps) {
         </div>
         {indexEntry.links?.studyId && (
           <div className="flex justify-between">
-            <span className="text-gray-500">Study</span>
+            <span className="text-gray-500">Project</span>
             <span className="text-gray-700 font-mono text-xs">{indexEntry.links.studyId}</span>
           </div>
         )}

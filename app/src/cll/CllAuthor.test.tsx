@@ -111,7 +111,7 @@ it('requires attestation, then a separate approval of the displayed review', asy
         revision,
         context: 'c',
         entries: {
-          plan: { purpose: 'record-proposal', ready: true, operation: 'INSERT', target: 'equipment' },
+          plan: { purpose: 'record-proposal', ready: true, operation: 'INSERT', target: 'equipment', gates: ['physical-attestation'] },
         },
       },
     ],

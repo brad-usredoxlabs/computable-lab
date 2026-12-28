@@ -52,6 +52,18 @@ interface Review {
   id: string;
   ownerUserId: string;
   selection: SourceChoice;
+  citation?: {
+    source: 'europepmc';
+    retrievedAt: string;
+    title: string;
+    authors: string;
+    journal: string;
+    year: string;
+    pmid: string;
+    pmcid: string;
+    url: string;
+    abstract: string;
+  };
   status: 'selected' | 'acquiring' | 'needs-upload' | 'ready' | 'failed';
   attempt?: string;
   title?: string;
@@ -72,14 +84,53 @@ const reviewId = (actor: string, choice: SourceChoice) =>
   'PSR-' + contentHash([actor, choice]).slice(0, 48).toUpperCase();
 const paperId = (id: string) => 'PAPER-' + id.slice(4);
 
-export class PaperSourceWorkbench {
-  private revisions: RecordRevisionService;
+export class PaperSourceReader {
+  protected revisions: RecordRevisionService;
+  constructor(protected ctx: Ctx) {
+    this.revisions = new RecordRevisionService(ctx.store);
+  }
+  protected async record(actor: string, id: string) {
+    const record = await this.ctx.store.get(id);
+    const review = record?.payload as Review | undefined;
+    if (
+      !record ||
+      record.schemaId !== reviewSchema ||
+      review?.ownerUserId !== actor ||
+      reviewId(actor, review.selection) !== id ||
+      !(await this.ctx.authorizationService.canAccess(actor, 'read', record))
+    )
+      throw new SourceUnavailable();
+    return { record, review };
+  }
+
+  async get(actor: string, id: string) {
+    const { review } = await this.record(actor, id);
+    if (review.versions.length) {
+      const source = await this.ctx.store.get(paperId(id));
+      if (!source || !(await this.ctx.authorizationService.canAccess(actor, 'read', source)))
+        throw new SourceUnavailable();
+    }
+    return review;
+  }
+
+  async version(actor: string, id: string, version: string) {
+    const review = await this.get(actor, id);
+    const pin = review.versions.find((p) => p.revisionRef.id === version && p.id === paperId(id));
+    if (!pin) throw new SourceUnavailable();
+    const { payload } = await this.revisions.read(pin.revisionRef, pin.id);
+    if (payload.sourceSchemaId !== sourceSchema || payload.contentHash !== pin.contentHash)
+      throw new SourceUnavailable();
+    return { pin, paper: payload.snapshot as unknown as Paper };
+  }
+}
+
+export class PaperSourceWorkbench extends PaperSourceReader {
   constructor(
-    private ctx: Ctx,
+    ctx: Ctx,
     private blobs: Pick<ArtifactBlobStore, 'retainPaper' | 'readPaper'>,
     private fetcher: PaperFetch = fetchPaperResource,
   ) {
-    this.revisions = new RecordRevisionService(ctx.store);
+    super(ctx);
   }
 
   private decision<T>(actor: string, message: string, id: string, work: () => Promise<T>) {
@@ -112,36 +163,14 @@ export class PaperSourceWorkbench {
     return result.envelope;
   }
 
-  private async record(actor: string, id: string) {
-    const record = await this.ctx.store.get(id);
-    const review = record?.payload as Review | undefined;
-    if (
-      !record ||
-      record.schemaId !== reviewSchema ||
-      review?.ownerUserId !== actor ||
-      reviewId(actor, review.selection) !== id ||
-      !(await this.ctx.authorizationService.canAccess(actor, 'read', record))
-    )
-      throw new SourceUnavailable();
-    return { record, review };
-  }
-
-  async get(actor: string, id: string) {
-    const { review } = await this.record(actor, id);
-    if (review.versions.length) {
-      const source = await this.ctx.store.get(paperId(id));
-      if (!source || !(await this.ctx.authorizationService.canAccess(actor, 'read', source)))
-        throw new SourceUnavailable();
-    }
-    return review;
-  }
-
-  async select(actor: string, input: SourceChoice) {
+  async select(actor: string, input: SourceChoice, citation?: Review['citation']) {
     const selection = normalizeChoice(input),
       id = reviewId(actor, selection);
     await this.decision(actor, 'Select paper source', id, async () => {
       if (await this.ctx.store.exists(id)) {
-        await this.record(actor, id);
+        const { record, review } = await this.record(actor, id);
+        if (citation && !review.citation)
+          await this.write(actor, reviewSchema, id, { ...review, citation }, record);
         return id;
       }
       await this.write(actor, reviewSchema, id, {
@@ -149,6 +178,7 @@ export class PaperSourceWorkbench {
         kind: 'paper-source-review',
         ownerUserId: actor,
         selection,
+        ...(citation ? { citation, title: citation.title } : {}),
         status: 'selected',
         versions: [],
         selections: [],
@@ -156,16 +186,6 @@ export class PaperSourceWorkbench {
       return id;
     });
     return this.get(actor, id);
-  }
-
-  private async version(actor: string, id: string, version: string) {
-    const review = await this.get(actor, id);
-    const pin = review.versions.find((p) => p.revisionRef.id === version && p.id === paperId(id));
-    if (!pin) throw new SourceUnavailable();
-    const { payload } = await this.revisions.read(pin.revisionRef, pin.id);
-    if (payload.sourceSchemaId !== sourceSchema || payload.contentHash !== pin.contentHash)
-      throw new SourceUnavailable();
-    return { pin, paper: payload.snapshot as unknown as Paper };
   }
 
   async metadata(actor: string, id: string, revision: string) {

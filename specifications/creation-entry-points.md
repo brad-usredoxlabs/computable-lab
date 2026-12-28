@@ -79,11 +79,9 @@ What is missing (the gaps this spec closes):
 
 ## 4. The Creation Spine
 
-The hierarchy and parent links follow the schemas: experiments carry a
-required `studyId`; runs carry a required `experimentId` (plus `studyId`).
-Studies do not enumerate children (`study.schema.yaml` description), so
-creation never mutates the parent record — it only stamps the parent id into
-the child's payload.
+A project groups related questions, experiments and runs. Its stored kind remains `study` and its IDs retain the `STU-` prefix. Each experiment belongs to one project via `studyId`. A directly authored experiment can state its `scientificQuestion`. An inquiry-linked experiment retains its original project question through `inquiryIntent.questionId`.
+
+Any number of runs can address the same experiment through `experimentId`. Exploratory runs can remain unassigned. Project membership remains independent of that optional link. Creating a child writes its parent reference on the child.
 
 ### 4.1 New project — from Welcome and from the picker
 

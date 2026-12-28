@@ -101,6 +101,8 @@ export class FormDraftService {
   private async compileCaptured(raw: unknown, idempotencyScope?: string): Promise<CompiledDraft> {
     this.validate(raw,'compile');
     const body = object(raw);
+    if (body.adapter === 'cll-record-change' && !idempotencyScope?.startsWith('cll/'))
+      throw new DraftError('Prepare this change through CLL review.',403);
     const adapter = adapters()[String(body.adapter)];
     if (!adapter || !draftAdapters[String(body.adapter)]) throw new DraftError('Unknown form draft adapter.');
     const intent = object(body.intent);

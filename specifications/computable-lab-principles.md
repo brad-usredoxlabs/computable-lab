@@ -1,12 +1,13 @@
-# Foundational Principles of Computable-Lab
+# Engineering principles of Computable Lab
 
-> The foundational principles that distinguish computable-lab from laboratory information management hacks. These principles govern how the system is designed, how data is captured, and how the AI reasons over experimental knowledge.
+**Audience** · Developers and agents building or maintaining Computable Lab
+**Last updated** · 2026-12-28
+**Author** · Brad (Computable Lab founder)
+**Status** · Canonical engineering contract
 
-**Last Updated:** 2026-12-27
-**Author:** Brad (computable-lab founder)
-**Status:** Canonical — these are the principles that define the project.
+Engineering agents must read this document at startup. It governs how we build the system, expose capabilities and test scientific guarantees. The original principle numbers remain stable for cross-references.
 
-Every agent must read this document on startup, regardless of its model, harness, or tool-specific instruction files. These principles govern every workflow and page. Supporting specifications elaborate this contract; the foundational requirements must remain here where every agent encounters them.
+The [scientific principles](../config/agent/scientific-principles.md) address the AI working with a scientist. The server and Pi-Lab load that document into their system instructions. Keep its language independent of any model, client or workflow. Maintain scientific guidance there and enforce validation, permissions and approval policy in shared services.
 
 ---
 
@@ -34,23 +35,23 @@ become confirmation tasks. See principles 12 and 14 and their companion
 
 ## 1. Context Is Everything in Biology
 
-Context creates materials. Context creates effects. A positive control is not a chemical — it is a complete biological system in a specific state. Rotenone ≠ ROS. Rotenone requires: viable mammalian cells + functional mitochondria + culture medium + perturbation + detection method. Without all components, the control does not exist.
+Represent the experimental system, its state, perturbations and detection method together. Make the dependencies of each scientific role inspectable. A named reagent alone cannot establish that a control worked.
 
 ## 2. Context Creates Materials
 
-Conditioned medium is not "medium" — it is the context that created it. Adipocytes + DMEM → 48h → 2×10⁶ cells/5mL → differentiated = the material. You cannot describe the thing without describing its provenance. "Conditioned medium" is meaningless without: what cells, what starting medium, how many hours, how many cells, what volume, differentiated or proliferating.
+Preserve the context that produced a derived material. For conditioned medium, retain links to the source cells, their state, starting medium, duration, cell count and volume. Keep unknown inputs explicit so later evidence can complete the history.
 
 ## 3. The Knowledge Layer Captures WHY, Not WHERE
 
-A control works because the context contains all necessary components (living system + functional machinery + perturbation + detection). Not because it sits in well A1. The AI reasons over the full context graph, not well positions. When proposing evidence: "supports assertion because context contains all necessary components for [role] and measurement shows [quantitative result]."
+Represent the role of a control through its context and comparison. Keep location separately so moving a sample preserves its identity. An evidence link must let a reviewer trace the assertion to the measurement, the quantitative result and the conditions that justify the role.
 
 ## 4. Materials Are a Provenance Hierarchy
 
-Concept ≠ Formulation ≠ Instance ≠ Aliquot ≠ Composition. Clofibrate (concept) ≠ 1mM in DMSO (formulation) ≠ weighed 43.2mg on 2024-03-15 (instance) ≠ cryobox A1 (aliquot). Each layer adds provenance. Biological materials have temporal state (passage number, differentiation state). Compositions have components at specified concentrations. Derived materials (conditioned medium, cell lysate) are defined by their biological context of creation. Never collapse the hierarchy.
+Keep concept, formulation, physical instance, aliquot and composition distinct. Link every layer to its sources. Preserve component concentrations, biological state and changes over time, including passage and differentiation. A stock solution, its preparation record and a portion stored in a cryobox must remain distinguishable.
 
 ## 5. Controlled Vocabularies Over Free Text
 
-Without controlled vocabularies, we are pushed back into Babel. Nouns are ontology terms. New concepts get CURIE-style local namespace (`cf:ROS`, `cf:PPARalpha`, `cf:conditioned-medium`). The AI always prefers ontology terms over free text, and suggests CURIE-style local terms when a new concept arises. Ontology search exists in this repo (`server/src/foundry/`) and locally in `cl-appliance`.
+Resolve synonyms and changed labels to stable identifiers. Preserve the distinction between an exact ontology identity, a broader classification and a commercial product. Support local identifiers such as `cf:conditioned-medium` for concepts the lab defines. Expose the source and completeness of a search so that missing evidence stays visible.
 
 ## 6. Declarative Rules, Imperative Drools
 
@@ -316,26 +317,11 @@ The conditioned medium **is** the context. You can't describe the material witho
 
 ---
 
-## How the AI Applies These Principles
+## Maintaining the scientific instructions
 
-1. **Reason over context graphs**, not well positions
-2. **Distinguish material provenance layers** (concept ≠ formulation ≠ instance ≠ aliquot)
-3. **Use ontology terms** over free text; suggest CURIE-style local terms
-4. **Follow the declarative/imperative split** — business logic in lint YAML
-5. **Classify missing inputs** before asking the scientist. Preserve unresolved values and never fabricate configuration.
-6. **Propose evidence** by referencing complete context: "supports assertion because context contains all necessary components for [role] and measurement shows [quantitative result]"
-7. **Liberate data from vendor lock-in** — ingest from proprietary formats, export to open YAML, keep the scientist in control
-8. **Invoke pages and workflows declaratively** from the user's request, including the context, controls, and operations needed across pages
-9. **Compile every proposed invocation before applying or projecting it**; distinguish requested exploration from scientific commitment, and obtain only the consent required for the actual consequence
-10. **Design around biologist intent** — one coherent workflow per journey surface, a stable purpose in free-form editors, evidence before analytical choices, and an obvious next meaningful action
-11. **Keep AI troubleshooting local** — let authorized users inspect and copy model-emitted reasoning alongside the corresponding tool calls and compiler diagnostics.
-12. **Separate planning from approval** — show the chosen revision and its evidence in the current task, and defer to existing QMS rules for governed actions.
-13. **Distinguish infrastructure from inventory** — propose additions and moves within the declared constraints. Preserve object identity and check the resulting workspace at the relevant point in the run.
-14. **Equip the AI first** — check for missing context, tools or diagnostics before prescribing a solution.
-15. **Share scientific meaning across clients** — preserve the evidence and revision when changing how a task is displayed.
-16. **Compose capabilities as needed** — use verified results, honor required dependencies and let the scientist choose when to follow a reusable workflow.
+Edit the [scientific principles](../config/agent/scientific-principles.md) once for all clients. Keep examples and implementation checks here. The scientific document is included verbatim in model context. It should explain the reasoning that matters across experiments and leave the conversation to the scientist and the AI.
 
----
+After changing the shared text, requalify the permanent prompt with `server/scripts/qualify-prompt.mjs` against the configured local model and record its measured digest and token count in `server/src/ai/promptBudget.test.ts`. Check both the server prefix and Pi-Lab launcher tests. Repack standalone Pi-Lab distributions so they include the updated document.
 
 ## References
 

@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import Ajv from 'ajv/dist/2020.js';
 import { createCatalog } from '../src/cll/catalog.ts';
-import { creationContracts, operationContracts } from '../src/cll/source.ts';
+import { creationContracts, operationContracts, describeWrite } from '../src/cll/source.ts';
+import { readKinds, describeKind } from '../src/cll/readKinds.ts';
+import { CatalogError } from '../src/cll/catalog.ts';
 import { parseCll } from '../src/cll/index.ts';
 
 const read = (path) => parse(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
@@ -42,7 +44,9 @@ export function loadCatalogSources(load = read) {
   }
   const intentSchemaId = load('schema/workflow/scientist-intent.schema.yaml').$id;
   return {
-    get components() { return componentInventory(); },
+    get components() {
+      return componentInventory();
+    },
     manifest,
     bundles: installedBundles().list(),
     schemas,
@@ -56,5 +60,31 @@ export function loadCatalogSources(load = read) {
 }
 
 export function queryPublicCatalog(document) {
-  return createCatalog(loadCatalogSources(), () => true).query(document);
+  const sources = loadCatalogSources();
+  const catalog = createCatalog(sources, () => true);
+  return document.statements.map((s, statement) => {
+    if (s.kind === 'inspect' && s.command === 'SHOW' && s.topic === 'WRITABLE')
+      return {
+        statement,
+        kind: 'writable',
+        entries: [...sources.creations].map(([name, c]) => describeWrite(name, c)),
+      };
+    if (s.kind === 'inspect' && s.command === 'SHOW' && s.topic === 'KINDS')
+      return {
+        statement,
+        kind: 'kind',
+        entries: readKinds().map(({ kind, table, terms }) => ({ kind, table, terms })),
+      };
+    if (s.kind === 'inspect' && s.command === 'DESCRIBE' && s.topic === 'KIND') {
+      const entry = describeKind(s.target);
+      if (!entry) throw new CatalogError('CLL_UNAVAILABLE', 'Unknown published kind.', s.span);
+      const contract = sources.creations.get(entry.name);
+      return {
+        statement,
+        kind: 'kind',
+        entries: [{ ...entry, write: contract ? describeWrite(entry.name, contract) : null }],
+      };
+    }
+    return { ...catalog.query({ ...document, statements: [s] })[0], statement };
+  });
 }

@@ -1,3 +1,4 @@
+import { AiPanelProvider } from './shared/context/AiPanelContext'
 /**
  * L2-DOC-INTAKE-1 unit d5attr — RED pin: REAL /record/:recordId route, NO component mock.
  *
@@ -70,6 +71,11 @@ beforeEach(() => {
     if (url.includes('/records/DOC-9/access-policy')) {
       return new StubResponse(200, true, { isPolicyRoot: false, canAdmin: false })
     }
+    if (url.endsWith('/records/EXP-2')) {
+      return new StubResponse(200, true, { record: {
+        recordId: 'EXP-2', kind: 'experiment', payload: { kind: 'experiment', studyId: 'STU-1' },
+      } })
+    }
     if (url.includes('/records/DOC-9')) {
       return new StubResponse(200, true, { record: RECORD })
     }
@@ -104,7 +110,7 @@ describe('L2-DOC-INTAKE-1 d5attr — real /record/:recordId route (un-mocked Rec
     }
     window.addEventListener('unhandledrejection', onRej)
     window.history.replaceState({}, '', URL)
-    render(<App />)
+    render(<AiPanelProvider><App /></AiPanelProvider>)
     let host: HTMLElement | null = null
     let probe: unknown = null
     try {
@@ -138,4 +144,25 @@ describe('L2-DOC-INTAKE-1 d5attr — real /record/:recordId route (un-mocked Rec
     // AC2 pin: once the host painted, the Suspense fallback text is gone (never terminal).
     expect(document.body.textContent).not.toContain('Loading...')
   }, 10000)
+})
+
+describe('Project and experiment creation routes', () => {
+  it.each([
+    ['experiment/STU-1', 'in STU-1'],
+    ['run/STU-1', 'in STU-1'],
+    ['run/EXP-2', 'in STU-1 / EXP-2'],
+  ])('resolves the parent of %s before showing the form', async (path, parent) => {
+    window.history.replaceState({}, '', '/record/new/' + path)
+    render(<AiPanelProvider><App /></AiPanelProvider>)
+    const panel = await screen.findByTestId('record-create-panel', undefined, { timeout: 3000 })
+    expect(panel.textContent).toContain(parent)
+    if (path === 'run/STU-1') expect(panel.textContent).not.toContain('/ STU-1')
+  })
+
+  it('keeps an unavailable experiment from creating a scratch run', async () => {
+    window.history.replaceState({}, '', '/record/new/run/EXP-unavailable')
+    render(<AiPanelProvider><App /></AiPanelProvider>)
+    expect(await screen.findByText(/Could not load the experiment/)).toBeTruthy()
+    expect(screen.queryByTestId('record-create-panel')).toBeNull()
+  })
 })

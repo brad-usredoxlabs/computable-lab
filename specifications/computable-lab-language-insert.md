@@ -1,6 +1,15 @@
 # CLL provisional records and record changes
 
-Proposed extension to the [CLL specification](computable-lab-language.md). This is the implementation sequence for the next CLL cycle. Single-row INSERT planning, scoped working material concepts and authenticated native review for permanent material and equipment creation are available. CLL text and console commands remain read-only with respect to laboratory records. Single-record UPDATE, RETIRE and authorized history are available for material and equipment.
+The [CLL specification](computable-lab-language.md) supports single-record INSERT and revision-checked UPDATE proposals. Run `SHOW WRITABLE;` to list installed contracts and `DESCRIBE KIND experiment;` to inspect one. Compilation leaves the store unchanged. An authenticated user reviews the exact staged change before committing it. RETIRE requires a separate lifecycle rule.
+
+## Registering a writable type
+
+Publish the schema in [the language catalogue](../schema/language/catalog.yaml) and add its public write contract under `adapters.cll-record-change.records` in [the draft adapters](../config/drafting/adapters.yaml). Read access alone grants no write capability. Types using a native creation owner, currently material and equipment, retain their duplicate and lifecycle checks behind the same proposal interface.
+
+- Declare a record ID prefix, editable string fields and any required inputs beyond the schema. Use `json` for structured fields supplied as JSON inside a quoted CLL string. Native schema validation runs during staging.
+- Declare `parents` from outermost to innermost. The actor needs read and write access to each parent. A run can inherit its project from its experiment. Conflicting links fail review. Use `references` for readable records whose ID becomes a typed reference. Links are fixed at creation.
+- Use `defaults` for server-owned initial values and `slug` for a generated short slug. Restrict editing with `editableStates` or `editableStatuses`. Set `physical` for creation that requires physical attestation.
+- Exercise creation and a revision-checked edit in `server/src/cll/registeredWrites.test.ts`. The same contract feeds discovery, authoring and review across clients.
 
 ## Decision
 

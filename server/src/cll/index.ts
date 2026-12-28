@@ -240,7 +240,32 @@ function parse(source: string, proposalMode = false) {
   }
   function select(indent = 0): Select {
     const from = take('SELECT').span.start;
-    const columns = list(expression);
+    // The wildcard is only legal inside the projection or ordering aggregate.
+    function projection(): Expression {
+      const t = current();
+      if (
+        is('name') &&
+        t.raw.toUpperCase() === 'COUNT' &&
+        tokens[i + 1]?.kind === '(' &&
+        tokens[i + 2]?.kind === '*'
+      ) {
+        word('COUNT');
+        take('(');
+        take('*');
+        take(')');
+        return { kind: 'call', name: 'COUNT', args: [], star: true, span: span(t.span.start) };
+      }
+      return expression();
+    }
+    const columnAliases: (string | null)[] = [];
+    const columns = list(() => {
+      const e = projection();
+      const alias = eat('AS') ? name() : null;
+      if (alias && columnAliases.includes(alias))
+        throw new CllSyntaxError(source, current(), [], 'Duplicate column alias ' + alias);
+      columnAliases.push(alias);
+      return e;
+    });
     take('FROM').indent = indent;
     const collection = expression();
     take('AS');
@@ -265,17 +290,45 @@ function parse(source: string, proposalMode = false) {
       asOf = expression();
     }
     const where = clause('WHERE', indent) ? expression() : null;
+    let groupBy: Expression[] | undefined;
+    if (word('GROUP', true)) {
+      tokens[i - 1]!.indent = indent;
+      take('BY');
+      groupBy = list(expression);
+    }
     const order: Select['order'] = [];
     if (clause('ORDER', indent)) {
       take('BY');
       do {
         const pos = start();
-        const value = expression();
+        const value = projection();
         const direction = eat('ASC') ? 'ASC' : eat('DESC') ? 'DESC' : null;
         order.push({ value, direction, span: span(pos) });
       } while (eat(','));
     }
-    return { kind: 'select', columns, from: collection, alias, joins, asOf, where, order, span: span(from) };
+    let limit: number | undefined;
+    if (word('LIMIT', true)) {
+      tokens[i - 1]!.indent = indent;
+      const n = current();
+      if (!/^[0-9]+$/.test(n.raw) || !Number.isSafeInteger(Number(n.raw)))
+        throw new CllSyntaxError(source, n, ['nonnegative integer']);
+      limit = Number(n.raw);
+      i++;
+    }
+    return {
+      kind: 'select',
+      columns,
+      ...(columnAliases.some(Boolean) ? { columnAliases } : {}),
+      from: collection,
+      alias,
+      joins,
+      asOf,
+      where,
+      order,
+      ...(groupBy ? { groupBy } : {}),
+      ...(limit === undefined ? {} : { limit }),
+      span: span(from),
+    };
   }
   function design(): Statement {
     const from = take('DESIGN').span.start;
@@ -314,26 +367,42 @@ function parse(source: string, proposalMode = false) {
     i++;
     return true;
   }
+  function writeTarget() {
+    const t = take('name', 'PROJECT');
+    return { name: t.kind === 'PROJECT' ? 'study' : t.raw, span: t.span };
+  }
+  function column() {
+    const token = take('name');
+    return { name: token.raw, span: token.span };
+  }
+  function fields() {
+    const seen = new Set<string>();
+    return list(() => {
+      const token = current();
+      const field = column();
+      if (seen.has(field.name))
+        throw new CllSyntaxError(source, token, [], 'Duplicate field ' + field.name, 'CLL_DUPLICATE');
+      seen.add(field.name);
+      return field;
+    });
+  }
+  function readAnchor() {
+    if (!word('ANCHOR', true)) return {};
+    const id = JSON.parse(take('string').raw);
+    if (!/^hit-[a-f0-9]{32}$/.test(id))
+      throw new CllSyntaxError(
+        source,
+        current(),
+        [],
+        'Use the anchor from SEARCH ontology or SEARCH vendors.',
+      );
+    return { anchor: id as string };
+  }
   function insert(from: number): Statement {
     const provisional = word('PROVISIONAL', true);
     word('INTO');
-    function column() {
-      const token = take('name');
-      return { name: token.raw, span: token.span };
-    }
-    const target = column();
+    const target = writeTarget();
     current().separate = true;
-    function fields() {
-      const seen = new Set<string>();
-      return list(() => {
-        const token = current();
-        const field = column();
-        if (seen.has(field.name))
-          throw new CllSyntaxError(source, token, [], 'Duplicate field ' + field.name, 'CLL_DUPLICATE');
-        seen.add(field.name);
-        return field;
-      });
-    }
     take('(');
     const columns = fields();
     take(')');
@@ -346,18 +415,63 @@ function parse(source: string, proposalMode = false) {
     if (columns.length !== values.length)
       throw new CllSyntaxError(source, current(), [], 'Column and value counts differ');
     take(')');
+    const anchor = readAnchor();
     const alias = eat('AS') ? name() : null;
     const returning = word('RETURNING', true) ? fields() : [];
-    return { kind: 'insert', provisional, target, columns, values, name: alias, returning, span: span(from) };
+    return {
+      kind: 'insert',
+      ...anchor,
+      provisional,
+      target,
+      columns,
+      values,
+      name: alias,
+      returning,
+      span: span(from),
+    };
   }
   function statement(): Statement {
     const from = start();
+    const publication = word('SEARCH', true) ? 'SEARCH' : word('INGEST', true) ? 'INGEST' : null;
+    if (publication || (is('DESCRIBE') && tokens[i + 1]?.raw.toUpperCase() === 'PUBLICATION')) {
+      const action = publication ?? 'DESCRIBE';
+      const collection =
+        action === 'SEARCH'
+          ? (['materials', 'ontology', 'vendors'] as const).find((c) => word(c.toUpperCase(), true))
+          : undefined;
+      if (action === 'SEARCH') {
+        // The collection is metadata. Only the connected host runs the search.
+        if (!collection) word('LITERATURE');
+        take('FOR');
+      } else {
+        if (action === 'DESCRIBE') take('DESCRIBE');
+        word('PUBLICATION');
+      }
+      const value = String(JSON.parse(take('string').raw)).trim();
+      if (!value || value.length > 1024 || /[\x00-\x1f]/.test(value))
+        throw new CllSyntaxError(
+          source,
+          current(),
+          [],
+          'Use a nonempty publication identifier or search term up to 1024 characters.',
+        );
+      if (action === 'SEARCH' && word('LIMIT', true)) {
+        const limit = Number(take('number').raw);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 25)
+          throw new CllSyntaxError(source, current(), [], 'Searches take a limit of 1 to 25.');
+        return collection
+          ? { kind: 'material-search', collection, value, limit, span: span(from) }
+          : { kind: 'literature', action, value, limit, span: span(from) };
+      }
+      return collection
+        ? { kind: 'material-search', collection, value, span: span(from) }
+        : { kind: 'literature', action, value, span: span(from) };
+    }
     if (word('INSERT', true)) return insert(from);
     const change = ['UPDATE', 'RETIRE'].find((t) => word(t, true));
     if (change) {
       const provisional = word('PROVISIONAL', true);
-      const type = take('name');
-      const target = { name: type.raw, span: type.span };
+      const target = writeTarget();
       const record = reference();
       word('EXPECT');
       word('REVISION');
@@ -366,7 +480,7 @@ function parse(source: string, proposalMode = false) {
         throw new CllSyntaxError(source, current(), [], 'A target and revision are required');
       const columns: { name: string; span: Span }[] = [];
       const values: Expression[] = [];
-      if (change === 'UPDATE') {
+      if (change === 'UPDATE' && current().raw.toUpperCase() !== 'ANCHOR') {
         word('SET');
         do {
           const key = take('name');
@@ -377,8 +491,10 @@ function parse(source: string, proposalMode = false) {
           values.push(expression());
         } while (eat(','));
       }
+      const anchor = change === 'UPDATE' ? readAnchor() : {};
       const alias = eat('AS') ? name() : null;
       return {
+        ...anchor,
         kind: change === 'UPDATE' ? 'update' : 'retire',
         target,
         record,
@@ -387,7 +503,7 @@ function parse(source: string, proposalMode = false) {
         values,
         name: alias,
         provisional,
-        returning: [],
+        returning: change === 'UPDATE' && word('RETURNING', true) ? fields() : [],
         span: span(from),
       };
     }
@@ -415,6 +531,10 @@ function parse(source: string, proposalMode = false) {
     }
     if (is('SHOW')) {
       take('SHOW');
+      if (word('WRITABLE', true))
+        return { kind: 'inspect', command: 'SHOW', topic: 'WRITABLE', target: null, span: span(from) };
+      if (word('KINDS', true))
+        return { kind: 'inspect', command: 'SHOW', topic: 'KINDS', target: null, span: span(from) };
       if (word('COMPONENTS', true))
         return { kind: 'inspect', command: 'SHOW', topic: 'COMPONENTS', target: null, span: span(from) };
       const extra = ['PROVISIONAL', 'DEPENDENCIES', 'CHANGES'].find((t) => word(t, true));
@@ -433,6 +553,32 @@ function parse(source: string, proposalMode = false) {
     if (is('EXPLAIN') || is('DESCRIBE')) {
       const command = eat('EXPLAIN') ? 'EXPLAIN' : 'DESCRIBE';
       if (command === 'DESCRIBE') take(command);
+      if (command === 'DESCRIBE' && word('RECORD', true)) {
+        const target = reference();
+        if (target.form !== 'key' || !target.value.trim())
+          throw new CllSyntaxError(source, current(), [], 'Use DESCRIBE RECORD @"record-id";');
+        let offset = 0;
+        if (word('OFFSET', true)) {
+          const n = current();
+          if (!/^[0-9]+$/.test(n.raw) || !Number.isSafeInteger(Number(n.raw)))
+            throw new CllSyntaxError(source, n, ['nonnegative integer']);
+          offset = Number(n.raw);
+          i++;
+        }
+        return {
+          kind: 'inspect',
+          command,
+          topic: 'RECORD',
+          target,
+          ...(offset ? { offset } : {}),
+          span: span(from),
+        };
+      }
+      if (command === 'DESCRIBE' && word('KIND', true)) {
+        let target = is('string') ? JSON.parse(take('string').raw) : eat('PROJECT') ? 'project' : name();
+        while (eat('-')) target += '-' + name();
+        return { kind: 'inspect', command, topic: 'KIND', target, span: span(from) };
+      }
       const topic = command === 'EXPLAIN' ? take('PLAN', 'INTENT').kind : take('TYPE', 'OPERATION').kind;
       return { kind: 'inspect', command, topic, target: name(), span: span(from) };
     }

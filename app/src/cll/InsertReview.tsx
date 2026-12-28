@@ -137,7 +137,7 @@ export function InsertReview({ source, revision, physical, busy, revise }: Props
           {physical && (
             <label>
               <input type="checkbox" checked={attested} onChange={(e) => setAttested(e.target.checked)} />I
-              confirm this equipment exists.
+              confirm this physical item exists.
             </label>
           )}
           <button disabled={physical && !attested} onClick={() => void submit()}>

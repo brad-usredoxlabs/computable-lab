@@ -30,7 +30,7 @@ const usage = `CLL 0.1 — offline authoring
   cll query [--format json] TEXT
   cll query [--format json] --file PATH
 
-Use - for stdin. Query supports SHOW TYPES, SHOW COMPONENTS, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
+Use - for stdin. Query supports SHOW TYPES, SHOW KINDS, SHOW WRITABLE, DESCRIBE KIND, SHOW COMPONENTS, SHOW OPERATIONS and DESCRIBE TYPE or OPERATION.
 Use query --fixture for SELECT, DEFINE VIEW, SHOW FACTS or ASSUMPTIONS FOR name,
 and SHOW HISTORY, LINEAGE, COMPOSITION or PROVENANCE OF @alias on synthetic data. No records are resolved or changed.`;
 
@@ -184,6 +184,23 @@ function replace(path, source, formatted) {
 }
 function printCatalog(results) {
   for (const { kind, entries } of results) {
+    if (kind === 'writable') {
+      for(const c of entries)console.log(c.name, '· INSERT',Object.keys(c.fields).join(', '),'· UPDATE',c.update.join(', '));
+      continue;
+    }
+    if (kind === 'kind') {
+      for (const k of entries) {
+        console.log(k.kind,'→',k.table,k.terms.join(', '));
+        if(k.fields) {
+          console.log(k.meaning);
+          if (k.write) console.log('Reviewed writes',JSON.stringify(k.write));
+          console.log('Fields',Object.keys(k.fields).join(', '));
+          if(k.statuses) console.log('Status',k.statuses.join(', '));
+          for(const link of k.relationships)console.log(link.from+'.'+link.field,'→',link.to+'.'+link.key);
+        }
+      }
+      continue;
+    }
     if (kind === 'component') {
       for (const c of entries)
         console.log(c.id, c.source, c.version, c.operations.map(o => o.id + ' (' + o.acceptance + ')').join(', '));

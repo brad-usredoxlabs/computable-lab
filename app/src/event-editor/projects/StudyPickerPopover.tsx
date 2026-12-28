@@ -234,7 +234,7 @@ export function StudyPickerPopover({ onPick, onDismiss, onCreateNew }: StudyPick
         type="text"
         ref={inputRef}
         className="study-picker-popover__input"
-        placeholder="Search studies"
+        placeholder="Search projects"
         value={query}
         onChange={(e) => handleQueryChange(e.target.value)}
         onKeyDown={handleKeyDown}
@@ -266,11 +266,11 @@ export function StudyPickerPopover({ onPick, onDismiss, onCreateNew }: StudyPick
               data-testid="study-picker-create-from-query"
             >
               {query.trim()
-                ? `No studies match — create "${query.trim().slice(0, 30)}${query.trim().length > 30 ? '…' : ''}"`
-                : 'No studies yet — create the first project'}
+                ? `No projects match — create "${query.trim().slice(0, 30)}${query.trim().length > 30 ? '…' : ''}"`
+                : 'No projects yet — create the first project'}
             </button>
           ) : (
-            <div className="study-picker-popover__empty">No studies match.</div>
+            <div className="study-picker-popover__empty">No projects match.</div>
           )
         ) : (
           filtered.map((hit, i) => {
@@ -307,7 +307,7 @@ export function StudyPickerPopover({ onPick, onDismiss, onCreateNew }: StudyPick
       </div>
       {studies !== null && studies.length >= FETCH_LIMIT && !isSearchMode ? (
         <div className="study-picker-popover__footer-note">
-          First {FETCH_LIMIT} studies shown — refine your search.
+          First {FETCH_LIMIT} projects shown — refine your search.
         </div>
       ) : null}
       {onCreateNew ? (

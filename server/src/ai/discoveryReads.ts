@@ -1,5 +1,5 @@
 import { installedBundles, previewRequest, previewHelp } from '../compiler/bundles.js';
-import { chatReadHelp, type ChatRead } from '../cll/chatRead.js';
+import { compactRead, chatReadHelp, type ChatRead } from '../cll/chatRead.js';
 import { z } from 'zod';
 import type { DocumentEvidence } from './DocumentEvidence.js';
 import type { ExampleRef } from '../corpus/ExampleRetrieval.js';
@@ -39,7 +39,8 @@ retrievalTools.push({type:'function',function:{name:'preview_component',descript
 export async function retrieve(name:string, raw:unknown, reads:DiscoveryReads|undefined, count:number, budget:number) {
 
   const results:unknown[]=[];
-  const response=(status:string)=>({status,executionAuthorized:false,untrusted:true,results});
+  let metadata:Record<string,unknown>={};
+  const response=(status:string)=>({status,executionAuthorized:false,untrusted:true,...metadata,results});
   let partial=false;
   function add(item:unknown) {
     results.push(item);
@@ -58,7 +59,16 @@ export async function retrieve(name:string, raw:unknown, reads:DiscoveryReads|un
     const read=await reads.query_cll(input.query,count);
     if(read.error)return {...response('unavailable'),error:read.error};
     partial=!!read.partial;
-    read.rows.forEach(add);
+    if(read.rows.length>1) {
+      const table=compactRead(read);
+      if('columns' in table) metadata={columns:table.columns};
+      if(Buffer.byteLength(JSON.stringify(response('unavailable')))>budget){
+        metadata={};
+        return response('partial');
+      }
+      table.rows.forEach(add);
+    }else read.rows.forEach(add);
+    if(read.hint && Buffer.byteLength(JSON.stringify(read.hint))+Buffer.byteLength(JSON.stringify(response('unavailable')))+16<=budget)metadata.hint=read.hint;
   } else if ((name==='search_records' || name==='inspect_plan') && reads?.[name]) {
     for(const item of await reads[name](input.query))add(item);
   } else if(name==='inspect_workspace' && reads?.inspect_workspace){

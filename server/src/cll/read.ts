@@ -64,7 +64,7 @@ const absent: Missing = { reason: 'absent' },
   unknown: Missing = { reason: 'unknown' };
 const missing = (v: Value): v is Missing => typeof v === 'object';
 type Scope = Map<string, Table>;
-type RecordSet = { bindings: Map<string, Row>; evidence: string[] };
+type RecordSet = { count?: number; bindings: Map<string, Row>; evidence: string[] };
 type Expr = { type: Scalar | '?'; get: (r: RecordSet) => Value };
 const own = <T>(obj: Record<string, T>, key: string) => (Object.hasOwn(obj, key) ? obj[key] : undefined);
 
@@ -291,7 +291,11 @@ export function checkReadDocument(document: Document) {
     throw new ReadError('CLL_UNSUPPORTED', 'Unsupported CLL AST version.', document.span);
   const insert = document.statements.find((s) => ['insert', 'update', 'retire'].includes(s.kind));
   if (insert)
-    throw new ReadError('CLL_UNSUPPORTED', `Use check or explain plan for ${insert.kind.toUpperCase()} proposals.`, insert.span);
+    throw new ReadError(
+      'CLL_UNSUPPORTED',
+      `Use check or explain plan for ${insert.kind.toUpperCase()} proposals.`,
+      insert.span,
+    );
 }
 
 export function readCll(document: Document, snapshot: Snapshot) {
@@ -410,9 +414,24 @@ export function readCll(document: Document, snapshot: Snapshot) {
       rows = next;
     }
     const filter = q.where ? predicate(compile(q.where, scope, snapshot), q.where) : null;
-    const order = q.order.map((o) => ({ ...o, expr: compile(o.value, scope, snapshot) }));
-    const columns = q.columns.map((e) => {
-      if (e.kind === 'name') {
+    const isCount = (e: Expression) => e.kind === 'call' && e.star && e.name === 'COUNT';
+    const grouped = !!q.groupBy || q.columns.some(isCount) || q.order.some((o) => isCount(o.value));
+    const key = (e: Expression) =>
+      e.kind === 'field' && e.object.kind === 'name'
+        ? e.object.value + '.' + e.name
+        : fail(e, 'Group by an alias.field.');
+    const groups = q.groupBy ?? [];
+    if (groups.length > 16) limit(q);
+    const keys = new Set(groups.map(key));
+    const groupExpr = groups.map((e) => compile(e, scope, snapshot));
+    function project(e: Expression): Expr {
+      if (isCount(e)) return { type: 'decimal', get: (r) => String(r.count) };
+      if (grouped && !keys.has(key(e))) fail(e, 'Include each non-aggregate field in GROUP BY.');
+      return compile(e, scope, snapshot);
+    }
+    const order = q.order.map((o) => ({ ...o, expr: project(o.value) }));
+    const columns = q.columns.map((e, index) => {
+      if (!grouped && e.kind === 'name') {
         const table = scope.get(e.value) ?? unavailable(e);
         return {
           name: e.value,
@@ -427,17 +446,37 @@ export function readCll(document: Document, snapshot: Snapshot) {
           },
         };
       }
-      const expr = compile(e, scope, snapshot);
-      return { ...expr, name: e.kind === 'field' ? e.name : null, table: null };
+      const expr = project(e);
+      return {
+        ...expr,
+        name: q.columnAliases?.[index] ?? (e.kind === 'field' ? e.name : isCount(e) ? 'count' : null),
+        table: null,
+      };
     });
     charge(q, rows.length * (columns.length + order.length));
-    const selected = rows
-      .filter((r) => {
-        const v = filter?.get(r) ?? true;
-        if (missing(v)) complete = false;
-        return v === true;
-      })
-      .map((r) => ({ r, keys: order.map((o) => o.expr.get(r)) }));
+    rows = rows.filter((r) => {
+      const v = filter?.get(r) ?? true;
+      if (missing(v)) complete = false;
+      return v === true;
+    });
+    if (grouped) {
+      charge(q, rows.length * (1 + groups.length));
+      const buckets = new Map<string, RecordSet>();
+      if (!groups.length) buckets.set('[]', { bindings: new Map(), count: 0, evidence: [] });
+      for (const r of rows) {
+        const id = JSON.stringify(groupExpr.map((g) => g.get(r)));
+        let bucket = buckets.get(id);
+        if (!bucket) {
+          bucket = { bindings: r.bindings, count: 0, evidence: [] };
+          buckets.set(id, bucket);
+        }
+        bucket.count!++;
+        charge(q, r.evidence.length);
+        bucket.evidence.push(...r.evidence);
+      }
+      rows = [...buckets.values()];
+    }
+    const selected = rows.map((r) => ({ r, keys: order.map((o) => o.expr.get(r)) }));
     if (order.length)
       selected.sort((a, b) => {
         for (const [i, o] of order.entries()) {
@@ -448,6 +487,7 @@ export function readCll(document: Document, snapshot: Snapshot) {
         }
         return 0;
       });
+    if (q.limit !== undefined && selected.length > q.limit) selected.length = q.limit;
     const output = selected.map(({ r }) => ({ values: columns.map((c) => c.get(r)), evidence: r.evidence }));
     return { columns, selected, output, base };
   }

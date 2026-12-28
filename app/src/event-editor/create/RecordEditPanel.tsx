@@ -135,7 +135,9 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose, onOpenDe
 
   const slots = useMemo(() => {
     if (!projection) return []
-    return projection.slots.filter(slot=>!hasExperimentalNotes||!slot.path.replace(/^\$\./,'').startsWith('experimentalNotes.')).map((slot) => {
+    return projection.slots
+      .filter(slot => !originalPurpose.current || slot.path.replace(/^\$\./, '') !== 'scientificQuestion')
+      .filter(slot=>!hasExperimentalNotes||!slot.path.replace(/^\$\./,'').startsWith('experimentalNotes.')).map((slot) => {
       if (originalDesign.current && slot.widget === 'local-protocol-steps') {
         return { ...slot, path: '$.inherits_from.revisionRef.id', readOnly: true }
       }
@@ -145,7 +147,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose, onOpenDe
   }, [projection,hasExperimentalNotes])
 
   const blocks=useMemo(()=>projection?.blocks.flatMap(block=>{
-    if(!hasExperimentalNotes||!block.slotIds)return [block]
+    if(!block.slotIds)return [block]
     const remaining=block.slotIds.filter(id=>slots.some(slot=>slot.id===id))
     return block.slotIds.length&&!remaining.length?[]:[{...block,slotIds:remaining}]
   })??[],[projection,slots,hasExperimentalNotes])

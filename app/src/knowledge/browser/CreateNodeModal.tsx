@@ -5,6 +5,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { generateSpineRecordId, slugify } from '../../event-editor/create/spineIdentity'
 import { useBrowser } from '../../shared/context/BrowserContext'
 import { apiClient } from '../../shared/api/client'
 import { ProjectionTapTabEditor } from '../../editor/taptab/TapTabEditor'
@@ -32,7 +33,7 @@ const SCHEMA_IDS: Record<CreateNodeType, string> = {
 }
 
 const NODE_LABELS: Record<CreateNodeType, string> = {
-  study: 'Study',
+  study: 'Project',
   experiment: 'Experiment',
   run: 'Run',
 }
@@ -42,18 +43,6 @@ const CloseIcon = () => (
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
   </svg>
 )
-
-/** Generate a record ID in the expected prefix format. */
-function generateRecordId(nodeType: CreateNodeType, title: string): string {
-  const prefix = nodeType === 'study' ? 'STD' : nodeType === 'experiment' ? 'EXP' : 'RUN'
-  const slug = title.trim().toLowerCase().replace(/\s+/g, '-').substring(0, 20)
-  return `${prefix}_0001__${slug}`
-}
-
-/** Derive shortSlug from a title string. */
-function generateShortSlug(title: string): string {
-  return title.trim().toLowerCase().replace(/\s+/g, '-').substring(0, 30)
-}
 
 export function CreateNodeModal({
   isOpen,
@@ -74,6 +63,8 @@ export function CreateNodeModal({
 
   const taptabEditorRef = useRef<TapTabEditorHandle | null>(null)
 
+  const suffix = useRef('')
+
   // Load draft editor projection when modal opens
   useEffect(() => {
     if (!isOpen) return
@@ -84,9 +75,10 @@ export function CreateNodeModal({
 
     const schemaId = SCHEMA_IDS[nodeType]
 
+    suffix.current = crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36)
     // Build initial formData with pre-populated fields
     const initial: Record<string, unknown> = {
-      recordId: generateRecordId(nodeType, 'new'),
+      recordId: generateSpineRecordId(nodeType, 'new', suffix.current),
       kind: nodeType,
     }
     if (nodeType === 'study' || nodeType === 'experiment') {
@@ -134,8 +126,8 @@ export function CreateNodeModal({
       // Auto-generate recordId and shortSlug from title
       if (next.title && typeof next.title === 'string' && next.title !== formData.title) {
         const title = next.title as string
-        next.recordId = generateRecordId(nodeType, title)
-        next.shortSlug = generateShortSlug(title)
+        next.recordId = generateSpineRecordId(nodeType, title, suffix.current)
+        next.shortSlug = slugify(title, 30)
       }
       setFormData(next)
     },
@@ -178,6 +170,11 @@ export function CreateNodeModal({
         payload = formData
       }
 
+      const title = String(payload.title ?? formData.title)
+      payload.recordId = generateSpineRecordId(nodeType, title, suffix.current)
+      payload.shortSlug = slugify(title, 30) || nodeType
+      if (nodeType !== 'study' && studyId) payload.studyId = studyId
+      if (nodeType === 'run' && experimentId) payload.experimentId = experimentId
       await apiClient.createRecord(SCHEMA_IDS[nodeType], payload)
       await refresh()
       onClose()

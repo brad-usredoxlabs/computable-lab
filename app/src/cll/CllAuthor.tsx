@@ -69,7 +69,7 @@ export function CllAuthor() {
     try {
       setHistory(await request('/cll/review/history', { method: 'POST', body: JSON.stringify({ source }) }));
     } catch {
-      setError('Use SHOW HISTORY OF @"record-id"; for a readable material or equipment record.');
+      setError('Use SHOW HISTORY OF @"record-id"; for a readable, registered record.');
     } finally {
       setBusy(false);
     }
@@ -412,13 +412,13 @@ export function CllAuthor() {
               draft.report.insertOnly &&
               draft.report.results.length === 1 &&
               draft.report.results.map((r) => {
-                const { plan } = r.entries as { plan: { operation: string; ready: boolean; target: string } };
+                const { plan } = r.entries as { plan: { operation: string; ready: boolean; target: string; gates?: string[] } };
                 return ['INSERT', 'UPDATE', 'RETIRE'].includes(plan.operation) && plan.ready ? (
                   <InsertReview
                     key={draft.report.revision}
                     source={draft.report.source}
                     revision={draft.report.revision}
-                    physical={plan.operation === 'INSERT' && plan.target === 'equipment'}
+                    physical={!!plan.gates?.includes('physical-attestation')}
                     busy={setBusy}
                     revise={() => {
                       setSource(draft.report.source);

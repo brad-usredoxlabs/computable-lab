@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { author, installedContext } from '../../cll/author.js';
+import { InsertReviewService } from '../../agent-runtime/InsertReviewService.js';
+import { describe, it, expect, vi } from 'vitest';
 import Fastify from 'fastify';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -81,6 +84,122 @@ function passage(text: string, page: number, quote: string, label: string) {
 }
 
 describe('private paper source review', () => {
+  it('previews a publication without writes, checks the actor and reuses the web intake record', async () => {
+    const bytes = await readFile(synthetic);
+    let available = false;
+    const hit = {
+      pmid: '1234',
+      doi: '10.1234/example',
+      title: 'Test study',
+      abstractText: 'Results',
+      fullTextUrlList: { fullTextUrl: [{ documentStyle: 'pdf', url: 'https://example.org/paper.pdf' }] },
+    };
+    const metadata = JSON.stringify({ hitCount: 1, resultList: { result: [hit] } });
+    const f = await fixture(async (url) => {
+      if (url.includes('/search?'))
+        return { url, contentType: 'application/json', bytes: Buffer.from(metadata) };
+      if (available && url === 'https://example.org/paper.pdf')
+        return { url, contentType: 'application/pdf', bytes };
+      throw Error('No accessible PDF');
+    });
+    const stub = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(metadata));
+    try {
+      const source = 'INGEST PUBLICATION "1234";';
+      const propose = prefix + '/propose',
+        approve = prefix + '/approve';
+      expect((await f.post(propose, { source: source + source })).statusCode).toBe(400);
+      expect((await f.post(propose, { source: 'INGEST PUBLICATION "5678";' })).statusCode).toBe(400);
+      const res = await f.post(propose, { source });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ actor: owner, selection: { method: 'doi', value: hit.doi } });
+      const body = { source, revision: res.json().revision };
+      expect((await f.post(approve, body, other)).statusCode).toBe(409);
+      expect((await f.post(approve, { ...body, revision: 'stale' })).statusCode).toBe(409);
+      expect(await f.ctx.store.list({ kind: 'paper-source-review' })).toHaveLength(0);
+      const waiting = (await f.post(approve, body)).json();
+      expect(waiting).toMatchObject({
+        status: 'needs-upload',
+        path: expect.stringContaining('/literature/paper-intake?paper='),
+      });
+      expect(waiting.version).toBeUndefined();
+      expect((await f.get(prefix + '/' + waiting.reviewId)).json().citation).toMatchObject({
+        source: 'europepmc',
+        pmid: '1234',
+        abstract: 'Results',
+      });
+      available = true;
+      const ready = (await f.post(approve, body)).json();
+      expect(ready).toMatchObject({
+        status: 'ready',
+        reviewId: waiting.reviewId,
+        version: { revisionRef: { id: expect.any(String) } },
+      });
+      expect((await f.post(approve, body)).json()).toEqual(ready);
+      expect((await f.get(prefix + '/' + ready.reviewId)).json().versions).toHaveLength(1);
+      const service = new InsertReviewService(f.ctx, owner, async () => owner);
+      const prepare = async (source: string) => {
+        const report = await author({ kind: 'source', source }, installedContext(false), () => undefined);
+        return service.prepare({
+          source,
+          revision: report.document.revision,
+          requestKey: randomUUID(),
+          attested: false,
+        });
+      };
+      const claim = await prepare('INSERT INTO claim(statement,paperStatement) VALUES ("Example","true");');
+      await service.decide({ ...claim.review, decision: 'approve' });
+      const paper = (
+        await f.get(prefix + '/' + ready.reviewId + '/versions/' + ready.version.revisionRef.id)
+      ).json();
+      const page = paper.extractedText[0];
+      const context = await f.ctx.store.create({
+        envelope: {
+          recordId: 'CTX-example',
+          schemaId: 'computable-lab/context',
+          payload: { kind: 'context', id: 'CTX-example', subject_ref: ready.version },
+        },
+      });
+      expect(context.success).toBe(true);
+      await create(f.ctx, 'analysis-output-artifact', {
+        kind: 'analysis-output-artifact',
+        id: 'AOUT-test',
+        name: 'Example',
+        title: 'Example',
+        dataKind: 'metric',
+        inlineValue: 2,
+        runRef: { kind: 'record', type: 'analysis-run', id: 'ANR-test' },
+      });
+      const cite = (quote: string) =>
+        prepare(
+          'INSERT INTO evidence(contextId,resultId,assessment,target,publication,page,quote) VALUES ("CTX-example","AOUT-test","supports","' +
+            claim.writes[0]!.recordId +
+            '","' +
+            ready.reviewId +
+            '","' +
+            page.pageNumber +
+            '",' +
+            JSON.stringify(quote) +
+            ');',
+        );
+      await expect(cite('missing excerpt xyz')).rejects.toThrow();
+      const evidence = await cite(page.text.trim().slice(0, 80));
+      expect(evidence.writes[0]?.payload).toMatchObject({
+        supports: [{ id: claim.writes[0]!.recordId }],
+        sources: [
+          { type: 'context' },
+          { type: 'result' },
+          { ref: ready.version, paperSelections: [{ excerptHash: expect.any(String) }] },
+        ],
+      });
+      expect(await service.decide({ ...evidence.review, decision: 'approve' })).toMatchObject({
+        status: 'committed',
+      });
+    } finally {
+      stub.mockRestore();
+      await f.close();
+    }
+  }, 60000);
+
   it('resolves an exact DOI, retains revisions and the upload fallback, enforces ownership and checks quotations', async () => {
     const bytes = await readFile(synthetic);
     let download = false;

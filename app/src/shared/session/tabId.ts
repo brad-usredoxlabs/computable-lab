@@ -48,7 +48,7 @@ export function stableTabId(tab: WorkspaceTab): string {
     case 'record-create':
       return recordCreateTabId(
         tab.nodeType,
-        tab.nodeType === 'run' ? tab.experimentId : tab.studyId,
+        tab.nodeType === 'run' ? (tab.experimentId ?? tab.studyId) : tab.studyId,
       )
     case 'collection':
       return collectionTabId(tab.collection)

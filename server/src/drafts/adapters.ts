@@ -56,7 +56,21 @@ export interface DraftAdapter {
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
   'cll-record-change': {
-    async stage(ctx,_actor,intent,target){
+    async stage(ctx,actor,intent,target){
+      if (intent.operation === 'INSERT') {
+        if (target) throw new Error('A new record cannot replace a target.');
+        const recordId = String(intent.recordId);
+        for (const link of intent.dependencies as {id:string;kind:string;write:boolean}[]) {
+          const source = await ctx.store.get(link.id);
+          if (!source || object(source.payload).kind !== link.kind ||
+              !await ctx.authorizationService.canAccess(actor, 'read', source) ||
+              (link.write && !await ctx.authorizationService.canAccess(actor, 'write', source)))
+            throw new Error('Linked record unavailable.');
+        }
+        const result = await ctx.store.create({envelope:{ recordId,schemaId:String(intent.schemaId),payload:object(intent.payload) }});
+        if(!result.success) throw new Error('Invalid record. '+result.error);
+        return {recordId};
+      }
       if(!target)throw new Error('One reviewed record is required.');
       const record=await ctx.store.get(target);
       if(!record)throw new Error('Record unavailable.');

@@ -4,7 +4,7 @@ export type Span = { start: number; end: number };
 export type Located<T> = T & { span: Span };
 export type Reference = Located<{ kind: 'reference'; form: 'key' | 'alias'; value: string }>;
 export type Argument = Located<{ kind: 'argument'; name: string | null; value: Expression }>;
-export type Call = Located<{ kind: 'call'; name: string; args: Argument[] }>;
+export type Call = Located<{ kind: 'call'; name: string; args: Argument[]; star?: true }>;
 export type Expression =
   | Reference
   | Call
@@ -26,6 +26,7 @@ export type Requirement = Located<{
 export type Select = Located<{
   kind: 'select';
   columns: Expression[];
+  columnAliases?: (string | null)[];
   from: Expression;
   alias: string;
   joins: Located<{
@@ -36,12 +37,29 @@ export type Select = Located<{
   }>[];
   asOf: Expression | null;
   where: Expression | null;
+  groupBy?: Expression[];
+  limit?: number;
   order: Located<{ value: Expression; direction: 'ASC' | 'DESC' | null }>[];
 }>;
+export type Literature = Located<{
+  kind: 'literature';
+  action: 'SEARCH' | 'DESCRIBE' | 'INGEST';
+  value: string;
+  limit?: number;
+}>;
+export type MaterialSearch = Located<{
+  kind: 'material-search';
+  collection: 'materials' | 'ontology' | 'vendors';
+  value: string;
+  limit?: number;
+}>;
 export type Statement =
+  | MaterialSearch
+  | Literature
   | Select
   | Located<{
       kind: 'update' | 'retire';
+      anchor?: string;
       provisional: boolean;
       target: Located<{ name: string }>;
       record: Reference;
@@ -53,6 +71,7 @@ export type Statement =
     }>
   | Located<{
       kind: 'insert';
+      anchor?: string;
       provisional: boolean;
       target: Located<{ name: string }>;
       columns: Located<{ name: string }>[];
@@ -78,6 +97,7 @@ export type Statement =
           kind: 'inspect';
           command: 'SHOW' | 'DESCRIBE' | 'EXPLAIN';
           topic: string;
+          offset?: number;
           target: string | Reference | null;
         }
     >;

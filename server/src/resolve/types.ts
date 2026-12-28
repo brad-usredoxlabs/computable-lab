@@ -83,9 +83,19 @@ export interface RankedCandidate {
 }
 
 /**
- * Per-call resolution options.
+ * Per-source search coverage. Inactive sources are reported when requested.
  */
+export interface ProviderReport {
+  source: ResolveSource;
+  status: 'ok' | 'unavailable' | 'timeout' | 'failed' | 'partial';
+  failures?: string[];
+  truncated?: boolean;
+}
+
 export interface ResolveOptions {
+  /** Restrict discovery before ranking and deduplication. */
+  sources?: ResolveSource[];
+  onProvider?: (report: ProviderReport) => void;
   /** Active surface / grounding profile (biases level + ontology selection). */
   surface?: string;
   /** Restrict to candidate kinds (e.g. ['material','labware']). */
@@ -112,4 +122,5 @@ export type ResolveProvider = (
   limit: number,
   signal: AbortSignal,
   namespaces?: string[],
+  report?: (issue: 'failed' | 'truncated', part: string) => void,
 ) => Promise<ProviderHit[]>;

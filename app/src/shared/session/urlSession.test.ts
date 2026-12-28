@@ -72,6 +72,7 @@ describe('tabFromStableId (mirror of stableTabId)', () => {
       ['record:DOC-1', 'record-edit', { recordId: 'DOC-1' }],
       ['create:study', 'record-create', { nodeType: 'study' }],
       ['create:experiment:STU-1', 'record-create', { nodeType: 'experiment', studyId: 'STU-1' }],
+      ['create:run:STU-1', 'record-create', { nodeType: 'run', studyId: 'STU-1' }],
       ['create:run:EXP-1', 'record-create', { nodeType: 'run', experimentId: 'EXP-1' }],
       ['collection:projects', 'collection', { collection: 'projects' }],
       ['registry', 'registry', {}],

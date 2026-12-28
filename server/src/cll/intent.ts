@@ -10,7 +10,7 @@ export function withCllProposal(terminal: ToolDefinition): ToolDefinition {
     type: 'string',
     maxLength: 65536,
     description:
-      'cll_proposal only. For a conceptual design with unknowns. This produces a design review only. One CLL statement: DESIGN name USING operation FROM expression ON expression WITH field = expression, field = expression; Omit unused clauses. Use ?slot for unknowns and double quotes for text. For explicit registration only: INSERT INTO type (fields) VALUES (values); No execution or approval.',
+      'cll_proposal only. For a design or record proposal for human review. One CLL statement: DESIGN name USING operation FROM expression ON expression WITH field = expression, field = expression; Omit unused clauses. Use ?slot for unknowns and double quotes for text. For explicit registration only: INSERT INTO type (fields) VALUES (values); For explicit edits use UPDATE type @"id" EXPECT REVISION "revision" SET field = "value"; using the actual record revision from query results. Never guess a revision. No execution or approval.',
   };
   return tool;
 }

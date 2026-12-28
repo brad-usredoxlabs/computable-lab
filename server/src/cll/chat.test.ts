@@ -390,3 +390,12 @@ it('recognizes published layout operations without treating unrelated project ed
   expect(mentionsLayoutOperation('Transfer my project to another team')).toBe(false);
   expect(mentionsLayoutOperation('Review our project hypothesis')).toBe(false);
 });
+
+it('allows one revision-bound edit proposal without conferring approval or retirement authority', async () => {
+  const { modelProposal } = await import('./chat.js');
+  const cll = 'UPDATE experiment @"EXP-example" EXPECT REVISION "rev" SET title = "Revised";';
+  expect((await modelProposal({ cll })).success).toBe(true);
+  expect((await modelProposal({ cll: cll + cll })).success).toBe(false);
+  expect((await modelProposal({ cll, approve: true })).success).toBe(false);
+  expect((await modelProposal({ cll: 'RETIRE equipment @"EQP-test" EXPECT REVISION "rev";' })).success).toBe(false);
+});

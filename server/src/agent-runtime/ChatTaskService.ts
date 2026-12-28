@@ -205,7 +205,7 @@ export class ChatTaskService {
        await this.checkSources(actor,current,{...currentTurn,sources:[...currentTurn.sources,...pins]});
        for(const pin of pins)if(!currentTurn.sources.some(s=>s.recordId===pin.recordId))currentTurn.sources.push(pin);
        inspectedRecords=true;
-     });
+     },{host:this.ctx,actor});
      if(sourceReads)reads.search_records=async query=>{
        signal.throwIfAborted();
        const view=await sourceReads.view({userId:actor});

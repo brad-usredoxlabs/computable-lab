@@ -253,7 +253,7 @@ export async function modelProposal(args: Record<string, unknown>) {
     )
       throw Error();
     const doc = parseCll(args.cll);
-    if (doc.statements.length !== 1 || !['design', 'insert'].includes(doc.statements[0]!.kind)) throw Error();
+    if (doc.statements.length !== 1 || !['design', 'insert', 'update'].includes(doc.statements[0]!.kind)) throw Error();
     const context = installedContext(false);
     const report = await author({ kind: 'source', source: args.cll }, context, () => undefined);
     return present(report, context);
@@ -263,7 +263,7 @@ export async function modelProposal(args: Record<string, unknown>) {
         ? 'Line ' + error.diagnostic.line + ', column ' + error.diagnostic.column + ' · ' + error.message
         : error instanceof ResolutionError
           ? error.code + ' · ' + error.message
-          : 'Expected one DESIGN or INSERT statement in cll.';
+          : 'Expected one DESIGN, INSERT or UPDATE statement in cll.';
     return { success: false, error: detail.slice(0, 500) };
   }
 }

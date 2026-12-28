@@ -15,7 +15,7 @@ import type {EditorContext,JourneyCheckpointRef} from '../ai/types.js';
 export class LocalCreationTaskService extends NativeCreationTaskService {
  static override readonly compositionInputSchema='https://computable-lab.com/schema/computable-lab/workflow/native-local-creation-start.schema.yaml';
  constructor(ctx:AppContext,root:string,actor:string,compiler?:MaterialTaskCompile,adapterId='local-record-creation'){super(ctx,root,actor,compiler,adapterId)}
- async prepareInsert(kind:string,payload:Record<string,string>,attested:boolean,source:string,key:string){
+ async prepareInsert(kind:string,payload:Record<string,unknown>,attested:boolean,source:string,key:string){
   const input=this.initialInput('',contentHash([this.actor,key]).slice(0,32).toUpperCase());
   if(!input.allowedKinds.includes(kind))throw new AgentRuntimeError('Unavailable creation kind.',422);
   const {FormDraftService}=await import('../drafts/FormDraftService.js');

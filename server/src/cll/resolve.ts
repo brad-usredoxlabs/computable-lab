@@ -35,7 +35,22 @@ type Contract = {
   constraints: Map<string, string>;
 };
 type Insert = Extract<Statement, { kind: 'insert' | 'update' | 'retire' }>;
+export interface RegisteredWrite {
+  citation?: boolean;
+  prefix: string;
+  fields: string[];
+  json?: string[];
+  parents?: Record<string, string>;
+  references?: Record<string, string>;
+  required?: string[];
+  defaults?: Record<string, unknown>;
+  slug?: string;
+  physical?: boolean;
+  editableStates?: string[];
+  editableStatuses?: string[];
+}
 export interface CreationContract {
+  write?: RegisteredWrite & { kind: string; identity: 'id' | 'recordId' };
   version: 1;
   owner: string;
   adapter: string;
@@ -50,7 +65,8 @@ export interface CreationContract {
   required: string[];
   schemaId: string;
   journey: string;
-  constraints: Record<string, { choices: string[] | null; minLength: number }>;
+  checkField?: (field: string, value: unknown) => string | undefined;
+  constraints: Record<string, { constant?: unknown; choices: string[] | null; minLength: number }>;
   contractRevision: string;
   adapterRevision: string;
   changeRule?: { lifecycle: string; retireTo: string };
@@ -286,7 +302,33 @@ function objective(node: Design | Insert, statement: number, context: Resolution
   const creation =
     node.kind !== 'design' ? (context.creations?.get(node.target.name) ?? unavailable(node.target)) : null;
   if (node.kind !== 'design' && creation) {
+    if (creation.write?.parents?.studyId && node.columns.some((c) => c.name === 'projectId')) {
+      if (node.columns.some((c) => c.name === 'studyId'))
+        invalid(node.target, 'Choose projectId or studyId once.');
+      node = {
+        ...node,
+        columns: node.columns.map((c) => (c.name === 'projectId' ? { ...c, name: 'studyId' } : c)),
+      };
+    }
+    if (
+      node.anchor &&
+      (node.provisional ||
+        !(
+          node.target.name === 'material' ||
+          (node.target.name === 'vendor_product' && node.kind === 'insert')
+        ))
+    )
+      invalid(node.target, 'Use ANCHOR on a material or new vendor product.');
     if (node.kind !== 'insert' && !creation.changeRule) unavailable(node.target);
+    if (node.kind === 'retire' && !creation.changeRule?.retireTo) unavailable(node.target);
+    if (
+      node.kind === 'update' &&
+      creation.write &&
+      node.columns.some(
+        (c) => !creation.write!.fields.includes(c.name) && !creation.write!.json?.includes(c.name),
+      )
+    )
+      invalid(node.target, 'Parent links are fixed at creation.');
     if (node.provisional && !creation.provisional) unavailable(node.target);
     for (const field of node.columns)
       if (!creation.fields.includes(field.name)) invalid(field, 'Undeclared or protected record field.');
@@ -474,6 +516,18 @@ function objective(node: Design | Insert, statement: number, context: Resolution
     if (value.kind !== 'string')
       invalid(value, 'Expected quoted text or a typed decision for ' + field + '.', 'CLL_TYPE');
     const rule = creation.constraints[field]!;
+    let decoded: unknown = value.value;
+    if (creation.write?.json?.includes(field)) {
+      try {
+        decoded = JSON.parse(value.value);
+      } catch {
+        invalid(value, 'Expected JSON encoded as quoted text for ' + field + '.', 'CLL_TYPE');
+      }
+    }
+    if (creation.write?.citation && field === 'page' && !/^[1-9][0-9]{0,7}$/.test(value.value))
+      invalid(value, 'Use a positive page number in quotes.', 'CLL_TYPE');
+    const violation = creation.checkField?.(field, decoded);
+    if (violation) invalid(value, violation, 'CLL_TYPE');
     if (
       !value.value.trim() ||
       Array.from(value.value).length < rule.minLength ||
@@ -881,8 +935,10 @@ function planInsert(o: Objective, node: Insert) {
     objective: o.objective,
     revision: o.revision,
     purpose: 'record-proposal',
+    ...(node.anchor ? { anchor: node.anchor } : {}),
     operation,
     target: node.target.name,
+    ...(contract.write ? { write: contract.write } : {}),
     schemaId: contract.schemaId,
     scope: node.provisional ? 'design' : 'installation',
     pins: { ...o.pins, contract: contract.contractRevision, adapter: contract.adapterRevision },
@@ -917,7 +973,11 @@ function planInsert(o: Objective, node: Insert) {
     authorization: 'not-evaluated',
     gates: [
       node.provisional ? 'authenticated-design-grant' : 'biologist-approval',
-      ...(node.kind === 'insert' ? ['scoped-duplicate-check'] : ['expected-revision', 'lifecycle-check']),
+      ...(node.kind === 'insert'
+        ? contract.duplicateKeys.length
+          ? ['scoped-duplicate-check']
+          : []
+        : ['expected-revision', 'lifecycle-check']),
       'native-validation',
       ...(contract.physical && node.kind === 'insert' ? ['physical-attestation'] : []),
     ],

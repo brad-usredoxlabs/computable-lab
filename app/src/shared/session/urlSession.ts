@@ -139,12 +139,12 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
       if (nodeType !== 'study' && nodeType !== 'experiment' && nodeType !== 'run') return null
       const parentId = rest[1]
       if (nodeType === 'study') {
-        return { id: trimmed, kind: 'record-create', nodeType, title: 'New study' }
+        return { id: trimmed, kind: 'record-create', nodeType, title: 'New project' }
       }
       if (!parentId) return null
       return nodeType === 'experiment'
         ? { id: trimmed, kind: 'record-create', nodeType, studyId: parentId, title: 'New experiment' }
-        : { id: trimmed, kind: 'record-create', nodeType, experimentId: parentId, title: 'New run' }
+        : { id: trimmed, kind: 'record-create', nodeType, ...(parentId.startsWith('STU-') ? { studyId: parentId } : { experimentId: parentId }), title: 'New run' }
     }
     case 'collection': {
       const collection = rest[0]

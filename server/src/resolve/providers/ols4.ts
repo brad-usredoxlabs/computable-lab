@@ -27,6 +27,7 @@ export async function searchOls4(
   signal: AbortSignal,
   ontologies?: string[],
   exact = false,
+  report?: Parameters<ResolveProvider>[4],
 ): Promise<ProviderHit[]> {
   const params = new URLSearchParams({ q: term, rows: String(limit), format: 'json' });
   if (exact) params.set('exact', 'true');
@@ -35,10 +36,12 @@ export async function searchOls4(
   }
 
   const res = await fetch(`${OLS4_BASE}?${params.toString()}`, { signal });
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error('OLS search failed');
 
   const json = (await res.json()) as Ols4Response;
-  const docs = json.response?.docs ?? [];
+  const docs = json.response?.docs;
+  if (!Array.isArray(docs)) throw new Error('Invalid OLS response');
+  if ((json.response?.numFound ?? docs.length) > docs.length) report?.('truncated', 'ols4');
 
   return docs.map((doc): ProviderHit => {
     const oboId = String(doc.obo_id ?? '');
@@ -105,14 +108,18 @@ function pickBestLabel(primary: string, synonyms: string[], term: string): strin
 
 /** Build the tier-3 OLS4 provider. */
 export function createOls4Provider(ontologies?: string[], includeExact = false): ResolveProvider {
-  return async (term, limit, signal, scope) => {
+  return async (term, limit, signal, scope, report) => {
     const keys = scope?.filter(prefix => prefix !== 'local');
     if (keys && !keys.length) return [];
     const selected = keys ?? ontologies;
-    const broad = searchOls4(term, limit, signal, selected);
+    const broad = searchOls4(term, limit, signal, selected, false, report);
     if (!includeExact) return broad;
     // OLS full-text ranking can omit an exact class label from an entire page of derivatives.
-    const searches = await Promise.allSettled([searchOls4(term, limit, signal, selected, true), broad]);
+    const searches = await Promise.allSettled([searchOls4(term, limit, signal, selected, true, report), broad]);
+    if (searches.every(r => r.status === 'rejected')) throw new Error('OLS searches failed');
+    searches.forEach((r, i) => {
+      if (r.status === 'rejected') report?.('failed', i === 0 ? 'exact' : 'broad');
+    });
     return searches.flatMap(result => result.status === 'fulfilled' ? result.value : []);
   };
 }

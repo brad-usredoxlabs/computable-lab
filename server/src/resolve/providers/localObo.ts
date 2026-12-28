@@ -249,12 +249,14 @@ export function warmLocalOboSources(
 
 /** Spine-facing provider: hits, or a thrown error NAMING every failed source. */
 export function createLocalOboProvider(options: LocalOboSearchOptions = {}): ResolveProvider {
-  return async (term, limit, _signal, scope) => {
+  return async (term, limit, _signal, scope, issue) => {
     const selected = scope && (options.ontologies?.length
       ? options.ontologies.filter(name => scope.includes(name.toLowerCase()))
       : scope);
     if (selected && !selected.length) return [];
     const report = await searchLocalObo(term, limit, selected ? { ...options, ontologies: selected } : options);
+    for (const failure of report.failures) issue?.('failed', failure.source);
+    if (report.hits.length >= limit) issue?.('truncated', 'local-obo');
     if (report.hits.length > 0) return report.hits;
     if (report.failures.length > 0) {
       throw new Error(

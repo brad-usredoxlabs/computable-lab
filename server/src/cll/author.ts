@@ -5,7 +5,7 @@ import { jobMessages } from '../ai/universalPrompt.js';
 import type { InquiryModel } from '../knowledge/InquiryRead.js';
 import * as parser from './index.js';
 import * as resolver from './resolve.js';
-import { sourceTools } from './source.js';
+import { describeWrite, sourceTools } from './source.js';
 
 const tools = sourceTools(parser, resolver);
 type Context = resolver.ResolutionContext;
@@ -51,15 +51,7 @@ export function catalog(context: Context) {
 }
 
 export function creationCatalog(context: Context) {
-  return [...(context.creations ?? [])].map(([name, c]) => ({
-    name,
-    required: c.required,
-    fields: Object.fromEntries(
-      c.fields.map((key) => [key, c.constraints[key]?.choices?.join(' | ') ?? 'text']),
-    ),
-    returning: c.returning,
-    provisional: c.provisional,
-  }));
+  return [...(context.creations ?? [])].map(([name, c]) => describeWrite(name, c));
 }
 function object(value: unknown): Row {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -155,6 +147,7 @@ async function propose(
       response_format: { type: 'json_object' },
       messages: jobMessages(
         (expected ? 'Only ' + expected.toUpperCase() + ' is allowed. ' : '') +
+          (expected ? '' : 'For an explicit edit with a known record ID and revision, use UPDATE type @"id" EXPECT REVISION "revision" SET field = "value"; Never guess a revision. ') +
           'Return only {"source":"..."} containing one CLL proposal. For explicit registration use INSERT INTO type (fields) VALUES (values); for a working concept use INSERT PROVISIONAL INTO. Otherwise use DESIGN. Syntax: DESIGN name USING operation WITH field = expression, field = expression REQUIRE EACH item IN collection SATISFIES predicate AT milestone; WITH and REQUIRE are optional. Use ?slot for missing decisions, @alias for stated references, double quotes for text. Preserve constraints and desired state. Never invent values, emit events or bind answers.',
         JSON.stringify({
           request: prompt,
@@ -186,12 +179,12 @@ async function propose(
     const doc = parser.parseCll(source);
     if (
       doc.statements.length !== 1 ||
-      !(expected ? [expected] : ['design', 'insert']).includes(doc.statements[0]!.kind)
+      !(expected ? [expected] : ['design', 'insert', 'update']).includes(doc.statements[0]!.kind)
     )
       throw new Error();
     return source;
   } catch {
-    throw new AuthorError('Expected one CLL DESIGN or INSERT proposal from the model.', 422);
+    throw new AuthorError('Expected one CLL DESIGN, INSERT or UPDATE proposal from the model.', 422);
   }
 }
 

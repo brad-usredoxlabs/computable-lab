@@ -1,0 +1,6 @@
+{
+  "defaultProvider": "pi-lab",
+  "defaultModel": "qwen4-orchestrator",
+  "enabledModels": ["pi-lab/qwen4-orchestrator"],
+  "defaultThinkingLevel": "high"
+}

@@ -27,6 +27,7 @@ creation:
     review: biologist
 types:
   material: lab/material.schema.yaml
+  vendor_product: lab/vendor-product.schema.yaml
   material_spec: lab/material-spec.schema.yaml
   material_instance: lab/material-instance.schema.yaml
   material_lot: lab/material-lot.schema.yaml

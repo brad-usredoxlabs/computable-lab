@@ -151,21 +151,36 @@ function namespaceOf(hit: ProviderHit): string {
 
 /** Run a provider under a timeout, isolating failures to an empty result. */
 async function runProvider(
-  provider: ResolveProvider,
+  spec: TierSpec,
   term: string,
   limit: number,
   timeoutMs: number,
   namespaces?: string[],
+  report?: ResolveOptions["onProvider"],
 ): Promise<ProviderHit[]> {
   const controller = new AbortController();
+  const failures: string[] = [];
+  let truncated = false;
+  let hits: ProviderHit[] = [];
+  let failed = false;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await provider(term, limit, controller.signal, namespaces);
+    hits = await spec.provider(term, limit, controller.signal, namespaces, (issue, part) => {
+      if (issue === 'failed') failures.push(part);
+      else truncated = true;
+    });
   } catch {
-    return [];
+    failed = true;
   } finally {
     clearTimeout(timer);
   }
+  report?.({
+    source: spec.source,
+    status: controller.signal.aborted ? 'timeout' : failed ? 'failed' : failures.length ? 'partial' : 'ok',
+    ...(failures.length ? { failures: failures.sort() } : {}),
+    ...(truncated ? { truncated } : {}),
+  });
+  return hits;
 }
 
 export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
@@ -205,15 +220,20 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
 
     const scope = opts.namespaces?.map(prefix => prefix.toLowerCase());
     const perTier = Math.max(limit, 5);
-    const activeTiers = opts.localOnly ? tiers.filter((spec) => !spec.remote) : tiers;
+    const activeTiers = tiers.filter(spec =>
+      (!opts.localOnly || !spec.remote) && (!opts.sources || opts.sources.includes(spec.source)));
+    for (const source of opts.sources ?? []) {
+      if (!activeTiers.some(spec => spec.source === source)) opts.onProvider?.({ source, status: 'unavailable' });
+    }
     const results = await Promise.all(
       activeTiers.map(async (spec) => {
         const hits = await runProvider(
-          spec.provider,
+          spec,
           trimmed,
           perTier,
           spec.remote ? remoteTimeout : localTimeout,
           scope,
+          opts.onProvider,
         );
         return hits
           .filter(hit => !scope || scope.includes(namespaceOf(hit).toLowerCase()))
@@ -288,11 +308,15 @@ export function createResolveSpineFromContext(ctx: {
   getAppConfig?: () => AppConfig | undefined;
   localOboRegistryPath?: string;
   extraRecordKinds?: string[];
+  exactOntologyMatches?: boolean;
+  remoteTimeoutMs?: number;
 }): ResolveSpine {
   const deps: ResolveSpineDeps = {
     termProvider: createTermProvider(ctx.store),
     recordProvider: createRecordProvider(ctx.store, undefined, ctx.extraRecordKinds),
   };
+  if (ctx.exactOntologyMatches) deps.exactOntologyMatches = true;
+  if (ctx.remoteTimeoutMs !== undefined) deps.remoteTimeoutMs = ctx.remoteTimeoutMs;
   if (ctx.appConfig?.ontology) deps.ontology = ctx.appConfig.ontology;
   if (ctx.getAppConfig) deps.vendorProvider = createVendorExaProvider(ctx.getAppConfig);
   // Conditional mount of local-obo tier — only when at least one source is enabled

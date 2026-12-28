@@ -920,7 +920,7 @@ export default function RecordBrowser() {
           </div>
         ))}
         
-        {/* New Study Button */}
+        {/* New Project Button */}
         <div style={{ padding: '8px', borderTop: '1px solid #ddd', marginTop: '8px' }}>
           <button
             onClick={() => setShowCreateModal({ type: 'study' })}
@@ -936,7 +936,7 @@ export default function RecordBrowser() {
               fontWeight: 500
             }}
           >
-            + New Study
+            + New Project
           </button>
         </div>
 

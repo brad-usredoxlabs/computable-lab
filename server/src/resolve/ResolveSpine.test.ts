@@ -220,3 +220,38 @@ describe('local-obo tier conditional mount', () => {
     expect(localOnlyOut[localOnlyOut.length - 1]?.source).toBe('mint');
   });
 });
+
+describe('ontology search coverage', () => {
+  afterEach(() => { globalThis.fetch = realFetch; });
+  it('preserves good results and reports backend failures without leaking response bodies', async () => {
+    globalThis.fetch = async input => {
+      const url = String(input);
+      if (url.includes('/chebi/')) return Response.json({results:[{id:'CHEBI:1',label:'example'}]});
+      if (url.includes('exact=true')) return Response.json({response:{docs:[]}});
+      return new Response('private', {status:503});
+    };
+    const spine = createResolveSpine({
+      ontology: {serviceUrl:'http://fixture', localOntologies:['chebi','go']},
+      exactOntologyMatches:true,
+    });
+    const reports: unknown[] = [];
+    const hits = await spine.resolve('example', {sources:['oak','ols4'],onProvider:r=>reports.push(r)});
+    expect(hits[0]?.curie).toBe('CHEBI:1');
+    expect(reports).toContainEqual({source:'oak',status:'partial',failures:['go']});
+    expect(reports).toContainEqual({source:'ols4',status:'partial',failures:['broad']});
+  });
+  it('distinguishes timeouts, malformed responses and HTTP errors from empty searches', async () => {
+    const spine = createResolveSpine({remoteTimeoutMs:15});
+    const reports: unknown[] = [];
+    const run = () => spine.resolve('example',{sources:['ols4'], onProvider:r=>reports.push(r)});
+    globalThis.fetch = async () => new Response('',{status:503});
+    await run();
+    globalThis.fetch = async () => Response.json({});
+    await run();
+    globalThis.fetch = async () => Response.json({response:{docs:[]}});
+    await run();
+    globalThis.fetch = async (_, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error())));
+    await run();
+    expect(reports).toEqual(['failed','failed','ok','timeout'].map(status=>({source:'ols4',status})));
+  });
+});

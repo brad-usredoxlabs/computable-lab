@@ -44,10 +44,11 @@ export function createOakProvider(ontology?: OntologyConfig): ResolveProvider | 
       ? ontology.localOntologies
       : DEFAULT_LOCAL_ONTOLOGIES;
 
-  return async (term, limit, signal, scope) => {
+  return async (term, limit, signal, scope, report) => {
     const selected = scope ? ontologies.filter(name => scope.includes(name.toLowerCase())) : ontologies;
     const perOntology = Math.max(1, Math.ceil(limit / Math.max(1, selected.length)));
 
+    let failed = 0;
     const batches = await Promise.all(
       selected.map(async (name): Promise<ProviderHit[]> => {
         const url =
@@ -55,8 +56,10 @@ export function createOakProvider(ontology?: OntologyConfig): ResolveProvider | 
           `?q=${encodeURIComponent(term)}&limit=${perOntology}`;
         try {
           const res = await fetch(url, { signal });
-          if (!res.ok) return [];
+          if (!res.ok) throw new Error('OAK search failed');
           const json = (await res.json()) as OakSearchResponse;
+          if (!Array.isArray(json.results)) throw new Error('Invalid OAK response');
+          if (json.results.length >= perOntology) report?.('truncated', name);
           const hits: ProviderHit[] = [];
           for (const r of json.results ?? []) {
             const id = (r.id ?? '').trim();
@@ -73,12 +76,15 @@ export function createOakProvider(ontology?: OntologyConfig): ResolveProvider | 
           }
           return hits;
         } catch {
+          failed++;
+          report?.('failed', name);
           // Isolation: a single ontology timing out must not sink the rest.
           return [];
         }
       }),
     );
 
+    if (failed && failed === selected.length && report) throw new Error('OAK searches failed');
     return batches.flat();
   };
 }

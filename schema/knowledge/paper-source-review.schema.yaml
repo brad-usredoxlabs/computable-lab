@@ -13,6 +13,22 @@ properties:
   attempt: {type: string}
   message: {type: string}
   title: {type: string}
+  citation:
+    type: object
+    description: Europe PMC metadata snapshot. An abstract is not a full-text source or a verified evidence selection.
+    additionalProperties: false
+    required: [source, title, retrievedAt]
+    properties:
+      source: {const: europepmc}
+      retrievedAt: {type: string, format: date-time}
+      title: {type: string}
+      authors: {type: string}
+      journal: {type: string}
+      year: {type: string}
+      pmid: {type: string}
+      pmcid: {type: string}
+      url: {type: string}
+      abstract: {type: string}
   versions:
     type: array
     items: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperPin'}

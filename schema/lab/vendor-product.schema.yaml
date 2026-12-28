@@ -2,13 +2,11 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml"
 title: "Vendor Product"
 description: >
-  A commercial catalog product sourced from a vendor. A product realises EXACTLY ONE
-  referent: a canonical material concept (material_ref) for a substance, or a labware
-  DEFINITION (labware_definition_ref) for a physical consumable such as a plate. It
-  preserves vendor / manufacturer / catalog / grade details without requiring inventory
-  receiving workflows. Brad 2026-11-16: a generic design is sufficient to begin
-  authoring but is NOT evidence of a particular purchased product — this record is where
-  that purchased identity lives.
+  A vendor and catalog number identify a commercial product. Different packages,
+  grades and suppliers can reference one material concept via material_ref.
+  A proprietary product can be identified by its catalog entry even without an
+  ontology identity. Link exactly one material or labware definition.
+  A catalog listing does not establish purchase or use.
 
 type: object
 unevaluatedProperties: false
@@ -53,7 +51,7 @@ properties:
 
   material_ref:
     $ref: "./datatypes/ref.schema.yaml"
-    description: "Canonical linked material concept. Required when this product realises a substance."
+    description: "The shared material concept behind this catalog item. Verify the formulation before linking. Required for a substance."
 
   labware_definition_ref:
     $ref: "./datatypes/ref.schema.yaml"
@@ -84,6 +82,7 @@ properties:
     items: {$ref: './datatypes/record-field-evidence.schema.yaml'}
 
   product_url:
+    description: Source page for the product. Verify the seller and catalog number independently.
     type: string
     format: uri
 

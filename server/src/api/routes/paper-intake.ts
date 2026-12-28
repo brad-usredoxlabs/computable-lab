@@ -1,3 +1,5 @@
+import { contentHash } from '../../revisions/RecordRevisionService.js';
+import { proposePublication } from '../../cll/literature.js';
 import { z } from 'zod';
 import {PaperProofReader} from '../../knowledge/paper/PaperProofReader.js';
 import { roles } from '../../knowledge/paper/PaperClaimExtraction.js';
@@ -60,6 +62,39 @@ export function registerPaperIntakeRoutes(
                   ? 'Paper acquisition unavailable. Retry or upload a PDF.'
                   : e.message,
           });
+      });
+      const preview = async (req: FastifyRequest, source: string) => {
+        const paper = { ...await proposePublication(source), actor: actor(req) };
+        return { ...paper, revision: contentHash(paper) };
+      };
+      routes.post('/propose', async (req) => {
+        const args = z.strictObject({ source: z.string().trim().min(1).max(2048) }).safeParse(req.body);
+        if (!args.success) throw new PaperInputError('Expected a single publication proposal.');
+        return preview(req, args.data.source);
+      });
+      routes.post('/approve', async (req, reply) => {
+        const args = z.strictObject({
+          source: z.string().trim().min(1).max(2048),
+          revision: z.string().min(1).max(128),
+        }).safeParse(req.body);
+        if (!args.success) throw new PaperInputError('Expected a reviewed publication.');
+        const paper = await preview(req, args.data.source);
+        if (paper.revision !== args.data.revision)
+          return reply.code(409).send({ message: 'Publication or user changed. Propose the paper again.' });
+        const {title, authors, journal, year, pmid, pmcid, url, abstract} = paper;
+        const selected = await service.select(actor(req), paper.selection, {
+          source: 'europepmc', retrievedAt: new Date().toISOString(),
+          title, authors, journal, year, pmid, pmcid, url, abstract,
+        });
+        const review = selected.versions.length || selected.status === 'acquiring'
+          ? selected : await service.acquire(actor(req), selected.id);
+        const version = review.versions.at(-1);
+        return {
+          reviewId: review.id, title: review.title ?? paper.title, selection: paper.selection,
+          status: review.status, message: review.message, version,
+          path: '/literature/paper-intake?paper=' + encodeURIComponent(review.id) +
+            (version ? '&paperVersion=' + encodeURIComponent(version.revisionRef.id) : ''),
+        };
       });
       routes.post<{ Body: SourceChoice }>('/', (req) => {
         validate(req.body, 'source');
