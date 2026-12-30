@@ -89,3 +89,20 @@
   font-size: 12px;
 }
 
+
+.run-attachment {
+  width: min(35rem, 90vw);
+  max-height: 80vh;
+  overflow: auto;
+  padding: 1.5rem;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid #87939f;
+  border-radius: 12px;
+  box-shadow: 0 16px 64px #08152b38;
+}
+.run-attachment::backdrop { background: #0b19315c; }
+.run-attachment h2 { font-size: 1.15rem; margin: 0 0 1rem; }
+.run-attachment summary { cursor: pointer; padding: .5rem 0; }
+.run-attachment button { margin: .75rem .5rem 0 0; padding: .4rem .75rem; cursor: pointer; }
+.run-attachment [role=alert] { color: #bc433a; }

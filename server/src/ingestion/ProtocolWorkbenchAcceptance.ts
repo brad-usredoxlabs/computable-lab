@@ -1,3 +1,4 @@
+import { ProtocolSourceWorkbench } from './ProtocolSourceWorkbench.js';
 import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { DraftError, FormDraftService, type CompiledDraft } from '../drafts/FormDraftService.js';
@@ -47,6 +48,53 @@ export class ProtocolWorkbenchAcceptance {
       return { status: 'none', runToken: token(run), attached: false };
     const ref = protocolRefsOf(object(run.payload)).find(ref => ref.id === (compiled.result.localProtocolId ?? compiled.result.procedureId));
     return { status: draft.status, compiled, runToken: token(run), attached: draft.status === 'accepted' && object(ref?.revisionRef).id === object(compiled.result.localProtocolRevisionRef ?? compiled.result.procedureRevisionRef).id };
+  }
+  // Reuse the approved family inputs only. A legacy flat acceptance must
+  // never authorize the current projection or carry edits into another run.
+  async prepareFamily(familyId: string) {
+    const { ctx, actor, runId } = this;
+    return recordDecision(ctx.store, { actorId: actor, input: { runId, familyId }, message: 'Prepare family review' }, async () => {
+      await this.run('write');
+      const family = await ctx.store.get(familyId);
+      if (!family || object(family.payload).kind !== 'protocol' || !(await ctx.authorizationService.canAccess(actor, 'read', family)))
+        throw new DraftError('Saved family is unavailable.', 404);
+      const workbench = new ProtocolSourceWorkbench(ctx.store, (who, record) => ctx.authorizationService.canAccess(who, 'read', record));
+      const current = await workbench.get(actor, runId);
+      const matches = new Map<string, Awaited<ReturnType<typeof reviewedWorkbench>>>();
+      for (const record of await ctx.store.list({ kind: 'form-draft' })) {
+        const draft = object(record.payload), input = object(draft.input), intent = object(input.intent);
+        if (draft.actor !== actor || draft.status !== 'accepted' || input.adapter !== workbenchSavePolicy().adapter ||
+            object(object(draft.compiled).result).familyId !== familyId || typeof intent.runId !== 'string' ||
+            !(await ctx.authorizationService.canAccess(actor, 'read', record))) continue;
+        const origin = new ProtocolWorkbenchAcceptance(ctx, actor, intent.runId);
+        const view = await origin.run().then(() => reviewedWorkbench(ctx, actor, origin.runId)).catch(() => null);
+        if (!view?.preview || view.stale || view.token !== intent.workbenchToken || view.authoring?.phase !== 'review') continue;
+        matches.set(JSON.stringify([view.authoring.familyDraftId, view.choices]), view);
+      }
+      if (matches.size !== 1) throw new DraftError('Choose a single current, reviewed source branch in the workbench.', 409);
+      const [view] = [...matches.values()];
+      const state = view!.authoring!;
+      if (current) {
+        const active = await reviewedWorkbench(ctx, actor, runId);
+        if (!active.stale && active.authoring?.phase === 'review' && active.authoring.familyDraftId === state.familyDraftId &&
+            active.authoring.candidateId === state.candidateId && active.source.id === state.sourceId &&
+            JSON.stringify(active.choices) === JSON.stringify(state.choices)) return current;
+        throw new DraftError('This run has another workbench draft. Review it first.', 409);
+      }
+      if (await this.hasIncompleteSave()) throw new DraftError('Finish the incomplete save first.', 409);
+      const selected = await workbench.acquire(actor, runId, { method: 'existing', existingId: state.sourceId },
+        async () => { throw new Error('Expected a saved source'); }, { onlyIfEmpty: true });
+      if (selected.authoring) throw new DraftError('Workbench changed. Reload before continuing.', 409);
+      const envelope = (await ctx.store.get(selected.recordId))!;
+      const payload = { ...selected, authoring: {
+        sourceId: state.sourceId, sourceToken: state.sourceToken, extractionVersion: state.extractionVersion,
+        candidateId: state.candidateId, candidateToken: state.candidateToken, familyDraftId: state.familyDraftId,
+        familyDraftToken: state.familyDraftToken, choices: state.choices, phase: 'review' as const,
+      } };
+      const saved = await ctx.store.update({ envelope: { ...envelope, payload }, actor, expectedSha: token(envelope)! });
+      if (!saved.success) throw new DraftError('Unable to prepare the family review.', 409);
+      return payload;
+    });
   }
   async compile(workbenchToken: string, reviewedSourceContext: boolean, localMethod?: Record<string,unknown>) {
     await this.run();

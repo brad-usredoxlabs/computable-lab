@@ -319,6 +319,18 @@ export function client({
       if (!base || workspace !== base.href) throw Error('Proposal belongs to another workspace.');
       return request('cll/review/prepare', { source, revision, requestKey, attested });
     },
+    async destinations() {
+      const { surfaces } = await request('surfaces');
+      return surfaces.flatMap(({ id, params, chatNavigation, navigationReview }) => {
+        if (!chatNavigation || navigationReview) return [];
+        const kind = params?.runId === 'run' ? 'run' : params?.studyId === 'project' ? 'study' : undefined;
+        if (params && !kind) return [];
+        return [{ id, kind, views: Object.keys(chatNavigation.views ?? {}) }];
+      });
+    },
+    reviewStatus(requestKey) {
+      return request('cll/review/status', { requestKey });
+    },
     decide(review, decision, reuse) {
       return request('cll/review/decide', { ...review, decision, reuse });
     },

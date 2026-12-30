@@ -132,8 +132,7 @@ surfaces:
     selectableKinds: []
     aiRole: "project home"
   - id: protocol-workbench
-    chatNavigation: {"names": ["protocol workbench"], "workPrefixes": ["review this run’s protocol", "summarize the protocol for this run", "summarize this run’s protocol"]}
-    aliases: [vendor protocol workbench, vendor protocol intake, vendor protocol ingestion, ingestion]
+    # Restoration only. No chatNavigation or scoped intake redirect.
     taskAdapter: protocol-workbench
     label: "Protocol workbench"
     path: "/runs/:runId/protocol"
@@ -144,7 +143,6 @@ surfaces:
       scopeField: runId
     objectTypes: [run]
     selectableKinds: [document]
-    aiRole: "Acquire a protocol source for this run. Propose workspace_action open-surface; the current run is bound by the compiler and navigation requires Accept. A kit name is a source search phrase, never the target run. Extraction, protocol acceptance and attachment are separate actions."
   - id: material-acquisition
     chatNavigation: {"names": ["material creation", "new material", "materials", "material search", "material registration"], "commands": ["create a material", "create a new material", "add a material"], "workPrefixes": ["search the material library for", "search materials for", "find a material named", "create a material named", "create a new material named", "add a material named"]}
     label: "Add materials"
@@ -154,12 +152,9 @@ surfaces:
     selectableKinds: [material, vendor-product]
     aiRole: "Find materials using the shared material search; explicit acceptance saves a concept or product and returns to the interrupted instruction."
   - id: ingestion
-    chatNavigation: {"names": ["add source", "source intake"], "contextQuery": {"studyId": "studyId"}}
+    chatNavigation: {"names": ["add source", "source intake", "ingestion"], "contextQuery": {"studyId": "studyId"}}
     label: "Ingestion"
     path: "/ingestion"
-    scopedSurface:
-      scopeField: runId
-      surface: protocol-workbench
     objectTypes: [document]
     selectableKinds: [material, labware]
     aiRole: "source documents and extraction jobs"

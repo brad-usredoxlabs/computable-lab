@@ -1,0 +1,37 @@
+name: Pi-Lab browser review
+on:
+  pull_request:
+    paths:
+      - 'pi-lab/**'
+      - 'app/src/agent/**'
+      - 'app/src/event-editor/projects/ProjectWorkspacePage.tsx'
+      - 'app/src/lab/LabEntityWorkspace.tsx'
+      - 'server/src/agent-runtime/**'
+      - 'server/src/api/routes/cll.ts'
+      - 'server/src/cll/**'
+      - 'server/src/server.ts'
+      - 'server/test/piLabBrowser.test.ts'
+      - '.github/workflows/pi-lab-web.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --workspaces=false --ignore-scripts --no-audit
+        working-directory: pi-lab/web
+      - run: npm run pretest:scientific-contracts
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: PI_LAB_PI_BIN="$PWD/pi-lab/web/node_modules/.bin/pi" node --test pi-lab/test/*.test.js pi-lab/web/*.test.mjs
+      - run: PI_BROWSER_TEST=1 npm --workspace server run test:run -- test/piLabBrowser.test.ts src/cll/insertReview.test.ts src/cll/registeredWrites.test.ts src/protocol/ProtocolInspection.test.ts --maxWorkers=2 --minWorkers=1
+      - run: npm --workspace app exec -- vitest run src/agent/AnalysisPage.test.tsx src/agent/HarnessChatPane. src/agent/piNavigation.test.ts src/agent/chatNavigation. src/run/ProtocolInspectionSession.test.tsx --maxWorkers=2 --minWorkers=1

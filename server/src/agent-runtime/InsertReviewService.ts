@@ -637,6 +637,50 @@ export class InsertReviewService {
       canApprove: prior.status === 'accepted' || !duplicates.length,
     };
   }
+  // Reconcile without ever submitting an approval, even when a response was lost.
+  async status(raw: unknown) {
+    const { requestKey } = prepare.pick({ requestKey: true }).parse(raw);
+    if (this.actor !== (await this.currentActor()) || !isActiveUser(await this.ctx.store.get(this.actor)))
+      refuse();
+    const id = 'DRAFT-' + contentHash([this.actor, 'native-interaction', 'cll/' + requestKey]).slice(0, 32);
+    const saved = await new FormDraftService(this.ctx, this.actor).get(id);
+    const evidence = saved.input.userRequest ?? '';
+    const meta = JSON.parse(evidence);
+    if (
+      meta.actor !== this.actor ||
+      meta.installation !== contentHash(this.ctx.workspaceRoot) ||
+      prepare.parse(meta.request).requestKey !== requestKey ||
+      saved.input.intent.requestId !== 'cll-insert/' + contentHash(evidence)
+    )
+      refuse();
+    if (saved.status === 'review') return { status: 'pending' };
+    const reuse = saved.input.reuse;
+    if (saved.status === 'rejected' && !reuse) return { status: 'discarded' };
+    const write = saved.compiled.writes[0];
+    if (!write || saved.compiled.writes.length !== 1) refuse();
+    if (!reuse) {
+      const txn = object(saved.accepted?.transaction);
+      if (
+        saved.status !== 'accepted' ||
+        txn.status !== 'committed' ||
+        !txn.receipt ||
+        saved.accepted?.recordId !== write.recordId
+      )
+        refuse();
+    } else if (saved.status !== 'rejected') refuse();
+    const record = await this.ctx.store.get(reuse?.recordId ?? write.recordId);
+    const status = reuse ? 'reused' : 'committed';
+    if (
+      !record ||
+      !token(record) ||
+      record.schemaId !== write.schemaId ||
+      !(await this.ctx.authorizationService.canAccess(this.actor, 'read', record)) ||
+      (await this.currentActor()) !== this.actor ||
+      (reuse ? token(record) !== reuse.revision : contentHash(record.payload) !== contentHash(write.payload))
+    )
+      return { status, restricted: true };
+    return { status, recordId: record.recordId, revision: token(record), kind: object(record.payload).kind };
+  }
   async decide(raw: unknown) {
     const { requestKey, decision: choice, reuse, ...review } = decision.parse(raw);
     const drafts = new FormDraftService(this.ctx, this.actor);

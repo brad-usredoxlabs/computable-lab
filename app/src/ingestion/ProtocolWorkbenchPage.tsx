@@ -2,7 +2,7 @@ import { findSaved, linkInSearch, SavedMatches, SearchDetails, type SearchInfo, 
 import { journey, sourceJourney } from './protocolJourney'
 import {HistoryAndSources} from '../shared/provenance/HistoryAndSources';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
 import { WorkspaceTabStrip } from '../shared/shell/WorkspaceTabStrip'
 import { SurfaceChatBridge } from '../shared/shell/SurfaceChatBridge'
@@ -36,6 +36,9 @@ function readFile(file: File): Promise<string> {
 
 export function ProtocolWorkbenchPage() {
   const task=useAgentTask(),[params]=useSearchParams(),id=params.get('agentConversation')
+  const { runId } = useParams()
+  const family = params.get('attachFamily')
+  if (runId && family && !id) return <Navigate replace to={`/runs/${encodeURIComponent(runId)}?mode=plan&attachProtocol=${encodeURIComponent(family)}`} />
   const current=task?.view?.state.tasks.find(t=>t.taskId===task.view?.state.activeTaskId),action=current?.actions.find(a=>a.actionId===current.currentActionId)
   // Chat bookmarks also carry agentConversation. Only a native action owns
   // the workbench fields and needs a restored interaction.

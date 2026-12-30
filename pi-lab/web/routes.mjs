@@ -1,3 +1,5 @@
+import { analysisStore } from './analysis/store.mjs'
+import { history } from './history.mjs'
 import { fork } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -5,10 +7,21 @@ import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 
 const validId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
-const tools = new Set(['lab_query', 'lab_plate', 'lab_propose', 'lab_preview'])
+const tools = new Set([
+  'lab_qpcr',
+  'lab_flow',
+  'lab_mass_spec',
+  'lab_python',
+  'lab_display',
+  'lab_navigate',
+  'lab_query',
+  'lab_plate',
+  'lab_propose',
+  'lab_preview',
+])
 const commands = new Set(['/lab-review', '/lab'])
 
-function launch(token) {
+export function launch(token) {
   const config = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'pi-lab')
   const child = fork(new URL('./worker.mjs', import.meta.url), [], {
     execArgv: [],
@@ -26,29 +39,41 @@ function launch(token) {
   return child
 }
 
-// Ephemeral preview. Each authenticated session/tab owns one isolated SDK process.
-export function registerPi(app, authenticate, start = launch) {
+// Browser preview. Each authenticated session/tab owns one isolated SDK process.
+export function registerPi(app, authenticate, start = launch, resolve = async () => null, root, readInput) {
+  const analyses = root && readInput ? analysisStore(root, readInput) : null
+  const archive = history(root)
   const chats = new Map()
   function drop(key) {
     const chat = chats.get(key)
     if (!chat) return
     chats.delete(key)
+    chat.job?.abort()
     chat.child.kill()
   }
   const cleanup = setInterval(() => {
+    try {
+      archive?.clean()
+      analyses?.cleanup()
+    } catch {
+      app.log?.warn('Pi history cleanup unavailable')
+    }
     for (const [key, c] of chats) if (Date.now() - c.seen > 45 * 60_000) drop(key)
   }, 60_000).unref()
   app.addHook('onClose', async () => {
     clearInterval(cleanup)
+    analyses?.close()
     for (const k of chats.keys()) drop(k)
   })
-  function create(key, token) {
+  function create(key, token, actor, prior) {
     const child = start(token)
     const c = {
       child,
       seen: Date.now(),
-      version: 0,
-      messages: [],
+      version: prior?.version ?? 0,
+      messages: prior?.messages ?? [],
+      refs: prior?.refs ?? [],
+      queue: prior?.queue ?? [],
       busy: false,
       dialog: null,
       failed: false,
@@ -59,18 +84,72 @@ export function registerPi(app, authenticate, start = launch) {
       c.messages.push({ role, text })
       if (c.messages.length > 120) c.messages.shift()
     }
+    function snapshot() {
+      try {
+        archive?.save(key, c)
+      } catch {
+        add('error', 'History unavailable. Keep this tab open until all reviews are complete.')
+      }
+    }
     function fail() {
       if (chats.get(key) !== c || c.failed) return
       c.failed = true
+      c.job?.abort()
       c.busy = false
       c.dialog = null
       c.version++
       add('error', 'Pi stopped. Start a new chat. Verify any unfinished save before retrying.')
     }
     child.on('error', fail).on('exit', fail)
+    async function analyze(e) {
+      const respond = (data) => {
+        if (chats.get(key) === c && !c.failed) child.send({ type: 'analysis-result', id: e.id, ...data })
+      }
+      if (!analyses || c.job || !c.busy || c.review) return respond({ error: 'Analysis unavailable.' })
+      const job = (c.job = new AbortController())
+      try {
+        const q = e.input
+        const prior = q.parent || c.selectedAnalysis
+        const runId = c.selection?.kind === 'run' ? c.selection.recordId : c.selection?.runId
+        const result = await analyses.request(
+          actor,
+          key,
+          e.display
+            ? { op: 'get', analysisId: q.analysisId || c.activeAnalysis }
+            : e.assay
+              ? { op: 'assay', name: e.assay, options: q, selected: c.selectedAnalysis, runId }
+              : { op: 'run', code: q.code, title: q.title, recordIds: q.recordIds, parent: prior, runId },
+          job.signal,
+        )
+        if (job.signal.aborted || chats.get(key) !== c) throw Error('Analysis cancelled.')
+        const { id, title } = result
+        const inputIds = result.refs
+        for (const input of inputIds) {
+          if (!c.refs.some((r) => r.kind === 'analysis-input' && r.recordId === input))
+            c.refs.push({ kind: 'analysis-input', recordId: input })
+        }
+        const count = e.display ? result.figures.length : result.figures
+        const figure = q.figure ?? 1
+        if (!Number.isInteger(figure) || figure < 1 || figure > Math.max(1, count))
+          throw Error('Invalid figure number.')
+        c.navigation = { destination: 'analysis', recordId: id, view: String(figure) }
+        c.activeAnalysis = c.selectedAnalysis = id
+        add('analysis', title)
+        c.messages.at(-1).analysisId = id
+        respond({ result: e.display ? { id, title, display: 'requested', figure } : result })
+      } catch (err) {
+        respond({ error: String(err.message).slice(-3000) })
+      } finally {
+        c.job = null
+      }
+    }
     child.on('message', (e) => {
+      if (chats.get(key) !== c || c.failed) return
       c.version++
       switch (e.type) {
+        case 'analysis':
+          void analyze(e)
+          break
         case 'result': {
           const row = c.messages.findLast((m) => m.role === 'tool' && m.id === e.id)
           if (row) {
@@ -91,22 +170,82 @@ export function registerPi(app, authenticate, start = launch) {
             Object.assign(c.messages.at(-1), { id: e.id, input: e.input })
           }
           break
+        case 'review':
+          if (c.busy) c.review = true
+          break
+        case 'navigate': {
+          if (!c.busy || c.navigation || !/^[a-z][a-z0-9-]{0,79}$/.test(e.destination)) break
+          const { destination, recordId, view, requestKey, runId } = e
+          if (
+            ['attach-family', 'attach-protocol'].includes(destination) &&
+            (!runId || !/^[A-Za-z0-9_-]{1,160}$/.test(runId))
+          )
+            break
+          if (recordId !== undefined && !/^[a-zA-Z0-9_-]{1,160}$/.test(recordId)) break
+          if (view !== undefined && !/^[a-z][a-z0-9-]{0,50}$/.test(view)) break
+          if (requestKey) {
+            const receipt = c.messages.at(-1)?.receipt
+            if (
+              !c.review ||
+              !receipt ||
+              receipt.kind !== 'run' ||
+              receipt.recordId !== recordId ||
+              receipt.requestKey !== requestKey ||
+              destination !== 'run-design'
+            )
+              break
+          } else if (c.review) break
+          c.navigation = { destination, recordId, view, requestKey, runId }
+          break
+        }
         case 'dialog':
           c.dialog = e.dialog
+          c.queue = e.queue ?? c.queue
+          snapshot()
           break
+        case 'receipt': {
+          if (
+            !c.review ||
+            !c.busy ||
+            !validId.test(e.requestKey) ||
+            !['committed', 'reused', 'discarded'].includes(e.status)
+          )
+            break
+          const { requestKey, status, kind, recordId, revision } = e
+          const readable =
+            typeof kind === 'string' &&
+            typeof recordId === 'string' &&
+            /^[a-zA-Z0-9_-]+$/.test(recordId) &&
+            typeof revision === 'string' &&
+            !!revision
+          add('receipt', status)
+          c.messages.at(-1).receipt = {
+            requestKey,
+            status,
+            ...(readable ? { kind, recordId, revision } : {}),
+          }
+          break
+        }
         case 'note':
           add(e.error ? 'error' : 'note', e.text)
           break
         case 'done':
+          c.queue = e.queue ?? c.queue
+          snapshot()
           c.busy = false
           c.dialog = null
           c.review = false
           break
       }
     })
+    if (prior) {
+      c.busy = c.review = true
+      c.version++
+      child.send({ type: 'restore', messages: c.messages.slice(-16), queue: c.queue })
+    }
     return c
   }
-  app.post('/pi/chat', { bodyLimit: 32768 }, async (req, reply) => {
+  app.post('/pi/chat', { bodyLimit: 5 * 1024 * 1024 }, async (req, reply) => {
     reply.header('cache-control', 'no-store')
     const err = (code, message) => reply.code(code).send({ message })
     if (req.headers['x-pi-web'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site')
@@ -119,9 +258,61 @@ export function registerPi(app, authenticate, start = launch) {
     const key = createHash('sha256')
       .update(JSON.stringify([actor, token, id]))
       .digest('hex')
+    if (action === 'analysis') {
+      if (!analyses) return err(503, 'Analysis unavailable.')
+      try {
+        const q = req.body.analysis
+        if (q?.runId) return err(400, 'Use a selected run.')
+        return await analyses.request(actor, key, q)
+      } catch (error) {
+        return err(400, String(error.message).slice(-3000))
+      }
+    }
+    const canRead = (ref) =>
+      ref.kind === 'analysis-input' && readInput
+        ? readInput(actor, ref.recordId, false).catch(() => false)
+        : resolve(actor, ref).catch(() => null)
+    const selection = req.body.selection
+    const context =
+      selection && (action === 'ask' || action === 'context')
+        ? await resolve(actor, selection).catch(() => null)
+        : null
+    if (action === 'context') return { context }
+    if (action === 'ask' && selection && !context)
+      return err(409, 'Selection changed or unavailable. Refresh before continuing.')
     let c = chats.get(key)
+    // Only skip authorization for a poll that returns no conversation data.
+    if (action === 'state' && c && !c.failed && c.version === version && req.body.deltaOnly === true) {
+      c.seen = Date.now()
+      return { unchanged: true }
+    }
+    if (c && action !== 'reset' && action !== 'decide') {
+      for (const ref of c.refs) {
+        if (!(await canRead(ref)))
+          return err(403, 'Conversation access changed. Start a new chat to continue.')
+      }
+      if (c !== chats.get(key)) return err(409, 'Chat changed. Refresh before continuing.')
+    }
+    if (action === 'state' && (!c || c.failed) && archive) {
+      const saved = archive.read(key)
+      if (saved) {
+        for (const ref of saved.refs) {
+          if (!(await canRead(ref))) {
+            return err(403, 'Conversation access changed. Start a new chat to continue.')
+          }
+        }
+        if (c === chats.get(key)) {
+          if (!c && chats.size >= 6)
+            return err(503, 'Preview at capacity. Close an unused chat with New chat.')
+          drop(key)
+          c = create(key, token, actor, saved)
+        } else c = chats.get(key)
+      }
+    }
     if (action === 'reset') {
       if (c?.busy) return err(409, 'Finish or cancel this turn first.')
+      archive?.remove(key)
+      analyses?.clear(key)
       drop(key)
       c = undefined
     } else if (action === 'ask') {
@@ -135,16 +326,45 @@ export function registerPi(app, authenticate, start = launch) {
       if (!c) {
         if (chats.size >= 6) return err(503, 'Preview at capacity. Close an unused chat with New chat.')
         try {
-          c = create(key, token)
+          c = create(key, token, actor)
         } catch {
           return err(503, 'Check the server Pi-Lab profile and model key.')
         }
       }
-      c.messages.push({ role: 'user', text: prompt })
+      if (context) {
+        const { label, status, ...ref } = context
+        if (ref.kind !== 'protocol-step') delete ref.revision
+        if (!c.refs.some((x) => JSON.stringify(x) === JSON.stringify(ref))) c.refs.push(ref)
+      }
+      c.navigation = null
+      c.selectedAnalysis = undefined
+      const active = req.body.analysisId
+      let analysis
+      if (active && analyses && !prompt.startsWith('/')) {
+        const selected = await analyses
+          .request(actor, key, { op: 'get', analysisId: active })
+          .catch(() => null)
+        if (!selected || c.busy || chats.get(key) !== c || c.version !== version)
+          return err(409, 'Refresh the selected analysis.')
+        c.activeAnalysis = c.selectedAnalysis = selected.id
+        analysis = {
+          id: selected.id,
+          title: selected.title,
+          code: selected.code,
+          measurements: selected.inputs.filter((d) => d.origin !== 'upload').map((d) => d.id),
+          columns: selected.inputs.map((d) => Object.keys(d.rows[0] ?? {})),
+          imported: selected.inputs.some((d) => d.origin === 'upload'),
+        }
+        for (const input of selected.refs)
+          if (!c.refs.some((r) => r.kind === 'analysis-input' && r.recordId === input))
+            c.refs.push({ kind: 'analysis-input', recordId: input })
+      }
+      c.selection = context ? { ...selection, revision: context.revision } : null
+      c.messages.push({ role: 'user', text: prompt, context })
       c.busy = true
       c.review = prompt === '/lab-review'
       c.version++
-      c.child.send({ type: 'ask', text: prompt })
+      c.child.send({ type: 'ask', text: prompt, context, ...(analysis ? { analysis } : {}) })
     } else if (action === 'decide') {
       if (
         !c?.dialog ||
@@ -154,17 +374,31 @@ export function registerPi(app, authenticate, start = launch) {
         index >= c.dialog.options.length
       )
         return err(409, 'Review is no longer current.')
+      if (c.refs.length) {
+        const checks = c.selection ? [...c.refs, c.selection] : c.refs
+        let current = true
+        for (const ref of checks) {
+          if (!(await canRead(ref))) {
+            current = false
+            break
+          }
+        }
+        if (chats.get(key) !== c || dialog !== c.dialog?.id) return err(409, 'Review is no longer current.')
+        if (!current) {
+          c.dialog = null
+          c.version++
+          c.child.send({ type: 'decide', id: dialog, index: -1 })
+          return err(409, 'Selection changed. Refresh and review again.')
+        }
+      }
       c.dialog = null
       c.version++
       c.child.send({ type: 'decide', id: dialog, index })
     } else if (action === 'stop') {
       if (!c?.busy || c.review) return err(409, 'No cancellable turn.')
+      c.job?.abort()
       c.child.send({ type: 'stop' })
     } else if (action !== 'state') return err(400, 'Unknown chat action.')
-    if (action === 'state' && c && c.version === version && req.body.deltaOnly === true) {
-      c.seen = Date.now()
-      return { unchanged: true }
-    }
     if (!c) return { version: 0, busy: false, messages: [], dialog: null }
     c.seen = Date.now()
     return {
@@ -174,6 +408,7 @@ export function registerPi(app, authenticate, start = launch) {
       dialog: c.dialog,
       failed: c.failed,
       messages: c.messages,
+      navigation: !c.busy && !c.failed ? c.navigation : null,
     }
   })
 }

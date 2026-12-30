@@ -2,6 +2,8 @@
 
 **28 December 2026 · Browser pilot accepted for further development**
 
+> **Implementation update** — The material save, structured receipt, record viewer and context integration have landed in the preview worktree. The live Tailscale check created one disposable clofibrate material and verified its identity, provenance and revision. Search before testing again. Chat snapshots now support same-session recovery. See the [current guide](README.md) for retention, test commands and Classic coverage. The sections below describe the original pilot and acceptance criteria.
+
 Brad tested the sidebar over Tailscale and liked the result. Keep the existing scientific workspace and use Pi as the conversation engine inside it. The next milestone is a complete, verifiable transaction in the browser. A scientist should be able to propose a material, inspect it, approve it, and open the exact record CL saved.
 
 ## Resume here

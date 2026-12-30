@@ -1,6 +1,7 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { recordHarness } from '../contracts/recordHarness.js';
+import { resolvePiSelection } from '../agent-runtime/PiSelection.js';
 import { InsertReviewService } from '../agent-runtime/InsertReviewService.js';
 import { author, installedContext } from './author.js';
 const actor = 'USR-CONTRACT';
@@ -34,6 +35,7 @@ it('reviews project, experiment and run links and guards updates by revision and
   const p = await save(
     await review('INSERT INTO project(title) VALUES ("Test project") RETURNING recordId;'),
   );
+  expect(await resolvePiSelection(h.ctx, actor, {kind:'study',recordId:p})).toMatchObject({ label:'Test project' });
   const source =
     'INSERT INTO experiment(title,studyId,scientificQuestion) VALUES ("Trial","' +
     p +

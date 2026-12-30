@@ -19,9 +19,10 @@ const resolver = createSurfaceDiscovery(registry);
 it('resolves aliases, paths, role keywords, scope requirements and tied intake workflows against the same index', () => {
   expect(resolver.navigation('Take me to paper ingestion!')?.decision.ids).toEqual(['paper-intake']);
   const protocol = resolver.navigation('Open the vendor protocol workbench for this run.');
-  expect(protocol?.candidates[0]).toMatchObject({ id: 'protocol-workbench', params: { runId: 'run' } });
+  expect(protocol?.candidates).toEqual([]);
+  expect(resolver.resolve({ ids: ['protocol-workbench'] }).missingIds).toEqual(['protocol-workbench']);
   const ambiguous = resolver.navigation('Take me to ingestion.')!;
-  expect(ambiguous.decision).toMatchObject({ ids: ['paper-intake', 'protocol-workbench'], unresolved: true });
+  expect(ambiguous.decision).toMatchObject({ ids: ['ingestion', 'paper-intake'], unresolved: true });
   expect(resolver.navigation('The paper one.', ambiguous.decision)?.decision.ids).toEqual(['paper-intake']);
   expect(
     resolver.navigation('The paper one.', { ...ambiguous.decision, revision: 'superseded' }),

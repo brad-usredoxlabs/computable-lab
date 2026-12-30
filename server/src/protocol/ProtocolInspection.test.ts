@@ -1,6 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {recordHarness,create} from '../contracts/recordHarness.js';
 import {RecordRevisionService,revisionRef,object} from '../revisions/RecordRevisionService.js';
+import {resolvePiSelection} from '../agent-runtime/PiSelection.js';
 import {readRunProtocolInspection} from './ProtocolInspection.js';
 import Fastify from 'fastify';
 import {registerProtocolSourceWorkbenchRoutes} from '../api/routes/protocol-source-workbench.js';
@@ -14,6 +15,9 @@ async function setup(){const f=await recordHarness();fixtures.push(f);const grap
 it('reads immutable reviewed graphs without writes and isolates identical step/event names by attachment',async()=>{
  const f=await setup(),writes=[vi.spyOn(f.ctx.store,'create'),vi.spyOn(f.ctx.store,'update'),vi.spyOn(f.ctx.store,'delete')];
  const first=await readRunProtocolInspection(f.ctx,actor,runId,'PRT-FIRST'),second=await readRunProtocolInspection(f.ctx,actor,runId,'PRT-SECOND');
+ const hint={kind:'protocol-step',runId,protocolId:'PRT-FIRST',revision:first.revision,stepId:first.steps[0]!.stepId,scopeKey:first.scopeKey,boundary:'before'};
+ expect(await resolvePiSelection(f.ctx,actor,hint)).toMatchObject({...hint,status:'reviewed'});
+ expect(await resolvePiSelection(f.ctx,actor,{...hint,scopeKey:second.scopeKey})).toBeNull();
  expect(first.steps[0]?.status).toBe('reviewed');expect(first.steps[0]?.graph?.revisionRef).toEqual(f.pin);expect(first.steps[0]?.graph?.events[0]?.details).toEqual(add.details);expect(first.scopeKey).not.toBe(second.scopeKey);expect(first.steps[0]?.graph?.events[0]?.eventId).not.toBe(second.steps[0]?.graph?.events[0]?.eventId);writes.forEach(write=>expect(write).not.toHaveBeenCalled());
 },30000);
 it('never borrows a newer graph head or another actor source',async()=>{

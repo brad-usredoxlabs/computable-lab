@@ -212,3 +212,34 @@
   cursor: pointer;
   margin-top: 12px;
 }
+.pi-receipt {
+  border: 1px solid var(--pi-edge);
+  background: var(--pi-tint);
+  border-radius: 10px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 6px;
+}
+.pi-selection {
+  display: block;
+  padding: 4px 10px;
+  overflow-wrap: anywhere;
+  background: var(--pi-tint);
+}
+.pi-lookup {
+  padding: 0 14px 6px;
+  font-size: 12px;
+}
+.pi-lookup form {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pi-lookup input {
+  flex: 1;
+  min-width: 0;
+}
+.pi-lookup summary {
+  cursor: pointer;
+}

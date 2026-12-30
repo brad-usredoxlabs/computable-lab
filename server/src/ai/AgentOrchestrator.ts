@@ -1368,9 +1368,10 @@ export function createAgentOrchestrator(
    * object. Reference identity is what guarantees it. The compact projection uses the
    * static declaration when no registry is available.
    */
+  const chatSurfaces = deps.surfaces?.list().filter(surface => surface.chatNavigation);
   const intentToolDef = interactiveIntentTool(buildAgentIntentToolDef(
-    deps.surfaces ? deps.surfaces.list().map((surface) => surface.id) : undefined,
-    deps.surfaces?.list(),
+    chatSurfaces?.map(surface => surface.id),
+    chatSurfaces,
   ));
 
   /**
@@ -1565,7 +1566,8 @@ export function createAgentOrchestrator(
 
   function missingNavigationScope(surfaceId: unknown, context: EditorContext): AgentResult | undefined {
     const destination = typeof surfaceId === 'string' ? deps.surfaces?.get(surfaceId) : undefined;
-    const field = destination?.navigationReview?.scopeField ?? destination?.chatNavigation?.scopeField;
+    if (!destination?.chatNavigation) return undefined;
+    const field = destination.navigationReview?.scopeField ?? destination.chatNavigation.scopeField;
     if (!destination || !field || context[field as keyof EditorContext]) return undefined;
     const entityType = destination.params?.[field] ?? 'saved record';
     const prompt = `Which ${entityType} would you like to use for ${destination.label}?`;

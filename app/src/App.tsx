@@ -50,6 +50,7 @@ const SettingsRoute = lazy(async () => import('./settings/SettingsRoute').then((
 const LegacyModeRedirect = lazy(async () => import('./event-editor/projects/LegacyModeRedirect').then((m) => ({ default: m.LegacyModeRedirect })))
 const LiteraturePage = lazy(async () => import('./literature/LiteraturePage').then((m) => ({ default: m.LiteraturePage })))
 const CreateStudyPage = lazy(async () => import('./welcome/CreateStudyPage').then((m) => ({ default: m.CreateStudyPage })))
+const PiAnalysisPage = lazy(() => import('./agent/AnalysisPage'))
 const RunWorkspacePage = lazy(async () => import('./run/RunWorkspacePage').then((m) => ({ default: m.RunWorkspacePage })))
 // Phase 1: collection view stubs
 const ProjectCollectionView = lazy(async () => import('./collections/ProjectCollectionView').then((m) => ({ default: m.ProjectCollectionView })))
@@ -159,6 +160,7 @@ export function App() {
               <Route path="/" element={<DeferredRoute><HomeRedirect /></DeferredRoute>} />
 
               {/* Phase 1: collection views */}
+              {import.meta.env.VITE_PI_WEB === '1' && <Route path="/pi-analysis/:analysisId?" element={<DeferredRoute><PiAnalysisPage /></DeferredRoute>} />}
               <Route path="/projects" element={<DeferredRoute><ProjectCollectionView /></DeferredRoute>} />
               <Route path="/lab/formulations/new" element={<DeferredRoute><FormulationJourneyPage /></DeferredRoute>} />
               <Route path="/runs" element={<DeferredRoute><RunCollectionView /></DeferredRoute>} />

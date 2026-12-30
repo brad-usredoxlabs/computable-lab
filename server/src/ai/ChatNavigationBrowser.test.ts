@@ -27,12 +27,12 @@ const routes = [
   {
     id: 'protocol',
     prompt: 'Open the vendor protocol workbench for this run.',
-    surface: 'protocol-workbench',
+    question: 'Which workspace would you like to open?',
   },
   {
     id: 'ambiguous',
     prompt: 'Take me to ingestion.',
-    question: 'Do you mean a research paper or a vendor protocol?',
+    question: 'Do you mean paper intake or ingestion?',
   },
   { id: 'refused', prompt: 'Open the ingestion review.', surface: 'protocol-review' },
 ] as const;
@@ -218,7 +218,7 @@ describe.skipIf(process.env.CHAT_BASELINE_BROWSER !== '1')('splash navigation re
             'journey-plan': /Sequence Library.*Multiple Sequence Alignment/i,
             'alignment-scope': /Which project/i,
             paper: /Enter a DOI or upload the PDF/i,
-            protocol: /Workbench proposed for review/i,
+            protocol: /could not find that destination/i,
             ambiguous: /\?/,
             refused: /needs a target id to route/i,
           }[item.id];
@@ -283,11 +283,9 @@ describe.skipIf(process.env.CHAT_BASELINE_BROWSER !== '1')('splash navigation re
               ),
             ).toBe(true);
           } else if (item.id === 'protocol') {
-            const action = frames.find((f) => f.type === 'agent_action')?.action;
-            expect(action).toMatchObject({ surface: 'protocol-workbench', target: { id: runId } });
+            expect(frames.some(f => f.type === 'agent_action')).toBe(false);
             expect(await firstVisible).not.toBeNull();
-            await page.getByTestId('workstate-card-accept').click();
-            await page.waitForURL((url) => url.pathname === '/runs/' + runId + '/protocol');
+            expect(new URL(page.url()).pathname).toBe('/runs/' + runId);
           } else if (item.id === 'ambiguous') {
             expect(frames.some((f) => f.type === 'agent_action')).toBe(false);
             const questions = [
@@ -297,7 +295,7 @@ describe.skipIf(process.env.CHAT_BASELINE_BROWSER !== '1')('splash navigation re
               ...(done.clarificationRequests ?? []).map((request: { prompt?: string }) => request.prompt),
             ];
             expect(questions.join(' ')).toMatch(/paper intake/i);
-            expect(questions.join(' ')).toMatch(/protocol workbench/i);
+            expect(questions.join(' ')).toMatch(/ingestion/i);
             expect(questions.join(' ')).toMatch(/\?/);
             await log
               .locator('.chat-log-msg--assistant:visible')

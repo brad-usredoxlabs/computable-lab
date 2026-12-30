@@ -1,10 +1,13 @@
+import { mkdtempSync, rmSync, readFileSync, readdirSync, utimesSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { registerPi } from './routes.mjs'
 import { client } from '../client.js'
-function setup(t) {
+function setup(t, resolve, root, id = randomUUID()) {
   let post
   const workers = []
   const app = {
@@ -28,8 +31,9 @@ function setup(t) {
       workers.push(child)
       return child
     },
+    resolve,
+    root,
   )
-  const id = randomUUID()
   async function send(body = {}, session = 'session') {
     const req = {
       headers: { 'x-pi-web': '1', 'x-cl-session': session },
@@ -99,4 +103,62 @@ test('web tools cannot read plate or PDF paths from the API host', async () => {
   } finally {
     delete process.env.PI_LAB_WEB
   }
+})
+test('only a live review can produce a receipt, and a stale selection cancels the dialog', async (t) => {
+  let valid = true
+  const selection = { kind: 'study', recordId: 'STU-ONE', revision: 'r1' }
+  const { send, workers } = setup(t, async () => (valid ? { ...selection, label: 'One' } : null))
+  await send({ ...ask, selection })
+  const emit = (e) => workers[0].emit('message', e)
+  emit({ type: 'receipt', requestKey: randomUUID(), status: 'committed' })
+  emit({ type: 'done' })
+  const state = await send()
+  assert.equal(state.messages.length, 1)
+  assert.equal(state.messages[0].context.label, 'One')
+  await send({ ...ask, version: state.version, text: '/lab-review', selection })
+  const id = randomUUID()
+  emit({ type: 'dialog', dialog: { id, options: ['Cancel', 'Confirm'] } })
+  valid = false
+  assert.equal((await send({ action: 'decide', dialog: id, index: 1 })).code, 409)
+  assert.deepEqual(workers[0].sent.at(-1), { type: 'decide', id, index: -1 })
+  assert.equal((await send()).code, 403)
+  assert.equal((await send({ deltaOnly: true, version: -1 })).code, 403)
+  assert.equal((await send({ ...ask, version: state.version })).code, 403)
+  valid = true
+  assert.equal((await send()).dialog, null)
+})
+
+test('restart rechecks access, expires history, excludes raw tools, and never resumes a dialog', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'pi-lab-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const id = randomUUID()
+  const selection = { kind: 'study', recordId: 'STU-A' }
+  const resolve = async () => ({ ...selection, label: 'A', revision: 'r' })
+  const first = setup(t, resolve, root, id)
+  await first.send({ ...ask, selection, text: '/lab-review' })
+  const emit = (e) => first.workers[0].emit('message', e)
+  emit({ type: 'tool', name: 'lab_query', id: 'one', input: 'secret input' })
+  emit({ type: 'result', id: 'one', output: 'secret output' })
+  const dialog = { id: randomUUID(), options: ['Cancel', 'Confirm'] }
+  emit({ type: 'dialog', dialog, queue: [{ requestKey: randomUUID(), prepared: true }] })
+  const dir = join(root, 'pi-web')
+  const file = join(dir, readdirSync(dir)[0])
+  const raw = readFileSync(file, 'utf8')
+  assert(!raw.includes('secret') && !raw.includes(dialog.id))
+  const denied = setup(t, async () => null, root, id)
+  assert.equal((await denied.send()).code, 403)
+  assert.equal(denied.workers.length, 0)
+  const next = setup(t, resolve, root, id)
+  assert.equal((await next.send({}, 'other')).messages.length, 0)
+  assert.equal((await next.send()).dialog, null)
+  assert.equal(next.workers[0].sent[0].type, 'restore')
+  assert.equal(next.workers[0].sent[0].queue.length, 1)
+  assert.equal((await next.send({ action: 'decide', dialog: dialog.id, index: 1 })).code, 409)
+  utimesSync(file, 0, 0)
+  assert.equal((await setup(t, resolve, root, id).send()).messages.length, 0)
+})
+test('enforces worker capacity independently of the session token', async (t) => {
+  const { send } = setup(t)
+  for (let n = 0; n < 6; n++) assert.equal((await send({ ...ask, id: randomUUID() })).busy, true)
+  assert.equal((await send(ask, 'other')).code, 503)
 })
