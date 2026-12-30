@@ -16,7 +16,7 @@ export function registerCllRoutes(
 ) {
   if (host?.sourceReads) registerCllReads(app, identity, host.sourceReads, host);
   if (host)
-    for (const action of ['prepare', 'decide', 'history'] as const) {
+    for (const action of ['prepare', 'decide', 'history', 'status'] as const) {
       app.post('/cll/review/' + action, { bodyLimit: 256 * 1024 }, async (req, reply) => {
         reply.header('Cache-Control', 'no-store');
         const actor = await identity(req);
@@ -32,7 +32,7 @@ export function registerCllRoutes(
             message:
               action === 'prepare'
                 ? 'Review unavailable. Check the proposal, access and attestation.'
-                : 'Unable to confirm this decision. Retry the same review to recover a saved result, or inspect the current proposal.',
+                : 'Unable to confirm this decision. Check review status before retrying.',
           });
         }
       });

@@ -1,0 +1,184 @@
+.pi-analysis {
+  --accent: #116d69;
+  background: #f3f6f7;
+  color: #182e39;
+  box-sizing: border-box;
+  padding: clamp(14px, 3vw, 36px);
+  height: 100%;
+  overflow: auto;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+.pi-analysis h1 {
+  font-size: clamp(21px, 2.2vw, 30px);
+  letter-spacing: -0.035em;
+  margin: 18px 0 5px;
+  overflow-wrap: anywhere;
+}
+.pi-analysis .pa-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pi-analysis .pa-space {
+  flex: 1;
+}
+.pi-analysis .pa-label {
+  color: var(--accent);
+  letter-spacing: 0.12em;
+  font-size: 11px;
+}
+.pi-analysis small {
+  color: #4a626e;
+  font-size: 13px;
+}
+.pi-analysis :is(button, select, input) {
+  background: white;
+  color: #233c47;
+  border: 1px solid #d1dce1;
+  border-radius: 6px;
+  font: inherit;
+  padding: 6px 11px;
+}
+.pi-analysis select {
+  max-width: min(320px, 100%);
+}
+.pi-analysis button {
+  cursor: pointer;
+  font-weight: 550;
+}
+.pi-analysis button:hover {
+  border-color: var(--accent);
+}
+.pi-analysis button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.pi-analysis .pa-primary {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+.pi-analysis a {
+  color: var(--accent);
+}
+.pi-analysis .pa-card {
+  margin-top: 20px;
+  border: 1px solid #d8e2e6;
+  border-radius: 12px;
+  background: white;
+  overflow: hidden;
+  box-shadow: 0 3px 8px #142e4206;
+}
+.pi-analysis nav {
+  padding: 6px 12px 0;
+  border-bottom: 1px solid #d8e2e6;
+}
+.pi-analysis nav button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 10px 12px;
+}
+.pi-analysis nav button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.pi-analysis .pa-tools {
+  padding: 12px 16px;
+}
+.pi-analysis .pa-chart {
+  height: clamp(340px, 55vh, 850px);
+}
+.pi-analysis .pa-image,
+.pi-analysis .pa-scroll {
+  max-height: 61vh;
+  overflow: auto;
+}
+.pi-analysis .pa-image img {
+  display: block;
+  max-width: none;
+}
+.pi-analysis .pa-code {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pi-analysis .pa-code button {
+  justify-self: start;
+}
+.pi-analysis .pa-code input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+}
+.pi-analysis textarea {
+  min-height: 36vh;
+  background: #112932;
+  color: #e4f1f5;
+  resize: vertical;
+  padding: 18px;
+  border: 0;
+  border-radius: 8px;
+  font: 14px/1.6 monospace;
+}
+.pi-analysis pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+}
+.pi-analysis [role='alert'] {
+  color: #9e331d;
+  background: #fff2ed;
+}
+.pi-analysis .pa-table-select {
+  margin: 12px 16px 0;
+}
+.pi-analysis table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.pi-analysis th {
+  position: sticky;
+  top: 0;
+  background: #edf4f5;
+}
+.pi-analysis th button {
+  background: none;
+  border: 0;
+}
+.pi-analysis td {
+  border-top: 1px solid #edf1f3;
+  padding: 7px 14px;
+  max-width: 400px;
+  overflow-wrap: anywhere;
+}
+.pi-analysis .pa-assays {
+  margin-top: 14px;
+  background: white;
+  border: 1px solid #d8e2e6;
+  padding: 12px 16px;
+  border-radius: 8px;
+}
+.pi-analysis .pa-assays summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.pi-analysis .pa-assays .pa-row {
+  margin: 10px 0 4px;
+}
+.pi-analysis .pa-assays input:not([hidden]) {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.pi-analysis .pa-assays input[hidden] {
+  display: none;
+}

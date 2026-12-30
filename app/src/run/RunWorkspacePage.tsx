@@ -1,3 +1,4 @@
+import { RunAttachmentDialog } from './RunAttachmentDialog'
 import {ExperimentalNotesPanel} from '../shared/records/ExperimentalNotes'
 import {ProtocolInspectionSession} from './ProtocolInspectionSession'
 /**
@@ -54,6 +55,7 @@ export function RunWorkspacePage() {
   const [workspaceSearchParams, setWorkspaceSearchParams] = useSearchParams()
   // The run's data door is collapsed by default (it used to mount always and
   // consume the deck stage). ?section=acquisition is its single open control.
+  const attachment = workspaceSearchParams.get('attachProtocol')
   const acquisitionOpen = workspaceSearchParams.get('section') === 'acquisition'
   const bindingsOpen = workspaceSearchParams.get('section') === 'bindings'
   const notesOpen = workspaceSearchParams.get('section') === 'notes'
@@ -243,6 +245,14 @@ export function RunWorkspacePage() {
                   the existing governed save (the graph's editorLayout is the
                   one placement authority); a failed save is visible. */}
               <RunDeckPersistence />
+              {attachment && /^[A-Za-z0-9_-]{1,160}$/.test(attachment) &&
+                <RunAttachmentDialog key={runId + ':' + attachment} runId={runId} title={title} protocolId={attachment}
+                  close={attached => {
+                    const next = new URLSearchParams(workspaceSearchParams)
+                    next.delete('attachProtocol')
+                    if (attached) next.set('protocol', attached)
+                    setWorkspaceSearchParams(next, { replace: true })
+                  }} />}
               <SurfaceChatBridge host="run-workspace" base={{ context: aiContext, scope: runId }} />
               <RunWorkspaceShell
                 plateWorkspaceId={openTabs?.state.activeTabId ?? runTabId(runId)}

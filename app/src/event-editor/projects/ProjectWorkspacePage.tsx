@@ -1,4 +1,5 @@
 import { RunNavPane } from '../../run/RunNavPane'
+import { PiWorkspaceSelection } from '../../agent/PiChatPane'
 import { HarnessChatPane } from '../../agent/HarnessChatPane'
 import { ProtocolTabPanel } from '../right-pane/protocol/ProtocolTabPanel'
 import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
@@ -265,6 +266,10 @@ function WorkspaceShellHost({
   const pane = <LeftPane activeTab={activeTab} studyId={studyId} />
   const shellContent = (
     <ProtocolSelectionProvider>
+      <PiWorkspaceSelection.Provider value={{
+        materialId: activeTab?.kind === 'record-edit' && activeTab.recordKind === 'material' ? activeTab.recordId : undefined,
+        runId: activeTab?.kind === 'deck' ? activeTab.runId ?? undefined : undefined,
+      }}>
         <AppShell
           brand="Project"
           topbarTabs={<WorkspaceTabStrip />}
@@ -281,6 +286,7 @@ function WorkspaceShellHost({
           } : { rightPane: <RightPane /> })}
           rightPaneHasChat
         />
+      </PiWorkspaceSelection.Provider>
     </ProtocolSelectionProvider>
   )
 

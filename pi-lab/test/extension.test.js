@@ -297,3 +297,37 @@ test('an approval without a receipt stays open and is never reported as saved', 
   assert.equal(row.recordId, undefined);
   assert.ok(!proposals(ctx, lab).get('lost').closed);
 });
+
+test('lost approval uses its original CL status and never resubmits an unresolved decision', async () => {
+  const data = { workspace: 'lab', source: 'draft', requestKey: 'lost' };
+  const entries = [{ type: 'custom', customType: key, data }];
+  const pi = { appendEntry: (customType, data) => entries.push({ type: 'custom', customType, data }) };
+  const ctx = {
+    hasUI: true,
+    sessionManager: { getBranch: () => entries },
+    ui: { confirm: async () => true, select: async () => 'Approve and save', notify: () => {} },
+  };
+  let attempts = 0;
+  let online = false;
+  const lab = {
+    workspace: 'lab',
+    prepare: async () => ({ canApprove: true, duplicates: [], writes: [] }),
+    decide: async () => {
+      attempts++;
+      throw Error('Lost response');
+    },
+    reviewStatus: async (requestKey) => {
+      assert.equal(requestKey, 'lost');
+      if (!online) throw Error('Offline');
+      return { status: 'committed', recordId: 'MAT-one', revision: 'saved' };
+    },
+  };
+  const run = () => reviewProposal(pi, ctx, lab, () => {});
+  await run();
+  await run();
+  assert.equal(attempts, 1);
+  online = true;
+  await run();
+  assert.equal(attempts, 1);
+  assert.equal(proposalRows(ctx, lab)[0].revision, 'saved');
+});

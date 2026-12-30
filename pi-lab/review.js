@@ -70,12 +70,12 @@ export function closeProposal(pi, p, receipt) {
     reviewId: receipt.reviewId,
   });
 }
-export async function reviewProposal(pi, ctx, lab, show) {
+export async function reviewProposal(pi, ctx, lab, show, requestKey = '') {
   const format = (value) => clean(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
   if (!ctx.hasUI) throw Error('Review requires an interactive Pi session.');
   const records = proposals(ctx, lab);
   const items = [...records.values()]
-    .filter((p) => !p.closed)
+    .filter((p) => !p.closed && (!requestKey || p.requestKey === requestKey))
     .reverse()
     .sort((a, b) => Number(!!a.dependencies) - Number(!!b.dependencies));
   if (!items.length) return ctx.ui.notify('No pending proposals for this workspace.', 'info');
@@ -83,6 +83,20 @@ export async function reviewProposal(pi, ctx, lab, show) {
   const selected = items.length === 1 ? names[0] : await ctx.ui.select('Choose a proposal', names);
   let proposal = items[names.indexOf(selected)];
   if (!proposal) return;
+  if (proposal.decision && !proposal.paper && lab.reviewStatus) {
+    try {
+      const receipt = await lab.reviewStatus(proposal.requestKey);
+      if (['committed', 'reused', 'discarded'].includes(receipt.status)) {
+        closeProposal(pi, proposal, receipt);
+        show(receipt);
+        return;
+      }
+      if (receipt.status !== 'pending') throw Error();
+    } catch {
+      ctx.ui.notify('Decision still unconfirmed. Check the original review before retrying.', 'error');
+      return;
+    }
+  }
   let attempted;
   let preparing = false;
   try {
@@ -119,10 +133,13 @@ export async function reviewProposal(pi, ctx, lab, show) {
     const prompt = proposal.attested
       ? 'I confirm this physical item exists. Prepare review?'
       : 'Prepare this proposal for review?';
-    if (!(await ctx.ui.confirm(prompt, format(proposal.source)))) return;
+    const runReview = requestKey && proposal.openEditor && proposal.target === 'run' && !proposal.attested;
+    if (!runReview && !(await ctx.ui.confirm(prompt, format(proposal.source)))) return;
     preparing = true;
     const prepared = await lab.prepare(proposal);
     preparing = false;
+    if (process.env.PI_LAB_WEB === '1')
+      pi.appendEntry(key, { workspace: lab.workspace, requestKey: proposal.requestKey, prepared: true });
     const choices = ['Keep pending', 'Discard draft'];
     if (prepared.canApprove) choices.push('Approve and save');
     const matches = prepared.duplicates.filter((c) => c.compatible);
@@ -155,6 +172,14 @@ export async function reviewProposal(pi, ctx, lab, show) {
     closeProposal(pi, proposal, receipt);
     show(receipt);
   } catch (error) {
+    if (attempted && !proposal.paper && lab.reviewStatus) {
+      const receipt = await lab.reviewStatus(proposal.requestKey).catch(() => null);
+      if (['committed', 'reused', 'discarded'].includes(receipt?.status)) {
+        closeProposal(pi, proposal, receipt);
+        show(receipt);
+        return;
+      }
+    }
     ctx.ui.notify(clean(error.message), 'error');
     if (attempted) {
       pi.appendEntry(key, { workspace: lab.workspace, requestKey: proposal.requestKey, decision: attempted });

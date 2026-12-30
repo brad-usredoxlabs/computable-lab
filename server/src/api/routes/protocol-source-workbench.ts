@@ -43,6 +43,17 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     }
     return actor.userId;
   }
+  fastify.post<{ Params: { runId: string; familyId: string } }>('/runs/:runId/protocol-family/:familyId/review', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    const { runId, familyId } = request.params;
+    if (!/^PRT-family-[a-zA-Z0-9_-]{1,140}$/.test(familyId)) return reply.code(400).send({ error: 'INVALID_FAMILY' });
+    try {
+      return { workbench: await new ProtocolWorkbenchAcceptance(ctx, actor, runId).prepareFamily(familyId) };
+    } catch (error) {
+      return reply.code(error instanceof DraftError ? error.status : 409).send({ error: 'FAMILY_UNAVAILABLE', message: (error as Error).message });
+    }
+  });
   fastify.get<{Params:{protocolId:string};Querystring:{revisionId:string}}>('/protocols/:protocolId/effective',async(request,reply)=>{
     const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});
     const valid=ctx.validator.validate(request.query,`${WORKBENCH_SCHEMA}#/$defs/methodViewRequest`);if(!valid.valid)return reply.code(400).send({error:'INVALID_METHOD_VIEW',message:valid.errors});

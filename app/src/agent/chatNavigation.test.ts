@@ -28,14 +28,13 @@ it('uses a bound project for the plate layout', () => {
 
 it('honors review and typed context across the shipped registry', () => {
   for (const spec of registry) {
-    if (spec.id === 'ingestion') continue // also an alias of two other surfaces
+    if (!spec.chatNavigation || spec.id === 'ingestion') continue
     const path = spec.params?.nodeType === 'record' ? '/record/new/material' : '/ingestion/vendor-pdf/VPDF-1'
     const context = {studyId:'STU-1', runId:'RUN-1', alignmentRunId:'AR-1',regionSetId:'RS-1',designId:'D-1'}
     expect(resolve('open '+spec.id, context, path)?.kind, spec.id)
       .toBe(spec.navigationReview ? 'review' : 'route')
   }
-  expect(resolve('Show protocol workbench for the current run', {}, '/runs/RUN-1'))
-    .toEqual({kind:'review',surface:'protocol-workbench',id:'RUN-1',path:'/runs/RUN-1/protocol'})
+  expect(resolve('Show protocol workbench for the current run', {}, '/runs/RUN-1')).toBeUndefined()
 })
 
 it('asks locally for missing, conflicting, unsafe or ambiguous targets', () => {
@@ -52,10 +51,10 @@ it('leaves mentions, compound prompts and unsupported targets for normal chat', 
   }
 })
 
-it('uses the registered reviewed destination for scoped intake', () => {
+it('keeps intake on the source page from a run', () => {
   expect(resolve('Open source intake')).toEqual({kind:'route', path:'/ingestion'})
   expect(resolve('Open source intake', {}, '/runs/RUN-1'))
-    .toEqual({kind:'review',surface:'protocol-workbench',id:'RUN-1',path:'/runs/RUN-1/protocol'})
+    .toEqual({kind:'route', path:'/ingestion'})
 })
 
 const workspace = {state:'resolved', studyId:'STU-A', runId:'RUN-B'}
@@ -66,7 +65,7 @@ it('follows the active project and run only where declared', () => {
   expect(resolve('open plate layout', {workspace}))
     .toEqual({kind:'editor', path:'/project/STU-A'})
   expect(resolve('open protocol workbench', {workspace}))
-    .toEqual({kind:'review', surface:'protocol-workbench', id:'RUN-B', path:'/runs/RUN-B/protocol'})
+    .toBeUndefined()
   expect(resolve('open equipment registration', {workspace}))
     .toEqual({kind:'route', path:'/record/new/equipment'})
   expect(resolve('open sequence library', {}, '/ingestion', 'STU-previous'))
@@ -106,14 +105,13 @@ it.each([' and ', ', then ', ' and then ', '; ', '. ', '\n'])('splits an explici
 })
 
 it('keeps review and ambiguity gates and ignores navigation mentions', () => {
-  expect(resolveChatRequest('Open the protocol workbench and summarize it', registry, '/runs/RUN-B', {})?.decision.kind).toBe('review')
+  expect(resolveChatRequest('Open the protocol workbench and summarize it', registry, '/runs/RUN-B', {})).toBeUndefined()
   expect(resolveChatRequest('Show results and summarize them', registry, '/', {})?.decision.kind).toBe('question')
   expect(resolveChatRequest('How do I open results and export?', registry, '/', {})).toBeUndefined()
 })
 
 it.each([
   ['Please summarize this run’s results.', '/runs/RUN-B?section=acquisition'],
-  ["Can you summarize this run's protocol?", '/runs/RUN-B/protocol'],
   ['Find papers about microscopy', '/literature/paper-intake?studyId=STU-A&runId=RUN-B'],
   ['Register an instrument named Scope-1', '/record/new/equipment'],
   ['Create a material named Example', '/ingestion/materials'],
@@ -127,7 +125,8 @@ it.each([
 
 it('preserves the workspace and review checks for inferred work', () => {
   expect(resolveChatRequest('Review the plate layout', registry, '/', {workspace})?.decision.kind).toBe('editor')
-  expect(resolveChatRequest('Review this run’s protocol', registry, '/', {workspace})?.decision.kind).toBe('review')
+  expect(resolveChatRequest('Review this run’s protocol', registry, '/', {workspace})).toBeUndefined()
+  expect(resolveChatRequest("Can you summarize this run's protocol?", registry, '/', {workspace})).toBeUndefined()
   expect(resolveChatRequest("Summarize this run's results", registry, '/', {})?.decision.kind).toBe('question')
   for (const prompt of ['How do I review the plate layout?', 'Do not review the plate layout',
     'Find papers about microscopy but stay here', 'I might register an instrument named X',

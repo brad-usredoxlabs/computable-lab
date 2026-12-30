@@ -95,10 +95,12 @@ const hepG2Record = {
 };
 
 describe('compileWorkspaceAction — term resolution', () => {
-  it('routes the generic acquisition door through its declared run-scoped surface', async () => {
+  it('keeps source intake separate from protocol attachment', async () => {
     const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Original run' } } });
     const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'ingestion' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
-    expect(result).toMatchObject({ ok: true, action: { surface: 'protocol-workbench', target: { id: 'RUN-ONE', label: 'Original run' } } });
+    expect(result).toMatchObject({ ok: true, action: { surface: 'ingestion' } });
+    const blocked = await compileWorkspaceAction({ action: 'open-surface', surface: 'protocol-workbench' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
+    expect(blocked).toMatchObject({ ok: false, diagnostics: [{ code: 'UNSUPPORTED_SURFACE' }] });
   });
 
   it('keeps an unscoped generic door unchanged outside a run', async () => {
@@ -109,18 +111,18 @@ describe('compileWorkspaceAction — term resolution', () => {
 
   it('binds a declared implicit scope to the current real run, without writes', async () => {
     const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Original run' } } });
-    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'protocol-workbench' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'gc-review' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
     expect(result).toMatchObject({ ok: true, action: { target: { kind: 'record', id: 'RUN-ONE', label: 'Original run' } } });
     expect(store.create).not.toHaveBeenCalled();
   });
 
-  it('refuses implicit workbench navigation when there is no current run', async () => {
-    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'protocol-workbench' }, deps());
+  it('refuses implicit review navigation when there is no current run', async () => {
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'gc-review' }, deps());
     expect(result).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'MISSING_TARGET' })] });
   });
 
   it('refuses a missing or unreadable implicit run through the normal resolution door', async () => {
-    const proposal = { action: 'open-surface', surface: 'protocol-workbench' };
+    const proposal = { action: 'open-surface', surface: 'gc-review' };
     const missing = await compileWorkspaceAction(proposal, deps({ scopeValues: { runId: 'RUN-MISSING' } }));
     expect(missing).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'UNKNOWN_RECORD' })] });
     const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Private run' } } });

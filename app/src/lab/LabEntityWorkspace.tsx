@@ -8,16 +8,18 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
 import { apiClient } from '../shared/api/client'
 import { ProjectionTapTabEditor } from '../editor/taptab'
 import type { EditorProjectionResponse } from '../types/uiSpec'
-import type { RecordEnvelope } from '../types/kernel'
+import { recordRevision, type RecordEnvelope } from '../types/kernel'
 import './LabEntityWorkspace.css'
 
 export function LabEntityWorkspace() {
   const { category, entityId } = useParams<{ category: string; entityId: string }>()
+  const [query] = useSearchParams()
+  const expected = query.get('savedRevision')
   const [record, setRecord] = useState<RecordEnvelope | null>(null)
   const [projection, setProjection] = useState<EditorProjectionResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -52,7 +54,7 @@ export function LabEntityWorkspace() {
   }, [entityId])
 
   const payload = record?.payload as Record<string, unknown> | null
-  const title = typeof payload?.title === 'string' ? payload.title : entityId ?? ''
+  const title = typeof payload?.title === 'string' ? payload.title : typeof payload?.name === 'string' ? payload.name : entityId ?? ''
   const kind = typeof payload?.kind === 'string' ? payload.kind : category ?? ''
   const isProtocol = kind === 'protocol' || kind === 'local-protocol'
 
@@ -78,6 +80,10 @@ export function LabEntityWorkspace() {
             </div>
           </header>
 
+          {expected && category === 'materials' && <p role="status">
+            {recordRevision(record) === expected ? 'Viewing saved revision ' + expected :
+              'The current record differs from the receipt. Saved revision ' + expected + ' · Current revision ' + (recordRevision(record) ?? 'unavailable')}
+          </p>}
           <section className="lab-entity-workspace__viewer" data-testid="lab-entity-viewer">
             {isProtocol ? (
               <ProtocolEntityView payload={payload} kind={kind} />

@@ -2059,9 +2059,20 @@ export async function createServer(
         const settings=ctx.policyBundleService.resolveSettings(ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX');
         return (await ctx.localIdentityService.resolveRequestUser(request, {
           requireExplicitIdentity:true,
-          requireSessionIdentity:settings.requireVerifiedSessionIdentity==='deny' && request.routeOptions.url?.includes('/cll/review/')===true,
+          requireSessionIdentity: request.routeOptions.url?.endsWith('/cll/review/status') === true ||
+            (settings.requireVerifiedSessionIdentity==='deny' && request.routeOptions.url?.includes('/cll/review/')===true),
         })).userId;
       }, () => inquiryModel, ctx);
+      if (process.env.CL_PI_WEB === '1') {
+        const { registerPi } = await import(new URL('../../pi-lab/web/routes.mjs', import.meta.url).href);
+        const { contentHash } = await import('./revisions/RecordRevisionService.js');
+        const { resolvePiSelection, piAnalysisInput } = await import('./agent-runtime/PiSelection.js');
+        registerPi(instance, async (req: import('fastify').FastifyRequest) =>
+          (await ctx.localIdentityService.resolveRequestUser(req, { requireSessionIdentity: true })).userId,
+          undefined, (actor: string, selection: unknown) => resolvePiSelection(ctx, actor, selection),
+          join(ctx.dataDir, 'chat-history', contentHash(ctx.workspaceRoot)),
+          (actor: string, id: string, rows: boolean) => piAnalysisInput(ctx, actor, id, rows));
+      }
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
       registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer,()=>inquiryModel);
     }

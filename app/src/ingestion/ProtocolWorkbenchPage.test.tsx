@@ -180,3 +180,14 @@ it('loads a draft delivered from ordinary run chat on a bookmarked workbench wit
   expect(api.acquireProtocolSource).not.toHaveBeenCalled()
   chat.mockReset()
 })
+
+it('redirects old attachment links to the run editor', async () => {
+  render(<MemoryRouter initialEntries={['/runs/RUN-ONE/protocol?attachFamily=PRT-family-abc']}>
+    <Routes>
+      <Route path="/runs/:runId/protocol" element={<ProtocolWorkbenchPage />} />
+      <Route path="/runs/RUN-ONE" element={<p>Run editor</p>} />
+    </Routes>
+  </MemoryRouter>)
+  expect(await screen.findByText('Run editor')).toBeTruthy()
+  expect(api.getProtocolSource).not.toHaveBeenCalled()
+})

@@ -22,7 +22,6 @@ const destinations: Record<string, {path:string; review?:string; command?:string
   analysis: {path:'/analysis'},
   knowledge: {path:'/literature'},
   project: {path:'/project/STU-1'},
-  'protocol-workbench': {path:'/runs/RUN-1/protocol', review:'RUN-1'},
   'material-acquisition': {path:'/ingestion/materials'},
   ingestion: {path:'/ingestion?studyId=STU-1', command:'Open source intake'},
   'protocol-review': {path:'/ingestion/vendor-pdf/VPDF-1?runId=RUN-1'},
@@ -48,15 +47,13 @@ const context = {
 const instruction = 'Summarize this view.\nKeep IDs and titles.'
 
 it('covers the entire registry and reaches concrete app routes', () => {
-  expect(registry.map(s => s.id).sort()).toEqual([...ids].sort())
+  expect(registry.filter(s => s.chatNavigation).map(s => s.id).sort()).toEqual([...ids].sort())
   for (const {path} of Object.values(destinations)) {
     expect(appRoutes.some(pattern => matchPath(pattern, path.split('?')[0]!)), path).toBe(true)
   }
 })
 
 function expected(origin: string, destination: string): NavigationDecision | 'question' {
-  // Intake on a run always uses the reviewed workbench.
-  if (destination === 'ingestion' && origin.startsWith('/runs/')) destination = 'protocol-workbench'
   if (destination === 'record-create') {
     // A generic creator needs an existing route-bound node type.
     return origin.startsWith('/record/new/') ? {kind:'route', path:origin} : 'question'
@@ -81,7 +78,8 @@ describe.each(ids)('from %s', source => {
 })
 
 for (const spec of registry) {
-  const nav = spec.chatNavigation!
+  if (!spec.chatNavigation) continue
+  const nav = spec.chatNavigation
   const id: string = spec.id
   const origin = id === 'record-create' ? '/record/new/material' : '/find'
   const bindings = id === 'ingestion' ? {studyId:'STU-1'} : context

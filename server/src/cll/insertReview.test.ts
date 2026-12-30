@@ -1,5 +1,5 @@
 import { it, expect, afterEach, vi } from 'vitest';
-import { recordHarness } from '../contracts/recordHarness.js';
+import { create, recordHarness } from '../contracts/recordHarness.js';
 import { author, installedContext } from './author.js';
 import { InsertReviewService } from '../agent-runtime/InsertReviewService.js';
 import { FormDraftService } from '../drafts/FormDraftService.js';
@@ -27,7 +27,27 @@ it.each([true, false])(
     const review = await service.prepare(req);
     expect(review.canApprove).toBe(true);
     const decision = { ...review.review, decision: 'approve' };
+    const check = () => service.status({ requestKey: req.requestKey });
+    expect(await check()).toEqual({ status: 'pending' });
     const first = await service.decide(decision);
+    expect(await check()).toMatchObject({
+      status: 'committed',
+      recordId: review.writes[0]!.recordId,
+      kind: equipment ? 'equipment' : 'material',
+    });
+    await create(h.ctx, 'user', {
+      kind: 'user',
+      recordId: 'USR-OTHER',
+      username: 'another-user',
+      displayName: 'Other reviewer',
+      email: 'other@example.test',
+      status: 'active',
+    });
+    await expect(
+      new InsertReviewService(h.ctx, 'USR-OTHER', async () => 'USR-OTHER').status({
+        requestKey: req.requestKey,
+      }),
+    ).rejects.toThrow();
     expect(first).toMatchObject({
       status: 'committed',
       returning: { name: equipment ? 'Reader 1' : 'Test', id: review.writes[0]!.recordId },
@@ -53,6 +73,7 @@ it('rejects altered approvals, changed actors and generic draft acceptance', asy
   await expect(service.decide(decision)).rejects.toThrow();
   user = actor;
   await service.decide({ ...review, decision: 'discard' });
+  expect(await service.status({ requestKey })).toEqual({ status: 'discarded' });
   await expect(service.decide(decision)).rejects.toThrow();
   expect(await h.ctx.store.list({ kind: 'material' })).toHaveLength(0);
 });
@@ -61,7 +82,7 @@ it('rolls back scientific creation on ownership failure and permits retry', asyn
   const service = new InsertReviewService(h.ctx, actor, async () => actor);
   const { review } = await service.prepare(await input());
   const decide = () => service.decide({ ...review, decision: 'approve' });
-  const fail = vi.spyOn(h.ctx.authorizationService, 'ensureOwnerPolicy').mockResolvedValueOnce(false);
+  const fail = vi.spyOn(h.ctx.authorizationService, 'ensureOwnerPolicy').mockResolvedValueOnce(null);
   await expect(decide()).rejects.toThrow();
   expect(fail).toHaveBeenCalled();
   expect(await h.ctx.store.list({ kind: 'material' })).toHaveLength(0);
@@ -83,6 +104,11 @@ it('allows one competing approval and explicit reuse of an unchanged readable ma
     (await service.decide({ ...duplicate.review, decision: 'reuse', reuse: { recordId, revision } })).status,
   ).toBe('reused');
   const saved = await new FormDraftService(h.ctx, actor).get(duplicate.review.draftId);
+  expect(await service.status({ requestKey: duplicate.review.requestKey })).toMatchObject({
+    status: 'reused',
+    recordId,
+    revision,
+  });
   expect(saved.input.reuse).toEqual({ recordId, revision });
   await expect(service.decide({ ...duplicate.review, decision: 'discard' })).rejects.toThrow();
   expect(await h.ctx.store.list({ kind: 'material' })).toHaveLength(1);

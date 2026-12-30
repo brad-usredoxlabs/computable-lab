@@ -198,11 +198,11 @@ describe('AgentOrchestrator — workspace_action intent (EMIT IS GATED BY COMPIL
   it('asks for a missing run in an answerable card without a trailing pipeline error', async () => {
     const { result, events } = await runIntentTurn({
       intent: 'workspace_action',
-      action: { action: 'open-surface', surface: 'protocol-workbench', contextNote: 'Find a saved procedure' },
+      action: { action: 'open-surface', surface: 'gc-review', contextNote: 'Review a standard' },
     }, { store: mutationTripwire(), spine: fakeSpine([]) });
     expect(result.clarificationNeeded).toMatch(/^Which run/);
     expect(result.clarificationRequests).toEqual([expect.objectContaining({
-      id: 'navigation-protocol-workbench-runId', kind: 'general', origin: 'harness',
+      id: 'navigation-gc-review-runId', kind: 'general', origin: 'harness',
       entityType: 'run', prompt: result.clarificationNeeded, options: [],
     })]);
     expect(events.map(e => e.type)).not.toContain('pipeline_diagnostics');

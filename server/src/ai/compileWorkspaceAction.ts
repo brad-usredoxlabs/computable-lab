@@ -645,12 +645,13 @@ export async function compileWorkspaceAction(
     if (scoped && trimmedString(deps.scopeValues?.[scoped.scopeField])) surface = scoped.surface;
   }
   if (surface !== undefined) {
-    if (!deps.surfaces.get(surface)) {
+    const spec = deps.surfaces.get(surface);
+    if (!spec || (verb === 'open-surface' && !spec.chatNavigation)) {
       return {
         ok: false,
         diagnostics: [{
           code: 'UNSUPPORTED_SURFACE',
-          message: `Surface "${surface}" is not in the registered surfaces registry (schema/registry/surfaces/surfaces.yaml). Only declared surfaces can be opened.`,
+          message: `Surface "${surface}" is unavailable for chat navigation.`,
           term: surface,
         }],
       };

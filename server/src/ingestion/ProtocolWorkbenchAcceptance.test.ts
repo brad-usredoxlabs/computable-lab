@@ -134,7 +134,7 @@ it('rolls back an interrupted write and allows retry of the original review', as
 it('recovers a partial save through the same review and refuses attachment before it completes', async () => {
   const compiled = await compile();
   // Only a post-write owner-policy failure commits an incomplete receipt.
-  vi.spyOn(h.ctx.authorizationService, 'ensureOwnerPolicy').mockResolvedValueOnce(false);
+  vi.spyOn(h.ctx.authorizationService, 'ensureOwnerPolicy').mockResolvedValueOnce(null);
   await expect(service.accept(approval(compiled))).rejects.toThrow(/incomplete/i);
   expect((await service.get()).status).toBe('incomplete');
   expect(await service.hasIncompleteSave()).toBe(true);
@@ -217,4 +217,38 @@ it('promotes linked procedures independently and resolves only their pinned inst
   expect(object(pinned.protocol.payload).steps).toHaveLength(1)
   expect(pinned.procedures).toMatchObject([{parentStepId:'step-1',title:'detail',steps:[{ordinal:1,stepId:'step-2'}]}])
   expect(result.relatedProtocols).toMatchObject([{id:pinned.procedures![0]!.recordId,revisionRef:pinned.procedures![0]!.revisionRef}])
+
+  const nextId = 'RUN-NEXT';
+  const next = await create(h.ctx, 'run', { kind: 'run', recordId: nextId, title: 'Another run', status: 'planned' });
+  await h.ctx.authorizationService.ensureOwnerPolicy(next, actor);
+  const target = new ProtocolWorkbenchAcceptance(h.ctx, actor, nextId);
+  await expect(service.prepareFamily(String(result.familyId))).resolves.toMatchObject({ runId: id });
+  await expect(new ProtocolWorkbenchAcceptance(h.ctx, actor, runId).prepareFamily(String(result.familyId))).rejects.toThrow(/another workbench/);
+  await target.prepareFamily(String(result.familyId));
+  const pending = await target.compile((await engine.get(actor, nextId)).token, true);
+  expect(pending.canAccept, JSON.stringify(pending.diagnostics)).toBe(true);
+  expect(pending.result.relatedProtocols).toEqual(result.relatedProtocols);
+  await target.accept(approval(pending));
+  await target.attach(approval(pending), token(next)!);
+  const loaded = await readRunProtocolView(h.ctx, actor, nextId, String(result.procedureId));
+  expect(loaded.procedures).toEqual(pinned.procedures);
+  expect(object((await h.ctx.store.get(nextId))!.payload).localProtocolRefs).toHaveLength(1);
+
 })
+
+it('reopens approved inputs on another run without copying approval or replacing drafts', async () => {
+  const compiled = await compile();
+  const result = object(await service.accept(approval(compiled)));
+  const id = 'RUN-SECOND';
+  const run = await create(h.ctx, 'run', { kind: 'run', recordId: id, title: 'Second', status: 'planned' });
+  await h.ctx.authorizationService.ensureOwnerPolicy(run, actor);
+  const second = new ProtocolWorkbenchAcceptance(h.ctx, actor, id);
+  await expect(second.prepareFamily(String(result.procedureId))).rejects.toThrow();
+  const saved = await second.prepareFamily(String(result.familyId));
+  expect(await second.prepareFamily(String(result.familyId))).toEqual(saved);
+  expect((await second.get()).status).toBe('none');
+  expect((await h.ctx.store.get(id))!.payload).toEqual(run.payload);
+  const review = await second.compile((await engine.get(actor,id)).token, true);
+  expect(review.canAccept, JSON.stringify(review.diagnostics)).toBe(true);
+  expect(review.result.familyId).toBe(result.familyId);
+});

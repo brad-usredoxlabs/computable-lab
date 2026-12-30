@@ -173,6 +173,7 @@ export function client({
       );
     },
     async plate({ file, recordId, revision, name, well, at, from, to, by }, signal, cwd) {
+      if (file && process.env.PI_LAB_WEB === '1') throw Error('Use a live record ID in the browser.');
       if (Boolean(file) === Boolean(recordId) || (file && revision))
         throw Error('Choose a local file or a live record ID.');
       const action = from || to ? 'diff' : well ? 'inspect' : 'show';
@@ -282,6 +283,7 @@ export function client({
     },
     // Only the interactive /lab-pdf command receives a local path.
     async uploadPaper(reviewId, file, confirm) {
+      if (process.env.PI_LAB_WEB === '1') throw Error('Use the browser upload controls.');
       if (!/^PSR-[A-F0-9]{48}$/.test(reviewId)) throw Error('Invalid paper review ID.');
       const path = 'paper-intake/reviews/' + reviewId;
       const review = await request(path);
@@ -316,6 +318,18 @@ export function client({
     prepare({ workspace, source, revision, requestKey, attested }) {
       if (!base || workspace !== base.href) throw Error('Proposal belongs to another workspace.');
       return request('cll/review/prepare', { source, revision, requestKey, attested });
+    },
+    async destinations() {
+      const { surfaces } = await request('surfaces');
+      return surfaces.flatMap(({ id, params, chatNavigation, navigationReview }) => {
+        if (!chatNavigation || navigationReview) return [];
+        const kind = params?.runId === 'run' ? 'run' : params?.studyId === 'project' ? 'study' : undefined;
+        if (params && !kind) return [];
+        return [{ id, kind, views: Object.keys(chatNavigation.views ?? {}) }];
+      });
+    },
+    reviewStatus(requestKey) {
+      return request('cll/review/status', { requestKey });
     },
     decide(review, decision, reuse) {
       return request('cll/review/decide', { ...review, decision, reuse });

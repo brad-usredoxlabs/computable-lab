@@ -231,7 +231,7 @@ export function createSurfaceDiscovery(
   registry: SurfacesRegistry,
   catalogue?: () => Promise<ComponentCatalogue>,
 ) {
-  const surfaces = registry.list().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const surfaces = registry.list().filter((s) => s.chatNavigation).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const revision = hash(surfaces);
   const prefix = [
     policy.instructions,

@@ -1,3 +1,4 @@
+import { PiSwitch } from './PiChatPane'
 import {SavedEventReview} from './SavedEventReview'
 import {ChatCorpus} from './ChatCorpus'
 import { savedSourceMap } from '../event-editor/projects/DraftMixture'
@@ -198,7 +199,12 @@ function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
   )
 }
 
-export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
+export function HarnessChatPane(props: HarnessChatPaneProps) {
+  const classic = <ClassicChatPane {...props} />
+  return import.meta.env.VITE_PI_WEB === '1' ? <PiSwitch>{classic}</PiSwitch> : classic
+}
+
+function ClassicChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   // `proposalFlow` is registered by the SAME surface that owns the chat: the
   // pane renders the one pending compile card and drives accept/reject through
   // it. Absent flow (a surface that only chats) = no card, no dead controls.

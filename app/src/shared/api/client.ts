@@ -3537,6 +3537,9 @@ export const apiClient = {
     return request<GraphLemurPdfSearchResponse>(`/vendors/graph-lemur/pdfs?${qs.toString()}`)
   },
 
+  async prepareFamilyReview(runId: string, familyId: string): Promise<{ workbench: ProtocolSourceCheckpoint }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-family/${encodeURIComponent(familyId)}/review`, { method: 'POST', body: '{}' })
+  },
   async getProtocolSource(runId: string): Promise<{ workbench: ProtocolSourceCheckpoint | null }> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-source`)
   },
