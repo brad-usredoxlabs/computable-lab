@@ -117,7 +117,20 @@ it('round trips public writable declarations through the shared review path', as
     },
   };
   expect([...context.creations!.keys()].sort()).toEqual(
-    [...Object.keys(samples), 'evidence', 'study', 'experiment', 'run', 'equipment', 'material'].sort(),
+    [
+      ...Object.keys(samples),
+      'material_derivation',
+      'material_spec',
+      'vendor_offer',
+      'procurement_manifest',
+      'budget',
+      'evidence',
+      'study',
+      'experiment',
+      'run',
+      'equipment',
+      'material',
+    ].sort(),
   );
   const errors: string[] = [];
   for (const [type, fields] of Object.entries(samples)) {
@@ -165,3 +178,155 @@ it('rejects incorrect claim constants and malformed nested protocol steps before
     check('INSERT INTO claim(statement,paperStatement) VALUES ("test",?flag) AS x; BIND x.flag = "false";'),
   ).rejects.toThrow(/must equal true/);
 });
+
+it('commits price observations and pins the selected price in each separately reviewed budget', async () => {
+  const { review, save, service } = await setup();
+  const entries = new Map<string, { kind: string }>();
+  const store = h.ctx.store;
+  const view = {
+    entries,
+    ids: new Set<string>(),
+    records: (keys: string[]) => Promise.all(keys.map((k) => store.get(k))),
+  };
+  h.ctx.sourceReads = {
+    view: async () => view,
+  } as unknown as import('../security/SourceReadService.js').SourceReadService;
+  const insert = (type: string, params: Record<string, unknown>) =>
+    review(
+      'INSERT INTO ' +
+        type +
+        '(' +
+        Object.keys(params).join(',') +
+        ') VALUES (' +
+        Object.values(params)
+          .map((v) => JSON.stringify(typeof v === 'string' ? v : JSON.stringify(v)))
+          .join(',') +
+        ');',
+    );
+  const add = async (type: string, params: Record<string, unknown>) => {
+    const id = await save(await insert(type, params));
+    entries.set(id, { kind: type.replaceAll('_', '-') });
+    view.ids.add(id);
+    return id;
+  };
+  const material = await add('material', { name: 'Medium', domain: 'media' });
+  const sku = { vendor: 'Example', catalog_number: '001' };
+  const product = await add('vendor_product', { name: 'Sample', material_ref: material, ...sku });
+  const offer = {
+    vendorProductRef: product,
+    ...sku,
+    currency: 'USD',
+    price_type: 'quote',
+    quote_number: 'Q1',
+    price: 38,
+    captured_at: '2026-01-01T00:00:00Z',
+    package: { quantity: 500, unit: 'mL', count: 1 },
+  };
+  await expect(insert('vendor_offer', { ...offer, catalog_number: 'wrong' })).rejects.toThrow();
+  const first = await add('vendor_offer', offer);
+  const project = await add('project', { title: 'Testing' });
+  const run = await add('run', { title: 'A', studyId: project });
+  const sourceRef = await add('procurement_manifest', {
+    title: 'Materials',
+    sourceRef: run,
+    lines: [
+      {
+        lineId: 'a',
+        quantity: { value: 75, unit: 'mL' },
+        materialRef: { kind: 'record', type: 'material', id: material },
+        vendorProductRef: { kind: 'record', type: 'vendor-product', id: product },
+      },
+    ],
+  });
+  const budget = {
+    title: 'Forecast',
+    sourceRef,
+    asOf: '2026-01-10T00:00:00Z',
+    currency: 'USD',
+    inventory: 'none',
+  };
+  const id = await add('budget', budget);
+  const check = async () =>
+    expect((await store.get(id))?.payload).toMatchObject({
+      state: 'draft',
+      costing: {
+        consumptionCost: 5.7,
+        procurementCost: 38,
+        requirements: [{ offer: { recordId: first, revision: expect.any(String) } }],
+      },
+      lines: [{ unitPrice: 38, approved: false }],
+    });
+  await check();
+  const stale = await insert('budget', budget);
+  await add('vendor_offer', { ...offer, price: 42, captured_at: '2026-01-05T00:00:00Z' });
+  await expect(service.decide({ ...stale.review, decision: 'approve' })).rejects.toThrow();
+  expect((await insert('budget', budget)).writes[0]?.payload).toMatchObject({
+    costing: { procurementCost: 42 },
+  });
+  await check();
+}, 120000);
+
+it('reviews structured claims, assertions, specifications and derivations with typed links', async () => {
+  const { review, save, service } = await setup();
+  const insert = (type: string, params: Record<string, unknown>, physical = false) =>
+    review(
+      'INSERT INTO ' +
+        type +
+        '(' +
+        Object.keys(params).join(',') +
+        ') VALUES (' +
+        Object.values(params)
+          .map((v) => JSON.stringify(typeof v === 'string' ? v : JSON.stringify(v)))
+          .join(',') +
+        ');',
+      physical,
+    );
+  const term = (id: string, label: string) => ({ kind: 'ontology', id, label, namespace: id.split(':')[0] });
+  const claim = {
+    statement: 'Clofibrate has the PPARα agonist role.',
+    subject: term('CHEBI:3750', 'clofibrate'),
+    predicate: term('RO:0000087', 'has role'),
+    object: term('CHEBI:70782', 'PPARα agonist'),
+    ontologySource: { url: 'https://www.ebi.ac.uk/chebi/CHEBI%3A3750', accessed: '2026-01-01' },
+  };
+  await expect(insert('claim', { ...claim, predicate: term('CL:missing', 'unknown') })).rejects.toThrow();
+  const claim_ref = await save(await insert('claim', claim));
+  expect((await h.ctx.store.get(claim_ref))?.payload).toMatchObject(claim);
+  await expect(insert('assertion', { claim_ref, scope: 'comparison' })).rejects.toThrow();
+  await save(await insert('assertion', { claim_ref, scope: 'global', statement: claim.statement }));
+  const material_ref = await save(await insert('material', { name: 'Example', domain: 'media' }));
+  const { revision } = await service.history({ source: 'SHOW HISTORY OF @"' + material_ref + '";' });
+  const activities = [{ relation: 'targets', term: term('TEST:1', 'Example') }];
+  await save(
+    await review(
+      'UPDATE material @"' +
+        material_ref +
+        '" EXPECT REVISION "' +
+        revision +
+        '" SET activities = ' +
+        JSON.stringify(JSON.stringify(activities)) +
+        ';',
+    ),
+  );
+  expect((await h.ctx.store.get(material_ref))?.payload).toMatchObject({ activities });
+  const spec = await save(
+    await insert('material_spec', {
+      name: 'Example formulation',
+      material_ref,
+      formulation: { grade: 'example' },
+    }),
+  );
+  const instance = await save(
+    await insert('material_instance', { name: 'Output', material_ref, material_spec_ref: spec }, true),
+  );
+  const derivation = {
+    name: 'Preparation',
+    derivation_type: 'preparation',
+    inputs: [{ kind: 'record', type: 'material', id: material_ref }],
+    outputs: [{ kind: 'record', type: 'material-instance', id: instance }],
+  };
+  await expect(
+    insert('material_derivation', { ...derivation, inputs: derivation.outputs }, true),
+  ).rejects.toThrow();
+  await save(await insert('material_derivation', derivation, true));
+}, 120000);

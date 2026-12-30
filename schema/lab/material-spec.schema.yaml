@@ -75,6 +75,7 @@ properties:
     description: "Optional commercial source product used as-is or as canonical sourcing metadata."
 
   formulation:
+    examples: [{"composition": [{"component_ref": {"kind": "record", "type": "material", "id": "MAT-EXAMPLE"}, "role": "solute"}]}]
     type: object
     additionalProperties: false
     properties:
@@ -96,6 +97,7 @@ properties:
         type: string
 
   handling:
+    examples: [{"light_sensitive": true}]
     type: object
     additionalProperties: false
     properties:

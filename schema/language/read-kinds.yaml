@@ -28,7 +28,27 @@ claim:
   table: claims
   terms: [scientific statement]
   textFields: [statement]
-  jsonFields: [paperStatement, subject, predicate, object]
+  jsonFields: [paperStatement, subject, predicate, object, ontologySource]
+assertion:
+  table: assertions
+  terms: [scoped claim]
+  textFields: [statement, scope, comparisonDescription]
+  jsonFields: [claim_ref, context_refs, qualifiers, outcome, evidence_refs]
+material_spec:
+  table: material_specs
+  terms: [formulation, specification]
+  textFields: [name, formulation_kind]
+  jsonFields: [material_ref, vendor_product_ref, formulation, handling]
+material_instance:
+  table: material_instances
+  terms: [physical material]
+  textFields: [name]
+  jsonFields: [material_ref, material_spec_ref, vendor_product_ref, derivation_ref]
+material_derivation:
+  table: material_derivations
+  terms: [lineage, provenance]
+  textFields: [name, derivation_type]
+  jsonFields: [inputs, outputs, conditions, protocol_ref, source_event_graph_ref]
 evidence:
   table: evidence
   terms: [support, refutation]
@@ -47,10 +67,25 @@ material:
   aliases: [materials]
   terms: [material concept]
   textFields: [name, domain]
-  jsonFields: [class, ontology_links]
+  jsonFields: [class, ontology_links, activities]
 vendor_product:
   table: vendor_product
   aliases: [vendor_products]
   terms: [catalog product]
   textFields: [name, vendor, catalog_number, product_url]
-  jsonFields: [material_ref]
+  jsonFields: [material_ref, formulation, declared_composition]
+vendor_offer:
+  table: vendor_offers
+  terms: [quote, price observation, catalog price]
+  textFields: [vendor, catalog_number, currency, price_type, captured_at, expires_at, account, quote_number, source_ref, availability, url]
+  jsonFields: [vendorProductRef, price, package, minimum_order_quantity, tiers]
+procurement_manifest:
+  table: procurement_manifests
+  terms: [procurement requirements]
+  textFields: [state, sourceType]
+  jsonFields: [sourceRef, lines]
+budget:
+  table: budgets
+  terms: [cost estimate, budget]
+  textFields: [state, currency, asOf, inventory, account]
+  jsonFields: [sourceRef, lines, costing]

@@ -747,7 +747,7 @@ paperQuestions:
         left:
           kind: field
           node: agonism
-          field: predicateId
+          field: activityPredicate
         right:
           kind: literal
           value: CL:agonist_of

@@ -14,9 +14,11 @@ it('pins ontology and catalog hits to reviewed records and supports local reuse'
     app = Fastify(),
     actor = 'USR-CONTRACT';
   const ids = new Set<string>();
+  const entries = new Map<string, { kind: string }>();
   const reads = {
     view: async () => ({
       ids,
+      entries,
       store: f.ctx.store,
       records: async (keys: string[]) => Promise.all(keys.map((id) => f.ctx.store.get(id))),
     }),
@@ -105,6 +107,7 @@ it('pins ontology and catalog hits to reviewed records and supports local reuse'
     expect(await f.ctx.store.list({ kind: 'material' })).toHaveLength(0);
     const saved = await lab.decide(draft.review, 'approve');
     ids.add(saved.recordId);
+    entries.set(saved.recordId, { kind: 'material' });
     expect((await query(local)).rows[0]).toMatchObject({
       recordId: saved.recordId,
       identity: { id: 'TEST:1' },
@@ -124,7 +127,17 @@ it('pins ontology and catalog hits to reviewed records and supports local reuse'
       product_url: hit.url,
       provenance: { source: 'exa', sourceId: 'abc' },
     });
-    expect((await lab.decide(product.review, 'approve')).status).toBe('committed');
+    const receipt = await lab.decide(product.review, 'approve');
+    expect(receipt.status).toBe('committed');
+    ids.add(receipt.recordId);
+    entries.set(receipt.recordId, { kind: 'vendor-product' });
+    expect((await query('SEARCH concepts FOR "Example";')).rows).toMatchObject([
+      { id: 'TEST:1', products: 1 },
+    ]);
+    expect((await query('DESCRIBE CONCEPT @"TEST:1";')).rows[0].records).toMatchObject([
+      { recordId: saved.recordId },
+      { recordId: receipt.recordId, catalogNumber: 'X-1' },
+    ]);
     const bare = await prepare('INSERT INTO material(name,domain) VALUES ("Other","chemical");');
     const other = await lab.decide(bare.review, 'approve');
     const edit = await prepare(

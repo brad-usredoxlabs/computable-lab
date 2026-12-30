@@ -1,6 +1,7 @@
+import {activityMapping} from '../knowledge/activityMapping.js';
 import {knowledgeDependencyIds} from '../security/knowledgeDependencies.js';
 import {paperEvidenceSources} from '../security/paperEvidenceSources.js';
-import {projectPaperBindings,textKey,termKey} from '../knowledge/paper/PaperSearchTerms.js';
+import {projectPaperBindings,textKey} from '../knowledge/paper/PaperSearchTerms.js';
 import {retrievalPolicy} from '../security/SourceReadService.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -61,7 +62,9 @@ export function projectQualified(recordId:string,schemaId:string,payload:Record<
    const fields=facts[0]!.fields;
    if(typeof payload.statement==='string')fields.statementKey={type:'text',value:textKey(payload.statement)};
    const obj=object(payload.object), subject=object(payload.subject);
-   if(typeof obj.label==='string'&&obj.id)fields.targetKey={type:'text',value:termKey(obj.label)};
+   const mapping=activityMapping(payload);
+   if(mapping.predicate)fields.activityPredicate={type:'text',value:mapping.predicate};
+   if(obj.id && mapping.targetKey)fields.targetKey={type:'text',value:mapping.targetKey};
    if(payload.status!=='retracted'&&typeof subject.id==='string'&&['record','ontology'].includes(String(subject.kind)))fields.agentIdentity={type:'text',value:subject.kind+'|'+subject.id};
  }
 

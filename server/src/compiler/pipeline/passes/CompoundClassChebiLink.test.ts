@@ -113,8 +113,9 @@ describe('CompoundClassChebiLink', () => {
     expect(entry).toBeDefined();
     expect(entry!.id).toBe('PPARa-activator');
     expect(entry!.chebi_ids).toBeDefined();
-    expect(entry!.chebi_ids).toContain('CHEBI:15377');
-    expect(entry!.chebi_ids).toContain('CHEBI:16236');
+    expect(entry!.chebi_ids).toContain('CHEBI:3750');
+    expect(entry!.chebi_ids).not.toContain('CHEBI:15377');
+    expect(entry!.chebi_ids).not.toContain('CHEBI:16236');
   });
 
   it('compound-class without chebi_ids still resolves (backward compat)', () => {

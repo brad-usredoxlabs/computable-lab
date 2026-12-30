@@ -2,8 +2,8 @@ id: PPARa-activator
 name: PPARa activator
 description: Peroxisome proliferator-activated receptor alpha agonists.
 chebi_ids:
-  - CHEBI:15377
-  - CHEBI:16236
+  # Confirmed candidate identity. https://www.ebi.ac.uk/chebi/CHEBI%3A3750
+  - CHEBI:3750
 candidates:
   - compoundId: clofibrate
     name: Clofibrate

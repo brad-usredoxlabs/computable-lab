@@ -437,7 +437,9 @@ function parse(source: string, proposalMode = false) {
       const action = publication ?? 'DESCRIBE';
       const collection =
         action === 'SEARCH'
-          ? (['materials', 'ontology', 'vendors'] as const).find((c) => word(c.toUpperCase(), true))
+          ? (['concepts', 'materials', 'ontology', 'vendors'] as const).find((c) =>
+              word(c.toUpperCase(), true),
+            )
           : undefined;
       if (action === 'SEARCH') {
         // The collection is metadata. Only the connected host runs the search.
@@ -531,6 +533,58 @@ function parse(source: string, proposalMode = false) {
     }
     if (is('SHOW')) {
       take('SHOW');
+      if (word('PREDICATES', true))
+        return { kind: 'inspect', command: 'SHOW', topic: 'PREDICATES', target: null, span: span(from) };
+      if (word('KNOWLEDGE', true)) {
+        take('FOR');
+        const target = is('string') ? String(JSON.parse(take('string').raw)) : reference();
+        if (typeof target === 'string' ? !target.trim() : target.form !== 'key' || !target.value.trim())
+          throw new CllSyntaxError(source, current(), [], 'Use a quoted target name or record ID.');
+        return { kind: 'inspect', command: 'SHOW', topic: 'KNOWLEDGE', target, span: span(from) };
+      }
+      const pricing = (['OFFERS', 'PRICES', 'COSTS'] as const).find((t) => word(t, true));
+      if (pricing) {
+        take('FOR');
+        if (pricing === 'PRICES') word('CONCEPT');
+        const ref = reference();
+        if (ref.form !== 'key' || !ref.value.trim())
+          throw new CllSyntaxError(source, current(), [], 'Use a quoted record or concept ID.');
+        const args: import('./ast.js').PricingQuery = {
+          kind: 'pricing',
+          topic: pricing,
+          id: ref.value,
+          span: span(from),
+        };
+        const literal = () => String(JSON.parse(take('string').raw));
+        if (word('QUANTITY', true)) {
+          args.quantity = Number(take('number').raw);
+          if (
+            !(args.quantity > 0) ||
+            !Number.isFinite(args.quantity) ||
+            (pricing !== 'COSTS' && !Number.isSafeInteger(args.quantity))
+          )
+            throw new CllSyntaxError(
+              source,
+              current(),
+              [],
+              'Use a positive amount or an integer package count.',
+            );
+          if (pricing === 'COSTS') args.unit = literal();
+        }
+        if (eat('AS')) {
+          take('OF');
+          args.asOf = literal();
+        }
+        if (word('CURRENCY', true)) args.currency = literal();
+        if (word('ACCOUNT', true)) args.account = literal();
+        if (pricing === 'COSTS' && word('INVENTORY', true)) {
+          const mode = literal();
+          if (mode !== 'none' && mode !== 'current')
+            throw new CllSyntaxError(source, current(), [], 'Use current or none.');
+          args.inventory = mode;
+        }
+        return { ...args, span: span(from) };
+      }
       if (word('WRITABLE', true))
         return { kind: 'inspect', command: 'SHOW', topic: 'WRITABLE', target: null, span: span(from) };
       if (word('KINDS', true))
@@ -553,10 +607,11 @@ function parse(source: string, proposalMode = false) {
     if (is('EXPLAIN') || is('DESCRIBE')) {
       const command = eat('EXPLAIN') ? 'EXPLAIN' : 'DESCRIBE';
       if (command === 'DESCRIBE') take(command);
-      if (command === 'DESCRIBE' && word('RECORD', true)) {
+      const detail = command === 'DESCRIBE' && ['RECORD', 'CONCEPT', 'ONTOLOGY'].find((t) => word(t, true));
+      if (detail) {
         const target = reference();
         if (target.form !== 'key' || !target.value.trim())
-          throw new CllSyntaxError(source, current(), [], 'Use DESCRIBE RECORD @"record-id";');
+          throw new CllSyntaxError(source, current(), [], 'Use DESCRIBE ' + detail + ' @"id";');
         let offset = 0;
         if (word('OFFSET', true)) {
           const n = current();
@@ -568,7 +623,7 @@ function parse(source: string, proposalMode = false) {
         return {
           kind: 'inspect',
           command,
-          topic: 'RECORD',
+          topic: detail,
           target,
           ...(offset ? { offset } : {}),
           span: span(from),

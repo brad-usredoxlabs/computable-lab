@@ -189,7 +189,7 @@ export async function searchMaterials(
         incomplete ? 'Search incomplete. Retry failed sources before concluding there is no match.' : '',
         truncated ? 'Results limited. Narrow the search.' : '',
         hits.length
-          ? 'Use ANCHOR "hit-…" only for the same material, never a broader class.'
+          ? 'Use ANCHOR "hit-…" only for the same material, never a broader class. For relationships, use DESCRIBE ONTOLOGY @"PREFIX:123"; with the public OBO ID.'
           : 'No match returned. Try a synonym or identifier. This does not establish absence from an ontology.',
       ]
         .filter(Boolean)

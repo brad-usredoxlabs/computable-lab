@@ -87,16 +87,19 @@ adapters:
       assertion:
         prefix: ASN-
         fields: [statement, scope, comparisonDescription]
+        references: {claim_ref: claim}
+        json: [context_refs, qualifiers, outcome, evidence_refs]
+        insertOnly: [scope, comparisonDescription, context_refs, qualifiers, outcome, evidence_refs]
       evidence:
         prefix: EVD-
         citation: true
         fields: [assessment]
-        required: [assessment, target, publication, page, quote, contextId, resultId]
+        required: [assessment, target, contextId, resultId]
       claim:
         prefix: CLM-
         fields: [statement]
-        json: [paperStatement]
-        required: [paperStatement]
+        json: [subject, predicate, object, ontologySource, paperStatement]
+        insertOnly: [subject, predicate, object, ontologySource, paperStatement]
       measurement:
         prefix: MSR-
         fields: [title, assayType, notes]
@@ -110,15 +113,56 @@ adapters:
         json: [steps]
         defaults: {state: draft, version: "0.1.1"}
         editableStates: [draft]
+      material_spec:
+        prefix: MSP-
+        fields: [name, formulation_kind]
+        references: {material_ref: material, vendor_product_ref: vendor_product}
+        json: [formulation, handling]
+        defaults: {status: proposed}
+        appendOnly: true
+      material_derivation:
+        prefix: MDER-
+        fields: [name, derivation_type, notes]
+        references: {protocol_ref: protocol, source_event_graph_ref: event_graph}
+        json: [inputs, outputs, conditions]
+        appendOnly: true
+        physical: true
       material_instance:
         prefix: MINST-
         fields: [name]
-        references: {material_ref: material}
+        references: {material_ref: material, material_spec_ref: material_spec, vendor_product_ref: vendor_product}
         required: [material_ref]
         physical: true
+      vendor_offer:
+        prefix: VOF-
+        pricing: true
+        appendOnly: true
+        fields: [vendor, catalog_number, currency, price_type, captured_at, expires_at, account, quote_number, source_ref, url, availability, notes]
+        json: [price, package, minimum_order_quantity, tiers, lead_time_days]
+        references: {vendorProductRef: vendor_product}
+        required: [catalog_number, price_type, package]
+      procurement_manifest:
+        prefix: PMF-
+        pricing: true
+        appendOnly: true
+        fields: [title, notes]
+        json: [lines]
+        references: {sourceRef: run}
+        defaults: {state: draft, sourceType: manual}
+        required: [lines]
+      budget:
+        prefix: BUD-
+        pricing: true
+        appendOnly: true
+        fields: [title, currency, asOf, account, inventory, notes]
+        references: {sourceRef: procurement_manifest}
+        defaults: {state: draft, sourceType: procurement-manifest}
+        required: [currency, asOf, inventory]
       vendor_product:
         prefix: VPR-
-        fields: [name, vendor, catalog_number, grade, product_url]
+        fields: [name, vendor, catalog_number, grade, product_url, formulation]
+        json: [declared_composition]
+        insertOnly: [declared_composition]
         references: {material_ref: material}
         required: [material_ref]
       material_lot:
@@ -134,7 +178,7 @@ adapters:
         physical: true
     kinds:
       equipment: { lifecycle: registry-ops, retireTo: archived }
-      material: { lifecycle: lab-vocabulary-control, retireTo: deprecated }
+      material: { lifecycle: lab-vocabulary-control, retireTo: deprecated, updateJson: [activities] }
     projection: {}
     allowUpdates: true
     captureRevisionsOnUpdate: true

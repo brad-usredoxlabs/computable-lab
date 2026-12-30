@@ -1,6 +1,6 @@
 version: 1
 maxProjectionBytes: 262144
-cacheVersion: '3'
+cacheVersion: '4'
 revisionSchema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
 pinSchema: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
 members:

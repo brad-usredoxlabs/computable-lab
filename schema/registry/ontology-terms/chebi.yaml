@@ -185,3 +185,15 @@ terms:
     parents:
       - CHEBI:27136
       - CHEBI:50994
+  - kind: ontology-term
+    id: CHEBI:3750
+    source: chebi
+    label: clofibrate
+    definition: Ethyl ester of clofibric acid.
+    parents: []
+  - kind: ontology-term
+    id: CHEBI:70782
+    source: chebi
+    label: PPARα agonist
+    definition: A role describing agonism of the PPAR alpha receptor.
+    parents: []

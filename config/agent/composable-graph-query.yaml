@@ -468,6 +468,11 @@ nodes:
     path: $.predicate.id
     owner: server/src/graph-query/QualifiedProjection.ts
     availability: adapter-required
+  - id: activityPredicate
+    type: text
+    path: $.predicate.id
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
   - id: targetKey
     type: text
     path: $.object.label

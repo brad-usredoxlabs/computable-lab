@@ -6,45 +6,22 @@
  * vendor-product remains price-free.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { join } from 'node:path';
 import { createSchemaRegistry } from './SchemaRegistry.js';
-import { loadSchemasFromContent } from './SchemaLoader.js';
+import { loadAllSchemas } from './SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 
 describe('ProcurementSchemaContracts', () => {
   let validator: ReturnType<typeof createValidator>;
   let registry: ReturnType<typeof createSchemaRegistry>;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     registry = createSchemaRegistry();
     validator = createValidator({ strict: false });
 
     const schemaRoot = join(process.cwd(), 'schema');
-    const paths = [
-      'core/datatypes/ref.schema.yaml',
-      'core/datatypes/concentration.schema.yaml',
-      'core/datatypes/composition-entry.schema.yaml',
-      'core/datatypes/file-ref.schema.yaml',
-      // planned-run embeds event-graph, which $refs the revision-ref datatype;
-      // the harness path list mirrors the schema's dependency closure.
-      'core/datatypes/revision-ref.schema.yaml',
-      'core/common.schema.yaml',
-      'workflow/event-graph.schema.yaml',
-      'workflow/procurement-manifest.schema.yaml',
-      'lab/vendor-offer.schema.yaml',
-      'workflow/budget.schema.yaml',
-      'workflow/planned-run.schema.yaml',
-      'lab/vendor-product.schema.yaml',
-    ];
-
-    const contents = new Map<string, string>();
-    for (const path of paths) {
-      contents.set(path, await readFile(join(schemaRoot, path), 'utf8'));
-    }
-
-    const result = loadSchemasFromContent(contents);
+    const result = await loadAllSchemas({basePath:schemaRoot});
     expect(result.errors).toEqual([]);
 
     registry.addSchemas(result.entries);

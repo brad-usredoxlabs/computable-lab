@@ -40,10 +40,12 @@ properties:
       - lysate
       - other
   inputs:
+    examples: [[{"kind": "record", "type": "material-instance", "id": "MINST-EXAMPLE"}]]
     type: array
     items:
       $ref: './datatypes/ref.schema.yaml'
   outputs:
+    examples: [[{"kind": "record", "type": "material-instance", "id": "MINST-OUT-EXAMPLE"}]]
     type: array
     items:
       $ref: './datatypes/ref.schema.yaml'
@@ -52,6 +54,7 @@ properties:
   source_event_graph_ref:
     $ref: './datatypes/ref.schema.yaml'
   conditions:
+    examples: [{"temperature_C": 20}]
     type: object
     additionalProperties: true
   notes:

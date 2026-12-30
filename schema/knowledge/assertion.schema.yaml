@@ -20,7 +20,10 @@ properties:
     description: "Stable identifier (e.g., ASN-0001)."
 
   extractedStatement: {type: string}
-  qualifiers: {type: array, items: {type: string}}
+  qualifiers:
+    examples: [["preliminary"]]
+    type: array
+    items: {type: string}
   comparisonDescription: {type: string}
   intakeRequest:
     type: string
@@ -40,6 +43,7 @@ properties:
     description: "Canonical assertion shape (compiler-specs/40-knowledge.md §5)."
 
   context_refs:
+    examples: [[{"kind": "record", "type": "context", "id": "CTX-EXAMPLE"}]]
     type: array
     description: "Contexts this assertion ranges over. For single_context: one. For comparison/series: two or more. For global: empty or omitted."
     items:
@@ -62,6 +66,7 @@ properties:
           description: "Which context in context_refs plays this role."
 
   outcome:
+    examples: [{"measure": "intensity"}]
     type: object
     description: "Optional structured outcome summary."
     additionalProperties: false
@@ -97,6 +102,7 @@ properties:
     maximum: 5
 
   evidence_refs:
+    examples: [[{"kind": "record", "type": "evidence", "id": "EVD-EXAMPLE"}]]
     type: array
     items:
       $ref: "./datatypes/ref.schema.yaml"

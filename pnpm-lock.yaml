@@ -187,6 +187,9 @@ importers:
       better-sqlite3:
         specifier: ^12.10.0
         version: 12.10.0
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
       fastify:
         specifier: ^5.7.2
         version: 5.8.5

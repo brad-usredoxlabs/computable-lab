@@ -110,3 +110,45 @@ properties:
     type: array
     items: { type: string }
     uniqueItems: true
+
+  asOf:
+    type: string
+    format: date-time
+    description: Inclusive price observation cutoff, independent of the inventory snapshot.
+  account:
+    type: string
+  inventory:
+    type: string
+    enum: [current, none]
+    description: Deduct currently recorded available stock or estimate gross purchasing needs.
+  costing:
+    type: object
+    additionalProperties: false
+    required: [asOf, currency, inventory, policyRevision, requirements, consumptionCost, procurementCost, manifestRevision]
+    properties:
+      asOf: {type: string, format: date-time}
+      currency: {type: string}
+      inventory: {type: string, enum: [current, none]}
+      policyRevision: {type: string}
+      manifestRevision: {type: string}
+      qualifications:
+        type: array
+        items:
+          type: object
+          required: [lineId, status, reason, sources]
+          properties:
+            lineId: {type: string}
+            status: {enum: [satisfied, contradicted, unknown]}
+            reason: {type: string}
+            sources: {type: array, items: {type: object, required: [recordId, revision, kind]}}
+      requirements:
+        type: array
+        items:
+          type: object
+          required: [lineIds, consumptionCost, procurementCost]
+          properties:
+            lineIds: {type: array, items: {type: string}}
+            consumptionCost: {type: [number, 'null'], minimum: 0}
+            procurementCost: {type: [number, 'null'], minimum: 0}
+      consumptionCost: {type: [number, 'null'], minimum: 0}
+      procurementCost: {type: [number, 'null'], minimum: 0}

@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import Fastify from 'fastify';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { registerCllRoutes } from './cll.js';
 import { recordHarness } from '../../contracts/recordHarness.js';
 import type { SourceReadService } from '../../security/SourceReadService.js';
@@ -135,6 +136,56 @@ it('shares authorized CLL reads and native review with a standalone client', asy
       const { review } = await lab.prepare(proposal);
       return lab.decide(review, 'approve');
     };
+    const doc = readFileSync(
+      new URL('../../../../specifications/computable-lab-language.md', import.meta.url),
+      'utf8',
+    );
+    const example = doc.match(
+      /INSERT INTO claim\(statement,subject,predicate,object,ontologySource\)[^;]*;/,
+    )?.[0];
+    expect(example).toBeTruthy();
+    const description = await lab.query({ query: 'DESCRIBE KIND claim;' });
+    expect(description.rows[0].write.jsonExamples.subject).toMatchObject({ kind: 'ontology' });
+    const iri = 'http://purl.obolibrary.org/obo/';
+    const term = iri + 'CHEBI_3750',
+      role = iri + 'CHEBI_70782';
+    const originalFetch = globalThis.fetch;
+    const mock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+      String(input).startsWith('https://www.ebi.ac.uk/ols4/')
+        ? Promise.resolve(
+            Response.json({
+              nodes: [
+                { iri: term, label: 'clofibrate' },
+                { iri: role, label: 'PPARalpha agonist' },
+              ],
+              edges: [{ source: term, target: role, uri: iri + 'RO_0000087', label: 'has role' }],
+            }),
+          )
+        : originalFetch(input, init),
+    );
+    const graph = await lab
+      .query({ query: 'DESCRIBE ONTOLOGY @"CHEBI:3750";' })
+      .finally(() => mock.mockRestore());
+    const row = graph.rows.find((r: { registeredPredicate: boolean }) => r.registeredPredicate);
+    const fields = ['subject', 'predicate', 'object', 'ontologySource'];
+    const values = fields.map((key) => JSON.stringify(JSON.stringify(row[key])));
+    const fromGraph = await lab.propose({
+      source:
+        'INSERT INTO claim(statement,' +
+        fields.join(',') +
+        ') VALUES ("Role from graph",' +
+        values.join(',') +
+        ');',
+    });
+    expect((await lab.prepare(fromGraph.proposal)).canApprove).toBe(true);
+    const savedClaim = await make(example!);
+    expect((await f.ctx.store.get(savedClaim.recordId))?.payload).toMatchObject({
+      subject: { id: 'CHEBI:3750' },
+      predicate: { id: 'RO:0000087' },
+      object: { id: 'CHEBI:70782' },
+    });
+    const predicates = await lab.query({ query: 'SHOW PREDICATES;' });
+    expect(predicates.rows).toContainEqual(expect.objectContaining({ id: 'RO:0000087', label: 'has role' }));
     const project = await make('INSERT INTO project(title) VALUES ("Test");');
     const experiment = await make(
       'INSERT INTO experiment(title, projectId) VALUES ("Trial", "' + project.recordId + '");',

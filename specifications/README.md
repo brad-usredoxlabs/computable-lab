@@ -2,7 +2,9 @@
 
 [What is computable-lab?](what-is-computable-lab.md) introduces the product. [Scientific Method and Knowledge](scientific-method-and-knowledge.md) and [Computable Lab as an AI Harness](computable-lab-as-an-ai-harness.md) describe how project reasoning, evidence, deterministic compilation and human review work together.
 
-Start with [Foundational Principles](computable-lab-principles.md) and
+Read the [architecture handoff](architecture-handoff-2026-12-28.md) for the journey changes, CLL, Pi-Lab and the split between engineering and scientific guidance.
+
+Start with [Engineering principles](computable-lab-principles.md), [Scientific principles](../config/agent/scientific-principles.md) and
 [Biologist intent and surface design](biologist-intent-and-surface-design.md) for
 the governing product rules: one coherent workflow per journey surface, evidence
 before analytical choices, and consent tied to scientific consequence. The latter

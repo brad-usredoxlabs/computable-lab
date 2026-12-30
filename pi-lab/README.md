@@ -83,6 +83,42 @@ UPDATE experiment @"EXP-example" EXPECT REVISION "current-revision"
 
 Review the edit separately. If a record changed in the meantime, read it again and prepare a fresh proposal.
 
+## Material knowledge
+
+Use `DESCRIBE ONTOLOGY @"CHEBI:3750";` to inspect outgoing relationships for a public OBO ID.
+This sends the ID to EBI OLS. Follow `hint.next` for additional pages. Missing edges and provider
+failures leave the relationship unknown. A term search alone cannot establish a relationship.
+For a matching row with `registeredPredicate: true`, copy its `subject`, `predicate`, `object` and
+`ontologySource` together into a reviewed claim. Check the direction and meaning first.
+`DESCRIBE KIND claim;` and other writable kinds expose decoded `write.jsonExamples` and
+`write.jsonEncoding` for JSON fields. Example IDs and dates are placeholders.
+
+Use `SHOW KNOWLEDGE FOR @"CHEBI:3750";` to inspect a material or
+`SHOW KNOWLEDGE FOR "PPARα";` to look up a target. The original claims and their scopes
+stay visible. Use `SHOW PREDICATES;` before proposing a structured claim. See the
+[reviewed claim example and lineage commands](../specifications/computable-lab-language.md#material-knowledge-and-provenance).
+A dated ontology citation records a reference. Experimental support requires a result and its context.
+
+## Prices and costing
+
+Ask Pi to compare the latest and eligible prices for a concept, show the quote history for a catalog
+product, or estimate the cost of a specified quantity. For example, `lab_query` accepts
+`SHOW COSTS FOR @"VPR-EXAMPLE" QUANTITY 75 "mL";`. Replace the example ID with a real product.
+Use `lab_propose` and `/lab-review` to record offers, requirements and draft budgets.
+See [CLL pricing examples](../specifications/computable-lab-language.md#catalog-prices-and-cost-estimates)
+for package definitions, inventory assumptions and saved estimates.
+
+## Finding a concept across suppliers
+
+In a connected session, ask “Which DMEM products and formulations do we have?” Use `lab_query` once per statement.
+
+```cll
+SEARCH concepts FOR "DMEM";
+DESCRIBE CONCEPT @"NCIT:C185409";
+```
+
+Use the ID from the search result. Products linked to the same identity count toward a single concept. A preparation that contains DMEM appears separately as an ingredient use. For individual record matches use `SEARCH materials`. Both searches stay within the workspace.
+
 ## Finding and anchoring materials
 
 Ask Pi to check the workspace first, then look for an ontology identity or a vendor catalog page as needed. Run each search separately with `lab_query`. Ontology and vendor searches may send the search text to external providers. Vendor search requires Exa.

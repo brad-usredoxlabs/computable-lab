@@ -36,6 +36,9 @@ type Contract = {
 };
 type Insert = Extract<Statement, { kind: 'insert' | 'update' | 'retire' }>;
 export interface RegisteredWrite {
+  pricing?: boolean;
+  appendOnly?: boolean;
+  insertOnly?: string[];
   citation?: boolean;
   prefix: string;
   fields: string[];
@@ -66,10 +69,10 @@ export interface CreationContract {
   schemaId: string;
   journey: string;
   checkField?: (field: string, value: unknown) => string | undefined;
-  constraints: Record<string, { constant?: unknown; choices: string[] | null; minLength: number }>;
+  constraints: Record<string, { constant?: unknown; example?: unknown; choices: string[] | null; minLength: number }>;
   contractRevision: string;
   adapterRevision: string;
-  changeRule?: { lifecycle: string; retireTo: string };
+  changeRule?: { lifecycle: string; retireTo: string; updateJson?: string[] };
 }
 type Pins = { sourceDigest: string; semanticDigest: string };
 export type PlateBinding = {
@@ -299,8 +302,12 @@ function calculateParameters(
 }
 
 function objective(node: Design | Insert, statement: number, context: ResolutionContext, pins?: Pins) {
-  const creation =
+  let creation =
     node.kind !== 'design' ? (context.creations?.get(node.target.name) ?? unavailable(node.target)) : null;
+  if (node.kind === 'update' && creation?.changeRule?.updateJson?.length) {
+    const fields = [...creation.fields, ...creation.changeRule.updateJson];
+    creation = Object.defineProperty({ ...creation, fields }, 'checkField', { value: creation.checkField });
+  }
   if (node.kind !== 'design' && creation) {
     if (creation.write?.parents?.studyId && node.columns.some((c) => c.name === 'projectId')) {
       if (node.columns.some((c) => c.name === 'studyId'))
@@ -319,6 +326,8 @@ function objective(node: Design | Insert, statement: number, context: Resolution
         ))
     )
       invalid(node.target, 'Use ANCHOR on a material or new vendor product.');
+    if (node.kind === 'update' && node.columns.some((col) => creation?.write?.insertOnly?.includes(col.name)))
+      invalid(node.target, 'These fields can only be supplied when creating the record.');
     if (node.kind !== 'insert' && !creation.changeRule) unavailable(node.target);
     if (node.kind === 'retire' && !creation.changeRule?.retireTo) unavailable(node.target);
     if (
@@ -517,7 +526,7 @@ function objective(node: Design | Insert, statement: number, context: Resolution
       invalid(value, 'Expected quoted text or a typed decision for ' + field + '.', 'CLL_TYPE');
     const rule = creation.constraints[field]!;
     let decoded: unknown = value.value;
-    if (creation.write?.json?.includes(field)) {
+    if (creation.write?.json?.includes(field) || creation.changeRule?.updateJson?.includes(field)) {
       try {
         decoded = JSON.parse(value.value);
       } catch {

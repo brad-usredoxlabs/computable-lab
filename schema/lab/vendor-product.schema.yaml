@@ -94,6 +94,7 @@ properties:
     description: "Vendor-described formulation, purity, or presentation."
 
   declared_composition:
+    examples: [[{"component_ref": {"kind": "record", "type": "material", "id": "MAT-EXAMPLE"}, "role": "solute"}]]
     type: array
     description: "Structured vendor-declared composition captured without OCR."
     items:

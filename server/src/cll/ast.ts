@@ -49,11 +49,23 @@ export type Literature = Located<{
 }>;
 export type MaterialSearch = Located<{
   kind: 'material-search';
-  collection: 'materials' | 'ontology' | 'vendors';
+  collection: 'concepts' | 'materials' | 'ontology' | 'vendors';
   value: string;
   limit?: number;
 }>;
+export type PricingQuery = Located<{
+  kind: 'pricing';
+  topic: 'OFFERS' | 'PRICES' | 'COSTS';
+  id: string;
+  asOf?: string;
+  currency?: string;
+  account?: string;
+  quantity?: number;
+  unit?: string;
+  inventory?: 'current' | 'none';
+}>;
 export type Statement =
+  | PricingQuery
   | MaterialSearch
   | Literature
   | Select

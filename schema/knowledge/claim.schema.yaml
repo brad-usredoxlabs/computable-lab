@@ -30,16 +30,29 @@ properties:
     description: "Human-readable statement."
 
   subject:
+    examples: [{"kind": "ontology", "namespace": "EX", "id": "EX:1", "label": "Example substance"}]
     oneOf:
     - $ref: "./datatypes/ref.schema.yaml"
     - $ref: "./datatypes/semantic-vocabulary.schema.yaml#/$defs/unresolved"
 
   predicate:
+    examples: [{"kind": "ontology", "namespace": "RO", "id": "RO:0000087", "label": "has role"}]
     $ref: "./datatypes/ref.schema.yaml"
 
   object:
+    examples: [{"kind": "ontology", "namespace": "EX", "id": "EX:2", "label": "Example role"}]
     $ref: "./datatypes/ref.schema.yaml"
 
+  ontologySource:
+    examples: [{"url": "https://example.org/terms/1", "accessed": "2026-01-01"}]
+    description: Dated citation for this triple, distinct from experimental evidence.
+    type: object
+    additionalProperties: false
+    required: [url, accessed]
+    properties:
+      url: {type: string, format: uri, pattern: '^https://[^/ ]+/'}
+      accessed: {type: string, format: date}
+      release: {type: string, minLength: 1}
   paperStatement:
     description: A reviewed textual proposition from Paper Intake. Unspecified triple positions remain unbound.
     const: true

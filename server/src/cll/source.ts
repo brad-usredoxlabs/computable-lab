@@ -147,6 +147,8 @@ export function creationContracts(
         rule.fields.every((key) => policy[type].fields.includes(key));
       const edits = adapters['cll-record-change'];
       const kind = edits?.kinds?.[type];
+      const updateJson: string[] = kind?.updateJson ?? [];
+      if (updateJson.some((k) => fields[k]?.type !== 'array' || rule.fields.includes(k))) continue;
       const changeRule =
         edits?.allowUpdates === true &&
         edits.captureRevisionsOnUpdate === true &&
@@ -154,7 +156,7 @@ export function creationContracts(
         ['UPDATE', 'RETIRE'].every((op) => edits.operations?.includes(op)) &&
         typeof kind?.lifecycle === 'string' &&
         typeof kind.retireTo === 'string'
-          ? { lifecycle: kind.lifecycle, retireTo: kind.retireTo }
+          ? { lifecycle: kind.lifecycle, retireTo: kind.retireTo, updateJson }
           : undefined;
       result.set(type, {
         ...rule,
@@ -164,16 +166,20 @@ export function creationContracts(
         schemaId: schema.$id,
         journey: owner.directJourney,
         constraints: Object.fromEntries(
-          rule.fields.map((key) => [
+          [...rule.fields, ...updateJson].map((key) => [
             key,
-            { choices: fields[key].enum ?? null, minLength: fields[key].minLength ?? 0 },
+            {
+              example: fields[key].examples?.[0],
+              choices: fields[key].enum ?? null,
+              minLength: fields[key].minLength ?? 0,
+            },
           ]),
         ),
         contractRevision: digest(JSON.stringify([rule, schema, lint, policy?.[type]])),
         adapterRevision: digest(JSON.stringify([owner, adapter, component, edits])),
       });
       Object.defineProperty(result.get(type)!, 'checkField', {
-        value: fieldChecks(schema, load, rule.fields),
+        value: fieldChecks(schema, load, [...rule.fields, ...updateJson]),
       });
     } catch {
       continue;
@@ -254,12 +260,13 @@ export function creationContracts(
         provisional: false,
         schemaId: schema.$id,
         write: { ...spec, kind, identity },
-        ...(spec.citation ? {} : { changeRule: { lifecycle: '', retireTo: '' } }),
+        ...(spec.citation || spec.appendOnly ? {} : { changeRule: { lifecycle: '', retireTo: '' } }),
         constraints: Object.fromEntries(
           fields.map((k) => [
             k,
             {
               ...(Object.hasOwn(p[k] ?? {}, 'const') ? { constant: p[k].const } : {}),
+              example: p[k]?.examples?.[0],
               choices: p[k]?.enum ?? null,
               minLength: p[k]?.minLength ?? 0,
             },
@@ -282,13 +289,55 @@ export function creationContracts(
 
 // Shared, public proposal metadata. This is never an authorization decision.
 export function describeWrite(name: string, c: Resolver.CreationContract) {
+  const jsonFields = [...(c.write?.json ?? []), ...(c.changeRule?.updateJson ?? [])];
+  const jsonExamples = Object.fromEntries(
+    jsonFields.flatMap((key) => {
+      const field = c.constraints[key]!;
+      const example = 'constant' in field ? field.constant : field.example;
+      return example === undefined ? [] : [[key, example]];
+    }),
+  );
   return {
     name,
     required: c.required,
+    ...(jsonFields.length
+      ? {
+          jsonExamples,
+          jsonEncoding:
+            'Examples show decoded values. Replace placeholders with verified data. Encode each as a double-quoted CLL string, e.g. ' +
+            JSON.stringify(JSON.stringify(Object.values(jsonExamples)[0] ?? {})),
+        }
+      : {}),
+    ...(c.changeRule?.updateJson?.length ? { updateJson: c.changeRule.updateJson } : {}),
+    ...(name === 'claim'
+      ? {
+          guidance:
+            'Use DESCRIBE ONTOLOGY @"PREFIX:123"; for public OBO relationships. Copy subject, predicate, object and ontologySource from the same matching row with a registered predicate. SHOW PREDICATES; lists supported relations. For a dated ontology triple include ontologySource with url and accessed (YYYY-MM-DD). For a reviewed paper statement alone set paperStatement to true.',
+        }
+      : {}),
+    ...(name === 'assertion'
+      ? {
+          guidance:
+            'Use claim_ref and distinct context_refs for scoped assertions. Global uses none, single_context one, comparison and series at least two.',
+        }
+      : {}),
+    ...(name === 'evidence'
+      ? {
+          guidance:
+            'For a paper observation add publication, page and quote together. For a lab analysis use the context and analysis output IDs.',
+        }
+      : {}),
+    ...(c.write?.appendOnly ? { appendOnly: true } : {}),
     ...(name === 'material'
-      ? { anchor: 'SEARCH materials FOR "term"; check for reuse. SEARCH ontology FOR "term"; use ANCHOR "hit-…" after VALUES or EXPECT REVISION for exact identity only. Check provider status on partial results.' }
+      ? {
+          anchor:
+            'SEARCH materials FOR "term"; check for reuse. SEARCH ontology FOR "term"; use ANCHOR "hit-…" after VALUES or EXPECT REVISION for exact identity only. Check provider status on partial results.',
+        }
       : name === 'vendor_product'
-        ? { anchor: 'SEARCH vendors FOR "term"; use ANCHOR "hit-…" after VALUES for catalog provenance. Verify vendor, catalog_number and material_ref.' }
+        ? {
+            anchor:
+              'SEARCH vendors FOR "term"; use ANCHOR "hit-…" after VALUES for catalog provenance. Verify vendor, catalog_number and material_ref.',
+          }
         : {}),
     fields: Object.fromEntries(
       c.fields.map((key) => [
@@ -306,7 +355,13 @@ export function describeWrite(name: string, c: Resolver.CreationContract) {
     ),
     returning: c.returning,
     provisional: c.provisional,
-    update: c.changeRule ? (c.write ? [...c.write.fields, ...(c.write.json ?? [])] : c.fields) : [],
+    update: c.changeRule
+      ? c.write
+        ? [...c.write.fields, ...(c.write.json ?? [])].filter(
+            (field) => !c.write?.insertOnly?.includes(field),
+          )
+        : [...c.fields, ...(c.changeRule.updateJson ?? [])]
+      : [],
     retire: !!c.changeRule?.retireTo,
     physicalAttestation: c.physical,
     ...(c.write?.defaults ? { defaults: c.write.defaults } : {}),

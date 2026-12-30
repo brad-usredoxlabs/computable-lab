@@ -28,6 +28,9 @@ creation:
 types:
   material: lab/material.schema.yaml
   vendor_product: lab/vendor-product.schema.yaml
+  vendor_offer: lab/vendor-offer.schema.yaml
+  procurement_manifest: workflow/procurement-manifest.schema.yaml
+  budget: workflow/budget.schema.yaml
   material_spec: lab/material-spec.schema.yaml
   material_instance: lab/material-instance.schema.yaml
   material_lot: lab/material-lot.schema.yaml

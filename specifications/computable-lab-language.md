@@ -710,6 +710,138 @@ The installed material inputs are `name` and `domain`. Equipment accepts `name`,
 
 In the console, enter one statement at a time. In the editor, choose **Insert form** or paste the source. A resolved logical proposal has no execution authority. The query command rejects batches containing an insert. The CLI can save a revised source file with `bind` without creating a laboratory record.
 
+## Material knowledge and provenance
+
+Connected chat and Pi-Lab use the same scoped reads. Quoted names look up a target through the
+reviewed vocabulary. An at-sign selects an exact identity or record. A concept view can include
+product and formulation claims. Check the original subject before applying any claim.
+
+```cll
+SHOW PREDICATES;
+SHOW KNOWLEDGE FOR @"CHEBI:3750";
+SHOW KNOWLEDGE FOR "PPARα";
+SHOW LINEAGE OF @"MINST-EXAMPLE";
+SHOW PROVENANCE OF @"MINST-EXAMPLE";
+SHOW COMPOSITION OF @"MSP-EXAMPLE";
+```
+
+Use `DESCRIBE ONTOLOGY @"CHEBI:3750";` to inspect outgoing relationships for a public OBO ID.
+This sends the ID to EBI OLS. Follow `hint.next` for additional pages. Missing edges and provider
+failures leave the relationship unknown. A term search alone cannot establish a relationship.
+For a matching row with `registeredPredicate: true`, copy its `subject`, `predicate`, `object` and
+`ontologySource` together into a reviewed claim. Check the direction and meaning first.
+`DESCRIBE KIND claim;` and other writable kinds expose decoded `write.jsonExamples` and
+`write.jsonEncoding` for JSON fields. Example IDs and dates are placeholders.
+
+The following reviewed proposal records the [role stated by ChEBI](https://www.ebi.ac.uk/chebi/CHEBI%3A3750).
+Use the actual access date. CL checks the triple and citation shape. The reviewer verifies that the source
+supports the proposition. This action creates no measurement, evidence bundle or experimental assertion.
+
+```cll
+INSERT INTO claim(statement,subject,predicate,object,ontologySource)
+VALUES ("Clofibrate has the PPARα agonist role.",
+"{\"kind\":\"ontology\",\"id\":\"CHEBI:3750\",\"namespace\":\"CHEBI\",\"label\":\"clofibrate\"}",
+"{\"kind\":\"ontology\",\"id\":\"RO:0000087\",\"namespace\":\"RO\",\"label\":\"has role\"}",
+"{\"kind\":\"ontology\",\"id\":\"CHEBI:70782\",\"namespace\":\"CHEBI\",\"label\":\"PPARα agonist\"}",
+"{\"url\":\"https://www.ebi.ac.uk/chebi/CHEBI%3A3750\",\"accessed\":\"2026-12-28\"}");
+```
+
+`config/ingestion/activity-mappings.yaml` relates role IDs and material activity names to retrieval keys.
+The original predicate and object remain on the record. Material activities are optional shorthand.
+To update them, use SHOW HISTORY OF for the current revision and submit UPDATE material with
+EXPECT REVISION and a JSON-encoded activities array. Preserve the other entries when replacing the array.
+Use a claim for sourced knowledge. A role term is distinct from a receptor.
+An assertion accepts a saved claim ID in claim_ref and typed record references in context_refs.
+Global assertions have no contexts. Single-context assertions require one. Series and comparisons
+require two or more distinct contexts. Evidence may support, refute or assess a saved assertion
+or claim. Supply contextId and resultId. A paper observation also requires an archived publication,
+page and unique quote. Lab results use an analysis output artifact.
+
+Use DESCRIBE KIND on material_spec, material_instance and material_derivation for their contracts.
+New specifications start proposed. Physical derivations require attestation and distinct saved
+inputs and outputs. The lineage reader follows explicit provenance or a unique visible producing
+derivation. Missing origins, conflicting producers and unobserved composition remain gaps.
+
+For procurement, a line may require a materialSpecRef or requiredClaimRefs (array of claim references).
+A qualifying specification must be active and explicitly identify this product and material. Each
+claim must address the exact vendor product and have direct, readable, unopposed supporting evidence.
+An assertion about a particular context alone does not qualify a product for general use. Unresolved
+and contradicted lines have unknown costs. The estimate records the checks and source revisions.
+A product-only price comparison does not apply conditions from a separate manifest.
+
+## Catalog prices and cost estimates
+
+Each vendor offer records a price per purchasable package for one vendor product. In connected CLL,
+use the product ID for history or a concept ID to compare distinct products. A shared concept does
+not establish that two products can substitute for each other.
+
+```cll
+SHOW OFFERS FOR @"VPR-EXAMPLE" QUANTITY 3;
+SHOW PRICES FOR CONCEPT @"NCIT:C185409" CURRENCY "USD" ACCOUNT "lab-a";
+SHOW COSTS FOR @"VPR-EXAMPLE" QUANTITY 75 "mL" INVENTORY "none";
+SHOW COSTS FOR @"PMF-EXAMPLE" AS OF "2026-12-15T00:00:00Z" CURRENCY "USD";
+SHOW COSTS FOR @"BUD-EXAMPLE";
+```
+
+For offers and prices, QUANTITY counts packages and defaults to one. For a single product cost,
+supply an amount and unit. Options follow in order of AS OF, CURRENCY, ACCOUNT and, for costs,
+INVENTORY. A saved budget returns its reviewed snapshot and accepts no overrides.
+
+The latest observation may be unusable. The default policy in `config/agent/pricing.yaml` selects
+an eligible contract, quote, list price or estimate, in that order, then prefers recency.
+Maximum ages are 365, 30, 90 and 30 days respectively. The currency defaults to USD.
+An account-specific offer requires a matching account. Account filters select terms within the
+caller's readable records. Use record permissions to protect confidential quotes.
+Purchases require a receipt reference and appear only as historical evidence.
+Expired prices, conflicting eligible pack sizes at the preferred priority, and ambiguous
+same-time prices cannot establish a cost on their own. Older free-text packaging stays visible.
+
+### Recording a quote and saving an estimate
+
+Replace example IDs with accessible records and propose each statement separately. Use the
+created manifest ID for the budget. The shared review path creates append-only records.
+
+```cll
+INSERT INTO vendor_offer(vendorProductRef,vendor,catalog_number,price,currency,price_type,quote_number,captured_at,expires_at,package)
+VALUES ("VPR-EXAMPLE","Seller","001","38","USD","quote","Q1","2026-12-01T00:00:00Z","2027-01-01T00:00:00Z","{\"quantity\":500,\"unit\":\"mL\",\"count\":1}");
+
+INSERT INTO procurement_manifest(title,sourceRef,lines)
+VALUES ("Requirements","RUN-EXAMPLE","[{\"lineId\":\"a\",\"materialRef\":{\"kind\":\"record\",\"type\":\"material\",\"id\":\"MAT-EXAMPLE\"},\"vendorProductRef\":{\"kind\":\"record\",\"type\":\"vendor-product\",\"id\":\"VPR-EXAMPLE\"},\"quantity\":{\"value\":75,\"unit\":\"mL\"}}]");
+
+INSERT INTO budget(title,sourceRef,asOf,currency,inventory)
+VALUES ("Estimate","PMF-EXAMPLE","2026-12-15T00:00:00Z","USD","none");
+```
+
+At $38 for one 500 mL package, 75 mL consumes $5.70 and buying one whole package costs $38.
+Package contents equal quantity times count. Optional `minimum_order_quantity` and `tiers`
+use package counts. A tier such as `{"min_packages":3,"price":30}` applies to every package
+when purchasing at least three. Add a line's `quoteRef` as a vendor-offer record reference to
+restrict selection to that offer. Lines for one product share a single purchase and must agree
+on the offer. A missing price yields an unknown total for the affected cost.
+
+Current estimates deduct available, unexpired, explicitly linked inventory with recorded
+compatible amounts once per product. AS OF limits price observations and defaults inventory
+to "none". Explicit "current" always uses present stock. No historical inventory reconstruction,
+currency conversion, tax or freight is included. To reprice, propose another draft budget
+for the manifest. Saving a draft never places orders or reserves stock.
+
+## Connected material concepts
+
+```cll
+SEARCH concepts FOR "DMEM" LIMIT 10;
+DESCRIBE CONCEPT @"NCIT:C185409";
+```
+
+Use the returned `id` in the second statement. These read-only queries use the authorized workspace snapshot. They make no external searches or writes. `SEARCH materials` remains the individual-record search.
+
+A concept groups material records by their explicit `ontology_links` identity. Without an identity the local material ID is the key. Names, synonyms, catalog numbers and broader classifications cannot merge two records. Products may reference an ontology directly. Only readable records contribute. Multiple local material records can therefore appear under one concept, and equally named unanchored materials stay separate.
+
+Search checks names, parenthesized material abbreviations, synonyms and IDs of materials and products, ontology identity labels and IDs, and product catalog numbers. Matching ignores letter case. Exact matches take precedence, with substring search when no exact match exists. The default is eight concepts. The limit applies after grouping.
+
+Each summary counts `materials`, `products`, `formulations` (material specs) and `instances`. A physical instance can reference a material directly or through its spec or product. Counts represent records and do not establish stock availability. A spec using the concept in its composition or as a solvent appears separately under `ingredientIn`. Its stock belongs to the formulation’s own concept.
+
+`DESCRIBE CONCEPT` accepts the concept ID or a linked record ID. It lists member IDs and revisions, including vendor and catalog details where present. Related specs carry `relation: ingredient-in`. Follow the returned `OFFSET` hint for further pages. The shared record-read budget applies before aggregation. Exceeding it returns an error instead of incomplete counts.
+
 ## Connected literature queries
 
 `SEARCH literature FOR "terms" LIMIT 8;` sends only the supplied query terms to Europe PMC. The optional limit is 1–25, subject to the caller's row limit. Results contain metadata and abstract excerpts. `DESCRIBE PUBLICATION "identifier";` looks up an exact PMID, PMCID or DOI and returns metadata and up to 24,000 characters of abstract. These two statements use authenticated connected queries. The offline CLI cannot perform network reads.

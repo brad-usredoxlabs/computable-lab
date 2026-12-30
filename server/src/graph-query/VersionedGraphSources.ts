@@ -170,7 +170,7 @@ class SourceGraph {
    const claims=this.byKind.get('claim')??[];
    const targets=new Map<string,BindingNode[]>();
    for(const node of claims){
-    const agent=node.fields.agentIdentity,predicate=node.fields.predicateId;
+    const agent=node.fields.agentIdentity,predicate=node.fields.activityPredicate;
     if(agent?.type==='text'&&predicate?.type==='text'&&predicate.value==='CL:agonist_of')targets.set(agent.value,[...(targets.get(agent.value)??[]),node]);
    }
    for(const from of claims){

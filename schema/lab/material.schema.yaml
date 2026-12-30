@@ -84,6 +84,7 @@ properties:
     uniqueItems: true
 
   activities:
+    examples: [[{"relation": "targets", "term": {"kind": "ontology", "namespace": "EX", "id": "EX:2", "label": "Example target"}}]]
     type: array
     description: >
       Biological roles / mechanisms this material participates in — what it

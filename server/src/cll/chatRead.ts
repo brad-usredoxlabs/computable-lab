@@ -18,7 +18,7 @@ export type ChatRead = {
   error?: string;
 };
 export const chatReadHelp =
-  'One read-only CLL statement. SEARCH materials FOR "term"; is local. SEARCH ontology FOR "public term"; and SEARCH vendors FOR "public term"; may send public terms externally. SEARCH literature FOR "public terms" LIMIT 8; sends terms to Europe PMC. DESCRIBE PUBLICATION "PMID or DOI"; returns metadata and abstract. Never send private data. SHOW KINDS; lists readable counts and table names. DESCRIBE KIND experiment; gives fields, relationships and reviewed write syntax. DESCRIBE RECORD @"id"; reads published fields at a pinned revision. SHOW WRITABLE; lists proposal targets. Projects group experiments. Runs can reference an experiment or remain unassigned. SELECT r.kind, COUNT(*) FROM records AS r GROUP BY r.kind; Use alias.field, JOIN ON, WHERE, ORDER BY and LIMIT. SHOW COMPONENTS; SHOW OPERATIONS; DESCRIBE OPERATION transfer; Use double quotes for strings.';
+  'One read-only CLL statement. SHOW KNOWLEDGE FOR @"material-id"; or SHOW KNOWLEDGE FOR "target name"; returns reported activities, claims, assertions and evidence. DESCRIBE ONTOLOGY @"GO:0008150"; sends a public OBO ID to OLS and returns outgoing relationships with dated sources. Use registered predicates for claims. DESCRIBE KIND returns write.jsonExamples. SHOW PREDICATES; SHOW LINEAGE OF @"instance-id"; SHOW COMPOSITION OF @"spec-id"; Treat missing data as unknown. SHOW OFFERS FOR @"product"; SHOW PRICES FOR CONCEPT @"id"; SHOW COSTS FOR @"product" QUANTITY 75 "mL"; or SHOW COSTS FOR @"manifest"; optional AS OF "ISO timestamp" CURRENCY "USD" ACCOUNT "agreement". SEARCH concepts FOR "term"; groups local material identities. DESCRIBE CONCEPT @"id"; shows linked records. SEARCH materials FOR "term"; returns individual local records. SEARCH ontology FOR "public term"; and SEARCH vendors FOR "public term"; may send public terms externally. SEARCH literature FOR "public terms" LIMIT 8; sends terms to Europe PMC. DESCRIBE PUBLICATION "PMID or DOI"; returns metadata and abstract. Never send private data. SHOW KINDS; lists readable counts and table names. DESCRIBE KIND experiment; gives fields, relationships and reviewed write syntax. DESCRIBE RECORD @"id"; reads published fields at a pinned revision. SHOW WRITABLE; lists proposal targets. Projects group experiments. Runs can reference an experiment or remain unassigned. SELECT r.kind, COUNT(*) FROM records AS r GROUP BY r.kind; Use alias.field, JOIN ON, WHERE, ORDER BY and LIMIT. SHOW COMPONENTS; SHOW OPERATIONS; DESCRIBE OPERATION transfer; Use double quotes for strings.';
 let writes: ReturnType<typeof creationCatalog> | undefined;
 function proposals() {
   return (writes ??= creationCatalog(installedContext(false)));
@@ -43,6 +43,44 @@ export async function chatRead(
     const doc = parseCll(query.trimEnd().endsWith(';') ? query : query + '\n;');
     const s = doc.statements[0];
     if (doc.statements.length !== 1 || !s) return invalid(chatReadHelp);
+    if (s.kind === 'inspect' && s.topic === 'ONTOLOGY' && s.target && typeof s.target !== 'string') {
+      if (!search) return invalid('Ontology lookup requires a connected workspace.');
+      const { ontologyRead } = await import('./ontologyRead.js');
+      return await ontologyRead(s.target.value, s.offset ?? 0, limit, search.host.appConfig?.ontology?.localOntologies);
+    }
+    if (s.kind === 'inspect' && s.topic === 'PREDICATES') {
+      const { predicates } = await import('./scientificLinks.js');
+      const rows = predicates
+        .getAll()
+        .map(({ id, label, namespace, subject_kinds, object_kinds }) => ({
+          id,
+          label,
+          namespace,
+          subject_kinds,
+          object_kinds,
+        }));
+      return { rows: rows.slice(0, limit), partial: rows.length > limit };
+    }
+    if (
+      s.kind === 'inspect' &&
+      s.target &&
+      ['KNOWLEDGE', 'LINEAGE', 'PROVENANCE', 'COMPOSITION'].includes(s.topic)
+    ) {
+      const { scientificRead } = await import('./scientificRead.js');
+      return await scientificRead(await open(), s.topic, s.target, limit, pin);
+    }
+    if (s.kind === 'pricing') {
+      const { readPricing } = await import('./pricing.js');
+      return await readPricing(await open(), s, limit, pin);
+    }
+    if (s.kind === 'material-search' && s.collection === 'concepts') {
+      const { readConcepts } = await import('./concepts.js');
+      return await readConcepts(await open(), { query: s.value }, Math.min(limit, s.limit ?? 8), pin);
+    }
+    if (s.kind === 'inspect' && s.topic === 'CONCEPT' && s.target && typeof s.target !== 'string') {
+      const { readConcepts } = await import('./concepts.js');
+      return await readConcepts(await open(), { id: s.target.value, offset: s.offset ?? 0 }, limit, pin);
+    }
     if (s.kind === 'material-search') {
       if (!search) return invalid('Material search requires a connected workspace.');
       const { searchMaterials } = await import('./materialSearch.js');

@@ -305,7 +305,7 @@ export class InsertReviewService {
   }
   private fields(plan: Plan) {
     const fields: Record<string, unknown> = { ...plan.supplied };
-    for (const key of plan.write?.json ?? []) {
+    for (const key of plan.write?.json ?? plan.change?.rule.updateJson ?? []) {
       if (Object.hasOwn(fields, key)) fields[key] = JSON.parse(plan.supplied[key]!);
     }
     return fields;
@@ -323,6 +323,7 @@ export class InsertReviewService {
       kind: spec.kind,
       createdBy: this.actor,
     };
+    if (spec.kind === 'material-derivation') delete payload.createdBy;
     if (spec.slug)
       payload.shortSlug =
         String(payload[spec.slug])
@@ -333,37 +334,12 @@ export class InsertReviewService {
     const dependencies = [];
     if (spec.citation) {
       const { target, publication, page, quote } = plan.supplied;
-      if (!target || !publication || !page || !quote || !/^(PAPER|PSR)-[A-F0-9]{48}$/.test(publication))
-        return refuse();
+      if (!target) return refuse();
       const record = await this.ctx.store.get(target);
       if (!record || !(await this.ctx.authorizationService.canAccess(this.actor, 'read', record)))
         return refuse();
       const { kind, status } = object(record.payload);
       if ((kind !== 'claim' && kind !== 'assertion') || status === 'retracted') return refuse();
-      const reader = new PaperSourceReader(this.ctx);
-      const id = publication.replace(/^PAPER-/, 'PSR-');
-      const review = await reader.get(this.actor, id);
-      const latest = review.versions.at(-1);
-      if (review.status !== 'ready' || !latest) return refuse();
-      const { pin, paper } = await reader.version(this.actor, id, latest.revisionRef.id);
-      const text = paper.extractedText
-        .find((p) => p.pageNumber === Number(page))
-        ?.text.replace(/\r\n?/g, '\n');
-      const passage = quote.replace(/\r\n?/g, '\n');
-      if (!text || !text.includes(passage) || text.indexOf(passage) !== text.lastIndexOf(passage))
-        return refuse();
-      const offset = text.indexOf(passage);
-      const start = text.slice(0, offset).split('\n'),
-        end = text.slice(0, offset + passage.length).split('\n');
-      const selection = selectPaperText(paper.extractedText, {
-        page: Number(page),
-        label: 'Page ' + page,
-        firstLine: start.length,
-        lastLine: end.length,
-        startColumn: start.at(-1)!.length,
-        endColumn: end.at(-1)!.length,
-      });
-      if (reopenPaperText(paper.extractedText, selection) !== passage) return refuse();
       const linked = async (id: string | undefined, allowed: string[]) => {
         if (!id) return refuse();
         const item = await this.ctx.store.get(id);
@@ -385,15 +361,67 @@ export class InsertReviewService {
       payload.sources = [
         { type: 'context', ref: context },
         { type: 'result', ref: result },
-        { type: 'publication', ref: pin, paperSelections: [selection] },
       ];
-      dependencies.push(
-        { id: target, kind, write: false },
-        { id, kind: 'paper-source-review', write: false },
-        { id: pin.id, kind: 'paper-source', write: false },
-      );
+      dependencies.push({ id: target, kind, write: false });
+      if (publication || page || quote || result.type === 'paper-observation') {
+        if (!publication || !page || !quote || !/^(PAPER|PSR)-[A-F0-9]{48}$/.test(publication))
+          throw new AuthorError('Citing a paper requires its archived ID, page, and exact passage.');
+        const reader = new PaperSourceReader(this.ctx);
+        const id = publication.replace(/^PAPER-/, 'PSR-');
+        const review = await reader.get(this.actor, id);
+        const latest = review.versions.at(-1);
+        if (review.status !== 'ready' || !latest) return refuse();
+        const { pin, paper } = await reader.version(this.actor, id, latest.revisionRef.id);
+        const text = paper.extractedText
+          .find((p) => p.pageNumber === Number(page))
+          ?.text.replace(/\r\n?/g, '\n');
+        const passage = quote.replace(/\r\n?/g, '\n');
+        if (!text || !text.includes(passage) || text.indexOf(passage) !== text.lastIndexOf(passage))
+          return refuse();
+        const offset = text.indexOf(passage);
+        const start = text.slice(0, offset).split('\n'),
+          end = text.slice(0, offset + passage.length).split('\n');
+        const selection = selectPaperText(paper.extractedText, {
+          page: Number(page),
+          label: 'Page ' + page,
+          firstLine: start.length,
+          lastLine: end.length,
+          startColumn: start.at(-1)!.length,
+          endColumn: end.at(-1)!.length,
+        });
+        if (reopenPaperText(paper.extractedText, selection) !== passage) return refuse();
+        (payload.sources as unknown[]).push({ type: 'publication', ref: pin, paperSelections: [selection] });
+        dependencies.push(
+          { id, kind: 'paper-source-review', write: false },
+          { id: pin.id, kind: 'paper-source', write: false },
+        );
+      }
     }
     dependencies.push(...(await this.resolveLinks(spec, payload)));
+    if (
+      [
+        'claim',
+        'assertion',
+        'material-spec',
+        'material-derivation',
+        'vendor-product',
+        'material-instance',
+      ].includes(spec.kind)
+    ) {
+      const { scientificLinks } = await import('../cll/scientificLinks.js');
+      for (const link of await scientificLinks(this.ctx, this.actor, payload))
+        if (!dependencies.some((d) => d.id === link.id)) dependencies.push(link);
+    }
+    if (spec.pricing) {
+      const { reviewedPricing } = await import('../procurement/ReviewedPricing.js');
+      const { PricingError } = await import('../procurement/Costing.js');
+      try {
+        dependencies.push(...(await reviewedPricing(this.ctx, this.actor, payload)));
+      } catch (e) {
+        if (e instanceof PricingError) throw new AuthorError(e.message);
+        throw e;
+      }
+    }
     return { recordId, payload, dependencies, schemaId: plan.schemaId };
   }
   private async edit(plan: Plan) {
@@ -451,6 +479,17 @@ export class InsertReviewService {
         nextPayload: { ...before, ...patch },
       });
       if (!check.allowed || !check.transition) refuse();
+    }
+    if (
+      before.kind === 'claim' &&
+      (before.subject || before.predicate || before.object || before.ontologySource)
+    )
+      throw new AuthorError('Propose a new structured claim to preserve its existing evidence.');
+    if (before.kind === 'assertion' && (before.claim_ref || before.context_refs || before.evidence_refs))
+      throw new AuthorError('Propose a new scoped assertion to preserve existing links.');
+    if (patch.activities) {
+      const { scientificLinks } = await import('../cll/scientificLinks.js');
+      await scientificLinks(this.ctx, this.actor, patch);
     }
     const diff = Object.entries(patch)
       .filter(([field, value]) => before[field] !== value)

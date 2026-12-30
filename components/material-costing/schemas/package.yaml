@@ -1,0 +1,3 @@
+package_price: {type: number, label: Price for a whole package in the chosen currency}
+contents: {type: number, label: Total usable quantity per package}
+required: {type: number, label: Quantity consumed in the same unit as contents}
