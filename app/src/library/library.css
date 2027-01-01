@@ -1,0 +1,129 @@
+.lib-page {
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(14px, 3vw, 40px);
+  color: var(--cl-text);
+  background: var(--cl-bg);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.lib-page header,
+.lib-filters,
+.lib-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.lib-page h1 {
+  font-size: 1.6rem;
+  margin: 0 auto 0 0;
+  line-height: 1.25;
+}
+.lib-page :is(input, select, button),
+.lib-page header a {
+  background: var(--cl-bg-elev);
+  color: inherit;
+  border: 1px solid var(--cl-border);
+  padding: 8px 12px;
+  border-radius: 6px;
+  max-width: 100%;
+  font: inherit;
+  text-decoration: none;
+}
+.lib-page button,
+.lib-page select {
+  cursor: pointer;
+}
+.lib-page button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lib-page header a,
+.lib-page button[aria-pressed='true'] {
+  background: #155e75;
+  color: white;
+  border-color: #155e75;
+}
+.lib-filters input {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+.lib-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 18px;
+  padding: 15px 8px;
+  border-top: 1px solid var(--cl-border);
+  color: inherit;
+  text-decoration: none;
+}
+.lib-row:hover,
+.lib-page button:hover:enabled {
+  background: color-mix(in srgb, #1486ac 13%, var(--cl-bg));
+}
+.lib-row small {
+  display: block;
+  color: var(--cl-text-dim);
+}
+.lib-row > span + span {
+  text-align: right;
+}
+.lib-page :focus-visible {
+  outline: 3px solid #098cb7;
+  outline-offset: 2px;
+}
+.lib-reading {
+  margin: 20px auto;
+  max-width: 78ch;
+}
+.lib-page pre {
+  font: inherit;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+.lib-original {
+  max-width: 100%;
+  overflow: auto;
+  background: white;
+  color: #172537;
+}
+.lib-page summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.lib-page a:not(.lib-row):not(header a) {
+  color: inherit;
+  text-decoration: underline;
+}
+.lib-parts {
+  display: flex;
+  overflow: auto;
+  gap: 6px;
+  margin: 14px 0;
+  padding: 4px;
+}
+.lib-parts button {
+  white-space: nowrap;
+}
+.lib-extract {
+  border-inline-start: 3px solid #1988a3;
+  padding: 4px 15px;
+  overflow: auto;
+}
+.lib-extract table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.lib-extract td {
+  padding: 5px 16px;
+  border: 1px solid var(--cl-border);
+  white-space: nowrap;
+}
+.lib-extract tr:first-child {
+  font-weight: 600;
+  background: var(--cl-bg-elev);
+}

@@ -26,6 +26,8 @@ creation:
     physical: true
     review: biologist
 types:
+  library_document: knowledge/library-document.schema.yaml
+  library_collection: knowledge/library-collection.schema.yaml
   material: lab/material.schema.yaml
   vendor_product: lab/vendor-product.schema.yaml
   vendor_offer: lab/vendor-offer.schema.yaml

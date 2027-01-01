@@ -9,6 +9,8 @@ import type { CompletionRequest, InferenceClient } from './types.js';
 it('uses a single versioned instruction across warm paths and auxiliary jobs', async () => {
   const principles = readFileSync(new URL('../../../config/agent/scientific-principles.md', import.meta.url), 'utf8').trim();
   expect(permanentPrompt.split(principles)).toHaveLength(2);
+  for (const axis of ["Control", "Stewardship", "Scientific Authority"])
+    expect(permanentPrompt).toContain("**" + axis + "**");
   expect(permanentPrompt).not.toContain('Engineering acceptance checks');
   const agent = createAgentOrchestrator({} as InferenceClient,
     { getToolDefinitions: () => [], executeTool: async () => { throw Error('unexpected execution'); } },

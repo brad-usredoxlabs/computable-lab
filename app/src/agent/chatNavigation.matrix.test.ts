@@ -27,6 +27,23 @@ const destinations: Record<string, {path:string; review?:string; command?:string
   'protocol-review': {path:'/ingestion/vendor-pdf/VPDF-1?runId=RUN-1'},
   'oligo-comparison': {path:'/sequences/oligo-comparison/AR-1', review:'AR-1'},
   'oligo-intake': {path:'/sequences/oligo-comparison/AR-1/intake'},
+  'dashboard': {path:'/workspace'},
+  'projects': {path:'/projects'},
+  'runs': {path:'/runs'},
+  'claims': {path:'/claims'},
+  'lab': {path:'/lab'},
+  'governance': {path:'/governance'},
+  'my-access': {path:'/my-access'},
+  'pi-analysis': {path:'/pi-analysis'},
+  'claim-detail': {path:'/claims/CLM-1'},
+  'material-detail': {path:'/lab/materials/MAT-1'},
+  'equipment-detail': {path:'/lab/equipment/MAT-1'},
+  'record-detail': {path:'/record/REC-1'},
+  'pdf-artifact': {path:'/artifact/pdf/ART-1'},
+  'document-artifact': {path:'/artifact/document/ART-1'},
+  library: {path:'/library'},
+  gather: {path:'/gather?project=STU-1'},
+  'document-viewer': {path:'/library'},
   'paper-intake': {path:'/literature/paper-intake?studyId=STU-1&runId=RUN-1'},
   'sequence-library': {path:'/sequences/library?project=STU-1'},
   'sequence-alignment': {path:'/ingestion/dna/STU-1', review:'STU-1'},
@@ -42,7 +59,7 @@ const ids = Object.keys(destinations)
 const appRoutes = Array.from(appSource.matchAll(/<Route\s+path="(\/[^"]*)"/g), m => m[1]!)
 const context = {
   workspace:{state:'resolved', studyId:'STU-1', runId:'RUN-1', recordId:'VPDF-1'},
-  alignmentRunId:'AR-1', regionSetId:'RS-1', designId:'D-1',
+  claimId:'CLM-1',entityId:'MAT-1',objectId:'REC-1',artifactId:'ART-1',alignmentRunId:'AR-1', regionSetId:'RS-1', designId:'D-1',
 }
 const instruction = 'Summarize this view.\nKeep IDs and titles.'
 

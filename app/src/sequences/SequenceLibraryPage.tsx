@@ -86,6 +86,7 @@ export function SequenceLibraryPage(){
  return <ChatFocusProvider focus={{surface:'sequences',label:'Sequence Library'}}><AppShell brand="Sequence Library" layout="workspace" rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={<main className="sequence-library-page" data-journey-board="sequence-library" ref={board} tabIndex={-1}>
   <h1>Sequence Library</h1><p>Curate sequences and reviewed collections before analysis.</p>
   {(error||native.error||native.controller?.error)&&<p role="alert">{error||native.error||native.controller?.error}</p>}
+  {query.has('gather')&&!native.owned&&<p>Start curation, choose the alphabet and load the gathered FASTA for review.</p>}
   <label>Destination project<select aria-label="Destination project" disabled={native.owned||busy} value={destination} onChange={e=>setProject(e.target.value)}><option value="">Unfiled</option>{catalog.projects.map(row=><option key={row.recordId} value={row.recordId}>{row.label}</option>)}</select></label>
   <label className="sequence-library-page__choice"><input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/>Browse other authorized projects</label>
   {!native.owned&&<button type="button" disabled={busy||native.controller?.loading} onClick={()=>void act(()=>start(query.get('collection')??undefined))}>Start curation</button>}
@@ -102,6 +103,11 @@ export function SequenceLibraryPage(){
    </section>}
    <section aria-label="Sequence intake"><h2>Import sequences</h2><fieldset disabled={locked||!!review}>
     <label>Sequence alphabet<select aria-label="Sequence alphabet" value={String(fields.alphabet??'iupac_dna')} onChange={e=>patch({alphabet:e.target.value})}><option value="iupac_dna">DNA (IUPAC)</option><option value="iupac_rna">RNA (IUPAC)</option><option value="protein">Protein</option></select></label>
+    {query.get('gather')&&<button disabled={!!locked} onClick={()=>void act(async()=>{
+      const source=await request<{name:string;text:string}>('/gather/'+encodeURIComponent(query.get('gather')!)+'/sequence')
+      libraryFasta(source.text,String(fields.alphabet??'iupac_dna'))
+      patch({importText:source.text,sourceName:source.name,importOmissions:[]})
+    })}>Load gathered FASTA</button>}
     <label>FASTA file<input aria-label="FASTA file" type="file" accept=".fa,.fasta,.fna,.faa,.txt" onChange={e=>{const file=e.target.files?.[0];if(file)void act(async()=>{if(file.size>1048576)throw new Error('Choose a FASTA file under 1 MB.');patch({importText:await file.text(),sourceName:file.name,importOmissions:[]})})}}/></label>
     <label>FASTA sequences<textarea aria-label="FASTA sequences" spellCheck={false} rows={7} value={String(fields.importText??'')} onChange={e=>patch({importText:e.target.value,importOmissions:[]})}/></label>
     {Boolean(fields.sourceName)&&<p>Supplied file: {String(fields.sourceName)}</p>}

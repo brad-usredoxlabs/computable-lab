@@ -141,6 +141,8 @@ $defs:
                   type: boolean
                 contractInstalled:
                   type: boolean
+                reviewSurface:
+                  type: string
                 surfaceInstalled:
                   type: boolean
                 installed:

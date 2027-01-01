@@ -54,6 +54,7 @@ discovery:
   directCreationKinds:
     - equipment
 capability: journey.equipment-create
+sharedEditor: {surface: record-create, nodeType: equipment}
 surface: equipment-create
 nativeReviewAdapter: local-record-creation
 restoration: local-equipment-creation

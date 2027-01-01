@@ -25,6 +25,7 @@ availability:
   - equipment
 surfaces:
 - equipment-create
+- record-create
 idempotency: non_idempotent
 retry: none
 reconciliation: receipt_required

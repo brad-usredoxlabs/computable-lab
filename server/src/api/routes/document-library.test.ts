@@ -82,6 +82,16 @@ it('accepts large binary files before extraction, scopes jobs, retries and reuse
     const retry = (actor: string) =>
       app.inject({ url: '/documents/uploads/' + id + '/retry', method: 'POST', headers: { actor } })
     expect((await retry('USR-b')).statusCode).toBe(404)
+    expect(
+      (
+        await app.inject({
+          url: '/documents/uploads/' + id + '/retry',
+          method: 'POST',
+          headers: { actor: 'USR-a' },
+          payload: { publicOnly: true },
+        })
+      ).statusCode,
+    ).toBe(404)
     expect((await retry('USR-a')).statusCode).toBe(202)
     await vi.waitFor(async () => expect((await jobs())[0].state).toBe('saved'), { timeout: 15000 })
     expect(ensureOwnerPolicy).toHaveBeenCalledWith(
@@ -122,7 +132,9 @@ it('accepts large binary files before extraction, scopes jobs, retries and reuse
     const blocked = 'https://example.org/closed.pdf'
     fetchMock.mockImplementation(async (input) => {
       if (input === blocked) return new Response('', { status: 403 })
-      return Response.json({ results: [{ url: blocked, title: 'Blocked manual', text: 'Timetable excerpt' }] })
+      return Response.json({
+        results: [{ url: blocked, title: 'Blocked manual', text: 'Timetable excerpt' }],
+      })
     })
     const fallback = await docs.searchGraphLemurPdfs(
       { query: { q: 'blocked', reviewed: '1' } } as Parameters<typeof docs.searchGraphLemurPdfs>[0],
@@ -156,9 +168,13 @@ it('rechecks a stale library view once and never returns data from a refused sna
   const workspaceRoot = await mkdtemp(join(tmpdir(), 'library-race-'))
   const app = Fastify()
   const stale = new ReadAccessError('Source metadata is stale', 503)
-  const view = vi.fn().mockRejectedValueOnce(stale).mockResolvedValueOnce({ entries: new Map(), ids: new Set() })
+  const view = vi
+    .fn()
+    .mockRejectedValueOnce(stale)
+    .mockResolvedValueOnce({ entries: new Map(), ids: new Set() })
   const ctx = {
-    workspaceRoot, sourceReads: { view },
+    workspaceRoot,
+    sourceReads: { view },
     localIdentityService: { resolveRequestUser: async () => ({ userId: 'alice' }) },
   } as unknown as AppContext
   try {
@@ -174,6 +190,84 @@ it('rechecks a stale library view once and never returns data from a refused sna
     view.mockReset().mockRejectedValue(new ReadAccessError('Forbidden', 403))
     expect((await read()).statusCode).toBe(403)
     expect(view).toHaveBeenCalledTimes(1)
+  } finally {
+    await app.close()
+    await rm(workspaceRoot, { recursive: true, force: true })
+  }
+})
+
+it('accepts a mixed Gather batch, preserves FASTA bytes, and checks the receipt owner', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'library-test-'))
+  const app = Fastify()
+  const records = new Map()
+  const store = {
+    get: async (id: string) =>
+      id.startsWith('USR-') ? { payload: { kind: 'user', status: 'active' } } : records.get(id),
+    exists: async (id: string) => records.has(id),
+    create: vi.fn(async ({ envelope }) => {
+      records.set(envelope.recordId, envelope)
+      return { success: true }
+    }),
+  }
+  const ensureOwnerPolicy = vi.fn()
+  const ctx = {
+    workspaceRoot,
+    store,
+    authorizationService: { ensureOwnerPolicy, canAccess: async () => true },
+    localIdentityService: {
+      resolveRequestUser: async (req: { headers: Record<string, string> }) => ({ userId: req.headers.actor }),
+    },
+    sourceReads: {
+      view: async ({ userId }: { userId: string }) => ({
+        entries: new Map(),
+        ids: new Set(userId === 'USR-a' ? records.keys() : []),
+      }),
+    },
+  } as unknown as AppContext
+  const docs = createVendorSearchHandlers({ workspaceRoot, store: ctx.store })
+
+  await registerDocumentLibrary(app, ctx, docs)
+  const headers = { actor: 'USR-a' }
+  const files = ['sample.fa', 'SDS.txt']
+  const batch = {
+    id: '0123456789abcdeff',
+    items: files.map((value, i) => ({ id: '0123456789abcde0' + i, value, kind: 'file' })),
+  }
+  const read = async (actor = 'USR-a') =>
+    (await app.inject({ url: '/gather', headers: { actor } })).json().batches
+  try {
+    for (let n = 0; n < 2; n++)
+      expect((await app.inject({ url: '/gather', method: 'POST', headers, payload: batch })).statusCode).toBe(
+        202,
+      )
+    expect((await read())[0].items[0].state).toBe('pending')
+    const fasta = '>example\nACGT\n'
+    for (const [n, item] of batch.items.entries()) {
+      const res = await app.inject({
+        url: '/documents/uploads',
+        method: 'POST',
+        headers: {
+          ...headers,
+          'x-upload-id': item.id,
+          'x-file-name': item.value,
+          'content-type': 'application/octet-stream',
+        },
+        payload: Buffer.from(n ? 'Safety data sheet' : fasta),
+      })
+      expect(res.statusCode, res.body).toBe(202)
+    }
+    await vi.waitFor(async () => expect((await read())[0].summary).toBeTruthy(), { timeout: 10000 })
+    const items = (await read())[0].items
+    expect(items.map((i: any) => i.state)).toEqual(['review', 'saved'])
+    expect(await read('USR-b')).toEqual([])
+    expect([...records.values()].map((r) => r.payload.documentType)).toEqual([
+      'sequence',
+      'safety_data_sheet',
+    ])
+    const url = '/gather/' + items[0].id + '/sequence'
+    expect((await app.inject({ url, headers })).json()).toMatchObject({ text: fasta })
+    expect((await app.inject({ url, headers: { actor: 'USR-b' } })).statusCode).toBe(404)
+    expect((await app.inject({ url: '/workspace/unread', headers })).json().count).toBe(1)
   } finally {
     await app.close()
     await rm(workspaceRoot, { recursive: true, force: true })

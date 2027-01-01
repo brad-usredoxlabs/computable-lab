@@ -18,7 +18,7 @@ import { resumeTransfers } from "./ingestion/documentTransfers"
  *   - `/project/:studyId/event-graph/:eventGraphId` — deep-link to deck
  *   - `/create/study`            — TapTab-first project creation
  *   - `/event-editor/*`          — legacy redirects
- *   - `/literature`              — intake funnel
+ *   - `/literature`              — compatibility links to Library and Gather
  *   - `/protocol-builder`       — deprecated (D2); redirects to /ingestion
  *   - `/settings`                — off-nav settings
  *
@@ -28,7 +28,7 @@ import { resumeTransfers } from "./ingestion/documentTransfers"
  */
 
 import { Suspense, lazy } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { ErrorBoundary } from './shell/ErrorBoundary'
 import { SelectionProvider } from './shared/context/SelectionContext'
 import { AppShell, ThemeProvider } from './shared/shell'
@@ -95,6 +95,8 @@ const OligoComparisonPage = lazy(async () => import('./sequences/OligoComparison
 const SpecificityPage=lazy(async()=>import('./sequences/SpecificityPage').then(m=>({default:m.SpecificityPage})))
 const PrimerDesignPage=lazy(async()=>import('./sequences/PrimerDesignPage').then(m=>({default:m.PrimerDesignPage})))
 const ConservationPage = lazy(async () => import('./sequences/ConservationPage').then(m => ({ default: m.ConservationPage })))
+const GatherPage = lazy(()=>import('./gather/GatherPage'))
+const LibraryPage = lazy(() => import("./library/LibraryPage"))
 const AnalysisPage = lazy(async () => import('./analysis/AnalysisPage').then((m) => ({ default: m.AnalysisPage })))
 const ChatPage = lazy(async () => import('./chat/ChatPage').then((m) => ({ default: m.ChatPage })))
 const LabMaterialNewPage = lazy(async () => import('./collections/LabMaterialNewPage').then((m) => ({ default: m.LabMaterialNewPage })))
@@ -129,6 +131,23 @@ function NotFoundRoute() {
       <p>That route is not part of this appliance UI.</p>
     </main></AppShell>
   )
+}
+
+// Old bookmarks with review, editor or journey state still belong to their native host.
+function IntakeEntry({literature=false}:{literature?:boolean}) {
+  const {search,hash,pathname}=useLocation()
+  const params=new URLSearchParams(search)
+  if (pathname === '/knowledge' || (pathname === '/literature' && params.get('view') === 'drafts'))
+    return <Navigate replace to={'/library' + search + hash} />
+  if (literature && params.get('paper') && params.get('paperVersion') &&
+      (!params.has('view') || params.get('view') === 'claims')) {
+    params.set('view', 'claims')
+    return <Navigate replace to={'/library?' + params + hash} />
+  }
+  if(literature&&pathname==='/literature'&&!search&&!hash)return <Navigate replace to="/library"/>
+  if(!hash && [...params.keys()].every(k=>['q','studyId','project','questionId','purpose','batch','doc','source'].includes(k)))
+    return <Navigate replace to={'/gather'+search}/>
+  return <DeferredRoute>{literature?<LiteraturePage/>:<IngestionPage/>}</DeferredRoute>
 }
 
 /** Redirect /project/:studyId/run/:runId → /runs/:runId.
@@ -174,7 +193,9 @@ export function App() {
               {/* L2-SPEC-SHEET-INGEST-1: labware creation entry point (spec-sheet ingest) */}
               <Route path="/lab/labware/new" element={<DeferredRoute><LabLabwareNewPage /></DeferredRoute>} />
               <Route path="/lab/:category/:entityId" element={<DeferredRoute><LabEntityWorkspace /></DeferredRoute>} />
-              <Route path="/ingestion" element={<DeferredRoute><IngestionPage /></DeferredRoute>} />
+              <Route path="/ingestion" element={<IntakeEntry />} />
+              <Route path="/ingestion/vendor-pdf" element={<IntakeEntry />} />
+              <Route path="/ingestion/literature" element={<IntakeEntry />} />
               <Route path="/ingestion/:tab" element={<DeferredRoute><IngestionPage /></DeferredRoute>} />
               {/* Single vendor-PDF review surface (PDF left, extracted protocol right),
                   hosted as its own TAB so it never eats the run surface. */}
@@ -214,12 +235,15 @@ export function App() {
                   to ?view=foundry / ?type=material / etc. survive. */}
               <Route path="/browser" element={<DeferredRoute><LegacyModeRedirect mode="browser" /></DeferredRoute>} />
               <Route path="/protocols" element={<DeferredRoute><LegacyModeRedirect mode="protocols" /></DeferredRoute>} />
-              <Route path="/literature/paper-intake" element={<DeferredRoute><LiteraturePage /></DeferredRoute>} />
-              <Route path="/literature" element={<DeferredRoute><LiteraturePage /></DeferredRoute>} />
+              <Route path="/gather" element={<DeferredRoute><GatherPage /></DeferredRoute>} />
+              <Route path="/knowledge" element={<IntakeEntry literature/>} />
+              <Route path="/library" element={<DeferredRoute><LibraryPage /></DeferredRoute>} />
+              <Route path="/literature/paper-intake" element={<IntakeEntry literature/>} />
+              <Route path="/literature" element={<IntakeEntry literature/>} />
               {/* Standalone Protocol Builder page */}
               {/* D2 (protocol-worldview): authoring happens in the review tab; the
                 standalone builder is retired and its links land in ingestion. */}
-              <Route path="/protocol-builder" element={<Navigate to="/ingestion" replace />} />
+              <Route path="/protocol-builder" element={<Navigate to="/gather" replace />} />
 
               {/* Phase 1: Run workspace moved from /project/:studyId/run/:runId
                   to /runs/:runId. Old route redirects for one release cycle. */}

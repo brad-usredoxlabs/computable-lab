@@ -14,6 +14,7 @@ import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { stringify as stringifyYaml } from 'yaml';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { searchKeys } from '../../integrations/searchKeys.js';
 import { exaSearch, ExaRequestError, resolveExaConfig } from '../../integrations/exa.js';
 import { testInferenceEndpoint, listInferenceModels } from '../../ai/index.js';
 
@@ -103,7 +104,7 @@ export async function writeConfigYaml(
   const dir = dirname(configPath);
   await mkdir(dir, { recursive: true });
   const tmpPath = join(dir, `.config.yaml.${randomUUID()}.tmp`);
-  await writeFile(tmpPath, yamlContent, 'utf-8');
+  await writeFile(tmpPath, yamlContent, { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
   await rename(tmpPath, configPath);
 }
 
@@ -132,6 +133,12 @@ function checkRestartRequired(
 
 /** Build the GET / PATCH response body (repositories + ai, secrets redacted). */
 function buildConfigResponse(config: AppConfig) {
+  const integrations: Record<string, unknown> = { ...config.integrations };
+  for (const [provider, key] of Object.entries(searchKeys())) {
+    if (key && !(config.integrations?.[provider as keyof IntegrationsConfig]?.apiKey)) {
+      integrations[provider] = { fromEnvironment: true };
+    }
+  }
   const ai = config.ai;
   const profileNames = ai?.profiles ? Object.keys(ai.profiles) : [];
   const activeProfile = ai?.activeProfile && ai.profiles?.[ai.activeProfile]
@@ -145,7 +152,7 @@ function buildConfigResponse(config: AppConfig) {
     aiProfiles: profileNames,
     aiActiveProfile: activeProfile ?? null,
     lab: config.lab ? redactSecrets(config.lab) : null,
-    integrations: config.integrations ? redactSecrets(config.integrations) : null,
+    integrations: Object.keys(integrations).length ? redactSecrets(integrations) : null,
   };
 }
 

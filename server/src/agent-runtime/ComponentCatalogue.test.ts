@@ -134,3 +134,20 @@ it('serves the same read-only catalogue over HTTP and the AI/MCP tool; unknown d
   expect((await bridge.executeTool('component_catalogue',{execute:true})).success).toBe(false);
  }finally{await app.close();await mcp.close();}
 });
+
+it('admits the equipment contract independently and requires its shared review editor for writes', async () => {
+ const {ctx,root}=await setup()
+ const componentId='local-equipment-creation'
+ const query={view:'contracts',componentId}
+ const installed=await discoverComponents(ctx,query)
+ expect(installed.components[0]?.availability).toMatchObject({
+   reviewSurface:'record-create',contractInstalled:true,surfaceInstalled:true,installed:true,executionAuthorized:false,
+ })
+ const doc=await declaration(ctx),path=join(root,'no-editor.yaml')
+ doc.adapters[componentId]!.sharedEditor={surface:'missing-editor',nodeType:'equipment'}
+ await writeFile(path,stringify(doc))
+ const missing=await discoverComponents(ctx,query,{registryPath:path})
+ expect(missing.components[0]?.availability).toMatchObject({
+   contractInstalled:true,surfaceInstalled:false,installed:false,executionAuthorized:false,
+ })
+})

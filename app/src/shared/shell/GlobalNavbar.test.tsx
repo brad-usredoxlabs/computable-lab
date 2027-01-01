@@ -38,13 +38,22 @@ describe('GlobalNavbar', () => {
         <GlobalNavbar />
       </MemoryRouter>,
     )
+    expect(screen.getByTestId('global-nav-dashboard').textContent).toBe('Dashboard')
     expect(screen.getByTestId('global-nav-projects')).toBeDefined()
-    expect(screen.getByTestId('global-nav-runs')).toBeDefined()
-    expect(screen.getByTestId('global-nav-claims')).toBeDefined()
-    expect(screen.getByTestId('global-nav-lab')).toBeDefined()
-    expect(screen.getByTestId('global-nav-ingestion')).toBeDefined()
-    expect(screen.getByTestId('global-nav-chat')).toBeDefined()
-    expect(screen.getByTestId('global-nav-registry')).toBeDefined()
+    expect(screen.getByTestId('global-nav-analysis')).toBeDefined()
+    expect(screen.getByTestId('global-nav-library')).toBeDefined()
+    expect(screen.getByTestId('global-nav-gather')).toBeDefined()
+  })
+
+  it('opens the dashboard from a run and preserves Projects as the active run destination', () => {
+    render(
+      <MemoryRouter initialEntries={['/runs/test']}>
+        <GlobalNavbar />
+      </MemoryRouter>,
+    )
+    expect(screen.getByTestId('global-nav-projects').classList.contains('global-navbar__dest--active')).toBe(true)
+    fireEvent.click(screen.getByTestId('global-nav-dashboard'))
+    expect(screen.getByTestId('global-nav-dashboard').classList.contains('global-navbar__dest--active')).toBe(true)
   })
 
   it('renders global search bar', () => {
@@ -76,17 +85,15 @@ describe('GlobalNavbar', () => {
     // Only brand + hamburger are visible; dests are tucked away.
     const hamburger = screen.getByLabelText('Open menu')
     expect(hamburger).toBeDefined()
-    expect(screen.queryByTestId('global-nav-ingestion')).toBeNull()
+    expect(screen.queryByTestId('global-nav-gather')).toBeNull()
 
     // Opening the menu reveals all destinations plus search/create.
     fireEvent.click(hamburger)
+    expect(screen.getByTestId('global-nav-dashboard').textContent).toBe('Dashboard')
     expect(screen.getByTestId('global-nav-projects')).toBeDefined()
-    expect(screen.getByTestId('global-nav-runs')).toBeDefined()
-    expect(screen.getByTestId('global-nav-claims')).toBeDefined()
-    expect(screen.getByTestId('global-nav-lab')).toBeDefined()
-    expect(screen.getByTestId('global-nav-ingestion')).toBeDefined()
-    expect(screen.getByTestId('global-nav-chat')).toBeDefined()
-    expect(screen.getByTestId('global-nav-registry')).toBeDefined()
+    expect(screen.getByTestId('global-nav-analysis')).toBeDefined()
+    expect(screen.getByTestId('global-nav-library')).toBeDefined()
+    expect(screen.getByTestId('global-nav-gather')).toBeDefined()
     expect(screen.getByTestId('global-search-bar')).toBeDefined()
     expect(screen.getByTestId('create-menu')).toBeDefined()
 
@@ -140,7 +147,7 @@ describe('GlobalNavbar', () => {
     )
 
     fireEvent.click(screen.getByLabelText('Open menu'))
-    fireEvent.click(screen.getByTestId('global-nav-claims'))
+    fireEvent.click(screen.getByTestId('global-nav-library'))
 
     expect(screen.queryByTestId('global-nav-projects')).toBeNull()
 

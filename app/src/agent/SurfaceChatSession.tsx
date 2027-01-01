@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import {parse} from 'yaml'
 import hostsYaml from '../../../config/chat/chat-hosts.yaml?raw'
 const nativeHosts=(parse(hostsYaml).hosts as Array<{route:string;ghost_mount?:boolean}>).filter(host=>host.ghost_mount).map(host=>host.route.split(/\s+/)[0])
-import { resolveChatRequest, routeNavigationScope } from './chatNavigation'
+import { registeredEntry, resolveChatRequest, routeNavigationScope } from './chatNavigation'
 import { reviewPending, useNavigationContinuation } from './useNavigationContinuation'
 import { useSurfaceRegistry } from '../shared/surfaces/registry'
 import { requestsProjectEditor } from './projectEditorRequest'
@@ -31,6 +31,25 @@ function signature(options: UseAiChatOptions): string {
 /** A single runtime above Routes. Losing a surface releases its write callbacks,
  * while retaining the thread binding, transcript and unfinished composer. */
 export function SurfaceChatSessionProvider({ children }: { children: ReactNode }) {
+  return import.meta.env.VITE_PI_WEB === '1'
+    ? <PiSurfaceHost>{children}</PiSurfaceHost>
+    : <ClassicSurfaceHost>{children}</ClassicSurfaceHost>
+}
+
+// Older editors consume the preview and draft hooks even with Pi. Give them
+// one local owner without any thread endpoint, sync, planner or chat bridge.
+function PiSurfaceHost({children}:{children:ReactNode}) {
+  const [prompt,setPrompt]=useState('')
+  const session=useOwnedSurfaceChat({aiContext:{surface:'analysis',summary:'Native review',surfaceContext:{}}})
+  const value={session,prompt,setPrompt,hasSurface:false,canApplyPreview:false,
+    binding:{},publish:ignoreClassicBinding,release:ignoreClassicBinding}
+  return <SurfaceChatSessionContext.Provider value={value}>
+    <ConversationDraftHost>{children}</ConversationDraftHost>
+  </SurfaceChatSessionContext.Provider>
+}
+function ignoreClassicBinding(){}
+
+function ClassicSurfaceHost({ children }: { children: ReactNode }) {
   const location = useLocation()
   const task=useAgentTask()
   const taskBinding=task?.view?.state.binding
@@ -277,12 +296,14 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
       throw new Error('The project editor did not finish opening. No draft was requested.')
     })()
   }, [bookmarked, navigate, pathname])
-  const routeChatCommand = useCallback((prompt: string, intendedUse?: string, expectedId?: string) => {
+  const routeChatCommand = useCallback((prompt: string, intendedUse?: string, expectedId?: string, surfaceId?: string, view?: string) => {
     continueNavigation()
     if (bookmarked || !registry?.length) return
     const { aiContext, scope } = current.current
-    const request = resolveChatRequest(prompt, registry, pathname, aiContext.surfaceContext, scope)
-    if (!request) return
+    const request = surfaceId
+      ? { decision: registeredEntry(surfaceId, registry, pathname, aiContext.surfaceContext ?? {}, view), instruction: '' }
+      : resolveChatRequest(prompt, registry, pathname, aiContext.surfaceContext, scope)
+    if (!request?.decision) return
     const { decision, instruction } = request
     if (decision.kind === 'question') {
       if (instruction) continueNavigation(prompt)
@@ -349,7 +370,7 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
   const onAgentAction: NonNullable<UseAiChatOptions['onAgentAction']> = action => {
     const surface = action.action === 'open-surface' && registry?.find(s => s.id === action.surface)
     if (surface && surface.chatNavigation && !surface.navigationReview && !action.target && !action.view) {
-      const result = routeChatCommand('open ' + surface.id)
+      const result = routeChatCommand('', undefined, undefined, surface.id)
       return result === undefined ? 'The requested destination is unavailable.' : result ?? undefined
     }
     if (surface && !surface.navigationReview && surface.params?.runId === 'run' &&
@@ -357,7 +378,7 @@ function SessionRuntime({ continueNavigation, options, runtime, synchronize, ret
       const id = action.target && 'id' in action.target ? action.target.id : undefined
       if (!id || (action.view && !Object.hasOwn(surface.chatNavigation.views ?? {}, action.view)))
         return 'The requested view has no verified destination.'
-      const result = routeChatCommand('open ' + (action.view ?? surface.id), undefined, id)
+      const result = routeChatCommand('', undefined, id, surface.id, action.view)
       return result === undefined ? 'The requested view is unavailable.' : result ?? undefined
     }
     if (options.onAgentAction) return options.onAgentAction(action)

@@ -63,6 +63,15 @@ adapters:
     # Public catalogue type -> reviewed record contract. No implicit write
     # access from a readable schema. Parent fields are creation-only.
     records:
+      library_document:
+        prefix: LIB-
+        fields: [title, documentType, author, identifier, edition, originNote, url, text]
+        json: [sourceRef, tags]
+        insertOnly: [sourceRef]
+      library_collection:
+        prefix: COLL-
+        fields: [title, purpose]
+        json: [members]
       study:
         prefix: STU-
         fields: [title, description, license]

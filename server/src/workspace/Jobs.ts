@@ -158,7 +158,9 @@ export class Jobs {
       if (saved.changes && state !== 'running') this.notify(actor, id, '', kind + ' · ' + stage)
     })()
   }
+  batchChanged?: (actor:string,id:string)=>boolean
   notify(actor: string, job: string, source: string, message: string) {
+    if(this.batchChanged?.(actor,job))return
     this.db
       .prepare('INSERT INTO notices(actor,job,source,message,created) VALUES(?,?,?,?,?)')
       .run(actor, job, source, message, Date.now())
@@ -206,6 +208,7 @@ export class Jobs {
         .run(state, state, Date.now(), actor, id, row.state).changes
     )
       throw conflict('Job status changed')
+    this.batchChanged?.(actor,id)
     if (this.active?.job.id === id) cancelTaskInference(this.active.task)
   }
   async tick() {

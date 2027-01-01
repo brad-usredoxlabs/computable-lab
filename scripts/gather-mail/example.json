@@ -1,0 +1,13 @@
+{
+  "host": "imap.example.org",
+  "user": "gather@example.org",
+  "password": "REPLACE_WITH_DEDICATED_MAILBOX_APP_PASSWORD",
+  "folder": "INBOX",
+  "authserv": "mx.example.org",
+  "senders": {
+    "scientist@example.org": null
+  },
+  "api": "http://127.0.0.1:3223/api",
+  "actor": "USR-REPLACE",
+  "session": "REPLACE_WITH_CL_SESSION"
+}

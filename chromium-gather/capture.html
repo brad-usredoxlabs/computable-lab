@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CL Gather</title>
+    <link rel="stylesheet" href="capture.css" />
+  </head>
+  <body>
+    <header><strong>CL</strong> Gather</header>
+    <main>
+      <h1 id="title">Reading this tab…</h1>
+      <p id="host"></p>
+      <p id="context" hidden>Returning to your Gather batch. You can choose where to save each file in CL.</p>
+      <section id="printPanel" hidden>
+        <button id="print" class="secondary">Print to Gather</button>
+        <button id="settings" class="link">Gather folder settings</button>
+        <span id="folderName"></span>
+        <p id="progress" role="status"></p>
+        <button id="showPdf" class="secondary" hidden>Return to PDF tab</button>
+        <div id="candidates"></div>
+      </section>
+      <form hidden>
+        <section id="choices"></section>
+        <label class="picker"
+          >Add downloaded files or drop them here<input id="files" type="file" multiple
+        /></label>
+
+        <p id="status" role="status"></p>
+        <button type="submit">Review in Gather →</button>
+        <p>
+          Only selected items go to computable:5223. Check page text for private information before saving.
+        </p>
+      </form>
+    </main>
+    <script src="folder.js"></script>
+    <script src="print.js"></script>
+    <script src="capture.js"></script>
+  </body>
+</html>

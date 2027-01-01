@@ -10,16 +10,37 @@ properties:
   ownerUserId: {type: string, minLength: 1}
   selection: {$ref: '#/$defs/source'}
   status: {enum: [selected, acquiring, ready, needs-upload, failed]}
+  pdfSha256: {type: string, pattern: '^[a-f0-9]{64}$'}
   attempt: {type: string}
   message: {type: string}
   title: {type: string}
+  supplements:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [url, name, source]
+      properties:
+        url: {type: string, pattern: '^https?://'}
+        name: {type: string}
+        source: {type: string}
+        saved:
+          type: object
+          additionalProperties: false
+          required: [deviceId, sha256, size, retrievedAt]
+          properties:
+            method: {const: browser-print}
+            deviceId: {type: string}
+            sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+            size: {type: integer, minimum: 1}
+            retrievedAt: {type: string, format: date-time}
   citation:
     type: object
-    description: Europe PMC metadata snapshot. An abstract is not a full-text source or a verified evidence selection.
+    description: Bibliographic metadata snapshot. An abstract is not a full-text source or a verified evidence selection.
     additionalProperties: false
     required: [source, title, retrievedAt]
     properties:
-      source: {const: europepmc}
+      source: {enum: [europepmc, crossref]}
       retrievedAt: {type: string, format: date-time}
       title: {type: string}
       authors: {type: string}
@@ -29,6 +50,23 @@ properties:
       pmcid: {type: string}
       url: {type: string}
       abstract: {type: string}
+      doi: {type: string}
+      bibliography:
+        type: object
+        additionalProperties: false
+        required: [source, retrievedAt, references]
+        properties:
+          source: {const: crossref}
+          retrievedAt: {type: string, format: date-time}
+          references:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: {type: string}
+                doi: {type: string}
   versions:
     type: array
     items: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperPin'}

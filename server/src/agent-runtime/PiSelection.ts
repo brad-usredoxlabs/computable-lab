@@ -6,9 +6,10 @@ import { readRunProtocolInspection } from '../protocol/ProtocolInspection.js';
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/);
 const selection = z.union([
+  z.object({kind:z.literal('document'),recordId:id,version:id.optional(),revision:z.string().optional(),page:z.number().int().positive(),part:id.optional()}).strict(),
   z
     .object({
-      kind: z.enum(['study', 'material', 'run']),
+      kind: z.enum(['study', 'material', 'run', 'vendor-pdf', 'claim', 'equipment', 'artifact-pdf', 'artifact-document', 'record']),
       recordId: id,
       projectId: id.optional(),
       revision: z.string().optional(),
@@ -32,6 +33,30 @@ export async function resolvePiSelection(ctx: AppContext, actor: string, input: 
   const parsed = selection.safeParse(input);
   if (!parsed.success) return null;
   const hint = parsed.data;
+  if (hint.kind === 'document') {
+    const view = await ctx.sourceReads?.view({ userId: actor });
+    if (!view) return null;
+    const { library } = await import('../library/catalog.js');
+    const { contents } = await import('../library/read.js');
+    const c = await library(view);
+    const item = c.entries.get(hint.recordId);
+    if (!item || (hint.revision && hint.revision !== item.revision)) return null;
+    const { body, pages } = await contents(view, c, item.id, hint.version, ctx);
+    if (!pages.some((p) => p.pageNumber === hint.page)) return null;
+    const { extractParts } = await import('../library/parts.js');
+    const part = hint.part
+      ? extractParts(body.version, pages, body.selections).find(
+          (p) => p.id === hint.part && p.page === hint.page,
+        )
+      : undefined;
+    if (hint.part && !part) return null;
+    return {
+      ...hint,
+      version: body.version,
+      revision: item.revision,
+      label: item.title.slice(0, 140) + ' · p. ' + hint.page + (part ? ' · ' + part.label : ''),
+    };
+  }
   if (hint.kind === 'protocol-step') {
     const view = await readRunProtocolView(ctx, actor, hint.runId, hint.protocolId);
     const inspection = await readRunProtocolInspection(ctx, actor, hint.runId, hint.protocolId, view);
@@ -59,7 +84,12 @@ export async function resolvePiSelection(ctx: AppContext, actor: string, input: 
   // Global catalogue materials may be viewed in multiple projects.
   if (hint.projectId && payload.studyId && payload.studyId !== hint.projectId) return null;
   const revision = token(record);
-  if (payload.kind !== hint.kind || !revision || (hint.revision && hint.revision !== revision)) return null;
+  const correctType = hint.kind === 'record' ||
+    (hint.kind === 'artifact-pdf' || hint.kind === 'artifact-document'
+      ? payload.kind === 'artifact' && typeof payload.artifactKind === 'string' &&
+        (payload.artifactKind === 'pdf') === (hint.kind === 'artifact-pdf')
+      : payload.kind === hint.kind);
+  if (!correctType || !revision || (hint.revision && hint.revision !== revision)) return null;
   return { ...hint, revision, label: String(payload.name ?? payload.title ?? record.recordId).slice(0, 160) };
 }
 

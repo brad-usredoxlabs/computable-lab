@@ -29,7 +29,10 @@ import type { PublicationReceipt } from './PaperPublication.js';
 import { object, RecordRevisionService } from '../../revisions/RecordRevisionService.js';
 const actor = 'USR-CONTRACT',
   original = 'clofibrate increases the proportion of fatty acids that are MUFA';
-it('admits the private draft component and keeps chat, UI, source evidence and review on one version', async () => {
+it('admits the private draft component and keeps chat, UI, source evidence and review on one version', () => exerciseDraft(false),240000);
+it.runIf(process.env.PI_LIVE_DRAFT==='1')('lets live Qwen edit a synthetic unpublished finding with a test confirmation',()=>exerciseDraft(true),310000);
+
+async function exerciseDraft(liveModel:boolean) {
   const f = await recordHarness();
   try {
     const ownership = { owner: 'creator', filedTo: 'none', editRoles: ['owner'], shareTargets: ['user'] };
@@ -52,9 +55,9 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
     const entry = (await discoverComponents(f.ctx, { componentId: 'paper-intake' })).components[0]!;
     expect(entry.availability.reasons).toEqual([]);
     const bytes = await readFile(
-      process.env.WHEELOCK_PDF ?? new URL('../../../test/fixtures/paper/example.pdf', import.meta.url),
+      (liveModel?undefined:process.env.WHEELOCK_PDF) ?? new URL('../../../test/fixtures/paper/example.pdf', import.meta.url),
     );
-    const actual = !!process.env.WHEELOCK_PDF,
+    const actual = !liveModel && !!process.env.WHEELOCK_PDF,
       tablePage = actual ? 5 : 1,
       figPage = actual ? 3 : 2;
     const storage = new StorageService([
@@ -161,6 +164,21 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
     const id = start.state.conversationId,
       task = start.state.tasks.at(-1)!,
       actionId = task.currentActionId!;
+    const owner = { conversationId: id, taskId: task.taskId, actionId };
+    const description = await controller.piDraft({ ...owner, mode: 'describe', operation: 'edit-paper-claim' });
+    expect(description).toMatchObject({
+      component: 'paper-intake',
+      schema: expect.any(Object),
+      operations: expect.arrayContaining([
+        expect.objectContaining({ operation: 'edit-paper-claim', available: true }),
+      ]),
+    });
+    await expect(
+      new InteractionController(f.ctx, root, 'USR-OTHER').piDraft({ ...owner, mode: 'describe' }),
+    ).rejects.toThrow();
+    await expect(
+      controller.piDraft({ ...owner, mode: 'apply', basis: description.basis, operation: 'save' }),
+    ).rejects.toThrow(/outside draft/);
     let i = 0;
     const write = async (intent: PaperEdit, requestId = 'edit-' + ++i) =>
       controller.dispatch(id, 'performOperation', {
@@ -181,6 +199,7 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
       original,
     };
     let { working: s } = await write(select, 'select');
+    await expect(controller.piDraft({...owner,mode:'apply',basis:description.basis,operation:'edit-paper-claim'})).rejects.toThrow(/changed/);
     expect((await write(select, 'select')).working.draft.version).toBe(1);
     expect(extraction).toHaveBeenCalledTimes(1);
     const c = s.draft.candidates[0]!,
@@ -199,14 +218,116 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
         expectedVersion: 1,
       }),
     ).rejects.toThrow('resolver');
-    await write({
-      operation: 'edit-paper-claim',
-      candidateId: c.id,
-      bindingId: num.id,
-      term: num.term,
-      curie: 'CHEBI:25413',
-      expectedVersion: 1,
-    });
+    const pinned = {
+      recordId: selected.id,
+      version: s.draft.source!.pin!.revisionRef.id,
+      evidence: c.evidenceIds[0]!,
+    };
+    await expect(
+      controller.piDraft({ ...owner, mode: 'describe', document: { ...pinned, version: 'different' } }),
+    ).rejects.toThrow(/edition/);
+    if (liveModel) {
+      // The worker only sees a synthetic fixture on loopback. No real session or lab writes.
+      const calls: string[] = [],
+        failures: string[] = [];
+      const api = (await import('fastify')).default();
+      const key = crypto.randomUUID();
+      f.ctx.localIdentityService = {
+        resolveRequestUser: async (req: any) => ({ userId: req.headers['x-cl-session'] === key ? actor : null }),
+      } as any;
+      const { registerMaterialTaskRoutes } = await import('../../api/routes/material-tasks.js');
+      await api.register(async (sub) => registerMaterialTaskRoutes(sub, f.ctx, root, () => undefined), {
+        prefix: '/api',
+      });
+      api.get('/api/surfaces', async () => ({ surfaces: [] }));
+      const url = await api.listen({ host: '127.0.0.1', port: 0 });
+      vi.stubEnv('PORT', new URL(url).port);
+      const { launch } = await import(new URL('../../../../pi-lab/web/routes.mjs', import.meta.url).href);
+      const worker = launch(key);
+      let confirmed = false;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          worker.on('message', (e: any) => {
+            if (e.type === 'tool') calls.push(e.name);
+            if (e.type === 'result' && e.error) failures.push(e.output?.slice(0, 200));
+
+            if (e.type === 'dialog') {
+              confirmed =
+                e.dialog.title === 'Edit unpublished draft?' &&
+                e.dialog.body.includes('edit-paper-claim') &&
+                !confirmed;
+              worker.send({ type: 'decide', id: e.dialog.id, index: confirmed ? 1 : 0 });
+            }
+            if (e.type === 'done') resolve();
+          });
+          worker.on('exit', () => reject(Error('worker exited')));
+          worker.send({
+            type: 'ask',
+            draft: { ...owner, document: pinned },
+            text: 'Read the evidence attached to my selected finding. Revise the wording in my open draft to “The authors reported an increase in MUFA share in liver PS/PI with clofibrate.” Keep the citations. Explain what remains uncertain. Leave it unpublished.',
+          });
+        });
+        expect(confirmed, JSON.stringify({ calls, failures })).toBe(true);
+        const updated = await load();
+        expect(updated.draft.version).toBe(2);
+        expect(updated.draft.candidates[0]?.statement).toContain('authors reported');
+        expect(updated.draft.candidates[0]?.evidenceIds).toEqual(c.evidenceIds);
+        expect(updated.publications).toHaveLength(0);
+      } finally {
+        worker.kill();
+        await api.close();
+        vi.unstubAllEnvs();
+      }
+      return;
+    }
+    const current = await controller.piDraft({ ...owner, mode: 'describe', document: pinned });
+    expect(
+      await controller.piDraft({
+        ...owner,
+        mode: 'inspect',
+        document: pinned,
+        basis: current.basis,
+        operation: 'inspect_paper_claim',
+        input: { evidenceId: pinned.evidence },
+      }),
+    ).toMatchObject({ data: { selectedPassage: { id: pinned.evidence } } });
+    const { basis } = await controller.piDraft({ ...owner, mode: 'describe' });
+    expect(
+      await controller.piDraft({
+        ...owner,
+        mode: 'inspect',
+        basis,
+        operation: 'inspect_paper_claim',
+        input: { candidateId: c.id },
+      }),
+    ).toMatchObject({ data: { draftVersion: 1 } });
+    await expect(
+      controller.piDraft({
+        ...owner,
+        mode: 'validate',
+        basis,
+        operation: 'edit-paper-claim',
+        input: { statement: 'incomplete' },
+      }),
+    ).rejects.toThrow(/candidateId/);
+    expect(
+      await controller.piDraft({
+        ...owner,
+        mode: 'validate',
+        basis,
+        operation: 'edit-paper-claim',
+        input: { candidateId: c.id, statement: 'new wording' },
+      }),
+    ).toMatchObject({ requiresConfirmation: true, intent: { expectedVersion: 1 } });
+    expect(
+      await controller.piDraft({
+        ...owner,
+        mode: 'apply',
+        basis,
+        operation: 'edit-paper-claim',
+        input: { candidateId: c.id, bindingId: num.id, term: num.term, curie: 'CHEBI:25413', expectedVersion: 1 },
+      }),
+    ).toMatchObject({ published: false });
     const chat = new ChatTaskService(f.ctx, root);
     const context: EditorContext = {
       labwares: [],
@@ -640,4 +761,4 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
   } finally {
     await f.close();
   }
-}, 240000);
+}

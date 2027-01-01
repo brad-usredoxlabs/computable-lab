@@ -1,4 +1,4 @@
-import { PiSwitch } from './PiChatPane'
+import { PiLabChat } from './PiChatPane'
 import {SavedEventReview} from './SavedEventReview'
 import {ChatCorpus} from './ChatCorpus'
 import { savedSourceMap } from '../event-editor/projects/DraftMixture'
@@ -200,8 +200,7 @@ function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
 }
 
 export function HarnessChatPane(props: HarnessChatPaneProps) {
-  const classic = <ClassicChatPane {...props} />
-  return import.meta.env.VITE_PI_WEB === '1' ? <PiSwitch>{classic}</PiSwitch> : classic
+  return import.meta.env.VITE_PI_WEB === '1' ? <PiLabChat /> : <ClassicChatPane {...props} />
 }
 
 function ClassicChatPane({ onReviewProposal }: HarnessChatPaneProps) {

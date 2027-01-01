@@ -74,6 +74,7 @@ export class ScientificWorkspace {
     this.jobs = new Jobs(
       db,
       {
+        'gather-advice':{inference:true,run:async(job,signal)=>(await import('./GatherAdvice.js')).advise(this.ctx,job,signal)},
         discovery: {
           inference: false,
           run: async (job, signal, save) => {
@@ -277,9 +278,9 @@ export class ScientificWorkspace {
     ).map((o) => ({ ...o, output: o.output && view.ids.has(o.output) ? o.output : undefined }))
     const intake = (
       this.db
-        .prepare('SELECT id,name,recordId,state,issue,policy FROM jobs WHERE actor=? ORDER BY rowid DESC')
+        .prepare('SELECT j.id,j.name,j.recordId,j.state,j.issue,j.policy,g.batch FROM jobs j LEFT JOIN gathered g ON g.actor=j.actor AND g.id=j.id WHERE j.actor=? ORDER BY j.rowid DESC')
         .all(actor) as { state: string; recordId: string }[]
-    ).filter((j) => j.state !== 'saved' || view.ids.has(j.recordId))
+    ).filter((j) => !['saved','review'].includes(j.state) || view.ids.has(j.recordId))
     const notices = (
       this.db
         .prepare('SELECT id,source,job,message,seen,created FROM notices WHERE actor=? ORDER BY id DESC LIMIT 100')
@@ -397,6 +398,12 @@ export class ScientificWorkspace {
           .prepare("SELECT * FROM work WHERE actor=? AND id=? AND state='completed'")
           .get(actor, req.params.id) as Job | undefined
         if (!job) throw conflict('Job unavailable')
+        if(job.kind==='gather-advice'){
+          const view=await this.ctx.sourceReads!.view({userId:actor})
+          if(!view.ids.has(job.source))throw conflict('Source unavailable')
+          const suggestion=JSON.parse(job.result!)
+          return {status:'provisional',revision:job.revision,findings:suggestion?[{category:suggestion.documentType,text:suggestion.reason}]:[]}
+        }
         await this.document(job)
         const result = JSON.parse(job.result!)
         if (job.kind !== 'discovery')

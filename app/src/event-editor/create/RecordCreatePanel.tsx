@@ -524,10 +524,17 @@ export function RecordCreatePanel({
     [handleFormChange],
   )
 
+  // Native reviews persist their own attestation on the owning task.
+  const manualEquipment = nodeType === 'equipment' && !onSave
+  const [confirmed, confirmExistence] = useState(false)
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
       e?.preventDefault()
 
+      if (manualEquipment && !confirmed) {
+        setError('Confirm that the equipment exists before creating its record.')
+        return
+      }
       // GC-16 FIX RUN 2 (adversarial defect 9): the client-side title gate
       // applies ONLY when the served schema's `required` names `title`
       // (spine: study/experiment require it; run and the knowledge triplet do
@@ -704,6 +711,7 @@ export function RecordCreatePanel({
       schemaDocFailed,
       identitySlotReadOnly,
       nativeRecordId,
+      manualEquipment, confirmed,
       onSave,
     ],
   )
@@ -844,6 +852,11 @@ export function RecordCreatePanel({
           )}
         </div>
 
+        {manualEquipment && <label>
+          <input type="checkbox" required checked={confirmed}
+            onChange={e => confirmExistence(e.target.checked)} />
+          I attest that this physical equipment exists.
+        </label>}
         <footer className="record-create-panel__actions">
           {onCancel ? (
             <button

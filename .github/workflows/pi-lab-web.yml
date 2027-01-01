@@ -3,6 +3,13 @@ on:
   pull_request:
     paths:
       - 'pi-lab/**'
+      - 'schema/registry/surfaces/**'
+      - 'components/**'
+      - 'app/scripts/**'
+      - 'app/src/App.tsx'
+      - 'app/src/library/**'
+      - 'app/src/literature/**'
+      - 'server/src/surfaces/**'
       - 'app/src/agent/**'
       - 'app/src/event-editor/projects/ProjectWorkspacePage.tsx'
       - 'app/src/lab/LabEntityWorkspace.tsx'
@@ -31,7 +38,10 @@ jobs:
       - run: npm ci --workspaces=false --ignore-scripts --no-audit
         working-directory: pi-lab/web
       - run: npm run pretest:scientific-contracts
+      - run: node app/scripts/audit-pi-navigation.mjs --check
+      - run: npm --workspace server run test:run -- src/surfaces src/agent-runtime/ComponentRegistrySplit.test.ts src/agent-runtime/ComponentCatalogue.test.ts src/agent-runtime/EquipmentCreationTaskService.test.ts --maxWorkers=2 --minWorkers=1
       - run: npm exec -- playwright install --with-deps chromium
+      - run: PAPER_BROWSER=1 npm --workspace server run test:run -- src/knowledge/paper/PaperSourceBrowser.test.ts --maxWorkers=1 --minWorkers=1
       - run: PI_LAB_PI_BIN="$PWD/pi-lab/web/node_modules/.bin/pi" node --test pi-lab/test/*.test.js pi-lab/web/*.test.mjs
       - run: PI_BROWSER_TEST=1 npm --workspace server run test:run -- test/piLabBrowser.test.ts src/cll/insertReview.test.ts src/cll/registeredWrites.test.ts src/protocol/ProtocolInspection.test.ts --maxWorkers=2 --minWorkers=1
-      - run: npm --workspace app exec -- vitest run src/agent/AnalysisPage.test.tsx src/agent/HarnessChatPane. src/agent/piNavigation.test.ts src/agent/chatNavigation. src/run/ProtocolInspectionSession.test.tsx --maxWorkers=2 --minWorkers=1
+      - run: npm --workspace app exec -- vitest run src/agent/AnalysisPage.test.tsx src/agent/HarnessChatPane. src/agent/piNavigation.test.ts src/agent/piDiscovery.test.js src/shared/surfaces src/event-editor/create/RecordCreatePanel.native.test.tsx src/agent/chatNavigation. src/library/LibraryPage.test.tsx src/literature/paper src/run/ProtocolInspectionSession.test.tsx --maxWorkers=2 --minWorkers=1

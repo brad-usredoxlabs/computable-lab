@@ -66,7 +66,7 @@ function raster(bytes: Buffer, page: number, clip: string[] = []): Promise<Buffe
     process.stdin?.end(bytes);
   });
 }
-async function crop(bytes: Buffer, figure: Figure) {
+export async function crop(bytes: Buffer, figure: Figure) {
   const { x, y, width, height, page } = figure;
   if (
     !Number.isSafeInteger(page) ||

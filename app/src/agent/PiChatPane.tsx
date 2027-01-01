@@ -1,14 +1,14 @@
 import { piTab, tabKey } from './analysisApi'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { API_BASE, getSessionToken, setCurrentUserId } from '../shared/api/base'
 import { apiClient } from '../shared/api/client'
 import { ScientificMarkdown } from '../shared/ai/ScientificMarkdown'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { recordRoute } from '../shared/lib/kindMeta'
 import { useProtocolSelection } from '../event-editor/protocol/ProtocolSelectionContext'
-import { piDestination, type PiNavigation } from './piNavigation'
-import { useSurfaceChatSession } from './SurfaceChatSessionContext'
-import { reviewPending } from './useNavigationContinuation'
+import { useSurfaceRegistry } from '../shared/surfaces/registry'
+import { recordSelection, piDestination, type PiNavigation } from './piNavigation'
+import { useAgentTask } from './AgentTaskProvider'
 import './PiChatPane.css'
 
 type Selection = {
@@ -32,8 +32,19 @@ export const PiWorkspaceSelection = createContext<{ materialId?: string; runId?:
 
 function useSelectionHint() {
   const { studyId, category, entityId, runId: routeRun } = useParams()
+  const registry = useSurfaceRegistry()
   const workspace = useContext(PiWorkspaceSelection)
   const protocol = useProtocolSelection()
+  const location = useLocation()
+  const q = new URLSearchParams(location.search)
+  if (location.pathname === '/library' && q.get('view') === 'claims' && q.get('paper') && q.get('paperVersion')) return {
+    kind: 'document', recordId: q.get('paper'), page: Number(q.get('page') || 1),
+    version: q.get('paperVersion'), part: q.get('part') || undefined,
+  }
+  if (location.pathname === '/library' && q.get('doc')) return {
+    kind: 'document', recordId: q.get('doc'), page: Number(q.get('page') || 1),
+    version: q.get('version') || undefined, part: q.get('part') || undefined,
+  }
   const runId = routeRun ?? workspace.runId
   if (studyId && workspace.materialId)
     return { kind: 'material', recordId: workspace.materialId, projectId: studyId }
@@ -52,7 +63,7 @@ function useSelectionHint() {
   if (runId) return { kind: 'run', recordId: runId }
   if (category === 'materials' && entityId) return { kind: 'material', recordId: entityId }
   if (studyId) return { kind: 'study', recordId: studyId }
-  return null
+  return recordSelection(location.pathname, registry ?? [])
 }
 
 function SelectionLabel({ selection }: { selection: Selection }) {
@@ -64,7 +75,7 @@ function SelectionLabel({ selection }: { selection: Selection }) {
           ? 'Material'
           : selection.kind === 'run'
             ? 'Run'
-            : 'Protocol step'}{' '}
+            : selection.kind === 'document' ? 'Library' : selection.kind === 'protocol-step' ? 'Protocol step' : selection.kind.replaceAll('-', ' ')}{' '}
       · {selection.label} · {selection.recordId ?? selection.stepId} {selection.boundary}{' '}
       {selection.projectId && ' · ' + selection.projectId}
     </small>
@@ -210,6 +221,7 @@ type Message = {
   error?: boolean
 }
 type Chat = {
+  gatherPending?: boolean
   busy: boolean
   review?: boolean
   version: number
@@ -225,26 +237,14 @@ const suggestions = [
   'Find clofibrate in the local materials library.',
 ]
 
-export function PiSwitch({ children }: { children: ReactNode }) {
-  const [pi, setPi] = useState(() => sessionStorage.getItem('cl.pi.mode') !== 'classic')
-  function choose(mode: boolean) {
-    sessionStorage.setItem('cl.pi.mode', mode ? 'pi' : 'classic')
-    setPi(mode)
-  }
+export function PiLabChat() {
   return (
     <div className="pi-shell">
       <div className="pi-bar">
-        <div className="pi-tabs" aria-label="Chat engine">
-          <button aria-pressed={pi} onClick={() => choose(true)}>
-            Pi-Lab
-          </button>
-          <button aria-pressed={!pi} onClick={() => choose(false)}>
-            Classic
-          </button>
-        </div>
-        <span>Sandbox</span>
+        <strong>Pi-Lab</strong>
+        <span>Qwen4</span>
       </div>
-      {pi ? <PiChatPane /> : children}
+      <PiChatPane />
     </div>
   )
 }
@@ -272,7 +272,7 @@ function SignIn() {
       }}
     >
       <h2>Connect to Pi-Lab</h2>
-      <p>Sign in with your lab account. This preview uses a separate copy of your lab records.</p>
+      <p>Sign in with your lab account to chat about records you can access.</p>
       <label>
         Username
         <input
@@ -296,6 +296,8 @@ function SignIn() {
 }
 
 function LabNote({ text }: { text: string }) {
+  const receipt = /^(Gather [^\n]+) · (\/gather\?batch=[a-z0-9-]{16,80})$/i.exec(text)
+  if (receipt) return <Link to={receipt[2]!}>{receipt[1]}</Link>
   if (!text.startsWith('{')) return <>{text}</>
   try {
     const data = JSON.parse(text)
@@ -336,13 +338,30 @@ function LabNote({ text }: { text: string }) {
   }
 }
 
+function draftHint() {
+  const q = new URLSearchParams(location.search)
+  const conversationId = q.get('agentConversation'),
+    taskId = q.get('agentTask'),
+    actionId = q.get('agentAction')
+  if (!conversationId || !taskId || !actionId) return
+  const recordId = q.get('paper'),
+    version = q.get('paperVersion')
+  return {
+    conversationId,
+    taskId,
+    actionId,
+    ...(recordId && version
+      ? { document: { recordId, version, evidence: q.get('evidence') || undefined } }
+      : {}),
+  }
+}
 function PiChatPane() {
   const navigate = useNavigate()
-  const owner = useSurfaceChatSession()
+  const task = useAgentTask()
   const [navigationNotice, setNavigationNotice] = useState('')
   const origin = useRef<string>()
   const pendingReview = useRef(false)
-  pendingReview.current = !!owner && reviewPending(owner.session)
+  pendingReview.current = !!(task?.interaction || task?.loading || draftHint())
   const token = getSessionToken()
   const [id] = useState(piTab)
   const { analysisId } = useParams()
@@ -373,6 +392,29 @@ function PiChatPane() {
     setText(value)
     sessionStorage.setItem(id, value)
   }
+  // Keep the target in this tab. Only the outcome crosses the wire.
+  const receiptKey = 'pi-navigation-' + id
+  function rememberNavigation(path: string | null, status = 'requested') {
+    try {
+      sessionStorage.setItem(receiptKey, JSON.stringify({ path, status, version: state.version }))
+    } catch {}
+  }
+  function navigationOutcome() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(receiptKey) ?? 'null')
+      if (!value) return
+      if (!value.path) return value.status
+      const expected = new URL(value.path, location.origin)
+      return location.pathname === expected.pathname &&
+        Array.from(expected.searchParams).every(
+          ([key, value]) => new URLSearchParams(location.search).get(key) === value,
+        )
+        ? 'route-matched'
+        : 'route-unconfirmed'
+    } catch {
+      return
+    }
+  }
   async function drive(action: PiNavigation, seq: number) {
     const context =
       selection?.kind === 'study'
@@ -389,18 +431,21 @@ function PiChatPane() {
         !action.requestKey
       ) {
         if (pendingReview.current || origin.current !== location.href) {
+          rememberNavigation(null,'stayed')
           setNavigationNotice('Analysis ready. Use the result button to open it.')
           return
         }
         origin.current = undefined
-        navigate('/pi-analysis/' + action.recordId + '?figure=' + (action.view ?? 1))
+        const path='/pi-analysis/' + action.recordId + '?figure=' + (action.view ?? 1)
+        rememberNavigation(path)
+        navigate(path)
         return
       }
       const path = await piDestination(
         action,
         location.pathname,
         { ...context, protocolId: new URLSearchParams(location.search).get('protocol') },
-        async (kind, recordId) => {
+        async (kind, recordId, target) => {
           if (action.requestKey) {
             const receipt = await checkReceipt(action.requestKey)
             return receipt?.recordId === recordId && receipt.kind === kind && !!receipt.revision
@@ -408,20 +453,26 @@ function PiChatPane() {
           const result = await fetch(API_BASE + '/pi/chat', {
             method: 'POST',
             headers: { 'x-pi-web': '1', 'x-cl-session': token ?? '', 'content-type': 'application/json' },
-            body: JSON.stringify({ action: 'context', id, selection: { kind, recordId } }),
+            body: JSON.stringify({ action: 'context', id, selection: { kind, recordId, ...target } }),
           })
-          return result.ok && (await result.json()).context?.recordId === recordId
+          if (!result.ok) return false
+          const verified = (await result.json()).context
+          return verified?.recordId === recordId && (!target || (verified.kind === 'document' &&
+            verified.version === target.version && verified.page === target.page && verified.part === target.part))
         },
       )
       if (seq !== latest.current) return
       if (!path) throw Error()
       if (pendingReview.current || origin.current !== location.href) {
+        rememberNavigation(null,'stayed')
         setNavigationNotice('Stayed here because the workspace changed or has a pending review.')
         return
       }
       origin.current = undefined
+      rememberNavigation(path)
       navigate(path, { state: { openChatDeck: Date.now().toString(36), viewRequest: Date.now() } })
     } catch {
+      if(seq===latest.current)rememberNavigation(null,'verification-failed')
       if (seq === latest.current)
         setNavigationNotice('Could not verify the destination. Check access and try again.')
     }
@@ -440,7 +491,9 @@ function PiChatPane() {
         body: JSON.stringify({
           id,
           action,
-          deltaOnly: action === 'state' && state.busy,
+          ...(['ask','decide'].includes(action)?{draft:draftHint()}:{}),
+          ...(action==='ask'?{navigationOutcome:navigationOutcome()}:{}),
+          deltaOnly: action === 'state' && (state.busy || state.gatherPending),
           version: state.version,
           ...extra,
         }),
@@ -460,9 +513,14 @@ function PiChatPane() {
         draft('')
         if (analysisId) navigate('/pi-analysis')
       }
+      if(action==='ask')try {sessionStorage.removeItem(receiptKey)} catch {}
       setState(data.unchanged ? { ...state } : data)
       setReady(true)
       setError('')
+      if (state.busy && !data.busy && data.draftUpdated) {
+        window.dispatchEvent(new Event('pi-draft-updated'))
+        void task?.refresh().catch(()=>setNavigationNotice('Draft updated. Refresh to see the latest version.'))
+      }
       // Follow only the completion of a live turn from this pane. History and
       // initial state hydration must never reopen a destination.
       if (origin.current && state.busy && !data.busy && data.navigation) await drive(data.navigation, seq)
@@ -479,8 +537,8 @@ function PiChatPane() {
     }
   }, [login, id])
   useEffect(() => {
-    if (!state.busy || waiting || login || state.dialog || error) return
-    const timer = setTimeout(() => void call('state'), 420)
+    if ((!state.busy && !state.gatherPending) || waiting || login || state.dialog || error) return
+    const timer = setTimeout(() => void call('state'), state.busy ? 420 : 4000)
     return () => clearTimeout(timer)
   }, [state, waiting, login, error])
   useEffect(() => {

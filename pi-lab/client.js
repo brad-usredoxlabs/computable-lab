@@ -66,6 +66,63 @@ export function configuredApi() {
   }
 }
 
+export function navigationTargets(surfaces) {
+  const entries = surfaces.flatMap(({ id, params, chatNavigation: nav, navigationReview }) => {
+    if (!nav || nav.canonical) return [];
+    const kind = nav.selectionKind ?? nav.binding ?? (nav.createKinds ? 'nodeType'
+      : params?.runId === 'run' ? 'run' : params?.studyId === 'project' ? 'study' : undefined);
+    const owner = params?.[navigationReview?.scopeField]?.replaceAll('-', ' ');
+    const prerequisite = nav.requiresTask ?? (navigationReview
+      ? `Select the relevant ${owner || 'record'} and open its review in the workspace.` : undefined);
+    if (params && !kind && !prerequisite) return [];
+    const aliases = surfaces.filter(s => s.chatNavigation?.canonical === id).map(s => s.id);
+    return [{ id, kind, views: Object.keys(nav.views ?? {}), ...(aliases.length ? { aliases } : {}),
+      ...(prerequisite ? { prerequisite } : {}), ...(nav.createKinds ? { createKinds: nav.createKinds } : {}) }];
+  });
+  // A concrete path for an admitted editor preset is a compatibility name.
+  for (const editor of entries.filter(entry => entry.createKinds)) {
+    const pattern = surfaces.find(s => s.id === editor.id).path;
+    for (const kind of editor.createKinds) {
+      const alias = surfaces.find(s => s.path === pattern.replace(':nodeType', kind));
+      const index = entries.findIndex(entry => entry.id === alias?.id);
+      if (index < 0 || entries[index] === editor || entries[index].prerequisite) continue;
+      (editor.presets ??= {})[alias.id] = kind;
+      (editor.aliases ??= []).push(alias.id);
+      entries.splice(index, 1);
+    }
+  }
+  // Preserve the four bookmarked routes while offering one Run destination.
+  const modes = { planning: 'run-plan', design: 'run-design', execute: 'run-execute', acquisition: 'results' };
+  const members = Object.values(modes);
+  const design = entries.find(s => s.id === modes.design);
+  if (!design || !members.every(id => entries.some(s => s.id === id && !s.prerequisite))) return entries;
+  return [...entries.filter(s => !members.includes(s.id)), {
+    id: 'run', kind: 'run', views: [...Object.keys(modes), ...design.views], modes, aliases: members,
+  }];
+}
+
+export function resolveNavigationTarget(targets, { destination, recordId, view }) {
+  const spec = targets.find((s) => s.id === destination || s.aliases?.includes(destination));
+  if (spec?.prerequisite) throw Error(spec.prerequisite);
+  if (spec?.presets && Object.hasOwn(spec.presets, destination)) {
+    const kind = spec.presets[destination];
+    if (recordId && recordId !== kind) throw Error('Conflicting record type.');
+    recordId = kind;
+  }
+  if (spec?.createKinds && !spec.createKinds.includes(recordId))
+    throw Error('Use a registered node type as recordId: ' + spec.createKinds.join(', '));
+  if (spec?.modes) {
+    if (destination === spec.id) {
+      const mode = view && Object.hasOwn(spec.modes, view) ? spec.modes[view] : undefined;
+      destination = mode ?? spec.modes.design;
+      if (mode) view = undefined;
+    } else if (view && (destination !== spec.modes.design || Object.hasOwn(spec.modes, view))) {
+      throw Error('Choose one run mode or design view.');
+    }
+  } else if (spec) destination = spec.id;
+  return { spec, destination, recordId, view };
+}
+
 export function client({
   root = process.env.PI_LAB_ROOT,
   api = configuredApi(),
@@ -84,7 +141,7 @@ export function client({
       ))
   )
     throw Error('Use an HTTPS lab API URL or loopback HTTP without credentials, query or fragment.');
-  async function request(path, body, signal) {
+  async function request(path, body, signal, upload) {
     if (!base) throw Error('Set PI_LAB_API to your Computable Lab API base URL.');
     const pdf = Buffer.isBuffer(body);
     const timeout = AbortSignal.timeout(pdf || path === 'paper-intake/reviews/approve' ? 300000 : 30000);
@@ -94,12 +151,12 @@ export function client({
       signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
       headers: {
         ...(session ? { 'x-cl-session': session } : {}),
-        ...(body ? { 'Content-Type': pdf ? 'application/pdf' : 'application/json' } : {}),
+        ...(upload ? upload : body ? { 'Content-Type': pdf ? 'application/pdf' : 'application/json' } : {}),
       },
       body: pdf ? body : body ? JSON.stringify(body) : undefined,
     });
     if (res.status === 401 && path !== 'auth/login')
-      throw Error('Lab API connected. Sign in with ./scripts/pi-lab --login to access workspace records.');
+      throw Error(process.env.PI_LAB_WEB==='1'?'Lab session expired. Sign in again.':'Lab API connected. Sign in with ./scripts/pi-lab --login to access workspace records.');
     const data = await res.json().catch(() => null);
     if (!res.ok || !data)
       throw Error(
@@ -110,6 +167,8 @@ export function client({
     return data;
   }
   return {
+    paperDrafts: signal => request('agent/paper-drafts', undefined, signal),
+    draft: (body, signal) => request('agent/pi-draft', body, signal),
     workspace: base?.href,
     async status() {
       if (!base) return 'Offline · local CLL only';
@@ -125,24 +184,134 @@ export function client({
       if (!data.success || !data.token) throw Error('The lab did not return a session.');
       return data.token;
     },
-    async query({ query }, signal) {
-      const paper =
-        /^\s*DESCRIBE\s+PAPER\s+@"((?:PSR|PAPER)-[A-F0-9]{48})"\s+PAGE\s+([1-9]\d*)\s*;?\s*$/i.exec(query);
-      if (paper) {
-        const path = 'paper-intake/reviews/' + paper[1].toUpperCase().replace(/^PAPER-/, 'PSR-');
-        const review = await request(path, undefined, signal);
-        const version = review.versions.at(-1);
-        if (!version || review.status !== 'ready')
-          throw Error('Paper text unavailable. Check the intake receipt.');
-        const body = await request(
-          path + '/versions/' + encodeURIComponent(version.revisionRef.id),
-          undefined,
+    async gatherAction({ batch, search, retryId, items, project, purpose, reference }, signal) {
+      if ([batch, search, retryId, items].filter((x) => x !== undefined).length > 1)
+        throw Error('Choose one of search, items, batch or retryId.');
+      if (search) return this.gatherWeb(search, signal);
+      const path = (id) => '/gather?batch=' + encodeURIComponent(id);
+      if (items) {
+        if (!Array.isArray(items) || !items.length || items.length > 100)
+          throw Error('Gather accepts 1 to 100 public sources.');
+        const unique = new Map();
+        for (const { kind, value, providers, as } of items) {
+          if (!['doi', 'pmid', 'url', 'result'].includes(kind)) throw Error('Choose local files in Gather.');
+          const source = value.trim();
+          const key = JSON.stringify([kind, kind === 'doi' ? source.toLowerCase() : source, as ?? 'auto']);
+          const item = unique.get(key) ?? { id: randomUUID(), kind, value: source, as };
+          if (providers) item.providers = [...new Set([...(item.providers ?? []), ...providers])];
+          unique.set(key, item);
+        }
+        const entries = [...unique.values()];
+        const { id } = await this.gather(
+          { id: randomUUID(), items: entries, project, purpose, reference },
           signal,
         );
-        const page = body.extractedText.find((p) => p.pageNumber === Number(paper[2]));
-        if (!page) throw Error('Page unavailable.');
-        return { version, pages: body.extractedText.length, page };
+        return { status: 'queued', batch: id, path: path(id), itemIds: entries.map((i) => i.id) };
       }
+      if (retryId) {
+        const receipt = await this.gatherRetry(retryId, signal, true);
+        return {
+          status: 'queued',
+          batch: receipt.batch,
+          itemId: receipt.id,
+          path: receipt.batch ? path(receipt.batch) : '/gather',
+        };
+      }
+      const { batches } = await this.gatherStatus(batch, signal);
+      return {
+        batches: batches.map(({ id, purpose, summary, items }) => ({
+          batch: id,
+          path: path(id),
+          purpose,
+          summary: summary ?? 'In progress',
+          items: items.map(({ id, name, state, issue, route, recordId, reused, history }) => ({
+            history: history?.slice(-3),
+            ...(state === 'abstract-only' && history?.some((a) => a.via === 'doi')
+              ? {
+                  retrieval:
+                    'DOI retrieval already attempted. Submitting that DOI repeats the route. Access policy and cause are unknown.',
+                }
+              : {}),
+            id,
+            name,
+            state,
+            issue: issue || undefined,
+            route: route || undefined,
+            recordId: route ? recordId : undefined,
+            reused: !!reused,
+          })),
+        })),
+      };
+    },
+    async gatherStatus(id, signal) {
+      return request('gather' + (id ? '?batch=' + encodeURIComponent(id) : ''), undefined, signal);
+    },
+    async gatherWeb(query, signal) {
+      return request(
+        'cll/query',
+        { query: 'SEARCH sources FOR ' + JSON.stringify(query) + ' LIMIT 20;' },
+        signal,
+      );
+    },
+    async gather(payload, signal) {
+      return request('gather', payload, signal);
+    },
+    async gatherRetry(id, signal, publicOnly = false) {
+      if (!/^[a-z0-9-]{16,80}$/i.test(id)) throw Error('Invalid item ID');
+      return request('documents/uploads/' + id + '/retry', publicOnly ? { publicOnly: true } : {}, signal);
+    },
+    async gatherFile(id, path) {
+      if (process.env.PI_LAB_WEB === '1') throw Error('Use the browser file picker.');
+      const info = await stat(path);
+      if (!info.isFile() || info.size > 128 * 1024 * 1024 || !info.size)
+        throw Error('Choose a nonempty file under 128 MiB.');
+      return request('documents/uploads', await readFile(path), undefined, {
+        'Content-Type': 'application/octet-stream',
+        'x-upload-id': id,
+        'x-file-name': encodeURIComponent(basename(path)),
+      });
+    },
+    async pageImage(query, anchor, signal) {
+      const page =
+        /^\s*DESCRIBE\s+DOCUMENT\s+@"(PSR-[A-F0-9]{48})"\s+VERSION\s+"(REV-[A-F0-9]+)"\s+PAGE\s+([1-9]\d*)\s*;?\s*$/i.exec(
+          query,
+        );
+      if (!page || (anchor && !/^[a-f0-9]{64}$/i.test(anchor)))
+        throw Error(
+          'Use DESCRIBE DOCUMENT @"PSR-id" VERSION "REV-id" PAGE 1; with an optional saved panel anchorId.',
+        );
+      const [, id, revision, n] = page;
+      const data = await request(
+        'paper-intake/reviews/' +
+          id +
+          '/versions/' +
+          revision +
+          '/pages/' +
+          n +
+          '/image' +
+          (anchor ? '?anchor=' + anchor : ''),
+        undefined,
+        signal,
+      );
+      if (
+        data.id !== id ||
+        data.revision !== revision ||
+        data.page !== Number(n) ||
+        data.anchor !== anchor ||
+        data.mimeType !== 'image/png' ||
+        typeof data.data !== 'string' ||
+        !data.data.startsWith('iVBOR')
+      )
+        throw Error('Invalid document render.');
+      return data;
+    },
+    async governance(code, signal) {
+      return request('governance/library/inspect', { code }, signal);
+    },
+    async query({ query }, signal) {
+      // Old transcripts use PAPER. Resolve it through the same CLL reader.
+      query=query.replace(/^\s*DESCRIBE\s+PAPER\s+@"(?:PSR|PAPER)-([A-F0-9]{48})"\s+PAGE\s+([1-9]\d*)\s*;?\s*$/i,
+        'DESCRIBE DOCUMENT @"PSR-$1" PAGE $2;');
       if (base && /^\s*SHOW\s+COMPONENTS\s*;?\s*$/i.test(query))
         return { rows: await request('agent/components?view=inventory', undefined, signal) };
       if (base && /^\s*SHOW\s+HISTORY\s+OF\s/i.test(query))
@@ -319,14 +488,30 @@ export function client({
       if (!base || workspace !== base.href) throw Error('Proposal belongs to another workspace.');
       return request('cll/review/prepare', { source, revision, requestKey, attested });
     },
+    async documentTarget(recordId, { version, page, figure, table, part }, signal) {
+      const valid = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
+      const positive = (n) => Number.isSafeInteger(n) && n > 0;
+      if (!valid(recordId) || (version !== undefined && !valid(version)) ||
+          (part !== undefined && (!valid(part) || !page)) ||
+          [page, figure, table].some(n => n !== undefined && !positive(n)) ||
+          [figure, table, part].filter(x => x !== undefined).length > 1)
+        throw Error('Supply a document ID and one location. Use a page with a part ID.');
+      const ref = '@' + JSON.stringify(recordId);
+      const pin = version ? ' VERSION ' + JSON.stringify(version) : '';
+      const kind = figure ? 'FIGURE' : table ? 'TABLE' : 'DOCUMENT';
+      const query = kind === 'DOCUMENT'
+        ? 'DESCRIBE DOCUMENT ' + ref + pin + ' PAGE ' + (page ?? 1) + ';'
+        : 'DESCRIBE ' + kind + ' ' + ref + ' NUMBER ' + (figure ?? table) + pin + ';';
+      const { rows } = await request('cll/query', { query, limit: 1 }, signal);
+      const row = rows?.[0];
+      if (!valid(row?.version) || !positive(row.page) || (version && row.version !== version) ||
+          (page && row.page !== page) || (kind !== 'DOCUMENT' && !valid(row.id)))
+        throw Error('Location unavailable. Check the document version and SHOW PARTS.');
+      return { version: row.version, page: row.page, part: kind === 'DOCUMENT' ? part : row.id };
+    },
     async destinations() {
       const { surfaces } = await request('surfaces');
-      return surfaces.flatMap(({ id, params, chatNavigation, navigationReview }) => {
-        if (!chatNavigation || navigationReview) return [];
-        const kind = params?.runId === 'run' ? 'run' : params?.studyId === 'project' ? 'study' : undefined;
-        if (params && !kind) return [];
-        return [{ id, kind, views: Object.keys(chatNavigation.views ?? {}) }];
-      });
+      return navigationTargets(surfaces);
     },
     reviewStatus(requestKey) {
       return request('cll/review/status', { requestKey });

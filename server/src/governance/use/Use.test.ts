@@ -372,3 +372,22 @@ it('shares only the exact preauthorized edition without a steward prompt', async
   expect((await get(D, '?source=' + saved.id)).json()).toMatchObject({ audience: 'lab', model: false })
   expect((await get(D, '?source=' + altered.id)).statusCode).toBe(404)
 })
+
+it('limits Pi inspection to read-only declarations and model-visible sources', async () => {
+  const { app, input, release } = await world()
+  const inspect = (payload: object, user = '') => app.inject({
+    method: 'POST',
+    url: '/governance/library/inspect',
+    payload,
+    headers: user ? { 'x-cl-session': user } : {},
+  })
+  expect((await inspect({ code: 'SHOW TYPES;' })).statusCode).toBe(200)
+  expect((await inspect({ code: 'SHOW TYPES;', action: 'rights' }, A)).statusCode).toBe(422)
+  const code = `DESIGN reliance USING associate_source FROM @"${input.source}" ON @"PLAN" WITH destination_field = "acceptance_criterion", purpose = ?purpose; SHOW REQUIREMENTS FOR reliance;`
+  expect((await inspect({ code })).statusCode).toBe(401)
+  expect((await inspect({ code }, A)).statusCode).toBe(404)
+  await release()
+  const result = await inspect({ code }, A)
+  expect(result.statusCode, result.body).toBe(200)
+  expect(result.json().operation).toBe('associate_source')
+})

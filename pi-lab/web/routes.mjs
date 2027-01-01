@@ -7,18 +7,8 @@ import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 
 const validId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
-const tools = new Set([
-  'lab_qpcr',
-  'lab_flow',
-  'lab_mass_spec',
-  'lab_python',
-  'lab_display',
-  'lab_navigate',
-  'lab_query',
-  'lab_plate',
-  'lab_propose',
-  'lab_preview',
-])
+import { browserTools } from './profile.mjs'
+const tools = new Set(browserTools)
 const commands = new Set(['/lab-review', '/lab'])
 
 export function launch(token) {
@@ -31,6 +21,7 @@ export function launch(token) {
       PI_SKIP_VERSION_CHECK: '1',
       PI_LAB_API: 'http://127.0.0.1:' + Number(process.env.PORT) + '/api',
       PI_LAB_SESSION: token,
+      PI_LAB_MAX_STEPS: process.env.PI_LAB_MAX_STEPS,
       PI_LAB_WEB: '1',
       PI_LAB_QWEN_KEY: process.env.PI_LAB_QWEN_KEY || readFileSync(join(config, 'qwen-key'), 'utf8').trim(),
       PI_WEB_PROFILE: join(config, 'agent'),
@@ -82,7 +73,7 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
     chats.set(key, c)
     const add = (role, text) => {
       c.messages.push({ role, text })
-      if (c.messages.length > 120) c.messages.shift()
+      if (c.messages.length > 120) c.messages.splice(c.messages[0]?.role==='user'?1:0,1)
     }
     function snapshot() {
       try {
@@ -154,7 +145,9 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
           const row = c.messages.findLast((m) => m.role === 'tool' && m.id === e.id)
           if (row) {
             row.output = e.output
+            if (['authorization','timeout','discovery','tool-error','cancelled','ok'].includes(e.code)) row.code=e.code
             row.error = e.error
+            if (row.text==='lab_draft' && !e.error && e.draftUpdated) c.draftUpdated=true
           }
           break
         }
@@ -195,7 +188,13 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
             )
               break
           } else if (c.review) break
-          c.navigation = { destination, recordId, view, requestKey, runId }
+          const { version, page, part } = e
+          if (version !== undefined || page !== undefined || part !== undefined) {
+            const safe = (s) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
+            if (!safe(recordId) || !safe(version) || !Number.isSafeInteger(page) || page < 1 ||
+                (part !== undefined && !safe(part)) || requestKey || runId) break
+          }
+          c.navigation = { destination, recordId, view, requestKey, runId, version, page, part }
           break
         }
         case 'dialog':
@@ -226,6 +225,13 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
           }
           break
         }
+        case 'gather-watch':
+          c.gatherPending = !!e.pending
+          if (e.notice) {
+            add('note', e.notice)
+            if (!c.busy) snapshot()
+          }
+          break
         case 'note':
           add(e.error ? 'error' : 'note', e.text)
           break
@@ -241,7 +247,7 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
     if (prior) {
       c.busy = c.review = true
       c.version++
-      child.send({ type: 'restore', messages: c.messages.slice(-16), queue: c.queue })
+      child.send({ type: 'restore', messages: c.messages, queue: c.queue })
     }
     return c
   }
@@ -318,6 +324,13 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
     } else if (action === 'ask') {
       if (typeof text !== 'string' || !text.trim() || text.length > 12000)
         return err(400, 'Enter up to 12,000 characters.')
+      const draft=req.body.draft
+      const identifier=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v)
+      if (draft && (![draft.conversationId,draft.taskId,draft.actionId].every(identifier) ||
+          Object.keys(draft).some(k=>!['conversationId','taskId','actionId','document'].includes(k)) ||
+          (draft.document && (context?.kind!=='document'||draft.document.recordId!==context.recordId||
+           draft.document.version!==context.version||!Object.values(draft.document).every(identifier)))))
+        return err(400,'Invalid active draft selection.')
       const prompt = text.trim()
       if (prompt.startsWith('/') && !commands.has(prompt))
         return err(400, 'Only /lab and /lab-review are available in the browser.')
@@ -336,7 +349,11 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
         if (ref.kind !== 'protocol-step') delete ref.revision
         if (!c.refs.some((x) => JSON.stringify(x) === JSON.stringify(ref))) c.refs.push(ref)
       }
+      const navigationReceipt=c.navigation ? {destination:c.navigation.destination,
+        outcome:['stayed','route-matched','route-unconfirmed','verification-failed'].includes(req.body.navigationOutcome)
+          ? req.body.navigationOutcome : 'unconfirmed'} : undefined
       c.navigation = null
+      c.draftUpdated = false
       c.selectedAnalysis = undefined
       const active = req.body.analysisId
       let analysis
@@ -359,12 +376,13 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
           if (!c.refs.some((r) => r.kind === 'analysis-input' && r.recordId === input))
             c.refs.push({ kind: 'analysis-input', recordId: input })
       }
+      c.draft=draft
       c.selection = context ? { ...selection, revision: context.revision } : null
       c.messages.push({ role: 'user', text: prompt, context })
       c.busy = true
       c.review = prompt === '/lab-review'
       c.version++
-      c.child.send({ type: 'ask', text: prompt, context, ...(analysis ? { analysis } : {}) })
+      c.child.send({ type: 'ask', text: prompt, context, draft, navigationReceipt, ...(analysis ? { analysis } : {}) })
     } else if (action === 'decide') {
       if (
         !c?.dialog ||
@@ -374,6 +392,12 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
         index >= c.dialog.options.length
       )
         return err(409, 'Review is no longer current.')
+      if (!c.review && c.draft && index===1 && JSON.stringify(c.draft)!==JSON.stringify(req.body.draft)) {
+        c.dialog=null
+        c.version++
+        c.child.send({type:'decide',id:dialog,index:-1})
+        return err(409,'The active draft changed. The edit was cancelled.')
+      }
       if (c.refs.length) {
         const checks = c.selection ? [...c.refs, c.selection] : c.refs
         let current = true
@@ -404,7 +428,9 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
     return {
       version: c.version,
       busy: c.busy,
+      gatherPending: !!c.gatherPending && !c.failed,
       review: c.review,
+      draftUpdated:c.draftUpdated,
       dialog: c.dialog,
       failed: c.failed,
       messages: c.messages,

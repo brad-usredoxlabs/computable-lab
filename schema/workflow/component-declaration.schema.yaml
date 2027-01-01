@@ -28,6 +28,13 @@ properties:
   capability:
     type: string
     minLength: 1
+  sharedEditor:
+    type: object
+    additionalProperties: false
+    required: [surface, nodeType]
+    properties:
+      surface: {type: string, pattern: '^[a-z][a-z0-9-]+$'}
+      nodeType: {type: string, pattern: '^[a-z][a-z0-9_-]*$'}
   surface:
     type: string
     minLength: 1

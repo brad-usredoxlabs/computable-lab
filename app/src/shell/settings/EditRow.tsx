@@ -74,6 +74,7 @@ export function SecretRow({ label, value, onChange, disabled }: SecretRowProps) 
       <div style={{ display: 'flex', gap: '0.25rem', flex: 1 }}>
         <input
           className="edit-row__input edit-row__input--mono"
+          aria-label={label}
           type={visible ? 'text' : 'password'}
           value={value}
           onChange={(e) => onChange(e.target.value)}

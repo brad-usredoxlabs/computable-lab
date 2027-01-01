@@ -60,7 +60,9 @@ export async function proposePublication(source: string) {
     ? normalizeChoice({ method: 'doi', value: p.doi })
     : p.isOpenAccess && /^PMC\d+$/.test(p.pmcid)
       ? normalizeChoice({ method: 'url', value: `https://europepmc.org/articles/${p.pmcid}?pdf=render` })
-      : null;
+      : p.abstract.trim() && /^\d+$/.test(p.pmid)
+        ? normalizeChoice({ method: 'url', value: 'https://pubmed.ncbi.nlm.nih.gov/' + p.pmid + '/' })
+        : null;
   if (!selection)
     throw new PaperInputError('No DOI or open PMC PDF available. Upload a permitted copy in Paper Intake.');
   return {

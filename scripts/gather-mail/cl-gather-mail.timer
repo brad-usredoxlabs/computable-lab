@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Computable Lab Gather mailbox
+
+[Timer]
+OnActiveSec=15s
+OnUnitInactiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

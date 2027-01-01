@@ -42,3 +42,14 @@ describe('resolveSurfaceFromPath', () => {
     expect(resolveSurfaceFromPath('/find', { selectionCount: 3 }).selectionCount).toBe(3)
   })
 })
+it('distinguishes an open document from the Library shelf', () => {
+  expect(resolveSurfaceFromPath('/library').surface).toBe('knowledge')
+  expect(resolveSurfaceFromPath('/library?doc=PSR-1&page=2')).toMatchObject({
+    surface: 'document-viewer', active: {objectType:'document', objectId:'PSR-1'},
+  })
+})
+it('keeps the same active document while reviewing evidence', () => {
+  expect(resolveSurfaceFromPath('/library?view=claims&paper=PSR-a&paperVersion=REV-a')).toMatchObject({
+    surface: 'document-viewer', active: { objectId: 'PSR-a' },
+  })
+})

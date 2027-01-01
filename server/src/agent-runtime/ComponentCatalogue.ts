@@ -20,7 +20,7 @@ async function buildInstalled(ctx:Context,registryPath?:string|URL,contractsOnly
   id,owner:spec.owner,
   conformance:{profile,qualification:'not-evaluated' as const},
   journeys:journeyDefinitions.filter(d=>Object.values(d.steps).some(s=>s.adapter===id)).map(d=>journeyInstallation.find(j=>j.id===d.id)!),
-  availability:{...(contractsOnly?{contractInstalled,surfaceInstalled}:{}),scope:'installation' as const,declared:true,implemented:spec.implemented,installed:reasons.length===0,context:'not-evaluated' as const,executionAuthorized:false as const,reasons},
+  availability:{...(contractsOnly?{contractInstalled,surfaceInstalled,reviewSurface:spec.sharedEditor?.surface??spec.surface}:{}),scope:'installation' as const,declared:true,implemented:spec.implemented,installed:reasons.length===0,context:'not-evaluated' as const,executionAuthorized:false as const,reasons},
   contract:spec.discovery??null,
   ...(spec.implemented?{
    capability:{id:spec.capability,status:capability?.status??null},

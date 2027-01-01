@@ -29,7 +29,7 @@ function subscribe(fn: () => void) {
 export function useTransfers() {
   return useSyncExternalStore(subscribe, () => rows)
 }
-const randomId = () =>
+export const randomId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join('')
 
 // Pending files survive a reload in this tab when browser storage is available.
@@ -98,10 +98,10 @@ export function retry(id: string) {
   publish(rows.map((r) => (r.id === id ? { ...r, state: 'Queued' } : r)))
   void pump()
 }
-export function enqueue(files: File[], policy = 'automatic') {
+export function enqueue(files: File[], policy = 'automatic', ids?:string[]) {
   resumeTransfers()
-  const additions = files.map((file): Transfer => {
-    const id = randomId()
+  const additions = files.map((file,index): Transfer => {
+    const id = ids?.[index]??randomId()
     const issue = !file.size
       ? 'This file is empty.'
       : file.size > 128 * 1024 * 1024

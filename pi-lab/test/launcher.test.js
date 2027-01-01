@@ -58,11 +58,19 @@ test(
       .map((m) => m.content)
       .join('\n');
     assert.match(prompt, /scientific collaborator/);
+    assert.match(prompt, /lab_gather.*without proposals/);
+    const gather = request.tools.find(t => t.function.name === 'lab_gather').function;
+    assert.match(gather.description, /directly into the Library/);
     const principles = (await readFile(join(root, 'config/agent/scientific-principles.md'), 'utf8')).trim();
     assert.equal(prompt.split(principles).length, 2);
+    for (const axis of ["Control", "Stewardship", "Scientific Authority"])
+      assert.ok(prompt.includes("**" + axis + "**"), axis);
     assert.doesNotMatch(prompt, /Engineering acceptance checks/);
     assert.doesNotMatch(prompt, /coding assistant|UNWANTED_PROJECT_INSTRUCTIONS|fleet-subagents/i);
     assert.deepEqual(request.tools.map((x) => x.function.name).sort(), [
+      'lab_draft',
+      'lab_gather',
+      'lab_governance',
       'lab_plate',
       'lab_preview',
       'lab_propose',

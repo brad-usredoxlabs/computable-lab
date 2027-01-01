@@ -48,10 +48,11 @@ export PI_LAB_API=https://lab.example/api
 
 The launcher prompts for your lab username and password before Pi starts. It passes the resulting session token to the new process without saving the password or token to this file. Alternatively supply an existing token in `PI_LAB_SESSION`. Without a session, `SHOW COMPONENTS;` and calculation previews can use the server's public endpoints. Run `/lab` to check connectivity and sign-in status. Never paste it into chat or commit it. Restart Pi after changing configuration. Use only a provider and session storage approved for the lab data you inspect. Tool results and prepared reviews can enter the Pi transcript and model context.
 
+- `lab_governance` inspects Library policy through the API. Start with `SHOW TYPES;` or `SHOW OPERATIONS;`. Sign in with `./scripts/pi-lab --login` for document-specific checks. The tool respects model visibility and cannot grant access or approve a use. The three governance axes are part of the shared scientific instructions even offline.
 - `lab_query` supports one read-only CLL statement. Use `SHOW KINDS;` for table names and terms, then `DESCRIBE KIND run;` for fields and links. Offline mode provides the local catalogue. Connected mode counts readable records, supports `GROUP BY` with `COUNT(*)`, and can follow links using `JOIN projects AS s ON r.projectId = s.id`. Connected mode also accepts queries such as `SELECT r.id, r.title FROM records AS r WHERE r.kind = "run";` with a 100-row limit. Narrow partial results with WHERE.
 - `lab_plate` accepts a file or a readable run or event graph ID. Pin a result using its revision. The server checks access to the run and the linked graph. Use `/plate @RUN-ID` to display a live map directly. A current run can point to a newer graph, so pin the graph ID and graph revision for repeat comparisons.
 - `lab_preview` inspects an operation or computes a preview using supplied inputs and an optional operation revision.
-- `lab_propose` compiles CLL through the connected server. Use `SHOW WRITABLE;` and `DESCRIBE KIND experiment;` to discover registered targets, required fields and editable fields. Group related INSERT statements in one call. Submit edits, retirements and publication intake individually. Use `/lab-review` to resume a proposal on the current session branch. Confirm physical existence when required, inspect the writes, then approve, reuse a compatible record, discard or leave pending. Decisions use the native review hash and request key. No model tool approves a change or starts an instrument.
+- `lab_propose` compiles CLL through the connected server. Use `SHOW WRITABLE;` and `DESCRIBE KIND experiment;` to discover registered targets, required fields and editable fields. Group related INSERT statements in one call. Submit edits and retirements individually. Use `lab_gather` for ordinary public intake. Use `/lab-review` to resume a proposal on the current session branch. The CLI also accepts a proposal number or full request key. Numbers from `SHOW PROPOSALS` remain stable as decisions close. Confirm physical existence when required, inspect the writes, then approve, reuse a compatible record, discard or leave pending. Decisions use the native review hash and request key. No model tool approves a change or starts an instrument.
 
 Connected mode requires the server version that includes `POST /api/cll/query` and `POST /api/cll/plate-source`. The client never falls back to a local identity on an authentication error. For offline use, launch with `PI_LAB_API= PI_LAB_SESSION= ./scripts/pi-lab`. Run `npm test` from the checkout's pi-lab directory to exercise the offline CLI, local HTTP fixtures and review flow.
 
@@ -153,9 +154,9 @@ Review each proposal with `/lab-review`. The workspace caches search receipts in
 
 ## Literature and paper intake
 
-In a signed-in session, ask Pi to search for papers, compare the abstracts and propose the sources you want to keep. Search terms go to Europe PMC, which includes PubMed records. Keep private lab details out of those terms. Results and article text are untrusted data.
+In a signed-in session, ask Pi to search for papers, compare the abstracts and gather the sources you want to keep. The targeted `SEARCH literature` command uses Europe PMC, which includes PubMed records. Keep private lab details out of those terms. Results and article text are untrusted data.
 
-The first two statements are read-only queries. The third is a proposal.
+The first two statements are read-only queries. The third is an optional CLL proposal for an explicitly requested citation review.
 
 ```cll
 SEARCH literature FOR "oxidized frying oil PPARalpha" LIMIT 8;
@@ -180,3 +181,33 @@ INSERT INTO run(title,experimentId) VALUES ("First run",?parent) AS child;
 Pass `{"parent":"<earlier requestKey>"}` as the tool's `dependencies`. Review the parent first. Pi binds the saved or reused ID through the compiler. The child still requires its own review.
 
 Use `DESCRIBE PAPER @"PSR-id" PAGE 1;` in Pi to inspect an archived page. Use `DESCRIBE KIND evidence;` for citation fields. Supply an existing claim or assertion, context, result, ready paper, page number, exact unique quotation and assessment. The server checks access, pins the paper revision and verifies the passage. The reviewer evaluates whether the evidence justifies the assessment. A claim's `paperStatement` field takes the JSON literal encoded as `"true"`. It carries no citation.
+
+### Working with the Library
+
+Use `lab_query` with `SHOW LIBRARY;` or `SEARCH library FOR "biology";`. The browser at `/library` and the CLI use the [same document reads](../specifications/computable-lab-language.md#library-reads-and-citations). In the optional web preview, Pi receives the authorized document selection and can request the page when needed.
+
+For a vision-capable model, send `DESCRIBE DOCUMENT @"PSR-id" VERSION "REV-id" PAGE 1;` with `image: true` using the IDs returned by the Library. Supply a saved figure's `anchorId` to request just that panel. The tool renders the archived PDF on demand. Text-only models can read available page text and captions. Visual estimates should be identified explicitly. A read never publishes a claim or assertion.
+
+### Gather
+
+Ask Pi to gather a paper by DOI, PMID or public URL. In the CLI and browser, `lab_gather` sends requested public sources straight to Gather. It returns a batch ID, item IDs and a link while the job runs. Repeated entries of the same kind and classification in one submission share an item. Recognized PMC and PubMed article links can supply metadata even when the PDF is unavailable.
+
+Ask whether the paper landed to check that batch with `lab_gather`. A queued receipt confirms submission only. Check the item state for full text, an abstract, or a failure. A requested retry uses the failed item ID and retains the batch. Older proposals remain available for manual review.
+
+Use `lab_query` with `SEARCH sources FOR "public terms" VIA scholar LIMIT 8;` to select Google Scholar alone. Omit VIA for all configured providers. Skip local hits and copy providers when gathering a result. External searches send the query to the selected provider.
+
+In the CLI, `/lab-gather "path to file"` sends a local file after confirmation. Only the interactive command receives the file path. The browser picker supports several files and pasted links together. Keep the browser tab open until all transfers finish. The server continues processing after receipt, and the workspace bell opens the batch. Use Just save to skip discovery and model suggestions. Sequence imports and scientific findings still require review.
+
+Gather runs asynchronously. Pi checks the server's batch summary in the background with increasing delays. A completed batch posts a notice and becomes available to the next user turn without another model call. The CLI resumes unfinished watches on the same saved session branch. The web chat updates while its worker is active. CL retains batch status and bell notifications after the chat closes.
+
+Open **Acquisition history** in Gather for new paper receipts. The server keeps up to eight attempts per item, including up to 32 request outcomes per attempt. Pi receives the last three attempts. Hosts and response types distinguish metadata requests, HTML, PDF responses and HTTP errors. They cannot determine licensing or why a host declined a request.
+
+See [email intake setup](../scripts/gather-mail/README.md) to gather attachments from a phone or another computer.
+
+### Working with unpublished drafts
+
+In Library, open a paper's evidence review, select a finding or passage, and ask Pi to inspect or revise it. The browser supplies the active owner and edition. In the terminal, start with `./scripts/pi-lab --login` and ask Pi to list your open paper drafts. You can also supply the conversation, task and action IDs of an authorized native review.
+
+`lab_draft` describes the draft, inspects evidence and applies a confirmed edit. Pi holds the version pin for the current turn. The server rechecks ownership, permissions, the source and the operation schema. Changing the draft invalidates the pin. A successful edit persists in the unpublished draft. Publication stays in native review.
+
+A component can offer a reversible working operation by declaring `draftEdit: true` on the operation in its native bundle. It must also be a native proposal with user-request acceptance, only workflow state changes and only working-state consequences. The operation must pass the installed consent policy. The tool cannot freeze an analysis, schedule computation, publish a record or supply an approval.

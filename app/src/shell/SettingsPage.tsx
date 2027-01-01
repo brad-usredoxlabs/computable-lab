@@ -7,8 +7,9 @@
  * Only one section can be edited at a time to prevent conflicting saves.
  */
 
-import { useState, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useCallback, useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { SearchKeysSection } from './settings/SearchKeysSection'
 import { useServerMeta } from '../shared/hooks/useServerMeta'
 import { useConfig } from '../shared/hooks/useConfig'
 import {
@@ -66,7 +67,15 @@ export function SettingsPage() {
   const { config, loading: configLoading, error: configError, patchConfig, saving, testAiConfig } = useConfig()
 
   // Only one editable section at a time
+  const [folderHelp, showFolderHelp] = useState(false)
   const [editingSection, setEditingSection] = useState<SectionId | null>(null)
+  const location = useLocation()
+  useEffect(() => {
+    if (location.hash === '#search-keys') {
+      setEditingSection(current => current ?? 'search-keys')
+      document.getElementById('search-keys')?.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [location.hash, location.key])
 
   const handleSync = async () => {
     const result = await sync()
@@ -110,6 +119,17 @@ export function SettingsPage() {
       )}
 
       <div className="settings-grid">
+        <SearchKeysSection integrations={config?.integrations ?? null} editingSection={editingSection}
+          onEditChange={setEditingSection} onSave={handleSave} saving={saving} />
+
+        <Section title="Gather folder">
+          <p>Choose a local folder for PDFs saved with Print to Gather on this computer.</p>
+          <button type="button" data-cl-gather-settings onClick={event => showFolderHelp(!event.defaultPrevented)}>
+            Choose folder in CL Gather
+          </button>
+          {folderHelp && <p>Install or reload the CL Gather extension and refresh this page. You can also open the folder picker from the extension’s settings.</p>}
+        </Section>
+
         {/* ---- Read-only: Server ---- */}
         <Section title="Server">
           <InfoRow label="Version" value={meta?.server.version || '—'} mono />
@@ -361,7 +381,7 @@ export function SettingsPage() {
 
         .settings-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
           gap: 1rem;
         }
 
@@ -444,6 +464,34 @@ export function SettingsPage() {
         .info-row__value--mono {
           font-family: 'Monaco', 'Menlo', monospace;
           font-size: 0.8rem;
+        }
+
+        #search-keys .edit-row {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 0.35rem;
+          border-bottom: none;
+          padding-bottom: 0.25rem;
+        }
+
+        #search-keys .edit-row__input {
+          max-width: none;
+          min-width: 0;
+        }
+
+        #search-keys small {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 0.5rem;
+          font-size: 0.8rem;
+          margin-bottom: 0.5rem;
+        }
+
+        #search-keys small a {
+          color: var(--cl-text);
+          text-decoration: underline;
         }
 
         /* --- Edit rows --- */

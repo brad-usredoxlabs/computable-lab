@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -87,6 +87,32 @@ describe('ConfigHandlers.patchConfig policy bundle change guard', () => {
     }
     return { reply, getStatus: () => statusCode }
   }
+
+  it('saves search keys privately and applies edits without exposing or overwriting other credentials', async () => {
+    const path = await tempConfigPath('POL-SANDBOX')
+    const update = vi.fn(async () => {})
+    const handler = new ConfigHandlers(path, makeConfig('POL-SANDBOX'), update)
+    const { reply, getStatus } = makeReply()
+    const patch = (integrations: unknown) => handler.patchConfig({body:{integrations}} as any, reply)
+    await patch({ serpapi:{apiKey:'fake-scholar'}, semanticScholar:{apiKey:'fake-semantic'} })
+    expect(reply.body.restartRequired).toBe(false)
+    expect(JSON.stringify(reply.body)).not.toContain('fake-')
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      integrations:expect.objectContaining({serpapi:{apiKey:'fake-scholar'}})
+    }))
+    await patch({openalex:{apiKey:'fake-alex'}})
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    expect(await readFile(path,'utf8')).toContain('fake-scholar')
+    await handler.getConfig({} as any, reply)
+    expect(reply.body.integrations).toMatchObject({
+      serpapi:{apiKey:'***'}, semanticScholar:{apiKey:'***'}, openalex:{apiKey:'***'}
+    })
+    await patch({serpapi:{apiKey:'https://invalid.example/fake-key'}})
+    expect(getStatus()).toBe(400)
+    expect(JSON.stringify(reply.body)).not.toContain('fake-key')
+    await patch({serpapi:{apiKey:''}})
+    expect(await readFile(path,'utf8')).not.toContain('fake-scholar')
+  })
 
   it('reports when storage needs a server restart',async()=>{
     const path=await tempConfigPath('POL-SANDBOX')

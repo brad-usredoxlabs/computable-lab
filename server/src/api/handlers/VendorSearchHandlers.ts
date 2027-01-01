@@ -1687,9 +1687,9 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       return this.saveDocumentBytes({ data, fileName, format, acquisitionEngine, url, title, vendor, requestedStudyId, ingestQuery, log:request.log });
     },
 
-    async saveDocumentBytes({data,fileName,format,acquisitionEngine,url,title,vendor,requestedStudyId,ingestQuery,log,background,owner,textOnly}: {
+    async saveDocumentBytes({documentType,data,fileName,format,acquisitionEngine,url,title,vendor,requestedStudyId,ingestQuery,log,background,owner,textOnly}: {
       data:Buffer; fileName:string; format:NonNullable<Awaited<ReturnType<typeof documentFormatFor>>>;
-      acquisitionEngine:'upload'|'exa'; url?:string|undefined; title?:string|undefined; vendor?:string|undefined; requestedStudyId?:string|undefined; ingestQuery?:string|undefined;
+      documentType?:string;acquisitionEngine:'upload'|'exa'|'paste'|'browser-print'|'email'; url?:string|undefined; title?:string|undefined; vendor?:string|undefined; requestedStudyId?:string|undefined; ingestQuery?:string|undefined;
       log?:FastifyRequest['log']; background?:boolean; textOnly?:boolean;
       owner?:(record:import('../../types/RecordEnvelope.js').RecordEnvelope)=>Promise<void>;
     }):Promise<GraphLemurPdfIngestResponse> {
@@ -1752,6 +1752,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           kind: 'vendor-pdf' as const,
           recordId,
           title: artifactTitle,
+          ...(documentType?{documentType}:{}),
           state: 'ingested',
           source: {
             // OQ3 contract: an upload has no Exa provenance — stamp 'upload'.

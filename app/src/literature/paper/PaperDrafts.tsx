@@ -6,7 +6,17 @@ import { useOptionalCurrentUser } from '../../shared/identity/CurrentUserProvide
 
 import './paper.css'
 
-type Draft = { id: string; route: string; title: string; findings: number }
+type Draft = { id: string; route: string; title: string; findings: number; paper?: string; paperVersion?: string }
+
+function draftLink(draft: Draft) {
+  if (!draft.paper || !draft.paperVersion) return draft.route
+  const owner = new URL(draft.route, window.location.origin)
+  if (owner.pathname !== '/literature/paper-intake') return draft.route
+  owner.searchParams.set('view', 'claims')
+  owner.searchParams.set('paper', draft.paper)
+  owner.searchParams.set('paperVersion', draft.paperVersion)
+  return '/library' + owner.search + owner.hash
+}
 
 export default function PaperDrafts() {
   const identity = useOptionalCurrentUser()
@@ -34,7 +44,7 @@ function DraftList() {
     <section className="paper-reader paper-workspace paper-drafts" aria-label="Open paper drafts">
       <header className="paper-header">
         <h2>Open paper drafts</h2>
-        <Link to="/literature/paper-intake">Open Paper Intake</Link>
+        <Link to="/library">Choose another paper</Link>
       </header>
       {error ? (
         <p role="alert">{error}</p>
@@ -44,7 +54,7 @@ function DraftList() {
         <ul>
           {drafts.map((draft) => (
             <li key={draft.id}>
-              <Link to={draft.route}>{draft.title}</Link>
+              <Link to={draftLink(draft)}>{draft.title}</Link>
               <span>{draft.findings} {draft.findings === 1 ? 'finding' : 'findings'}</span>
             </li>
           ))}

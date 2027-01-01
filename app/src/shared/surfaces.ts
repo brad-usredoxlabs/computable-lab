@@ -19,6 +19,11 @@ export interface SurfaceSpec {
     workPrefixes?: string[]
     editorWorkPrefixes?: string[]
     recordPrefix?: string
+    canonical?: string
+    requiresTask?: string
+    binding?: 'vendor-pdf' | 'claim' | 'material' | 'equipment' | 'artifact-pdf' | 'artifact-document' | 'record'
+    createKinds?: string[]
+    selectionKind?: 'document'
     contextQuery?: Record<string, string>
     entryPath?: string
     query?: string

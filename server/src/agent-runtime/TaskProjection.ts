@@ -1,3 +1,4 @@
+import { sharedEditorRoute } from './InteractionAdapters.js';
 import { taskFacts } from './TaskFacts.js';
 import {journeyDestination,projectJourneyScope} from './JourneyDestination.js';
 import {independentAfterIntake} from './compositionTypes.js';
@@ -60,13 +61,23 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const componentSource=!action&&latestSaved?.boundResult&&(Array.isArray(destinations)&&destinations.length||task.context.componentSourceActionId===latestSaved.actionId||retainSurface)?latestSaved:undefined;
  const visibleAction=action&&['pending','saving'].includes(action.status)?action:retainSurface?latestSaved:undefined;
  if(visibleAction){
-  const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(visibleAction.surfaceId);
+  const surfaces=loadDefaultSurfacesRegistry(ctx.schemaDir);
+  const spec=visibleAction.adapterId ? readComponentDeclaration(visibleAction.adapterId) : undefined;
+  if (spec?.sharedEditor) {
+   const path=sharedEditorRoute(spec,surfaces);
+   if(!path || visibleAction.surfaceId!==spec.surface ||
+      (visibleAction.input.nodeType && visibleAction.input.nodeType!==spec.sharedEditor.nodeType))
+     throw new AgentRuntimeError('The saved review does not match its shared editor.',422);
+   route=path;
+  } else {
+  const surface=surfaces.get(visibleAction.surfaceId);
   if(!surface)throw new AgentRuntimeError('The interaction surface is no longer registered.',422);
   // Alternate declared paths can express an unfiled entry without inventing a
   // project identifier. Prefer the canonical path whenever its inputs exist.
   const pattern=[surface.path,...(surface.paths??[])].find(path=>[...path.matchAll(/:([A-Za-z0-9_]+)/g)].every(match=>typeof visibleAction.input[match[1]!] ==='string'&&Boolean(visibleAction.input[match[1]!]))) ;
   if(!pattern)throw new AgentRuntimeError('The native interaction route has no saved parameter for its declared paths.',503);
   route=pattern.replace(/:([A-Za-z0-9_]+)/g,(_token,key:string)=>encodeURIComponent(String(visibleAction.input[key])));
+  }
  }
  if(componentSource&&!action&&!retainSurface)route='/agent/inspect/'+[state.conversationId,task.taskId,componentSource.actionId].map(encodeURIComponent).join('/')+'?agentInspect='+encodeURIComponent(componentSource.actionId);
  if(!route.startsWith('/')||route.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');

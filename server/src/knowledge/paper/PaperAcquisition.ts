@@ -1,3 +1,4 @@
+import { PaperLinks } from './PaperSupplements.js';
 import { lookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -18,14 +19,19 @@ import { readResponseBodyLimited, validatePdfBytes } from '../../vendor-document
 
 export const paperPolicy = z
   .object({
+    maxSupplementFiles: z.number().int().positive(),
+    maxSupplementBytes: z.number().int().positive(),
+    openAlexWorks: z.string().url(),
     maxPdfBytes: z.number().int().positive(),
-    claimExtraction: z.object({
-      focusedInputChars:z.number().int().positive(),
-      batchInputChars:z.number().int().positive(),
-      maxBatches:z.number().int().positive(),
-      maxOutputTokens:z.number().int().positive(),
-      findingsPerBatch:z.number().int().positive(),
-    }).strict(),
+    claimExtraction: z
+      .object({
+        focusedInputChars: z.number().int().positive(),
+        batchInputChars: z.number().int().positive(),
+        maxBatches: z.number().int().positive(),
+        maxOutputTokens: z.number().int().positive(),
+        findingsPerBatch: z.number().int().positive(),
+      })
+      .strict(),
     maxMetadataBytes: z.number().int().positive(),
     downloadTimeoutMs: z.number().int().positive(),
     maxRedirects: z.number().int().nonnegative(),
@@ -157,7 +163,107 @@ export const fetchPaperResource: PaperFetch = async (raw, limit, accept) => {
   throw new Error('The paper host redirected too many times.');
 };
 
-export async function acquireRemote(choice: SourceChoice, fetcher: PaperFetch) {
+// Publisher URLs may contain an article identifier rather than a DOI.
+// Only send the identifier to Crossref and accept exactly one matching work.
+export async function publisherDoi(raw: string, fetcher: PaperFetch = fetchPaperResource) {
+  try {
+    const url = externalUrl(raw);
+    const path = decodeURIComponent(url.pathname);
+    const doi = path.match(/\/doi\/(?:abs\/|full\/)?(10\.\d{4,9}\/.+)$/i)?.[1];
+    if (doi) return normalizeChoice({ method: 'doi', value: doi }).value;
+    if (!/^(?:www\.)?sciencedirect\.com$/i.test(url.hostname)) return;
+    const pii = path.match(/^\/science\/article\/(?:abs\/)?pii\/([A-Z0-9]{12,32})\/?$/i)?.[1]?.toUpperCase();
+    if (!pii) return;
+    const lookup = new URL(paperPolicy.crossrefWorks.replace(/\/$/, ''));
+    lookup.search = new URLSearchParams({ filter: 'alternative-id:' + pii, rows: '2' }).toString();
+    const result = await fetcher(lookup.href, paperPolicy.maxMetadataBytes, 'application/json');
+    const data = JSON.parse(result.bytes.toString()).message;
+    const work = data.items[0];
+    if (data['total-results'] === 1 && data.items.length === 1 && work['alternative-id']?.includes(pii))
+      return normalizeChoice({ method: 'doi', value: work.DOI }).value;
+  } catch {
+    /* Keep the original URL when identity cannot be established. */
+  }
+  return undefined;
+}
+
+export function landingDoi(bytes: Buffer) {
+  const value = extractMetaContent(
+    bytes.subarray(0, paperPolicy.maxMetadataBytes).toString(),
+    'citation_doi',
+  );
+  if (!value) return;
+  try {
+    return normalizeChoice({ method: 'doi', value }).value;
+  } catch {
+    return undefined;
+  }
+}
+
+function abstractText(value: unknown) {
+  return typeof value === 'string'
+    ? value
+        .replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
+}
+
+export type PaperCitation = {
+  source: 'europepmc' | 'crossref';
+  retrievedAt: string;
+  title: string;
+  doi?: string;
+  authors: string;
+  journal: string;
+  year: string;
+  pmid: string;
+  pmcid: string;
+  url: string;
+  abstract: string;
+  bibliography?: { source: 'crossref'; retrievedAt: string; references: { text: string; doi?: string }[] };
+};
+
+function bibliography(items: unknown, retrievedAt: string): PaperCitation['bibliography'] {
+  if (!Array.isArray(items)) return;
+  const references = items.flatMap((r) => {
+    if (!r || typeof r !== 'object') return [];
+    const doi =
+      typeof r.DOI === 'string' && /^10\.\d{4,9}\/[^\s"<>]+$/i.test(r.DOI) ? r.DOI.toLowerCase() : undefined;
+    const text =
+      abstractText(r.unstructured) ||
+      [r.author, r.year, r['article-title'], r['volume-title'], r['journal-title'], r.volume, r['first-page']]
+        .filter((v) => typeof v === 'string' || typeof v === 'number')
+        .join(' · ') ||
+      doi;
+    return text ? [{ text, ...(doi ? { doi } : {}) }] : [];
+  });
+  return references.length ? { source: 'crossref', retrievedAt, references } : undefined;
+}
+
+export async function acquireRemote(
+  choice: SourceChoice,
+  fetcher: PaperFetch,
+  discovery = new PaperLinks(paperPolicy.maxSupplementFiles),
+  original?: { url: string; bytes?: Buffer },
+): Promise<{
+  title: string | undefined;
+  pdf: Resource | undefined;
+  citation?: PaperCitation | undefined;
+}> {
+  let citation: PaperCitation | undefined;
+  function inspect(resource: Resource, doi?: string) {
+    const html = resource.bytes.subarray(0, paperPolicy.maxMetadataBytes).toString();
+    const declared = extractMetaContent(html, 'citation_doi');
+    if (doi && declared && declared.toLowerCase() !== doi) return;
+    discovery.scan(html, resource.url);
+    const link = extractMetaContent(html, 'citation_pdf_url');
+    if (link) discovery.pdfs.add(new URL(link, resource.url).href);
+    title ??= extractMetaContent(html, 'citation_title');
+  }
   const tried = new Set<string>();
   let title: string | undefined;
   async function firstPdf(candidates: string[]) {
@@ -169,84 +275,150 @@ export async function acquireRemote(choice: SourceChoice, fetcher: PaperFetch) {
         validatePdfBytes(result.bytes, result.contentType);
         return result;
       } catch {
-        /* Continue to the next full-text location. */
+        // A failed link does not establish that full text is restricted.
       }
     }
     return undefined;
   }
+  if (choice.method === 'url') {
+    let doi: string | undefined;
+    try {
+      const result = await fetcher(choice.value, paperPolicy.maxPdfBytes, 'application/pdf, text/html');
+      if (/html/i.test(result.contentType)) {
+        doi = landingDoi(result.bytes);
+        inspect(result, doi);
+      } else {
+        validatePdfBytes(result.bytes, result.contentType);
+        return { title, pdf: result };
+      }
+    } catch {
+      /* Try the identifier next. */
+    }
+    doi ??= await publisherDoi(choice.value, fetcher);
+    if (!doi) return { title, pdf: await firstPdf([...discovery.pdfs].slice(0, 3)) };
+    if (doi) return acquireDoi(doi);
+  }
+  if (choice.method === 'doi') return acquireDoi(choice.value);
+  return { title, pdf: undefined };
 
-  if (choice.method === 'url') return { title, pdf: await firstPdf([choice.value]) };
-  if (choice.method === 'doi') {
+  async function acquireDoi(doi: string) {
     const search = new URL(paperPolicy.europePmcSearch);
     search.search = new URLSearchParams({
-      query: 'DOI:"' + choice.value + '"',
+      query: 'DOI:"' + doi + '"',
       format: 'json',
       resultType: 'core',
     }).toString();
-    try {
-      const metadata = await fetcher(search.href, paperPolicy.maxMetadataBytes, 'application/json');
-      const hit = JSON.parse(metadata.bytes.toString()).resultList?.result?.find(
-        (r: { doi?: string }) => r.doi?.toLowerCase() === choice.value,
-      );
-      if (hit) {
-        title = hit.title;
-        const candidates: string[] = [];
-        for (const link of hit.fullTextUrlList?.fullTextUrl ?? []) {
-          if (link.documentStyle?.toLowerCase() === 'pdf' && typeof link.url === 'string')
-            candidates.push(link.url);
+    const crossref = paperPolicy.crossrefWorks + encodeURIComponent(doi);
+    const read = async (url: string) => {
+      try {
+        const response = await fetcher(url, paperPolicy.maxMetadataBytes, 'application/json');
+        return JSON.parse(response.bytes.toString());
+      } catch {
+        return undefined;
+      }
+    };
+    const [index, registry] = await Promise.all([read(search.href), read(crossref)]);
+    const results = index?.resultList?.result;
+    const hit = Array.isArray(results)
+      ? results.find((r) => typeof r?.doi === 'string' && r.doi.toLowerCase() === doi)
+      : undefined;
+    const work =
+      typeof registry?.message?.DOI === 'string' && registry.message.DOI.toLowerCase() === doi
+        ? registry.message
+        : undefined;
+    const retrievedAt = new Date().toISOString();
+    const abstract = abstractText(hit?.abstractText);
+    const otherAbstract = abstractText(work?.abstract);
+    const usePmc = !!hit && (!!abstract || !otherAbstract);
+    const refs = bibliography(work?.reference, retrievedAt);
+    title = abstractText(hit?.title) || abstractText(work?.title?.[0]) || undefined;
+    if (title)
+      citation = {
+        source: usePmc ? 'europepmc' : 'crossref',
+        retrievedAt,
+        title,
+        doi,
+        abstract: abstract || otherAbstract,
+        authors:
+          abstractText(hit?.authorString) ||
+          (Array.isArray(work?.author)
+            ? work.author
+                .map((a: { given?: string; family?: string }) =>
+                  [a?.given, a?.family].filter(Boolean).join(' '),
+                )
+                .join(', ')
+            : ''),
+        journal:
+          abstractText(hit?.journalTitle) ||
+          abstractText(hit?.journalInfo?.journal?.title) ||
+          abstractText(work?.['container-title']?.[0]),
+        year: String(hit?.pubYear ?? work?.published?.['date-parts']?.[0]?.[0] ?? ''),
+        pmid: String(hit?.pmid ?? ''),
+        pmcid: String(hit?.pmcid ?? ''),
+        url: usePmc ? (hit.pmid ? 'https://europepmc.org/article/MED/' + hit.pmid : search.href) : crossref,
+        ...(refs ? { bibliography: refs } : {}),
+      };
+    const candidates: string[] = [];
+    if (/^PMC\d+$/.test(hit?.pmcid) && hit?.isOpenAccess === 'Y')
+      candidates.push('https://europepmc.org/articles/' + hit.pmcid + '?pdf=render');
+    const links = hit?.fullTextUrlList?.fullTextUrl;
+    if (Array.isArray(links))
+      for (const link of links)
+        if (String(link?.documentStyle).toLowerCase() === 'pdf' && typeof link?.url === 'string')
+          candidates.push(link.url);
+    const publisher: string[] = [];
+    if (Array.isArray(work?.link))
+      for (const link of work.link)
+        if (
+          typeof link?.URL === 'string' &&
+          (link['content-type'] === 'application/pdf' || /\.pdf(?:[?#]|$)/i.test(link.URL))
+        )
+          publisher.push(link.URL);
+    const related = work?.relation?.['is-supplemented-by'];
+    if (Array.isArray(related))
+      for (const entry of related) {
+        if (typeof entry?.id !== 'string') continue;
+        if (entry['id-type'] === 'uri' && /^https?:\/\//i.test(entry.id))
+          discovery.add(entry.id, crossref, true);
+        if (entry['id-type'] === 'doi' && /^10\.\d+\//.test(entry.id))
+          discovery.add('https://doi.org/' + entry.id, crossref, true);
+      }
+    const doiUrl = 'https://doi.org/' + doi.split('/').map(encodeURIComponent).join('/');
+    const pages = new Set([doiUrl]);
+    if (original) pages.add(original.url);
+    if (typeof work?.resource?.primary?.URL === 'string') pages.add(work.resource.primary.URL);
+    if (/^PMC\d+$/.test(hit?.pmcid)) pages.add('https://pmc.ncbi.nlm.nih.gov/articles/' + hit.pmcid + '/');
+    const [indexed, ...direct] = await Promise.all([
+      firstPdf([...candidates.slice(0, 4), ...publisher.slice(0, 3)]),
+      ...[...pages].map(async (url) => {
+        try {
+          const page =
+            original?.url === url && original.bytes
+              ? { url, bytes: original.bytes, contentType: 'text/html' }
+              : await fetcher(url, paperPolicy.maxPdfBytes, 'text/html, application/pdf;q=0.9');
+          if (/html/i.test(page.contentType)) inspect(page, doi);
+          else {
+            validatePdfBytes(page.bytes, page.contentType);
+            return page;
+          }
+        } catch {
+          /* A blocked page does not prevent other sources from working. */
         }
-        if (/^PMC\d+$/.test(hit.pmcid) && hit.isOpenAccess === 'Y') {
-          candidates.unshift('https://europepmc.org/articles/' + hit.pmcid + '?pdf=render');
-        }
-        const pdf = await firstPdf(candidates.slice(0, 4));
-        if (pdf) return { title, pdf };
+        return undefined;
+      }),
+    ]);
+    let pdf = indexed ?? direct.find(Boolean) ?? (await firstPdf([...discovery.pdfs].slice(0, 4)));
+    if (!pdf) {
+      const oa = await read(paperPolicy.openAlexWorks + 'https://doi.org/' + encodeURIComponent(doi));
+      if (oa?.doi?.toLowerCase?.() === 'https://doi.org/' + doi && Array.isArray(oa.locations)) {
+        const urls = oa.locations.flatMap((l: { pdf_url?: string; is_oa?: boolean }) =>
+          l?.is_oa && typeof l.pdf_url === 'string' ? [l.pdf_url] : [],
+        );
+        pdf = await firstPdf(urls.slice(0, 4));
       }
-    } catch {
-      /* Continue to the publisher metadata. */
     }
-    try {
-      const metadata = await fetcher(
-        paperPolicy.crossrefWorks + encodeURIComponent(choice.value),
-        paperPolicy.maxMetadataBytes,
-        'application/json',
-      );
-      const work = JSON.parse(metadata.bytes.toString()).message;
-      if (work.DOI?.toLowerCase() === choice.value) {
-        title ??= work.title?.[0];
-        const candidates: string[] = [];
-        for (const link of work.link ?? []) {
-          if (link['content-type'] === 'application/pdf' && typeof link.URL === 'string')
-            candidates.push(link.URL);
-        }
-        const pdf = await firstPdf(candidates.slice(0, 3));
-        if (pdf) return { title, pdf };
-      }
-    } catch {
-      /* Try DOI content negotiation. */
-    }
-    const doiPath = choice.value.split('/').map(encodeURIComponent).join('/');
-    // Many publishers return an article landing page for a DOI, even with PDF negotiation.
-    // Follow only its declared citation PDF, through the same bounded public-host downloader.
-    const doiUrl = 'https://doi.org/' + doiPath;
-    try {
-      const landing = await fetcher(doiUrl, paperPolicy.maxPdfBytes, 'application/pdf, text/html;q=0.8');
-      if (!landing.contentType.toLowerCase().includes('html')) {
-        validatePdfBytes(landing.bytes, landing.contentType);
-        return { title, pdf: landing };
-      }
-      const html = landing.bytes.subarray(0, paperPolicy.maxMetadataBytes).toString();
-      const declaredDoi = extractMetaContent(html, 'citation_doi');
-      const link = extractMetaContent(html, 'citation_pdf_url');
-      if (link && (!declaredDoi || declaredDoi.toLowerCase() === choice.value)) {
-        title ??= extractMetaContent(html, 'citation_title');
-        const pdf = await firstPdf([new URL(link, landing.url).href]);
-        if (pdf) return { title, pdf };
-      }
-    } catch {
-      /* The source selection remains available for upload or retry. */
-    }
+    return { title, pdf, citation };
   }
-  return { title, pdf: undefined };
 }
 
 export async function extractPaper(bytes: Buffer) {

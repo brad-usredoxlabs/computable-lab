@@ -432,6 +432,63 @@ function parse(source: string, proposalMode = false) {
   }
   function statement(): Statement {
     const from = start();
+    const libraryCommand = current().raw.toUpperCase();
+    const topic = tokens[i + 1]?.raw.toUpperCase() ?? '';
+    if (
+      (libraryCommand === 'SEARCH' && topic === 'LIBRARY') ||
+      (libraryCommand === 'DESCRIBE' && ['DOCUMENT', 'FIGURE', 'TABLE'].includes(topic)) ||
+      (libraryCommand === 'SHOW' &&
+        [
+          'LIBRARY',
+          'COLLECTIONS',
+          'DOCUMENT_TYPES',
+          'VERSIONS',
+          'CITATIONS',
+          'PARTS',
+          'FIGURES',
+          'TABLES',
+          'REFERENCES',
+          'SECTIONS',
+        ].includes(topic))
+    ) {
+      if (libraryCommand === 'SEARCH') word('SEARCH');
+      else take(libraryCommand);
+      word(topic);
+      let target: Reference | string | null = null;
+      if (libraryCommand === 'SEARCH') {
+        take('FOR');
+        target = String(JSON.parse(take('string').raw)).trim();
+        if (!target) throw new CllSyntaxError(source, current(), ['search text']);
+      } else if (!['LIBRARY', 'COLLECTIONS', 'DOCUMENT_TYPES'].includes(topic)) {
+        if (libraryCommand === 'SHOW') take('OF');
+        target = reference();
+        if (target.form !== 'key') throw new CllSyntaxError(source, current(), ['document ID']);
+      }
+      const result: Extract<Statement, { kind: 'inspect' }> = {
+        kind: 'inspect',
+        command: libraryCommand === 'DESCRIBE' ? 'DESCRIBE' : 'SHOW',
+        topic,
+        target,
+        span: span(from),
+      };
+      const integer = (min: number) => {
+        const n = current();
+        if (!/^[0-9]+$/.test(n.raw) || !Number.isSafeInteger(Number(n.raw)) || Number(n.raw) < min)
+          throw new CllSyntaxError(source, n, ['integer']);
+        i++;
+        return Number(n.raw);
+      };
+      if (topic === 'FIGURE' || topic === 'TABLE') {
+        word('NUMBER');
+        result.number = integer(1);
+      }
+      if (target && typeof target !== 'string' && word('VERSION', true))
+        result.version = String(JSON.parse(take('string').raw));
+      if (topic === 'DOCUMENT' && word('PAGE', true)) result.page = integer(1);
+      if (word('OFFSET', true)) result.offset = integer(0);
+      result.span = span(from);
+      return result;
+    }
     const publication = word('SEARCH', true) ? 'SEARCH' : word('INGEST', true) ? 'INGEST' : null;
     if (publication || (is('DESCRIBE') && tokens[i + 1]?.raw.toUpperCase() === 'PUBLICATION')) {
       const action = publication ?? 'DESCRIBE';
@@ -441,9 +498,10 @@ function parse(source: string, proposalMode = false) {
               word(c.toUpperCase(), true),
             )
           : undefined;
+      const sources = action === 'SEARCH' && !collection && word('SOURCES', true);
       if (action === 'SEARCH') {
         // The collection is metadata. Only the connected host runs the search.
-        if (!collection) word('LITERATURE');
+        if (!collection && !sources) word('LITERATURE');
         take('FOR');
       } else {
         if (action === 'DESCRIBE') take('DESCRIBE');
@@ -457,17 +515,18 @@ function parse(source: string, proposalMode = false) {
           [],
           'Use a nonempty publication identifier or search term up to 1024 characters.',
         );
+      const provider = sources ? { via: eat('VIA') ? name().toLowerCase() : 'all' } : {};
       if (action === 'SEARCH' && word('LIMIT', true)) {
         const limit = Number(take('number').raw);
         if (!Number.isInteger(limit) || limit < 1 || limit > 25)
           throw new CllSyntaxError(source, current(), [], 'Searches take a limit of 1 to 25.');
         return collection
           ? { kind: 'material-search', collection, value, limit, span: span(from) }
-          : { kind: 'literature', action, value, limit, span: span(from) };
+          : { kind: 'literature', ...provider, action, value, limit, span: span(from) };
       }
       return collection
         ? { kind: 'material-search', collection, value, span: span(from) }
-        : { kind: 'literature', action, value, span: span(from) };
+        : { kind: 'literature', ...provider, action, value, span: span(from) };
     }
     if (word('INSERT', true)) return insert(from);
     const change = ['UPDATE', 'RETIRE'].find((t) => word(t, true));

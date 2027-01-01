@@ -30,7 +30,7 @@ it('honors review and typed context across the shipped registry', () => {
   for (const spec of registry) {
     if (!spec.chatNavigation || spec.id === 'ingestion') continue
     const path = spec.params?.nodeType === 'record' ? '/record/new/material' : '/ingestion/vendor-pdf/VPDF-1'
-    const context = {studyId:'STU-1', runId:'RUN-1', alignmentRunId:'AR-1',regionSetId:'RS-1',designId:'D-1'}
+    const context = {studyId:'STU-1', runId:'RUN-1', claimId:'CLM-1',entityId:'MAT-1',objectId:'REC-1',artifactId:'ART-1',alignmentRunId:'AR-1',regionSetId:'RS-1',designId:'D-1'}
     expect(resolve('open '+spec.id, context, path)?.kind, spec.id)
       .toBe(spec.navigationReview ? 'review' : 'route')
   }

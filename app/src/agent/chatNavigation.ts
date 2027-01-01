@@ -43,6 +43,18 @@ export function resolveChatNavigation(
   prompt: string, registry: SurfaceSpec[], pathname: string,
   context: Record<string, unknown>, scope?: string,
 ): NavigationDecision | undefined {
+  return resolveDestination(prompt, registry, pathname, context, scope)
+}
+
+// IDs that have already been selected must never pass through alias matching.
+export function registeredEntry(id: string, registry: SurfaceSpec[], pathname: string, context: Record<string, unknown>, view?: string) {
+  const candidate = registry.find(s => s.id === id)
+  const target = candidate?.chatNavigation?.canonical ?? id
+  return resolveDestination('', registry, pathname, context, undefined, target, view)
+}
+
+function resolveDestination(prompt: string, registry: SurfaceSpec[], pathname: string,
+  context: Record<string, unknown>, scope?: string, exact?: string, selectedView?: string): NavigationDecision | undefined {
   const command = commandText(prompt)
   const term = prefix.test(command) ? command.replace(prefix, '') : ''
   const suffix = term.match(/ for (?:this|(?:the )?current) (run|project)$/)
@@ -57,7 +69,7 @@ export function resolveChatNavigation(
     const ids = new Set<string>()
     for (const source of registry) {
       if (source.params?.[field] !== type) continue
-      const value = matchPath({path: source.path, end: false}, pathname)?.params[field]
+      const value = matchPath({path: source.path, end: !!source.chatNavigation?.binding}, pathname)?.params[field]
       if (value) ids.add(value)
     }
     for (const owner of settled ? [context, workspace] : [context]) {
@@ -77,6 +89,8 @@ export function resolveChatNavigation(
     let spec = candidate
     const nav = spec.chatNavigation
     if (!nav) return []
+    if (exact) return candidate.id === exact && (!selectedView || Object.hasOwn(nav.views ?? {}, selectedView))
+      ? [{spec,editor:!!selectedView,local:false,view:selectedView}] : []
     const view = Object.entries(nav.views ?? {}).find(([id, names]) =>
       [id, ...names].some(alias => normalize(alias) === name))?.[0]
     const local = !!name && !!matchPath({path:candidate.path, end:false}, pathname) &&

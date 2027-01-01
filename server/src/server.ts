@@ -2069,7 +2069,7 @@ export async function createServer(
         return extractSourceFamily({ client: createInferenceClient(inference), inference, schemas: ctx.schemaRegistry, validate: ctx.validator.validate.bind(ctx.validator) }, source)
       }
       const model=ctx.appConfig?.ai && resolveAiProfile(ctx.appConfig.ai).inference?.model
-      await instance.register(async child=>{await registerDocumentLibrary(child,ctx,vendorSearchHandlers,model?{model,version,extract}:undefined)})
+      await instance.register(async child=>{await registerDocumentLibrary(child,ctx,vendorSearchHandlers,model?{model,version,extract}:undefined,ingestionBlobStore)})
       registerProtocolSourceWorkbenchRoutes(instance, ctx, vendorSearchHandlers, {
         extractionVersion: version,
         extract: async (source,actor,revision) => {

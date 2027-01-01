@@ -21,8 +21,25 @@ import {withUserDecision} from '../../provenance/ActionContext.js';
 import { PaperIntakeTaskService } from '../../agent-runtime/PaperIntakeTaskService.js';
 import {object} from '../../revisions/RecordRevisionService.js';
 
+import {draftRequest} from '../../agent-runtime/PiDraft.js';
 export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined, getProposer:()=>CompositionProposer|undefined=()=>undefined, getModel:()=>import('../../knowledge/InquiryRead.js').InquiryModel|undefined=()=>undefined) {
   registerChatCorpus(app,ctx,root,getModel)
+  app.post('/agent/pi-draft', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const { userId } = await ctx.localIdentityService.resolveRequestUser(request, {
+      requireSessionIdentity: true,
+    });
+    if (!userId) return reply.code(401).send({ error: 'Sign in to inspect working drafts.' });
+    const parsed = draftRequest.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid draft selector.' });
+    try {
+      return await new InteractionController(ctx, root, userId, getCompile()).piDraft(parsed.data);
+    } catch (error) {
+      if (error instanceof AgentRuntimeError || error instanceof OperationConsentError)
+        return reply.code(error.status).send({ message: error.message });
+      return reply.code(409).send({ error: 'Draft unavailable. Refresh before retrying.' });
+    }
+  });
   app.get('/agent/paper-drafts',async(request,reply)=>{
     reply.header('Cache-Control','no-store');
     const {userId}=await ctx.localIdentityService.resolveRequestUser(request,{requireExplicitIdentity:true});

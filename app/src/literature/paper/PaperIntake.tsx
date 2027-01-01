@@ -49,7 +49,8 @@ function Intake() {
   // and navigated back, pulling the scientist out of the tab they clicked
   // (review round 3 pull-back). Mirrors LiteratureBody's own view test —
   // PaperIntake is hosted at /literature/paper-intake and /literature?view=claims.
-  const onOwnRoute =
+  const inLibrary = location.pathname === '/library' && params.get('view') === 'claims'
+  const onOwnRoute = inLibrary ||
     location.pathname === '/literature/paper-intake' ||
     (location.pathname === '/literature' && params.get('view') === 'claims')
   const conversation = params.get('agentConversation'),
@@ -123,7 +124,7 @@ function Intake() {
         ...(conversation ? { conversationId: conversation } : {}),
         ...(taskId ? { taskId } : {}),
         ...(actionId ? { actionId } : {}),
-        title: 'Paper Intake',
+        title: inLibrary ? 'Review evidence' : 'Paper Intake',
       },
       true,
     );
@@ -194,14 +195,14 @@ function Intake() {
       const owner =
         conversation && taskId
           ? { conversationId: conversation, taskId }
-          : compatible && runtime?.state.activeTaskId
+          : !inLibrary && compatible && runtime?.state.activeTaskId
             ? { conversationId: runtime.state.conversationId, taskId: runtime.state.activeTaskId }
             : undefined
       const scope = 'paper-intake'
-      const binding = (compatible ? runtime?.state.binding : undefined) ?? {
+      const binding = (!inLibrary && compatible ? runtime?.state.binding : undefined) ?? {
         endpoint: 'literature',
         scope,
-        threadId: getThreadTabId(scope),
+        threadId: getThreadTabId(inLibrary ? JSON.stringify([scope, reviewParam, revisionParam]) : scope),
       }
       const input = owner
         ? { taskOwner: owner }
@@ -274,7 +275,7 @@ function Intake() {
     if (typeof snap.original === 'string') setOriginal(snap.original)
     if (Array.isArray(snap.items)) setItems(snap.items)
     if (typeof snap.linkProject === 'boolean') setLinkProject(snap.linkProject)
-    if (snap.source) setSource(snap.source)
+    if (!inLibrary && snap.source) setSource(snap.source)
     if (typeof snap.extractionSummary === 'string') setExtractionSummary(snap.extractionSummary)
   }, [intakeKey])
   useEffect(() => {
@@ -282,10 +283,15 @@ function Intake() {
     let live = true
     async function read() {
       const s = await request<Snapshot>(path(view!.state.conversationId) + '/working-analysis')
-      if (!live || !display(s)) return
+      if (!live) return
+      if (inLibrary && s.draft.source && (s.draft.source.reviewId !== reviewParam ||
+          (s.draft.source.pin && s.draft.source.pin.revisionRef.id !== revisionParam))) {
+        throw Error('This draft belongs to another paper or edition. Open it from Paper drafts.')
+      }
+      if (!display(s)) return
       const src = s.draft.source,
         key = [s.draft.id, src?.reviewId, src?.pin?.revisionRef.id].join('/')
-      if (src && restoredSource.current !== key) {
+      if (!inLibrary && src && restoredSource.current !== key) {
         restoredSource.current = key
         setParams(
           (prev) => {
@@ -313,9 +319,11 @@ function Intake() {
       })
     load()
     window.addEventListener('focus', load)
+    window.addEventListener('pi-draft-updated', load)
     return () => {
       live = false
       window.removeEventListener('focus', load)
+      window.removeEventListener('pi-draft-updated', load)
     }
   }, [view, controllerVersion, reload, source?.count])
   const sourceChanged = useCallback(
@@ -426,6 +434,10 @@ function Intake() {
       )
       const next = new URL(v.projection.route, window.location.origin).searchParams
       for (const key of ['studyId', 'runId']) if (params.has(key)) next.set(key, params.get(key)!)
+      if (inLibrary) {
+        for (const key of ['view', 'paper', 'paperVersion', 'page', 'part'])
+          if (params.has(key)) next.set(key, params.get(key)!)
+      }
       setParams(next)
       controllerRef.current?.observe(v)
     } catch (e) {
@@ -728,9 +740,9 @@ function Intake() {
       data-journey-board="paper-intake"
     >
       <header className="paper-header">
-        <h2>Paper Intake</h2>
+        <h2>{inLibrary ? 'Review evidence' : 'Paper Intake'}</h2>
         <div className="paper-tools">
-          <Link to="/literature?view=drafts">My paper drafts</Link>
+          <Link to={inLibrary ? '/library?view=drafts' : '/literature?view=drafts'}>My paper drafts</Link>
           {(snapshot || error) && (
             <button disabled={busy} onClick={() => void newDraft()}>New paper draft</button>
           )}
@@ -742,7 +754,7 @@ function Intake() {
         <button disabled={!d?.candidates.length} onClick={() => jumpTo('intake-save')}>Save claims</button>
       </nav>
       {error && <p role="alert">{error}</p>}
-      {sourceReady ? [findings, reader] : [reader, findings]}
+      {inLibrary && !source?.revision ? [reader] : sourceReady ? [findings, reader] : [reader, findings]}
     </section>
   )
 }

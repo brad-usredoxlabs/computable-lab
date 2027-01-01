@@ -45,3 +45,9 @@ Chat and MCP expose `preview_component`. Send an empty object to list operations
 Use the returned `revision` in a subsequent request or pass `--revision HASH` to the CLI to reject changed contracts or implementations. The preview includes a hash of the normalized inputs. These hashes identify the calculation and do not attest to the origin of the supplied data.
 
 Bundles do not grant access to records, register a CLL write verb or install a native review surface. Existing components with state, write authority or specialized screens retain their native admission and review requirements.
+
+### Choosing an editor
+
+Use a preview bundle for a read-only calculation that needs no browser editor. For a native operation, inspect `/api/agent/components?view=contracts` to distinguish the installed contract from the review surface. Discovery never grants execution authority.
+
+A native declaration can name a shared record editor with `sharedEditor: {surface: record-create, nodeType: equipment}`. The capability must admit the host, the host must own the native review adapter, and the preset must be a declared creation kind. A missing or mismatched editor blocks the write. Keep the stable surface ID for saved tasks and compatibility links. See [equipment creation](local-equipment-creation/native.yaml).

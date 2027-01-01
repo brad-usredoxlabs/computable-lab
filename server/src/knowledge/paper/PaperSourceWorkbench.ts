@@ -1,3 +1,4 @@
+import { durableUrl, collectSupplements, PaperLinks, type Supplement } from './PaperSupplements.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AppContext } from '../../server.js';
 import type { ArtifactBlobStore } from '../../ingestion/ArtifactBlobStore.js';
@@ -21,6 +22,7 @@ import {
   paperPolicy,
   PaperInputError,
   type PaperFetch,
+  type PaperCitation,
   type SourceChoice,
 } from './PaperAcquisition.js';
 import {
@@ -47,23 +49,27 @@ export interface SelectionInput {
   quote: string;
   figure?: Figure;
 }
+function withCitation(current: PaperCitation | undefined, incoming: PaperCitation | undefined) {
+  if (!incoming) return {};
+  const citation = current?.abstract?.trim() && !incoming.abstract ? current : incoming;
+  const bibliography = incoming.bibliography ?? current?.bibliography;
+  return { citation: { ...citation, ...(bibliography ? { bibliography } : {}) } };
+}
+
+export interface PaperRequest {
+  host: string;
+  request: 'metadata' | 'document';
+  response: string;
+}
+
 interface Review {
   kind: 'paper-source-review';
   id: string;
   ownerUserId: string;
+  pdfSha256?: string;
   selection: SourceChoice;
-  citation?: {
-    source: 'europepmc';
-    retrievedAt: string;
-    title: string;
-    authors: string;
-    journal: string;
-    year: string;
-    pmid: string;
-    pmcid: string;
-    url: string;
-    abstract: string;
-  };
+  supplements?: Supplement[];
+  citation?: PaperCitation;
   status: 'selected' | 'acquiring' | 'needs-upload' | 'ready' | 'failed';
   attempt?: string;
   title?: string;
@@ -191,6 +197,64 @@ export class PaperSourceWorkbench extends PaperSourceReader {
   async metadata(actor: string, id: string, revision: string) {
     return (await this.version(actor, id, revision)).paper;
   }
+  async attachSupplement(
+    actor: string,
+    id: string,
+    name: string,
+    url: string,
+    bytes: Buffer,
+    printed = false,
+  ) {
+    if (
+      !bytes.length ||
+      bytes.length > paperPolicy.maxPdfBytes ||
+      !/\.(?:csv|tsv|txt|pdf|zip|gz|xlsx?|docx?|pptx?|png|jpe?g|tiff?|json|xml|fasta|fa|fastq|mp4|mov|r|sav|dta)$/i.test(
+        name,
+      )
+    )
+      throw new PaperInputError('Choose a supported supplement up to 50 MiB.');
+    if (/\.pdf$/i.test(name)) validatePdfBytes(bytes, 'application/pdf');
+    if (/\.(?:zip|xlsx|docx|pptx)$/i.test(name) && bytes.subarray(0, 2).toString() !== 'PK')
+      throw new PaperInputError('Invalid archive.');
+    return withRecordLock(this.ctx.store, 'paper-acquisition/' + id, async () => {
+      await this.get(actor, id);
+      const saved = {
+        ...(printed ? { method: 'browser-print' as const } : {}),
+        ...(await this.blobs.retainPaper(actor, bytes)),
+        size: bytes.length,
+        retrievedAt: new Date().toISOString(),
+      };
+      return this.decision(actor, 'Attach paper supplement', id, async () => {
+        const { record, review } = await this.record(actor, id);
+        const supplements = review.supplements ?? [];
+        if (supplements.some((s) => s.saved?.sha256 === saved.sha256)) return id;
+        const next = supplements.filter((s) => s.saved || s.url !== url || s.name !== name);
+        if (
+          next.length >= paperPolicy.maxSupplementFiles ||
+          next.reduce((n, s) => n + (s.saved?.size ?? 0), bytes.length) > paperPolicy.maxSupplementBytes
+        )
+          throw new PaperInputError('Supplement storage limit reached.');
+        await this.write(
+          actor,
+          reviewSchema,
+          id,
+          { ...review, supplements: [...next, { url, source: url, name, saved }] },
+          record,
+        );
+        return id;
+      });
+    });
+  }
+
+  async supplement(actor: string, id: string, sha: string) {
+    const review = await this.get(actor, id);
+    const item = review.supplements?.find((s) => s.saved?.sha256 === sha);
+    if (!item?.saved) throw new SourceUnavailable();
+    const bytes = await this.blobs.readPaper(actor, item.saved.deviceId, sha, paperPolicy.maxPdfBytes);
+    await this.get(actor, id);
+    return bytes;
+  }
+
   async pdf(actor: string, id: string, revision: string) {
     const { paper } = await this.version(actor, id, revision);
     const bytes = await this.blobs.readPaper(
@@ -203,9 +267,42 @@ export class PaperSourceWorkbench extends PaperSourceReader {
     return bytes;
   }
 
-  async acquire(actor: string, id: string, upload?: Buffer, fileName?: string) {
+  // A DOI alone may be a reference to another work. Require the stored title too.
+  async matchingAbstract(actor: string, doi: string, firstPage: string) {
+    const id = reviewId(actor, normalizeChoice({ method: 'doi', value: doi }));
+    if (!(await this.ctx.store.exists(id))) return;
+    const review = await this.get(actor, id);
+    const normalize = (s: string) =>
+      s
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]/gu, '');
+    const title = normalize(review.citation?.title ?? review.title ?? '');
+    if (
+      review.status === 'needs-upload' &&
+      !review.versions.length &&
+      review.citation?.abstract?.trim() &&
+      title.length >= 24 &&
+      normalize(firstPage).includes(title)
+    )
+      return id;
+    return undefined;
+  }
+
+  async acquire(
+    actor: string,
+    id: string,
+    upload?: Buffer,
+    fileName?: string,
+    original?: { url: string; bytes?: Buffer; missingOnly?: boolean; printed?: boolean },
+    options?: { requests?: PaperRequest[]; email?: boolean; missingOnly?: boolean },
+  ) {
     return withRecordLock(this.ctx.store, 'paper-acquisition/' + id, async () => {
       const review = await this.get(actor, id);
+      if (upload && (original?.missingOnly || options?.missingOnly) && review.versions.length) {
+        if (review.pdfSha256 === createHash('sha256').update(upload).digest('hex')) return review;
+        throw new PaperInputError('A PDF has already been saved for this paper.');
+      }
       if (!upload && review.selection.method === 'upload')
         throw new PaperInputError('Choose the selected PDF to upload.');
       if (upload) {
@@ -222,7 +319,13 @@ export class PaperSourceWorkbench extends PaperSourceReader {
           throw new PaperInputError('The file differs from the selected upload.');
       }
       const attempt = randomUUID();
-      const checkpoint = (status: Review['status'], message?: string, title?: string) =>
+      let supplements = review.supplements ?? [];
+      const checkpoint = (
+        status: Review['status'],
+        message?: string,
+        title?: string,
+        citation?: Review['citation'],
+      ) =>
         this.decision(actor, 'Checkpoint paper acquisition', id, async () => {
           const { record, review: current } = await this.record(actor, id);
           if (status !== 'acquiring' && current.attempt !== attempt) return id;
@@ -231,20 +334,72 @@ export class PaperSourceWorkbench extends PaperSourceReader {
           delete next.attempt;
           if (status === 'acquiring') next.attempt = attempt;
           if (message) next.message = message;
+          if (supplements.length) next.supplements = supplements;
+          Object.assign(next, withCitation(current.citation, citation));
           await this.write(actor, reviewSchema, id, next, record);
           return id;
         });
       await checkpoint('acquiring');
       try {
-        const remote = upload ? undefined : await acquireRemote(review.selection, this.fetcher);
+        const discovery = new PaperLinks(paperPolicy.maxSupplementFiles);
+        const blocked = new Set<string>();
+        const recordRequest = (url: string, accept: string, response: string) => {
+          const host = URL.canParse(url) ? new URL(url).hostname : '';
+          if (host && options?.requests && options.requests.length < 32)
+            options.requests.push({
+              host,
+              request: accept.includes('application/pdf') ? 'document' : 'metadata',
+              response,
+            });
+        };
+        const fetch: PaperFetch = async (url, limit, accept) => {
+          try {
+            const resource = await this.fetcher(url, limit, accept);
+            recordRequest(
+              resource.url,
+              accept,
+              resource.bytes.subarray(0, 5).toString() === '%PDF-'
+                ? 'PDF'
+                : /html/i.test(resource.contentType)
+                  ? 'HTML'
+                  : 'received',
+            );
+            return resource;
+          } catch (error) {
+            recordRequest(
+              url,
+              accept,
+              error instanceof Error ? (error.message.match(/HTTP \d{3}/)?.[0] ?? 'failed') : 'failed',
+            );
+            if (
+              error instanceof Error &&
+              /HTTP (403|429)/.test(error.message) &&
+              accept.includes('application/pdf')
+            )
+              blocked.add(new URL(url).hostname);
+            throw error;
+          }
+        };
+        const remote = upload ? undefined : await acquireRemote(review.selection, fetch, discovery, original);
+        if (!upload)
+          supplements = await collectSupplements(
+            discovery,
+            supplements,
+            this.fetcher,
+            (b) => this.blobs.retainPaper(actor, b),
+            paperPolicy,
+          );
         const bytes = upload ?? remote?.pdf?.bytes;
         if (!bytes) {
           await checkpoint(
             'needs-upload',
-            remote?.title
-              ? 'Publication found. An accessible PDF was unavailable. Upload a copy or retry.'
-              : 'Could not retrieve a PDF. Upload a copy or retry.',
+            blocked.size
+              ? 'Download declined by ' + [...blocked].join(', ') + '. Retry or attach a copy.'
+              : remote?.title
+                ? 'Publication found. An accessible PDF was unavailable. Upload a copy or retry.'
+                : 'Could not retrieve a PDF. Upload a copy or retry.',
             remote?.title,
+            remote?.citation,
           );
         } else {
           const hash = createHash('sha256').update(bytes).digest('hex');
@@ -272,10 +427,20 @@ export class PaperSourceWorkbench extends PaperSourceReader {
                 pdfSha256: hash,
                 ...extraction,
                 acquisition: {
-                  method: upload ? 'upload' : review.selection.method,
+                  method: upload
+                    ? options?.email
+                      ? 'email'
+                      : original?.printed
+                        ? 'browser-print'
+                        : 'upload'
+                    : review.selection.method,
                   deviceId: blob.deviceId,
                   ...(fileName ? { fileName } : {}),
-                  ...(remote?.pdf ? { resolvedUrl: remote.pdf.url } : {}),
+                  ...(remote?.pdf
+                    ? { resolvedUrl: durableUrl(remote.pdf.url) }
+                    : upload && original?.url
+                      ? { resolvedUrl: durableUrl(original.url) }
+                      : {}),
                 },
               };
               source = await this.write(actor, sourceSchema, sourceId, payload, head ?? undefined);
@@ -297,7 +462,10 @@ export class PaperSourceWorkbench extends PaperSourceReader {
             const versions = [...latest.versions.filter((p) => p.revisionRef.id !== revision.recordId), pin];
             const next: Review = {
               ...latest,
+              ...(supplements.length ? { supplements } : {}),
+              ...withCitation(latest.citation, remote?.citation),
               status: 'ready',
+              pdfSha256: hash,
               title: (source.payload as Paper).title,
               versions,
             };

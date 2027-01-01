@@ -20,12 +20,12 @@ export interface ResolvedSurface {
 const SURFACE_BY_PATH: Array<{ pattern: RegExp; surface: SurfaceId }> = [
   { pattern: /^\/(?:sequences|lab\/sequences)(?:\/|$)/, surface: 'sequences' },
   { pattern: /^\/find(?:\/|$)/, surface: 'find' },
-  { pattern: /^\/literature(?:\/|$)/, surface: 'knowledge' },
+  { pattern: /^\/(?:library|literature)(?:\/|$)/, surface: 'knowledge' },
   { pattern: /^\/knowledge(?:\/|$)/, surface: 'knowledge' },
   { pattern: /^\/artifact\/(?:pdf|document)\//, surface: 'knowledge' },
   { pattern: /^\/ingestion\/vendor-pdf\//, surface: 'protocol-review' },
   { pattern: /^\/ingestion\/materials(?:\/|$)/, surface: 'material-acquisition' },
-  { pattern: /^\/ingestion(?:\/|$)/, surface: 'ingestion' },
+  { pattern: /^\/(?:gather|ingestion)(?:\/|$)/, surface: 'ingestion' },
   { pattern: /^\/runs\//, surface: 'run-design' },
   { pattern: /^\/run\//, surface: 'run-design' },
   { pattern: /^\/deck\//, surface: 'run-design' },
@@ -44,8 +44,9 @@ const SURFACE_LABELS: Record<SurfaceId, string> = {
   'run-plan': 'Run · Plan',
   'run-design': 'Run · Design',
   'run-execute': 'Run · Execute',
-  results: 'Results',
+  results: 'Run · Acquisition',
   analysis: 'Analysis',
+  'document-viewer': 'Document viewer',
   knowledge: 'Knowledge',
   find: 'Find',
   ingestion: 'Ingestion',
@@ -90,7 +91,12 @@ export function resolveSurfaceFromPath(
       { plan: 'run-plan', design: 'run-design', execute: 'run-execute', results: 'results' } as const
     )[opts.runMode]
   }
-  const active = activeFromPath(pathname)
+  const params = new URLSearchParams(path.split('#')[0]!.split('?')[1])
+  const documentId = pathname === '/library' && params.get(params.get('view') === 'claims' ? 'paper' : 'doc')
+  if (documentId) surface = 'document-viewer'
+  const active = documentId
+    ? { objectType: 'document', objectId: documentId, label: 'Document ' + documentId }
+    : activeFromPath(pathname)
   return {
     surface,
     label: SURFACE_LABELS[surface],

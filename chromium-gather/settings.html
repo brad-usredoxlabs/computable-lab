@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CL Gather settings</title>
+    <link rel="stylesheet" href="capture.css" />
+  </head>
+  <body>
+    <header><strong>CL</strong> Gather settings</header>
+    <main class="settings">
+      <h1>Gather folder</h1>
+      <p>
+        Create or choose a dedicated folder on this computer, such as <b>Downloads/CL-Gather</b>. Keep it
+        separate from the extension files.
+      </p>
+      <p>
+        When you use Print to Gather, select <b>Save as PDF</b> and save into this folder. Chromium controls
+        the save location.
+      </p>
+      <p id="folder" role="status"></p>
+      <button id="choose">Choose folder</button>
+      <button id="forget" class="secondary" hidden>Forget folder</button>
+      <p>
+        Access is read-only. Gather looks for PDFs only while you wait for a print. It never moves or deletes
+        files. Forgetting the folder removes the saved selection. You can also revoke file access in Chromium.
+      </p>
+    </main>
+    <script src="folder.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>

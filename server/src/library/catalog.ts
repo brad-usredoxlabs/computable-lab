@@ -1,6 +1,6 @@
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
-type ReadView = {actor:{userId:string};ids:ReadonlySet<string>};
-type Pin={recordId:string;revision:string;payload:unknown};
+import type { ReadView } from '../security/SourceReadService.js';
+import { readPins, visibleData } from '../cll/liveTables.js';
 import { types } from './registry.js';
 
 export const kinds = [
@@ -22,7 +22,12 @@ export function refKey(value: unknown) {
   const r = object(value);
   return key(String(r.id ?? ''), r.attachmentId as string | undefined);
 }
-export function projectLibrary(view: ReadView, sources: Pin[]) {
+export async function library(view: ReadView) {
+  const ids = [...view.ids].filter((id) => kinds.includes(view.entries.get(id)?.kind ?? ''));
+  const sources = await readPins(view, ids);
+  return projectLibrary(view, sources);
+}
+export function projectLibrary(view: { actor: { userId: string }; ids: ReadonlySet<string> }, sources: { recordId: string; revision: string; payload: unknown }[]) {
   const collections: { id: string; title: string; purpose: string; members: string[] }[] = [];
   const entries = new Map<
     string,
@@ -164,4 +169,59 @@ export function projectLibrary(view: ReadView, sources: Pin[]) {
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   return { rows, collections, entries, sources };
 }
-export type Catalog = ReturnType<typeof projectLibrary>;
+export type Catalog = Awaited<ReturnType<typeof library>>;
+export function documentBody(view: ReadView, c: Catalog, id: string) {
+  const item = c.entries.get(id);
+  if (!item) return;
+  const p = object(visibleData(view, c.sources.find((s) => s.recordId === item.recordId)?.payload));
+  const d = item.attachmentId ? object(list(p.documents).find((v) => object(v).id === item.attachmentId)) : p;
+  const file = object(d.file_ref ?? d.file);
+  const citation = object(d.citation);
+  const bibliography = object(citation.bibliography);
+  return {
+    ...item,
+    edition: d.edition ?? d.revision,
+    provenance:
+      d.originNote ?? d.provenance ?? object(d.selection).method ?? object(d.source).url ?? item.kind,
+    url: d.url ?? file.source_url ?? object(d.source).url ?? object(d.citation).url,
+    ...(citation.source
+      ? {
+          abstractSource: citation.source,
+          retrievedAt: citation.retrievedAt,
+          journal: citation.journal,
+          year: citation.year,
+          pmid: citation.pmid,
+          doi: citation.doi,
+          referenceCount: list(bibliography.references).length,
+        }
+      : {}),
+    ...(Array.isArray(d.supplements)
+      ? {
+          supplements: d.supplements.map((s) => ({
+            name: s.name,
+            url: s.url,
+            sha256: s.saved?.sha256,
+            size: s.saved?.size,
+          })),
+        }
+      : {}),
+    bibliography: list(bibliography.references).map((r) => ({
+      ...object(r),
+      source: bibliography.source,
+      retrievedAt: bibliography.retrievedAt,
+    })),
+    sha256: file.sha256,
+    sourceId: object(d.source_ref).id,
+    summary: d.overview ?? d.description ?? object(d.citation).abstract,
+    text:
+      d.text ??
+      d.body ??
+      object(d.extraction).text_excerpt ??
+      list(d.steps)
+        .map((s) => [object(s).label, object(s).description].filter(Boolean).join(' — '))
+        .join('\n'),
+    pages: list(d.extractedText),
+    versions: list(d.versions).map((v) => String(object(object(v).revisionRef).id)),
+    selections: list(d.selections),
+  };
+}

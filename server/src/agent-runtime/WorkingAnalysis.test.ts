@@ -43,6 +43,18 @@ function envelope(view:any,intent:Record<string,unknown>,requestId=crypto.random
 }
 const configuration=(source:Record<string,unknown>)=>({standardRef:f.standard.annotatedStandardRef,samples:[{id:'sample-one',label:'My sample',source}]});
 
+it('offers only reversible draft edits through the shared Pi endpoint',async()=>{
+ const view=await start(),{taskId,actionId}=envelope(view,{});
+ const call=(body:object)=>app.inject({method:'POST',url:'/agent/pi-draft',payload:{conversationId:view.state.conversationId,taskId,actionId,...body}});
+ const response=await call({mode:'describe'});
+ expect(response.statusCode,response.body).toBe(200);
+ const {basis,operations}=response.json();
+ expect(operations.map((o:any)=>o.operation)).toContain('update-working-analysis');
+ expect((await call({mode:'apply',basis,operation:'freeze-working-analysis'})).statusCode).toBe(403);
+ const result=await call({mode:'apply',basis,operation:'update-working-analysis',input:{expectedVersion:0,configuration:configuration({folder:{deviceId:'source',directoryKey:'WORKING.D'}})}});
+ expect(result.statusCode,result.body).toBe(200);
+ expect(result.json().published).toBe(false);
+},120000);
 it('retains per-sample alignment undo across reload and restores displaced peak decisions', async () => {
  const initial = await start();
  let view = initial, version = 0;

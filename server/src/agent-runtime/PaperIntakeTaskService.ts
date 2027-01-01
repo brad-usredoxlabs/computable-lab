@@ -179,7 +179,8 @@ export class PaperIntakeTaskService {
         const {scope,task}=this.owner(state);
         await this.authorizedScope(scope);
         const {draft:visible,sourceTitle}=await this.drafts.view(this.actor,scope);
-        rows.push({id:visible.id,route:projectAgentTask(this.ctx,state).projection.route,
+        rows.push({id:visible.id,owner:{conversationId:state.conversationId,taskId:task.taskId,actionId:task.currentActionId},route:projectAgentTask(this.ctx,state).projection.route,
+          ...(visible.source?.pin ? {paper:visible.source.reviewId,paperVersion:visible.source.pin.revisionRef.id} : {}),
           title:visible.original || sourceTitle || visible.candidates[0]?.statement || 'Paper draft',
           findings:visible.candidates.length,updatedAt:task.updatedAt});
       } catch(error) {
@@ -217,6 +218,8 @@ export class PaperIntakeTaskService {
     return withFileLock(join(this.root, '_tasks', this.actor, id + '.paper.lock'), async () => {
       const state = await this.runtime.get(id),
         { scope, action, task } = this.owner(state);
+      if (request.requestId.startsWith('pi-') && state.revision !== request.expectedRevision)
+        throw new AgentRuntimeError('Draft changed. Describe it again.',409);
       if (task.taskId !== request.taskId || action.actionId !== request.actionId)
         throw new AgentRuntimeError('The active paper task changed.');
       await this.authorizedScope(scope);
@@ -356,6 +359,7 @@ export class PaperIntakeTaskService {
         expectedVersion: d.version,
         original: d.original,
         selected: d.selected,
+        passages: v.evidence.map(e=>({id:e.id,page:e.text.page,label:e.figure?.label??e.text.label})),
         candidates: d.candidates.map((c) => ({ id: c.id, statement: c.statement, broader: c.broader })),
         source: d.source,
         sourceStatus: v.sourceStatus,
@@ -389,7 +393,7 @@ export class PaperIntakeTaskService {
             parameters: {
               type: 'object',
               additionalProperties: false,
-              properties: { candidateId: { type: 'string' } },
+              properties: { candidateId: { type: 'string' }, evidenceId: { type:'string' } },
             },
           },
         },
@@ -401,7 +405,10 @@ export class PaperIntakeTaskService {
         const v = await this.workingAnalysis(id),
           c = v.draft.candidates.find((row) => row.id === (args.candidateId ?? v.draft.selected));
         if (args.candidateId && !c) throw new AgentRuntimeError('Candidate unavailable.', 404);
+        const passage=args.evidenceId?v.evidence.find(e=>e.id===args.evidenceId):undefined;
+        if(args.evidenceId&&!passage)throw new AgentRuntimeError('Passage unavailable in this edition.',404);
         const result = {
+          selectedPassage:passage,
           candidate: c ?? null,
           evidence: c ? v.evidence.filter((e) => c.evidenceIds.includes(e.id)) : v.evidence,
           draftVersion: v.draft.version,

@@ -123,7 +123,14 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     const previous=current.current
     const changed=previous?.state.conversationId!==next.state.conversationId||previous.state.revision!==next.state.revision||
       previous.projection.route!==next.projection.route
-    const keepBookmark=mode!=='command' && inspectingGcBookmark(route.current,next) &&
+    // Library hosts the paper action at a pinned edition. Re-projecting the
+    // legacy task URL here would drop the edition on attach or draft renewal.
+    const query = new URLSearchParams(route.current.search)
+    const paper = taskOf(next)
+    const libraryReview = mode === 'refresh' && route.current.pathname === '/library' &&
+      query.get('view') === 'claims' && query.get('paper') && query.get('paperVersion') &&
+      paper?.actions.some(a => a.actionId === paper.currentActionId && a.adapterId === 'paper-intake')
+    const keepBookmark=libraryReview || mode!=='command' && inspectingGcBookmark(route.current,next) &&
       (mode==='restore' || !previous || previous.state.conversationId!==next.state.conversationId || inspectingGcBookmark(route.current,previous))
     if(changed){current.current=next;setView(next)}
     const workspace=next.projection.workspaceProjection,open=tabsRef.current

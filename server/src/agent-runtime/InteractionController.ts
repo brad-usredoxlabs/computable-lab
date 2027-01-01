@@ -1,3 +1,5 @@
+import {draftEdits,type DraftRequest} from './PiDraft.js';
+import {portableSchema} from '../schema/portableSchema.js';
 import {readJourneyView} from '../journeys/JourneyViewService.js';
 import {taskJourneyDefinition} from '../journeys/TaskJourneyDefinition.js';
 import type {AppContext} from '../server.js';
@@ -11,7 +13,7 @@ import {join} from 'node:path';
 import {interactionHandlers} from './InteractionHandlers.js';
 import {readAgentTask,projectAgentTask} from './TaskProjection.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
-import {nativeProposalContract,validateNativeProposalRequest,validateNativeUserOperation,nativeOperationDispatch,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
+import {nativeProposalContract,validateNativeProposal,validateNativeProposalRequest,validateNativeUserOperation,nativeOperationDispatch,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
 import {resolveOperationConsent} from './OperationConsent.js';
 import {WORKING_SCHEMA} from '../analysis/WorkingAnalysis.js';
 import {inspectComponentContinuation,readContinuationSource,CONTINUATION_SCHEMA,type ContinuationNativeOwner,type ComponentLifecycle} from './ComponentContinuation.js';
@@ -147,6 +149,141 @@ export class InteractionController {
    await owner.inspectEntry(target.componentTransition?.inputs??{},{acl,action:target});
   })));
  }
+  async piDraft(request: DraftRequest) {
+    const { conversationId: id, taskId, actionId, mode, operation, input = {} } = request;
+    const state = await this.runtime.get(id),
+      task = state.tasks.find((t) => t.taskId === state.activeTaskId);
+    const action = task?.actions.find((a) => a.actionId === task.currentActionId);
+    if (
+      !task ||
+      task.taskId !== taskId ||
+      !action?.adapterId ||
+      action.actionId !== actionId ||
+      action.status !== 'pending' ||
+      task.composition?.status === 'running'
+    )
+      throw new AgentRuntimeError('Reopen the active draft before continuing.', 409);
+    const component = action.adapterId,
+      spec = await interactionAdapter(this.ctx, component),
+      handler = await this.handler(component);
+    if (!spec.discovery?.aiContext || !handler.chatContext || !handler.operationScope)
+      throw new AgentRuntimeError('Use the native review for this component.', 422);
+    const scope = await handler.operationScope(id);
+    const snapshot = await handler.chatContext(id);
+    if (
+      !snapshot.proposalBasis ||
+      !this.ctx.validator.validate(snapshot, spec.discovery.aiContext.schema).valid
+    )
+      throw new AgentRuntimeError('No verified draft snapshot is available.', 409);
+    if (request.document) {
+      const fields = object(snapshot.fields),
+        source = object(fields.source);
+      const { recordId, version, evidence } = request.document;
+      if (
+        source.reviewId !== recordId ||
+        object(object(source.pin).revisionRef).id !== version ||
+        (evidence &&
+          (!Array.isArray(fields.passages) || !fields.passages.some((p) => object(p).id === evidence)))
+      )
+        throw new AgentRuntimeError('The selected paper, edition or passage changed. Reopen the draft.', 409);
+    }
+    const basis = contentHash([
+      this.actor,
+      id,
+      taskId,
+      actionId,
+      state.revision,
+      component,
+      request.document ?? null,
+      snapshot.proposalBasis,
+    ]);
+    if (mode !== 'describe' && basis !== request.basis)
+      throw new AgentRuntimeError('Draft changed. Describe it again.', 409);
+    const reads = await this.chatReadTools(id, {
+      ...snapshot,
+      lifecycle: await this.continuation(id, task, action, spec, handler),
+    });
+    if (mode === 'inspect') {
+      if (!reads || !operation || !spec.discovery.aiContext.readTools?.some((t) => t.name === operation))
+        throw new AgentRuntimeError('Unknown draft inspection.', 422);
+      const data = await reads.execute(operation, input);
+      await reads.verifyCurrent();
+      return { component, basis, data };
+    }
+    const edits = draftEdits(spec);
+    const expectedVersion =
+      object(snapshot.fields).expectedVersion ?? object(snapshot.workingAnalysis).version;
+    if (mode === 'apply' || mode === 'validate') {
+      if (!operation || !edits.some((op) => op.id === operation))
+        throw new AgentRuntimeError('This operation is outside draft editing.', 403);
+      await reads?.verifyCurrent();
+      const intent = { ...(expectedVersion !== undefined ? { expectedVersion } : {}), ...input, operation };
+      if (intent.expectedVersion !== expectedVersion)
+        throw new AgentRuntimeError('Draft version changed. Describe it again.', 409);
+      validateNativeProposal(this.ctx, spec, intent);
+      if (mode === 'validate') {
+        const consent = await resolveOperationConsent(
+          this.ctx,
+          { component, operation },
+          { actor: this.actor, scope, trigger: 'user-request' },
+        );
+        if (!consent.automaticPathEligible)
+          throw new AgentRuntimeError('This draft operation requires native review.', 403);
+        return { component, basis, intent, requiresConfirmation: true };
+      }
+      const result = await this.dispatch(id, 'performOperation', {
+        taskId,
+        actionId,
+        expectedRevision: state.revision,
+        requestId: 'pi-' + contentHash([basis, intent]),
+        intent,
+      });
+      const working = object(object(result).working);
+      return {
+        component,
+        operation,
+        status: 'draft updated',
+        draftSaved: true,
+        draftVersion: object(working.draft).version ?? working.version,
+        published: false,
+      };
+    }
+    const operations = await Promise.all(
+      edits.map(async (op) => {
+        const consent = await resolveOperationConsent(
+          this.ctx,
+          { component, operation: op.id },
+          { actor: this.actor, scope, trigger: 'user-request' },
+        );
+        const payload = object(this.ctx.validator.getSchema(op.payloadSchema!)?.schema);
+        const userFields = (keys: string[]) =>
+          keys.filter((k) => !['operation', 'expectedVersion'].includes(k));
+        return {
+          operation: op.id,
+          requiredInput: userFields(Array.isArray(payload.required) ? payload.required : []),
+          inputFields: userFields(Object.keys(object(payload.properties))),
+          effects: op.effects,
+          available: consent.automaticPathEligible,
+          requires: consent.automaticPathEligible
+            ? 'Confirm unpublished draft edit'
+            : consent.reasons.filter((r) => r.disposition !== 'allow').map((r) => r.reason),
+        };
+      }),
+    );
+    return {
+      basis,
+      component,
+      selectedDocument: request.document,
+      snapshot,
+      operations,
+      inspections: reads?.definitions
+        .filter((t) => spec.discovery?.aiContext?.readTools?.some((r) => r.name === t.function.name))
+        .map((t) => t.function),
+      ...(operation && edits.some((op) => op.id === operation)
+        ? { schema: portableSchema(this.ctx, [edits.find((op) => op.id === operation)!.payloadSchema!]) }
+        : {}),
+    };
+  }
  async chatContext(id:string){
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===(task.currentActionId??task.context.componentSourceActionId));
   if(!action?.adapterId)return null;

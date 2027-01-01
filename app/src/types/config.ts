@@ -140,6 +140,9 @@ export interface ExaConfig {
 }
 
 export interface IntegrationsConfig {
+  serpapi?: { apiKey?: string; fromEnvironment?: boolean }
+  semanticScholar?: { apiKey?: string; fromEnvironment?: boolean }
+  openalex?: { apiKey?: string; fromEnvironment?: boolean }
   exa?: ExaConfig
 }
 

@@ -97,6 +97,8 @@ it('round trips public writable declarations through the shared review path', as
   const { service, review, save } = await setup();
   const material = await save(await review('INSERT INTO material(name,domain) VALUES ("Fixture","media");'));
   const samples: Record<string, Record<string, string>> = {
+    library_document: { title: 'Book', documentType: 'textbook', originNote: 'Lab shelf' },
+    library_collection: { title: 'Reading list', members: '[]' },
     claim: { statement: 'Test claim', paperStatement: 'true' },
     assertion: { statement: 'Review draft', scope: 'global' },
     measurement: { title: 'Test', assayType: 'other' },

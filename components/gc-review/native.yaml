@@ -155,6 +155,7 @@ discovery:
       checkedBy: native-engine
   operations:
     - id: update-working-analysis
+      draftEdit: true
       requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
       payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
       interactionPolicy:

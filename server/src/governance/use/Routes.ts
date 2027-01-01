@@ -76,6 +76,19 @@ function sha(b: Buffer) {
 export function registerUse(app: FastifyInstance, service: Reliance) {
   const { ctx, journal } = service
   const path = '/governance/library'
+  // Pi uses the same model visibility checks as inspect_governance in MCP.
+  const inspection = z.strictObject({ code: z.string().min(1).max(12000) })
+  app.post(path + '/inspect', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
+    const parsed = inspection.safeParse(req.body)
+    if (!parsed.success) throw problem('Expected governance CLL.', 422)
+    try {
+      return await inspect(service, parsed.data.code, req, true)
+    } catch (e) {
+      if (object(e).statusCode) throw e
+      throw problem('Invalid CLL declaration.', 422)
+    }
+  })
   app.get<{
     Querystring: { source?: string; observe?: string; destination?: string; export?: string; pdf?: string }
   }>(path, async (req, reply) => {

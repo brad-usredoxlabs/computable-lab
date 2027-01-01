@@ -111,6 +111,9 @@ export interface LabConfig {
 }
 
 export interface IntegrationsConfig {
+  serpapi?: { apiKey?: string }
+  semanticScholar?: { apiKey?: string }
+  openalex?: { apiKey?: string }
   exa?: ExaConfig;
 }
 

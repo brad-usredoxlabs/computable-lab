@@ -86,6 +86,8 @@ const citationFields: Record<string, string> = {
   contextId: 'context record ID',
   resultId: 'paper observation or analysis output artifact ID',
   target: 'claim or assertion record ID',
+  paperVersion: 'exact REV- identifier of the archived PDF, defaults to latest',
+  anchorId: 'saved panel anchorId from DESCRIBE FIGURE, requires paperVersion and the exact linked quote',
   publication: 'ready paper ID (PAPER- or PSR-)',
   page: 'quoted page number',
   quote: 'unique exact passage on this page',
@@ -206,6 +208,7 @@ export function creationContracts(
       const generated = [
         'kind',
         identity,
+        ...(kind === 'library-document' || kind === 'library-collection' ? ['createdBy'] : []),
         ...(spec.citation ? ['sources'] : []),
         ...Object.keys(spec.defaults ?? {}),
         ...(spec.slug ? ['shortSlug'] : []),
@@ -324,7 +327,7 @@ export function describeWrite(name: string, c: Resolver.CreationContract) {
     ...(name === 'evidence'
       ? {
           guidance:
-            'For a paper observation add publication, page and quote together. For a lab analysis use the context and analysis output IDs.',
+            'For a paper observation add publication, page and quote together. Pass paperVersion for a pinned page, plus anchorId when citing a saved figure panel. For a lab analysis use the context and analysis output IDs.',
         }
       : {}),
     ...(c.write?.appendOnly ? { appendOnly: true } : {}),

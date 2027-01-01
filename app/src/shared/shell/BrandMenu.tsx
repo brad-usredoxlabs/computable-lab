@@ -122,6 +122,14 @@ export function BrandMenuDropdown({ onClose, align = 'left' }: BrandMenuDropdown
           </button>
         </li>
         <li>
+          <button type="button" role="menuitem" onClick={() => {
+            onClose()
+            navigate('/settings#search-keys')
+          }}>
+            Search API keys
+          </button>
+        </li>
+        <li>
           <button type="button" role="menuitem" onClick={handleThemeToggle}>
             Theme: {resolvedTheme === 'dark' ? 'Dark' : 'Light'}
           </button>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { API_BASE, getCurrentUserId, getSessionToken } from '../../shared/api/base'
 import { useOptionalCurrentUser } from '../../shared/identity/CurrentUserProvider'
 import { PdfPage } from '../../event-editor/viewer/pdf/PdfPage'
@@ -86,6 +86,7 @@ export default function PaperReader({onSource,attach}:{onSource?:OnSource;attach
 
 function SourceReader({ headers,onSource,attach }: { headers: HeadersMap;onSource?:OnSource|undefined;attach?:FindingAttachment|undefined }) {
   const [params, setParams] = useSearchParams()
+  const inLibrary = useLocation().pathname === '/library'
   const id = params.get('paper') ?? ''
   const [review, setReview] = useState<Review | null>(null)
   const [address, setAddress] = useState('')
@@ -118,7 +119,7 @@ function SourceReader({ headers,onSource,attach }: { headers: HeadersMap;onSourc
   reviewRef.current = review
   const paintedReview = useRef(false)
   useEffect(() => {
-    if (paintedReview.current || !id) return
+    if (inLibrary || paintedReview.current || !id) return
     paintedReview.current = true
     const snap = viewRetention.read(reviewKey) as
       | { review?: Review | null }
@@ -137,12 +138,12 @@ function SourceReader({ headers,onSource,attach }: { headers: HeadersMap;onSourc
       setReview(null)
       return
     }
-    json<Review>('/' + id, headers)
+    json<Review>('/' + encodeURIComponent(id), headers)
       .then((r) => {
         if (active && generation.current === start) setReview(r)
       })
       .catch((err) => {
-        if (active) setError(reason(err))
+        if (active && generation.current === start) { setReview(null); setError(reason(err)) }
       })
     return () => {
       active = false
@@ -204,14 +205,17 @@ function SourceReader({ headers,onSource,attach }: { headers: HeadersMap;onSourc
       if (file.current) file.current.value = ''
     }
   }
-  const visible = review?.id === id ? review : null
+  const pin = params.get('paperVersion')
+  const unavailable = inLibrary && review?.id === id && !review?.versions.some(v => v.revisionRef.id === pin)
+  const visible = !unavailable && review?.id === id ? review : null
   const revision = params.get('paperVersion') ?? visible?.versions.at(-1)?.revisionRef.id
   useEffect(()=>onSource?.(visible?.id??'',revision,visible?.selections.length??0),[visible?.id,revision,visible?.selections.length,onSource])
   return (
     <section className="paper-reader paper-source" aria-label="Paper PDF">
       <h2>Paper PDF</h2>
-      {!visible && <p>Choose a PDF or retrieve one by DOI or URL to start collecting findings and evidence.</p>}
-      <form
+      {unavailable && <p role="alert">This edition is unavailable. <Link to="/library">Return to Library</Link></p>}
+      {!inLibrary && !visible && <p>Choose a PDF or retrieve one by DOI or URL to start collecting findings and evidence.</p>}
+      {!inLibrary && <form
         className="paper-acquire"
         onSubmit={(e) => {
           e.preventDefault()
@@ -254,22 +258,25 @@ function SourceReader({ headers,onSource,attach }: { headers: HeadersMap;onSourc
             New source
           </button>
         )}
-      </form>
+      </form>}
       {busy && <p role="status">Retrieving and extracting the PDF…</p>}
       {error && <p role="alert">{error}</p>}
       {visible && (
         <>
           <h3>{visible.title ?? visible.selection.value}</h3>
+          <Link to={'/library?doc=' + encodeURIComponent(id) + (revision ? '&version=' + encodeURIComponent(revision) : '') +
+            (inLibrary ? '&mode=pdf&page=' + encodeURIComponent(params.get('page') || '1') +
+              (params.get('part') ? '&part=' + encodeURIComponent(params.get('part')!) : '') : '')}>Open in Library</Link>
           {visible.message && <p role="status">{visible.message}</p>}
-          {!busy && visible.status === 'acquiring' && (
+          {!inLibrary && !busy && visible.status === 'acquiring' && (
             <p>Acquisition started. Retry to resume if it was interrupted.</p>
           )}
-          {visible.selection.method !== 'upload' && (
+          {!inLibrary && visible.selection.method !== 'upload' && (
             <button disabled={busy} onClick={() => void acquire(undefined, true)}>
               Retry download
             </button>
           )}
-          {visible.versions.length > 1 && (
+          {!inLibrary && visible.versions.length > 1 && (
             <label>
               PDF version{' '}
               <select value={revision} onChange={(e) => locate(visible, e.target.value)}>
@@ -356,9 +363,24 @@ function VersionReader({
   const [paper, setPaper] = useState<Paper | null>(null)
   const saved = review.selections.filter((s) => s.source.revisionRef.id === revision)
   const chosen = saved.find((s) => s.id === selected)
+  const [route, setRoute] = useSearchParams()
+  const inLibrary = useLocation().pathname === '/library'
+  const requested = Number(route.get('page'))
   const [page, setPage] = useState(
-    () => retainedReader.current?.page ?? chosen?.figure?.page ?? chosen?.text.page ?? 1,
+    () => inLibrary
+      ? chosen?.figure?.page ?? chosen?.text.page ?? (Number.isSafeInteger(requested) && requested > 0 ? requested : 1)
+      : retainedReader.current?.page ?? chosen?.figure?.page ?? chosen?.text.page ?? 1,
   )
+  useEffect(() => {
+    if (!inLibrary || page === requested) return
+    setRoute(prev => {
+      const next = new URLSearchParams(prev)
+      next.set('page', String(page))
+      next.delete('part')
+      if (page !== (chosen?.figure?.page ?? chosen?.text.page)) next.delete('evidence')
+      return next
+    }, { replace: true })
+  }, [page, requested, inLibrary, chosen, setRoute])
   const [zoom, setZoom] = useState(() => retainedReader.current?.zoom ?? 1)
   const pageRef = useRef(page)
   pageRef.current = page

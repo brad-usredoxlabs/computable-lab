@@ -1,0 +1,36 @@
+.cl-more {
+  position: relative;
+}
+.cl-more summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+.cl-more > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 500;
+  min-width: 165px;
+  border-radius: 10px;
+  background: var(--cl-bg-elev, var(--cl-bg));
+  box-shadow: 0 6px 24px #0003;
+  border: 1px solid var(--cl-border);
+  padding: 5px;
+  display: grid;
+}
+.cl-more > div a {
+  color: var(--cl-text);
+  padding: 7px 12px;
+  text-decoration: none;
+}
+.cl-more a:hover,
+.cl-more a:focus-visible {
+  background: var(--cl-border);
+}
+@media (max-width: 760px) {
+  .cl-more > div {
+    position: static;
+    box-shadow: none;
+  }
+}

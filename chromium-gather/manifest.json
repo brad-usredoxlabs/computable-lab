@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "CL Gather",
+  "version": "0.2.1",
+  "options_ui": {"page":"settings.html","open_in_tab":true},
+  "description": "Bring selected pages, excerpts, PDFs and supporting files back to Computable Lab.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzV715hg//fOoLVQdYrlclLHWNIA6y/MFEeucXFsCCSmAu+a4B6WJXOMjdhMlwmBuW3ONA5PZUB4jaAuJ687V4i8HqVcGpG0o3S/hTW/sz8QKM2ronjkA1sy25iQSlcZ4eAiQYwbve5aUqzjXb8oTS47MJdB2RQJyv+gOoZUsQKSJDg7OeqxTPQiqZ1PGeJoywOW3qEeRCp0z62kv+zV4Q6zKqG93gIF0dXf5+698WbPJsuuttSWoOr8/XFWN5xu5OId0IXVsVdNR/qtxEH4y17sKBBGM0uRUgC/79eVDYiapsgoccgQbkzhlqJsoQbxy13ed3i226Ip+l8K9BB9tEwIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "Gather into Computable Lab",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://computable/*"
+      ],
+      "js": [
+        "departure.js"
+      ]
+    }
+  ],
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}

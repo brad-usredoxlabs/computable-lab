@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { ChatMessage } from './types.js';
 
-export const promptVersion = 'cl-interactive-v5';
+export const promptVersion = 'cl-interactive-v6';
 const principles = readFileSync(new URL('../../../config/agent/scientific-principles.md', import.meta.url), 'utf8').trim();
 if (!principles) throw new Error('Missing scientific principles');
 export const permanentPrompt = [

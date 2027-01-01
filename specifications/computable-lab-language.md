@@ -844,6 +844,58 @@ Each summary counts `materials`, `products`, `formulations` (material specs) and
 
 ## Connected literature queries
 
+### Combined discovery
+
+`SEARCH sources FOR "public terms" LIMIT 20;` searches the signed-in Library and external indexes concurrently. Gather and pi-lab use this connected read. Keep private terms in `SEARCH library FOR "private terms";`. Only the supplied terms go to external indexes. Each service can log queries and count usage. Selecting a result for intake is a separate action.
+
+Use `VIA` before the optional limit to restrict disclosure and cost, for example `SEARCH sources FOR "solar energy" VIA scholar LIMIT 5;`. Limits are 1–25 combined rows, default 16, subject to the caller's cap. Combined queries sample the first eight hits per external provider. Results interleave providers and merge on DOI, PMID, URL or an unambiguous long normalized title. Rows carry provider labels and available identifiers. Local matches include the document ID and revision. Provider status is in `hint.providers`. A failed provider makes results partial. `hint.scholarUrl` opens a manual search even without a key. Search metadata is untrusted and does not establish access to the paper.
+
+| VIA | Server configuration |
+| --- | --- |
+| library | Existing workspace permissions |
+| europepmc | No key |
+| crossref | Public pool, no key |
+| openalex | Optional OPENALEX_API_KEY |
+| semantic | Optional SEMANTIC_SCHOLAR_API_KEY |
+| scholar | SERPAPI_API_KEY for integrated Google Scholar results |
+| exa | Existing integrations.exa configuration or EXA_API_KEY |
+
+Keep keys in the API service environment and restart that service after changes. Never put keys in CLL or client code.
+
 `SEARCH literature FOR "terms" LIMIT 8;` sends only the supplied query terms to Europe PMC. The optional limit is 1–25, subject to the caller's row limit. Results contain metadata and abstract excerpts. `DESCRIBE PUBLICATION "identifier";` looks up an exact PMID, PMCID or DOI and returns metadata and up to 24,000 characters of abstract. These two statements use authenticated connected queries. The offline CLI cannot perform network reads.
 
 `INGEST PUBLICATION "identifier";` goes to the paper intake proposal endpoint. It resolves one publication to a DOI or open PMC PDF. The review binds the actor and resolved citation. Approving rechecks both before recording the private source and attempting native PDF acquisition. An existing version is reused. Access barriers leave the selection available for manual upload. Only a versioned source can supply a full-text evidence selection.
+
+## Library reads and citations
+
+The Library presents records visible to the reader. A paper appears at intake, before its PDF is ready. Reuse the returned ID and version when moving between the browser and Pi. Existing protocols, controlled documents, ingested vendor files and product or material attachments keep their native storage. A catalog entry alone does not imply full text, permission to download, or scientific endorsement.
+
+```cll
+SHOW DOCUMENT_TYPES;
+SHOW LIBRARY OFFSET 0;
+SEARCH library FOR "biology";
+SHOW COLLECTIONS;
+DESCRIBE KIND library_document;
+DESCRIBE KIND library_collection;
+```
+
+Search covers metadata. Use the reviewed write path for a new entry or collection. Use a library_document with sourceRef to classify an existing native record. Members and sourceRef use the original recordId and kind as id and type, plus attachmentId for a document embedded in a record. A collection can serve as a corpus for a specific purpose. Types are defined in config/ingestion/library.yaml.
+
+Substitute IDs and versions from the returned rows. Each request takes one statement.
+
+```cll
+SHOW VERSIONS OF @"id";
+DESCRIBE DOCUMENT @"id" VERSION "revision" PAGE 1;
+SHOW PARTS OF @"id" VERSION "revision";
+SHOW SECTIONS OF @"id" VERSION "revision";
+SHOW FIGURES OF @"id" VERSION "revision";
+SHOW TABLES OF @"id" VERSION "revision";
+DESCRIBE TABLE @"id" NUMBER 1 VERSION "revision";
+DESCRIBE FIGURE @"id" NUMBER 1 VERSION "revision";
+SHOW REFERENCES OF @"id" VERSION "revision";
+SHOW CITATIONS OF @"id";
+```
+
+Use hint.nextOffset for the next page of results or the next text segment. NUMBER is the one-based ordinal within a part kind. Use the returned label for the printed number. References are mentions of figures or tables in the text. Citations list visible evidence records that directly reference the source across versions.
+
+Layout candidates come from English headings, captions and text spacing. Compare them with the original. Missing captions, merged columns, unlabelled graphics and OCR errors can make candidates incomplete. A saved selection pins the chosen passage and panel to its original version. Evidence proposals can carry publication, paperVersion, page, quote and an optional saved panel anchorId alongside the required target, context and result. The reviewer can reopen the exact source.

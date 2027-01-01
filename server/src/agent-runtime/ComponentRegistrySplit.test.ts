@@ -7,9 +7,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {parse} from 'yaml';
-import {interactionInstallation,loadInteractionAdapters,readComponentDeclarationData,sharedPolicyFile} from './InteractionAdapters.js';
+import {sharedEditorRoute,interactionInstallation,loadInteractionAdapters,readComponentDeclarationData,sharedPolicyFile} from './InteractionAdapters.js';
 import {discoverComponents} from './ComponentCatalogue.js';
-import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
+import {SurfacesRegistry,loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
 import {recordHarness,BASE} from '../contracts/recordHarness.js';
 
 const require=createRequire(import.meta.url);
@@ -137,4 +137,13 @@ describe('component discovery across the split',()=>{
   // Every declaration carries the three fields the declaration schema requires.
   for(const id of DECLARED) expect(keysOf(data[id]),`required fields of ${id}`).toEqual(expect.arrayContaining(['implemented','owner']));
  });
+});
+
+it('uses the admitted shared editor without a standalone alias and fails closed without its reviewer', async () => {
+  const {ctx} = await setup();
+  const spec = (await loadInteractionAdapters(ctx)).adapters['local-equipment-creation']!;
+  const editor = loadDefaultSurfacesRegistry(ctx.schemaDir).get('record-create')!;
+  expect(sharedEditorRoute(spec, new SurfacesRegistry({version:1, surfaces:[editor]}))).toBe('/record/new/equipment');
+  expect(sharedEditorRoute(spec, new SurfacesRegistry({version:1, surfaces:[]}))).toBeUndefined();
+  expect(sharedEditorRoute(spec, new SurfacesRegistry({version:1, surfaces:[{...editor,taskAdapter:'other'}]}))).toBeUndefined();
 });

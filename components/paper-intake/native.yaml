@@ -87,6 +87,7 @@ discovery:
       completion: saved
       produces: []
     - id: retain-paper-wording
+      draftEdit: true
       requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
       payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/retain-paper-wording
       effects:
@@ -107,6 +108,7 @@ discovery:
       completion: saved
       produces: []
     - id: add-paper-claim
+      draftEdit: true
       requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
       payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/add-paper-claim
       effects:
@@ -117,6 +119,7 @@ discovery:
       completion: saved
       produces: []
     - id: edit-paper-claim
+      draftEdit: true
       requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
       payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/edit-paper-claim
       effects:
@@ -127,6 +130,7 @@ discovery:
       completion: saved
       produces: []
     - id: draft-paper-generalization
+      draftEdit: true
       requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
       payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/draft-paper-generalization
       effects:
@@ -137,6 +141,7 @@ discovery:
       completion: saved
       produces: []
     - id: prepare-paper-selection
+      draftEdit: true
       requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
       payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/prepare-paper-selection
       effects:

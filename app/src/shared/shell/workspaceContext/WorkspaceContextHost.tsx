@@ -48,8 +48,9 @@ export function WorkspaceContextHost({ surfaceLabel: surfaceLabelProp, assetTitl
   // registry (DATA, never hardcoded) — the same resolution the old surface
   // chip used, so the strip keeps the surface/selection indication.
   const resolved = resolveSurfaceFromPath(location.pathname)
+  const routeLabel=location.pathname==='/gather'?'Gather':location.pathname==='/library'?'Library':undefined
   const surfaceLabel =
-    surfaceLabelProp ?? registry?.find((s) => s.id === resolved.surface)?.label ?? resolved.label
+    surfaceLabelProp ?? routeLabel ?? registry?.find((s) => s.id === resolved.surface)?.label ?? resolved.label
   const assetTitle =
     assetTitleProp !== undefined ? assetTitleProp : resolved.active.objectType !== 'root' ? resolved.active.label : null
   const [prefs, setPrefs] = useState<WorkspacePanelPrefs>(() => loadPanelPrefs())

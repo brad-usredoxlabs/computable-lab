@@ -1,0 +1,11 @@
+[Unit]
+Description=Read approved attachments from the Computable Lab Gather mailbox
+ConditionPathExists=%h/.config/pi-lab/gather-mail.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I "%h/Projects/computable-lab-integration/scripts/gather_mail.py"
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=10min

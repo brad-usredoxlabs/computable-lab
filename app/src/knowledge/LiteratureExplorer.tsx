@@ -227,7 +227,7 @@ export function LiteratureExplorer() {
         {/* Header */}
         <div className="lit-explorer__header">
           <h1 className="lit-explorer__title">Literature & Bio-Source Explorer</h1>
-          <Link to="/literature/paper-intake">Review claims from a paper</Link>
+          <Link to="/library">Review claims from a paper</Link>
         </div>
 
         {/* Source selector */}

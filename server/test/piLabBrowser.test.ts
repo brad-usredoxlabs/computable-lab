@@ -46,8 +46,8 @@ it.runIf(process.env.PI_BROWSER_TEST === '1')(
           contents: `
       import {createRoot} from 'react-dom/client'
       import {BrowserRouter} from 'react-router-dom'
-      import {PiSwitch} from './src/agent/PiChatPane'
-      createRoot(document.getElementById('root')).render(<BrowserRouter><PiSwitch>Classic</PiSwitch></BrowserRouter>)`,
+      import {PiLabChat} from './src/agent/PiChatPane'
+      createRoot(document.getElementById('root')).render(<BrowserRouter><PiLabChat/></BrowserRouter>)`,
           loader: 'tsx',
           resolveDir: join(root, 'app'),
         },
@@ -66,12 +66,15 @@ it.runIf(process.env.PI_BROWSER_TEST === '1')(
       const registry = parse(readFileSync(join(root, 'schema/registry/surfaces/surfaces.yaml'), 'utf8'))
       api.get('/api/surfaces', async () => registry)
       let count = 0
+      let navigate: Record<string, unknown> | undefined
       let requestRun = false
       api.post('/v1/chat/completions', async (req, reply) => {
         const anchor = JSON.stringify(req.body).match(/hit-[a-f0-9]{32}/)?.[0]
         const startRun = requestRun
         requestRun = false
-        const call = startRun
+        const action = navigate
+        navigate = undefined
+        const call = action ? ['lab_navigate',action] : startRun
           ? ['lab_navigate', { destination: 'new_run' }]
           : count++ === 0
             ? ['lab_query', { query: 'SEARCH ontology FOR "clofibrate";' }]
@@ -132,11 +135,16 @@ it.runIf(process.env.PI_BROWSER_TEST === '1')(
             instance,
             identity,
             (token: string) => (worker = launch(token)),
-            (user: string, selection: unknown) => resolvePiSelection(h.ctx, user, selection),
+            (user: string, selection: any) =>
+              user === actor && selection.kind === 'document' && selection.recordId === 'PSR-1' &&
+              selection.page === 3 && selection.version === 'REV-1' && selection.part === 'PART-A'
+                ? Promise.resolve({...selection,label:'Fixture figure'}) : resolvePiSelection(h.ctx, user, selection),
             h.root,
           )
           instance.post('/cll/query', async (req) => {
             if (!identity(req)) throw Error('Missing session')
+            if ((req.body as {query:string}).query === 'DESCRIBE FIGURE @"PSR-1" NUMBER 1;')
+              return {rows:[{id:'PART-A',page:3,version:'REV-1'}]}
             const stmt = parseCll((req.body as { query: string }).query).statements[0]
             if (stmt?.kind !== 'material-search' || stmt.collection !== 'ontology')
               throw Error('Unexpected query')
@@ -267,6 +275,14 @@ it.runIf(process.env.PI_BROWSER_TEST === '1')(
       await page.goto(url)
       await ready()
       expect(page.url()).toBe(url + '/')
+      for (const destination of ['gather','library']) {
+        navigate = {destination}
+        await ask('Open ' + destination)
+        await page.waitForURL(url + '/' + destination)
+      }
+      navigate = {destination:'document-viewer',recordId:'PSR-1',figure:1}
+      await ask('Open Figure 1')
+      await page.waitForURL(url + '/library?doc=PSR-1&version=REV-1&page=3&part=PART-A&mode=pdf')
     } finally {
       await browser?.close()
       await api.close()

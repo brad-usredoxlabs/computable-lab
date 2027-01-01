@@ -1,7 +1,7 @@
 import { contentHash } from '../../revisions/RecordRevisionService.js';
 import { proposePublication } from '../../cll/literature.js';
 import { z } from 'zod';
-import {PaperProofReader} from '../../knowledge/paper/PaperProofReader.js';
+import {crop,PaperProofReader} from '../../knowledge/paper/PaperProofReader.js';
 import { roles } from '../../knowledge/paper/PaperClaimExtraction.js';
 import {PaperSharing} from '../../knowledge/paper/PaperSharing.js';
 import type {SourceVersion} from '../../retrieval/types.js';
@@ -173,6 +173,36 @@ export function registerPaperIntakeRoutes(
       routes.get<{ Params: Version }>('/:id/versions/:revision', (req) =>
         service.metadata(actor(req), req.params.id, req.params.revision),
       );
+      routes.get<{ Params: Version & { page: string }; Querystring: { anchor?: string } }>(
+        '/:id/versions/:revision/pages/:page/image',
+        async (req) => {
+          const { id, revision } = req.params,
+            page = Number(req.params.page),
+            owner = actor(req);
+          if (!Number.isSafeInteger(page) || page < 1) throw new PaperInputError('Choose a valid page.');
+          const { paper, pin } = await service.version(owner, id, revision);
+          if (!paper.extractedText.some((p) => p.pageNumber === page))
+            throw new PaperInputError('Page unavailable.');
+          const anchor = req.query.anchor;
+          const panel = anchor
+            ? (await service.get(owner, id)).selections.find(
+                (s) => s.id === anchor && s.source.revisionRef.id === revision && s.figure?.page === page,
+              )
+            : undefined;
+          if (anchor && (!panel?.figure || panel.id !== contentHash([pin, panel.text, panel.figure])))
+            throw new PaperInputError('Choose a saved panel from this page and version.');
+          const bytes = await service.pdf(owner, id, revision);
+          const png = await crop(
+            bytes,
+            panel?.figure ?? { page, label: 'Page', x: 0, y: 0, width: 1, height: 1 },
+          );
+          await service.get(owner, id);
+          return { id, revision, page, anchor, mimeType: 'image/png', data: png.toString('base64') };
+        },
+      );
+      routes.get<{Params:{id:string;sha:string}}>('/:id/supplements/:sha',async(req,reply)=>
+        reply.type('application/octet-stream').header('Content-Disposition','attachment').header('X-Content-Type-Options','nosniff').header('Cache-Control','private, no-store')
+          .send(await service.supplement(actor(req),req.params.id,req.params.sha)));
       routes.get<{ Params: Version }>('/:id/versions/:revision/pdf', async (req, reply) =>
         reply
           .type('application/pdf')

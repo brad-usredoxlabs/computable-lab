@@ -162,3 +162,73 @@ test('enforces worker capacity independently of the session token', async (t) =>
   for (let n = 0; n < 6; n++) assert.equal((await send({ ...ask, id: randomUUID() })).busy, true)
   assert.equal((await send(ask, 'other')).code, 503)
 })
+
+test('an idle web chat receives a Gather completion without a new turn', async t => {
+  const {send, workers}=setup(t)
+  await send(ask)
+  const emit=event=>workers[0].emit('message',event)
+  emit({type:'gather-watch',pending:true})
+  emit({type:'done'})
+  const before=await send()
+  assert.equal(before.busy,false)
+  assert.equal(before.gatherPending,true)
+  const notice='Gather · 1 ready · /gather?batch='+randomUUID()
+  emit({type:'gather-watch',pending:false,notice})
+  const after=await send({version:before.version,deltaOnly:true})
+  assert.equal(after.gatherPending,false)
+  assert.equal(after.messages.at(-1).text,notice)
+  assert.equal(workers[0].sent.length,1)
+})
+
+test('document navigation passes the exact selection through the web turn', async t => {
+  const { send, workers } = setup(t)
+  await send(ask)
+  const target = { destination: 'document-viewer', recordId: 'PSR-1', page: 3, part: 'PART-A', version: 'REV-1', view: 'pdf' }
+  workers[0].emit('message', { type: 'navigate', ...target, page: -1 })
+  workers[0].emit('message', { type: 'navigate', ...target })
+  workers[0].emit('message', { type: 'done', queue: [] })
+  const {navigation,version} = await send()
+  await send({...ask,version,navigationOutcome:'stayed'})
+  assert.deepEqual(workers[0].sent.at(-1).navigationReceipt,{destination:target.destination,outcome:'stayed'})
+  assert.deepEqual(JSON.parse(JSON.stringify(navigation)), target)
+})
+
+test('resolves figures and tables by reading order and pins the returned version', async t => {
+  const lab = client({api:'http://localhost/api', session:'test'})
+  const queries = []
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    queries.push(JSON.parse(init.body).query)
+    return Response.json({rows:[{id:'PART-A',page:3,version:'REV-1'}]})
+  })
+  for (const kind of ['figure','table']) {
+    const target = await lab.documentTarget('PSR-1', { [kind]:2, version:'REV-1' })
+    assert.deepEqual(target, {version:'REV-1',page:3,part:'PART-A'})
+    assert.equal(queries.at(-1), 'DESCRIBE ' + kind.toUpperCase() + ' @"PSR-1" NUMBER 2 VERSION "REV-1";')
+  }
+  await assert.rejects(lab.documentTarget('PSR-1', {page:2, figure:1}))
+  await assert.rejects(lab.documentTarget('PSR-1', {version:'REV-2'}))
+  await assert.rejects(lab.documentTarget('PSR-1', {figure:2,table:1}))
+})
+
+test('history keeps the initial question and complete recent messages under budget',async()=>{
+  const {transcript}=await import('./profile.mjs')
+  const first={role:'user',text:'Original question'},last={role:'assistant',text:'Last answer'}
+  assert.deepEqual(JSON.parse(transcript([first,{role:'user',text:'x'.repeat(500)},last],125)),[first,last])
+})
+test('invalid draft hints never reach the browser worker',async t=>{
+  const {send,workers}=setup(t)
+  const draft={conversationId:'CNV-test',taskId:'TASK-test',actionId:'paper-id'}
+  assert.equal((await send({...ask,draft:{...draft,actor:'other'}})).code,400)
+  await send({...ask,draft})
+  assert.deepEqual(workers[0].sent.at(-1).draft,draft)
+})
+
+test('switching drafts cancels a pending draft edit',async t=>{
+  const {send,workers}=setup(t)
+  const draft={conversationId:'CNV-test',taskId:'TASK-test',actionId:'paper-id'}
+  await send({...ask,draft})
+  workers[0].emit('message',{type:'dialog',dialog:{id:'decision',options:['Cancel','Confirm']}})
+  const response=await send({action:'decide',dialog:'decision',index:1,draft:{...draft,actionId:'different'}})
+  assert.equal(response.code,409)
+  assert.equal(workers[0].sent.at(-1).index,-1)
+})

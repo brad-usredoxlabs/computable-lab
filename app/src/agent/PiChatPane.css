@@ -39,7 +39,6 @@
   border-color: #16877c;
 }
 .pi-shell button.pi-primary,
-.pi-tabs button[aria-pressed='true'],
 .pi-shell button.pi-primary:hover {
   color: white;
   background: #076d63;
@@ -67,15 +66,10 @@
   font-size: 12px;
   opacity: 0.85;
 }
-.pi-info button,
-.pi-tabs button {
+.pi-info button {
   padding: 4px 9px;
   font-size: 12px;
   font-weight: 600;
-}
-.pi-tabs {
-  display: flex;
-  gap: 4px;
 }
 .pi-log,
 .pi-sign {

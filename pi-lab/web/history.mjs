@@ -33,8 +33,10 @@ export function history(root) {
     save(key, chat) {
       const messages = chat.messages
         .flatMap((m) => {
+          if (m.role === 'note' && /^Gather · [0-9a-z ,]+ · \/gather\?batch=[a-z0-9-]{16,80}$/.test(m.text))
+            return [m]
           if (m.role === 'tool')
-            return [{ role: 'summary', text: 'Tool · ' + m.text + (m.error ? ' failed' : '') }]
+            return [{ role: 'summary', text: 'Tool · ' + m.text + (m.error ? ' failed' : '') + (m.code ? ' ('+m.code+')' : '') }]
           if (['summary', 'user', 'assistant', 'analysis'].includes(m.role)) return [m]
           return []
         })

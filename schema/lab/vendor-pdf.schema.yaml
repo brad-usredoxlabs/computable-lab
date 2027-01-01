@@ -41,6 +41,7 @@ required:
 - state
 
 properties:
+  documentType: {type: string, enum: [safety_data_sheet, sequence]}
   kind:
     const: "vendor-pdf"
 
@@ -81,7 +82,7 @@ properties:
     properties:
       engine:
         type: string
-        enum: [ exa, upload, paste, lab ]
+        enum: [ exa, upload, paste, lab, browser-print, email ]
         description: >-
           How the document arrived: exa (found by vendor search), upload (a
           file the user supplied), lab (authored in this lab — reserved,

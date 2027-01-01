@@ -1,0 +1,111 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #172838;
+  background: #fff;
+  font: 15px/1.45 system-ui;
+}
+header {
+  padding: 16px 24px;
+  background: #102836;
+  color: white;
+  font-size: 18px;
+}
+header strong {
+  color: #54e7ca;
+  margin-right: 6px;
+}
+main {
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: 20px;
+  line-height: 1.35;
+  margin: 0;
+}
+p {
+  color: #425666;
+  font-size: 13px;
+}
+#context {
+  border-left: 3px solid #028473;
+  padding-left: 10px;
+}
+label {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+  align-items: start;
+  cursor: pointer;
+}
+input {
+  accent-color: #006354;
+}
+label.picker {
+  display: block;
+  border-top: 1px solid #ccd9db;
+  margin-top: 12px;
+  font-weight: 600;
+}
+input[type='file'] {
+  display: block;
+  margin-top: 10px;
+  max-width: 100%;
+}
+button {
+  width: 100%;
+  background: #006354;
+  border: none;
+  border-radius: 8px;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  padding: 12px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+}
+#status {
+  color: #952d0c;
+}
+details {
+  font-size: 13px;
+}
+pre {
+  white-space: pre-wrap;
+  max-height: 150px;
+  overflow: auto;
+}
+.settings {
+  max-width: 540px;
+  margin: auto;
+}
+#folder {
+  font-weight: 600;
+  font-size: 16px;
+}
+button.secondary {
+  background: white;
+  color: #005545;
+  border: 1px solid #006354;
+  margin: 8px 0;
+}
+button.link {
+  width: auto;
+  background: none;
+  color: #005545;
+  padding: 4px;
+  text-decoration: underline;
+  font-size: 13px;
+}
+#progress {
+  color: #005545;
+  font-weight: 600;
+}
+#candidates {
+  overflow-wrap: anywhere;
+}

@@ -43,6 +43,7 @@ export type Select = Located<{
 }>;
 export type Literature = Located<{
   kind: 'literature';
+  via?: string;
   action: 'SEARCH' | 'DESCRIBE' | 'INGEST';
   value: string;
   limit?: number;
@@ -110,6 +111,9 @@ export type Statement =
           command: 'SHOW' | 'DESCRIBE' | 'EXPLAIN';
           topic: string;
           offset?: number;
+          version?: string;
+          page?: number;
+          number?: number;
           target: string | Reference | null;
         }
     >;

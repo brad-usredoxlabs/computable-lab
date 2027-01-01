@@ -66,6 +66,15 @@ properties:
           additionalProperties: false
           description: Exact names and standalone commands for browser navigation. Existing params and navigationReview still apply.
           properties:
+            canonical: {type: string, pattern: '^[a-z][a-z0-9-]+$'}
+            requiresTask: {type: string, minLength: 1}
+            binding: {enum: ['vendor-pdf', 'claim', 'material', 'equipment', 'artifact-pdf', 'artifact-document', 'record']}
+            createKinds:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: {type: string, pattern: '^[a-z][a-z0-9_-]*$'}
+            selectionKind: {enum: [document]}
             names: &chatNames
               type: array
               uniqueItems: true

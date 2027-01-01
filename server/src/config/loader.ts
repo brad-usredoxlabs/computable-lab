@@ -593,6 +593,19 @@ function validateIntegrationsConfig(config: unknown, path = 'integrations'): ass
   }
 
   const c = config as Record<string, unknown>;
+  for (const provider of ['serpapi', 'semanticScholar', 'openalex']) {
+    const entry = c[provider];
+    if (entry === undefined) continue;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+        Object.keys(entry).some(key => key !== 'apiKey')) {
+      throw new ConfigValidationError('Expected an API key setting', path + '.' + provider, undefined);
+    }
+    const key = (entry as Record<string, unknown>).apiKey;
+    if (key !== undefined && (typeof key !== 'string' || key.length > 2048 ||
+        /\s|^https?:\/\/|\$\{/i.test(key))) {
+      throw new ConfigValidationError('Enter a key without spaces or URLs', path + '.' + provider + '.apiKey', undefined);
+    }
+  }
   const exa = c.exa;
   if (exa === undefined) return;
 

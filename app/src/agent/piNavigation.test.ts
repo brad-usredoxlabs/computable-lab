@@ -42,3 +42,23 @@ it('opens family review only for the authorized current run', async () => {
   expect(await piDestination(action, '/runs/RUN-A', {}, async () => false)).toBeUndefined()
   expect(await piDestination({ ...action, recordId: 'PRT-family-1&x' }, '/runs/RUN-A', {}, allow)).toBeUndefined()
 })
+
+it('opens only verified document locations at the requested version', async () => {
+  const action = { destination: 'document-viewer', recordId: 'PSR-A', version: 'REV-3', page: 5, part: 'PART-B', view: 'pdf' }
+  const allow = vi.fn(async () => true)
+  expect(await piDestination(action, '/library', {}, allow)).toBe('/library?doc=PSR-A&version=REV-3&page=5&part=PART-B&mode=pdf')
+  expect(allow).toHaveBeenCalledWith('document', 'PSR-A', { version: 'REV-3', page: 5, part: 'PART-B' })
+  expect(await piDestination(action, '/', {}, async () => false)).toBeUndefined()
+  for (const bad of [{page:0}, {version:'../other'}, {part:'a&doc=B'}, {view:'unknown'}, {requestKey:'save'}])
+    expect(await piDestination({...action, ...bad}, '/', {}, allow)).toBeUndefined()
+  expect(allow).toHaveBeenCalledTimes(1)
+})
+
+it('uses canonical IDs from a fresh Library session, preserving project scope', async () => {
+  const allow = async () => true
+  for (const destination of ['ingestion','paper-intake','gather'])
+    expect(await piDestination({destination}, '/library', {studyId:'STU-A'}, allow)).toBe('/gather?project=STU-A')
+  for (const destination of ['knowledge','library'])
+    expect(await piDestination({destination}, '/find', {}, allow)).toBe('/library')
+  expect(await piDestination({destination:'protocol-handoff',recordId:'RUN-A'}, '/library',{},allow)).toBeUndefined()
+})

@@ -164,6 +164,28 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         const number = page.getByLabel('Page', { exact: true }),
           area = page.getByLabel('Extracted page text');
         await number.waitFor();
+        const pinned = new URL(page.url());
+        const documentLink = new URL((await page.getByRole('link',{name:'Open in Library'}).getAttribute('href'))!, address);
+        pinned.searchParams.set('paper',documentLink.searchParams.get('doc')!);
+        pinned.searchParams.set('paperVersion',documentLink.searchParams.get('version')!);
+        pinned.pathname = '/library';
+        pinned.searchParams.set('view', 'claims');
+        pinned.searchParams.set('page', actual ? '5' : '1');
+        expect(pinned.searchParams.get('paperVersion')).toBeTruthy();
+        // Simulate a newer edition appearing between opening and citing.
+        // Only the original edition has real bytes in this disposable lab.
+        const reviewPath = '**/paper-intake/reviews/' + pinned.searchParams.get('paper');
+        await page.route(reviewPath, async route => {
+          const response = await route.fetch();
+          const review = await response.json();
+          review.versions.push({revisionRef:{id:'REV-newer'}});
+          await route.fulfill({response, json:review});
+        });
+        await page.goto(pinned.href);
+        await page.getByRole('heading',{name:'Review evidence'}).waitFor();
+        await number.waitFor();
+        await page.unroute(reviewPath);
+        expect(await page.getByLabel('Upload PDF',{exact:true}).count()).toBe(0);
         await number.selectOption(actual ? '5' : '1');
         async function highlight(quote: string, inRow?: string) {
           await page.waitForFunction(
@@ -384,6 +406,8 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
           receiptHref,
         );
         await page.getByRole('link', { name: 'Observation' }).waitFor();
+        expect(new URL(page.url()).pathname).toBe('/library');
+        expect(new URL(page.url()).searchParams.get('paperVersion')).toBe(pinned.searchParams.get('paperVersion'));
         const saved = page.url();
         await page.getByRole('button', { name: 'New paper draft' }).click();
         await page.waitForFunction(
@@ -425,14 +449,16 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         await page.getByRole('button',{name:'New paper draft'}).click();
         await page.waitForFunction(url=>new URL(location.href).searchParams.get('agentConversation')!==new URL(url).searchParams.get('agentConversation'),saved);
         const manual='Clofibrate increases the proportion of fatty acids that are MUFA';
-        await page.getByLabel('Upload PDF',{exact:true}).setInputFiles(upload);
+        await number.waitFor();
         await page.getByLabel('Original claim or question').fill(manual);
         await page.getByRole('button',{name:'Use my wording as a finding'}).click();
         expect(await page.getByLabel('Reviewed wording').inputValue()).toBe(manual);
         await page.getByRole('link',{name:'My paper drafts'}).click();
         await page.getByRole('link',{name:manual,exact:true}).click();
         await page.getByRole('button',{name:'Attach evidence from PDF'}).click();
-        await number.selectOption(actual?'3':'1');
+        expect(new URL(page.url()).pathname).toBe('/library');
+        expect(new URL(page.url()).searchParams.get('paperVersion')).toBe(pinned.searchParams.get('paperVersion'));
+        await number.selectOption(actual?'3':'2');
         await highlight(caption);
         await page.getByLabel('Evidence label').fill('Reviewed MUFA caption');
         await page.getByRole('button',{name:'Attach passage to finding'}).click();
@@ -447,6 +473,19 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         await page.reload();
         await page.getByRole('link',{name:'Publication receipt'}).waitFor();
         expect(await page.getByLabel('Reviewed MUFA caption',{exact:true}).isChecked()).toBe(true);
+        if (!actual && !process.env.PAPER_LIVE_CLAIMS_CONFIG) {
+          const stale = new URL(page.url());
+          stale.searchParams.set('paperVersion', 'REV-removed');
+          await page.goto(stale.href);
+          await page.getByText(/This edition is unavailable/).waitFor();
+          expect(await number.count()).toBe(0);
+          expect(await page.getByRole('button',{name:'Save selected claims'}).count()).toBe(0);
+          await page.route(reviewPath, route => route.fulfill({status:403,json:{error:'Review access revoked'}}));
+          await page.goto(saved);
+          await page.getByText('Review access revoked').waitFor();
+          expect(await number.count()).toBe(0);
+          expect(await page.getByRole('button',{name:'Save selected claims'}).count()).toBe(0);
+        }
         if(process.env.PAPER_LIVE_CLAIMS_CONFIG) {
           const {loadConfig}=await import('../../config/loader.js');
           const {resolveAiProfile}=await import('../../config/types.js');

@@ -17,3 +17,13 @@ Distinguish a material concept, formulation, composition, physical instance and 
 ## Plans can contain unknowns
 
 Keep future measurements pending with their units, source and dependencies. Never invent values to complete a plan. Distinguish a proposal, an approved plan, an executed action and an observed result. Respect the scientist’s authority over data, decisions and disclosure.
+
+## Governance has three independent axes
+
+For each object revision and intended use, consider each axis separately.
+
+- **Control** asks how the work must be conducted. Check process maturity, procedures, validation, signatures and change controls.
+- **Stewardship** asks who has rights and responsibilities. Check authorship, ownership, custody, access, sharing, oversight and preservation.
+- **Scientific Authority** asks what conclusions or actions the evidence can support. Weigh provenance, experimental context, quality, corroboration, conflicting findings and relevance to this claim.
+
+When the use changes, revisit all three. Citing a paper differs from adopting its findings as an acceptance criterion. Approval for that use leaves access rights and scientific disagreements separate. Explain the framework directly. For specific decisions, check the applicable rules and evidence for the current actor, identify unknowns and leave required approvals to people.

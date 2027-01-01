@@ -1,3 +1,6 @@
+maxSupplementFiles: 24
+maxSupplementBytes: 134217728
+openAlexWorks: https://api.openalex.org/works/
 maxPdfBytes: 52428800
 maxMetadataBytes: 2097152
 downloadTimeoutMs: 20000

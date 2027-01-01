@@ -1,0 +1,113 @@
+.gather {
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(16px, 5vw, 70px) max(5%, (100% - 740px)/2);
+  color: var(--cl-text);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.gather h1 {
+  font-size: 1.85rem;
+  letter-spacing: -0.04em;
+}
+.gather h2 {
+  font-size: 1rem;
+  margin-top: 2rem;
+}
+.g-input {
+  border: 1px solid var(--cl-border);
+  border-radius: 15px;
+  background: var(--cl-bg-elev);
+  padding: 12px;
+}
+.g-input:focus-within {
+  outline: 2px solid var(--cl-accent, #338bd5);
+}
+.gather textarea {
+  display: block;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  resize: vertical;
+  padding: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  outline: 0;
+  min-height: 115px;
+}
+.gather #g-search-info {
+  display: block;
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+.g-tools,
+.g-item,
+.g-hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.gather button {
+  font: inherit;
+  font-size: 0.9rem;
+  color: inherit;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: transparent;
+  border: 1px solid var(--cl-border);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.gather button:hover {
+  border-color: currentColor;
+}
+.gather button:disabled {
+  opacity: 0.6;
+}
+.gather .g-send {
+  margin-left: auto;
+}
+.gather .g-primary {
+  background: #145cc3;
+  color: white;
+  border: 0;
+}
+.gather section,
+.gather footer {
+  margin-top: 26px;
+}
+.g-item,
+.g-hit {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cl-border);
+}
+.g-item {
+  justify-content: space-between;
+}
+.g-item small {
+  display: block;
+  opacity: 0.85;
+}
+.gather a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.gather footer,
+.gather label {
+  font-size: 0.9rem;
+}
+.gather select {
+  max-width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: .9rem;
+  color: var(--cl-text);
+  background: var(--cl-bg-elev);
+  border: 1px solid var(--cl-border);
+  border-radius: 6px;
+  margin-block: 6px;
+}

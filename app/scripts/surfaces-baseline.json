@@ -1,0 +1,162 @@
+[
+  {
+    "id": "gc-analysis",
+    "path": "/runs/:runId/analysis",
+    "taskAdapter": "gc-analysis",
+    "navigationReview": {
+      "returnSurface": "run-plan",
+      "scopeField": "runId"
+    }
+  },
+  {
+    "id": "gc-review",
+    "path": "/runs/:runId/gc",
+    "taskAdapter": "gc-review",
+    "navigationReview": {
+      "returnSurface": "run-plan",
+      "scopeField": "runId"
+    }
+  },
+  {
+    "id": "labware-create",
+    "path": "/lab/labware/new",
+    "taskAdapter": "labware-creation"
+  },
+  {
+    "id": "formulation-create",
+    "path": "/lab/formulations/new",
+    "taskAdapter": "formulation-preparation"
+  },
+  {
+    "id": "find",
+    "path": "/find"
+  },
+  {
+    "id": "run-plan",
+    "path": "/runs/:runId"
+  },
+  {
+    "id": "run-design",
+    "path": "/runs/:runId"
+  },
+  {
+    "id": "run-execute",
+    "path": "/runs/:runId"
+  },
+  {
+    "id": "results",
+    "path": "/runs/:runId"
+  },
+  {
+    "id": "analysis",
+    "path": "/analysis"
+  },
+  {
+    "id": "knowledge",
+    "path": "/knowledge"
+  },
+  {
+    "id": "project",
+    "path": "/project/:studyId"
+  },
+  {
+    "id": "protocol-workbench",
+    "path": "/runs/:runId/protocol",
+    "taskAdapter": "protocol-workbench",
+    "navigationReview": {
+      "returnSurface": "run-plan",
+      "scopeField": "runId"
+    }
+  },
+  {
+    "id": "material-acquisition",
+    "path": "/ingestion/materials",
+    "taskAdapter": "material-acquisition"
+  },
+  {
+    "id": "ingestion",
+    "path": "/ingestion"
+  },
+  {
+    "id": "protocol-review",
+    "path": "/ingestion/vendor-pdf/:recordId"
+  },
+  {
+    "id": "oligo-comparison",
+    "path": "/sequences/oligo-comparison/:alignmentRunId",
+    "taskAdapter": "oligo-comparison",
+    "navigationReview": {
+      "scopeField": "alignmentRunId"
+    }
+  },
+  {
+    "id": "oligo-intake",
+    "path": "/sequences/oligo-comparison/:alignmentRunId/intake",
+    "taskAdapter": "oligo-intake"
+  },
+  {
+    "id": "document-viewer",
+    "path": "/library"
+  },
+  {
+    "id": "paper-intake",
+    "path": "/literature/paper-intake",
+    "taskAdapter": "paper-intake"
+  },
+  {
+    "id": "sequence-library",
+    "path": "/sequences/library",
+    "taskAdapter": "sequence-library"
+  },
+  {
+    "id": "sequence-alignment",
+    "path": "/ingestion/dna/:studyId",
+    "taskAdapter": "dna-alignment",
+    "navigationReview": {
+      "scopeField": "studyId"
+    }
+  },
+  {
+    "id": "sequences",
+    "path": "/sequences"
+  },
+  {
+    "id": "equipment-create",
+    "path": "/record/new/equipment",
+    "taskAdapter": "local-equipment-creation"
+  },
+  {
+    "id": "record-create",
+    "path": "/record/new/:nodeType",
+    "taskAdapter": "local-record-creation"
+  },
+  {
+    "id": "protocol-handoff",
+    "path": "/runs/:runId/protocol/handoff",
+    "taskAdapter": "protocol-handoff"
+  },
+  {
+    "id": "sequence-regions",
+    "path": "/sequences/regions/:alignmentRunId",
+    "taskAdapter": "sequence-regions",
+    "navigationReview": {
+      "scopeField": "alignmentRunId"
+    }
+  },
+  {
+    "id": "primer-design",
+    "path": "/sequences/design/:regionSetId",
+    "taskAdapter": "primer-design",
+    "navigationReview": {
+      "scopeField": "regionSetId"
+    }
+  },
+  {
+    "id": "sequence-specificity",
+    "path": "/sequences/specificity/:designId",
+    "taskAdapter": "sequence-specificity",
+    "navigationReview": {
+      "scopeField": "designId"
+    }
+  }
+]

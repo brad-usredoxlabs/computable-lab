@@ -101,7 +101,7 @@ surfaces:
     aiRole: "batch execution"
   - id: results
     chatNavigation: {"names": ["run results", "data acquisition", "run data"], "query": "section=acquisition", "contextQuery": {"protocolId": "protocol"}, "workPrefixes": ["summarize this run’s results", "summarize the results of this run", "summarize the results for this run", "summarize the current run’s results", "review this run’s results", "compare this run’s results"]}
-    label: "Results"
+    label: "Acquisition"
     path: "/runs/:runId"
     params:
       runId: run
@@ -116,7 +116,7 @@ surfaces:
     selectableKinds: [well, cell, event, material]
     aiRole: "interrogative goals answered in place"
   - id: knowledge
-    chatNavigation: {"names": ["literature", "literature library"], "entryPath": "/literature", "workPrefixes": ["search the literature for", "search my literature library for"]}
+    chatNavigation: {"names": ["literature", "literature library"], "entryPath": "/literature", "workPrefixes": ["search the literature for", "search my literature library for"], "canonical": "library"}
     label: "Knowledge"
     path: "/knowledge"
     objectTypes: [claim, protocol, material, document]
@@ -132,7 +132,7 @@ surfaces:
     selectableKinds: []
     aiRole: "project home"
   - id: protocol-workbench
-    # Restoration only. No chatNavigation or scoped intake redirect.
+    # Run-owned drafting and restoration. Enter through the run review.
     taskAdapter: protocol-workbench
     label: "Protocol workbench"
     path: "/runs/:runId/protocol"
@@ -152,14 +152,14 @@ surfaces:
     selectableKinds: [material, vendor-product]
     aiRole: "Find materials using the shared material search; explicit acceptance saves a concept or product and returns to the interrupted instruction."
   - id: ingestion
-    chatNavigation: {"names": ["add source", "source intake", "ingestion"], "contextQuery": {"studyId": "studyId"}}
+    chatNavigation: {"names": ["add source", "source intake", "ingestion"], "contextQuery": {"studyId": "studyId"}, "canonical": "gather"}
     label: "Ingestion"
     path: "/ingestion"
     objectTypes: [document]
     selectableKinds: [material, labware]
     aiRole: "source documents and extraction jobs"
   - id: protocol-review
-    chatNavigation: {"names": ["document review"], "recordPrefix": "VPDF-", "contextQuery": {"runId": "runId"}}
+    chatNavigation: {"names": ["document review"], "recordPrefix": "VPDF-", "contextQuery": {"runId": "runId"}, "binding": "vendor-pdf"}
     aliases: [ingestion review]
     label: "Protocol review"
     path: "/ingestion/vendor-pdf/:recordId"
@@ -182,7 +182,7 @@ surfaces:
     selectableKinds: [sequence, oligo-spec, analysis-run]
     aiRole: "Compare primers/probes against a successful saved MAFFT alignment. Open this surface with the exact alignment run ID. Choose oligos and contextual roles in the native form; Run comparison explicitly accepts preparation and executes both orientations. Never invent bases, save or execute while navigating."
   - id: oligo-intake
-    chatNavigation: {"names": ["oligo intake"]}
+    chatNavigation: {"names": ["oligo intake"], "requiresTask": "Use Add oligo in the active comparison to preserve the parent alignment."}
     taskAdapter: oligo-intake
     label: "Add oligo"
     path: "/sequences/oligo-comparison/:alignmentRunId/intake"
@@ -191,8 +191,124 @@ surfaces:
     objectTypes: [oligo-spec]
     selectableKinds: [oligo-spec]
     aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
+  - id: dashboard
+    label: Dashboard
+    path: /workspace
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: projects
+    label: Projects
+    path: /projects
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: runs
+    label: Runs
+    path: /runs
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: claims
+    label: Claims
+    path: /claims
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: lab
+    label: Lab
+    path: /lab
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: governance
+    label: Quality and governance
+    path: /governance
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: my-access
+    label: My access
+    path: /my-access
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: pi-analysis
+    label: Pi analysis
+    path: /pi-analysis
+    chatNavigation: {names: []}
+    objectTypes: [collection]
+    selectableKinds: []
+  - id: claim-detail
+    label: Claim details
+    path: /claims/:claimId
+    params: {claimId: claim}
+    chatNavigation: {binding: claim}
+    objectTypes: [claim]
+    selectableKinds: []
+  - id: material-detail
+    label: Material details
+    path: /lab/materials/:entityId
+    params: {entityId: material}
+    chatNavigation: {binding: material}
+    objectTypes: [material]
+    selectableKinds: []
+  - id: equipment-detail
+    label: Equipment details
+    path: /lab/equipment/:entityId
+    params: {entityId: equipment}
+    chatNavigation: {binding: equipment}
+    objectTypes: [equipment]
+    selectableKinds: []
+  - id: record-detail
+    label: Record details
+    path: /record/:objectId
+    params: {objectId: record}
+    chatNavigation: {binding: record}
+    objectTypes: [record]
+    selectableKinds: []
+  - id: pdf-artifact
+    label: PDF artifact
+    path: /artifact/pdf/:artifactId
+    params: {artifactId: artifact-pdf}
+    chatNavigation: {binding: artifact-pdf}
+    objectTypes: [artifact-pdf]
+    selectableKinds: []
+  - id: document-artifact
+    label: Document artifact
+    path: /artifact/document/:artifactId
+    params: {artifactId: artifact-document}
+    chatNavigation: {binding: artifact-document}
+    objectTypes: [artifact-document]
+    selectableKinds: []
+  - id: library
+    label: Library
+    path: /library
+    chatNavigation: {names: [document library]}
+    objectTypes: [library-document]
+    selectableKinds: [library-document]
+    aiRole: Browse saved sources and open their archived versions.
+  - id: gather
+    label: Gather
+    path: /gather
+    chatNavigation: {names: [gather sources], contextQuery: {studyId: project}}
+    objectTypes: [document]
+    selectableKinds: []
+    aiRole: Find or upload sources and check asynchronous intake batches.
+  - id: document-viewer
+    label: Document viewer
+    path: /library
+    objectTypes: [library-document, paper-source]
+    selectableKinds: [page, figure, table, section]
+    chatNavigation:
+      selectionKind: document
+      names: [document viewer, paper viewer, library reader]
+      contextQuery: {paperId: doc, pinnedRevision: version}
+      viewParam: mode
+      views: {pdf: [original PDF], text: [extracted text]}
+    aiRole: Open a saved Library document at a specific version, page, figure or table. Without a selection open the Library shelf.
   - id: paper-intake
-    chatNavigation: {"names": ["paper intake", "research paper", "paper search"], "commands": ["find a paper"], "contextQuery": {"studyId": "studyId", "runId": "runId", "paperId": "paper", "pinnedRevision": "paperVersion"}, "workPrefixes": ["find a paper about", "find a paper on", "find papers about", "find papers on", "find papers by", "search for papers on", "search for papers about", "find a paper by doi"]}
+    chatNavigation: {"names": ["paper intake", "research paper", "paper search"], "commands": ["find a paper"], "contextQuery": {"studyId": "studyId", "runId": "runId", "paperId": "paper", "pinnedRevision": "paperVersion"}, "workPrefixes": ["find a paper about", "find a paper on", "find papers about", "find papers on", "find papers by", "search for papers on", "search for papers about", "find a paper by doi"], "canonical": "gather"}
     aliases: [paper ingestion, research paper intake, ingestion]
     taskAdapter: paper-intake
     label: Paper Intake
@@ -241,7 +357,7 @@ surfaces:
     selectableKinds: []
     aiRole: "Review local equipment identity and explicit physical-existence attestation; placement and execution remain separate."
   - id: record-create
-    chatNavigation: {"names": ["new record"]}
+    chatNavigation: {"names": ["new record"], "createKinds": ["study", "material", "equipment", "claim", "assertion", "evidence"]}
     taskAdapter: local-record-creation
     label: "Record create"
     path: "/record/new/:nodeType"
@@ -252,7 +368,7 @@ surfaces:
     aiRole: "author a new record in place"
 
   - id: protocol-handoff
-    chatNavigation: {"names": ["protocol handoff"]}
+    chatNavigation: {"names": ["protocol handoff"], "requiresTask": "Open a saved protocol attachment review from its run."}
     taskAdapter: protocol-handoff
     label: Attach reviewed protocol
     path: /runs/:runId/protocol/handoff

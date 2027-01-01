@@ -1,5 +1,15 @@
 # Public query aliases and scalar links. Only targets visible in the same read view are projected.
 # Table names, synonyms and relationship names are language metadata, independent of any client.
+library_document:
+  table: library_documents
+  terms: [book, document, publication]
+  textFields: [author, documentType, identifier, edition, originNote, url, text]
+  jsonFields: [sourceRef, tags]
+library_collection:
+  table: library_collections
+  terms: [collection, corpus]
+  textFields: [purpose]
+  jsonFields: [members]
 study:
   table: projects
   aliases: [project, studies]

@@ -175,3 +175,13 @@ it('keeps the same scoped editor connected after a browser proposal completes', 
     expect(probe.options.aiContext.summary).toBe('Live editor')
   } finally {task.mockRestore(); surfaces.mockRestore()}
 })
+
+it('keeps native preview state local without a Classic thread in Pi mode',()=>{
+  vi.stubEnv('VITE_PI_WEB','1')
+  try {
+    render(<AiPanelProvider><MemoryRouter><SurfaceChatSessionProvider><Editor/><Conversation/></SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider>)
+    expect(screen.getByTestId('can-apply').textContent).toBe('false')
+    expect(probe.options.endpoint).toBeUndefined()
+    expect(probe.options.routeChatCommand).toBeUndefined()
+  } finally {vi.unstubAllEnvs()}
+})

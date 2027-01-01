@@ -24,7 +24,8 @@ export async function queueProposals(pi, ctx, lab, args, signal) {
   signal?.throwIfAborted();
   const items = batch ?? [proposal];
   pi.appendEntry(key, items.length === 1 ? items[0] : { workspace: lab.workspace, batch: items });
-  const receipts = items.map((p) => ({
+  const receipts = items.map((p, index) => ({
+    number: records.size + index + 1,
     requestKey: p.requestKey,
     operation: p.operation ?? 'INGEST',
     target: p.target ?? 'publication',
@@ -43,7 +44,8 @@ export async function queueProposals(pi, ctx, lab, args, signal) {
 }
 export function proposalRows(ctx, lab) {
   const records = proposals(ctx, lab);
-  return [...records.values()].map((p) => ({
+  return [...records.values()].map((p, index) => ({
+    number: index + 1,
     requestKey: p.requestKey,
     summary: clean(p.paper?.title || p.source || '').slice(0, 150),
     status: p.closed
@@ -74,12 +76,18 @@ export async function reviewProposal(pi, ctx, lab, show, requestKey = '') {
   const format = (value) => clean(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
   if (!ctx.hasUI) throw Error('Review requires an interactive Pi session.');
   const records = proposals(ctx, lab);
-  const items = [...records.values()]
-    .filter((p) => !p.closed && (!requestKey || p.requestKey === requestKey))
-    .reverse()
-    .sort((a, b) => Number(!!a.dependencies) - Number(!!b.dependencies));
-  if (!items.length) return ctx.ui.notify('No pending proposals for this workspace.', 'info');
-  const names = items.map((p, i) => i + 1 + '. ' + clean(p.paper?.title || p.source).slice(0, 120));
+  // Number the entire branch in insertion order so closing one row never renumbers another.
+  const numbered = [...records.values()].map((p, i) => ({ p, number: i + 1 }));
+  const pending = numbered.filter(
+    ({ p, number }) =>
+      !p.closed &&
+      (!requestKey || p.requestKey === requestKey || String(number) === requestKey.replace(/^#/, '')),
+  );
+  if (!pending.length) return ctx.ui.notify('No matching pending proposal for this workspace.', 'info');
+  const items = pending.map(({ p }) => p);
+  const names = pending.map(
+    ({ p, number }) => number + '. ' + clean(p.paper?.title || p.source).slice(0, 120),
+  );
   const selected = items.length === 1 ? names[0] : await ctx.ui.select('Choose a proposal', names);
   let proposal = items[names.indexOf(selected)];
   if (!proposal) return;
@@ -100,6 +108,16 @@ export async function reviewProposal(pi, ctx, lab, show, requestKey = '') {
   let attempted;
   let preparing = false;
   try {
+    if (proposal.gather) {
+      const g = proposal.gather;
+      const choice = await ctx.ui.select(format(g), ['Keep pending', 'Submit to Gather', 'Discard proposal']);
+      if (choice === 'Discard proposal') return closeProposal(pi, proposal, { status: 'dismissed locally' });
+      if (choice !== 'Submit to Gather') return;
+      const receipt = g.retryId ? await lab.gatherRetry(g.retryId) : await lab.gather(g);
+      closeProposal(pi, proposal, { status: 'submitted' });
+      show({ ...receipt, status: 'submitted', path: g.retryId ? '/gather' : '/gather?batch=' + receipt.id });
+      return;
+    }
     if (proposal.paper) {
       const { title, year, selection, pmid, actor } = proposal.paper;
       const approve = 'Save source and retrieve PDF';

@@ -21,6 +21,7 @@ export type SurfaceId =
   | 'results'
   | 'analysis'
   | 'knowledge'
+  | 'document-viewer'
   | 'find'
   | 'ingestion'
   | 'material-acquisition'

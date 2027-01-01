@@ -1,6 +1,6 @@
 import { JobOutput } from './JobOutput'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell/AppShell'
 import { request } from '../shared/api/client'
 import './workspace.css'
@@ -25,7 +25,15 @@ type Data = {
   jobs: Job[]
   documents: { recordId: string; title?: string }[]
   owned: { recordId: string; kind: string; title?: string; source?: string; date?: string }[]
-  intake: { id: string; name: string; recordId: string; state: string; issue?: string; policy: string }[]
+  intake: {
+    id: string
+    batch?: string
+    name: string
+    recordId: string
+    state: string
+    issue?: string
+    policy: string
+  }[]
   notices: { id: number; job: string; message: string; title?: string; seen: number; created: number }[]
 }
 type Detail = {
@@ -36,7 +44,7 @@ type Detail = {
 }
 const fields = ['protocol', 'formulation', 'material', 'instrument']
 const active = (j: Job) => ['running', 'queued', 'paused'].includes(j.state)
-const sourcePath = (id: string) => '/ingestion/vendor-pdf?document=' + encodeURIComponent(id)
+const sourcePath = (id: string) => '/library?doc=' + encodeURIComponent(id)
 const send = (path: string, body: unknown) =>
   request<{ id?: string }>('/workspace/' + path, {
     method: 'POST',
@@ -141,6 +149,7 @@ function Findings({ id }: { id: string }) {
   )
 }
 export default function WorkspacePage() {
+  const navigate = useNavigate()
   const [params, set] = useSearchParams()
   const view = params.get('view') || 'Overview'
   const selected = params.get('job')
@@ -152,7 +161,7 @@ export default function WorkspacePage() {
   const [source, selectSource] = useState(params.get('source') || '')
   const jobs = data?.jobs ?? []
   const native = data?.observed ?? []
-  const processing = (data?.intake ?? []).filter((i) => ['waiting', 'reading'].includes(i.state))
+  const processing = (data?.intake ?? []).filter((i) => ['pending', 'waiting', 'reading'].includes(i.state))
   const jobCount =
     jobs.filter(active).length + native.filter((j) => j.state === 'running').length + processing.length
   const generation = useRef(0)
@@ -202,9 +211,13 @@ export default function WorkspacePage() {
     set({ view: 'Jobs', job })
   }
   const current = jobs.find((j) => j.id === selected)
-  const other = native.filter((n) => (view === 'Overview' ? n.state === 'running' : match(n.kind + ' ' + n.state)))
+  const other = native.filter((n) =>
+    view === 'Overview' ? n.state === 'running' : match(n.kind + ' ' + n.state),
+  )
   const tasks =
-    view === 'Overview' ? jobs.filter(active) : jobs.filter((j) => match(j.title + ' ' + j.state + ' ' + j.kind))
+    view === 'Overview'
+      ? jobs.filter(active)
+      : jobs.filter((j) => match(j.title + ' ' + j.state + ' ' + j.kind))
   function row(j: Job) {
     const commands =
       j.state === 'paused'
@@ -220,8 +233,12 @@ export default function WorkspacePage() {
         <div className="ws-line">
           <div className="ws-flex">
             <small>
-              {j.kind === 'protocol' ? 'Protocol extraction' : 'Document discovery'} ·{' '}
-              {new Date(j.updated).toLocaleString()}
+              {j.kind === 'protocol'
+                ? 'Protocol extraction'
+                : j.kind === 'gather-advice'
+                  ? 'Library suggestion'
+                  : 'Document discovery'}{' '}
+              · {new Date(j.updated).toLocaleString()}
             </small>
             <strong>{j.title}</strong>
             <span>{j.stage}</span>
@@ -277,7 +294,6 @@ export default function WorkspacePage() {
               {[
                 ['Jobs', jobCount, 'Active jobs'],
                 ['Notifications', data?.unread ?? 0, 'Unread'],
-                ['Intake', data?.intake.length ?? 0, 'Intake jobs'],
                 ['Records', data?.owned.length ?? 0, 'My records'],
               ].map(([tab, n, label]) => (
                 <button
@@ -293,7 +309,7 @@ export default function WorkspacePage() {
               ))}
             </div>
             <nav>
-              {['Overview', 'Jobs', 'Notifications', 'Intake', 'Records', 'Mine'].map((tab) => (
+              {['Overview', 'Jobs', 'Notifications', 'Records', 'Mine'].map((tab) => (
                 <button
                   key={tab}
                   aria-current={view === tab ? 'page' : undefined}
@@ -346,7 +362,9 @@ export default function WorkspacePage() {
                             checked={selectedFields.includes(f)}
                             onChange={(e) =>
                               selectFields(
-                                e.target.checked ? [...selectedFields, f] : selectedFields.filter((v) => v !== f),
+                                e.target.checked
+                                  ? [...selectedFields, f]
+                                  : selectedFields.filter((v) => v !== f),
                               )
                             }
                           />
@@ -370,7 +388,7 @@ export default function WorkspacePage() {
                       <button onClick={() => set({ view: 'Mine' })}>Mine a document</button>
                     </div>
                     {processing.map((i) => (
-                      <button key={i.id} className="ws-notice" onClick={() => set({ view: 'Intake' })}>
+                      <button key={i.id} className="ws-notice" onClick={() => set({ view: 'Jobs' })}>
                         Document intake · {i.name} · {i.state}
                       </button>
                     ))}
@@ -380,9 +398,10 @@ export default function WorkspacePage() {
                         <strong>
                           {n.kind} · {n.state}
                         </strong>
-                        {n.stage}{' '}
-                        <JobOutput id={n.id} state={n.state} />
-                        {n.output && <Link to={'/record/' + encodeURIComponent(n.output)}>Open extraction</Link>}
+                        {n.stage} <JobOutput id={n.id} state={n.state} />
+                        {n.output && (
+                          <Link to={'/record/' + encodeURIComponent(n.output)}>Open extraction</Link>
+                        )}
                       </article>
                     ))}
                     {current && row(current)}
@@ -397,7 +416,10 @@ export default function WorkspacePage() {
                     <div className="ws-line">
                       <h2>Notifications</h2>
                       {!!data.unread && (
-                        <button disabled={busy} onClick={() => void act('read', { through: data.latestNotice })}>
+                        <button
+                          disabled={busy}
+                          onClick={() => void act('read', { through: data.latestNotice })}
+                        >
                           Mark all read
                         </button>
                       )}
@@ -409,8 +431,10 @@ export default function WorkspacePage() {
                         className="ws-notice"
                         onClick={() => {
                           search('')
+                          if (n.job.startsWith('gather:'))
+                            return navigate('/gather?batch=' + encodeURIComponent(n.job.slice(7)))
                           if (jobs.some((j) => j.id === n.job)) showJob(n.job)
-                          else set({ view: native.some((j) => j.id === n.job) ? 'Jobs' : 'Intake' })
+                          else set({ view: 'Jobs' })
                         }}
                       >
                         <small>
@@ -423,11 +447,11 @@ export default function WorkspacePage() {
                     ))}
                   </section>
                 )}
-                {view === 'Intake' && (
+                {(view === 'Jobs' || view === 'Intake') && (
                   <section>
                     <div className="ws-line">
                       <h2>Document intake</h2>
-                      <Link to="/ingestion/vendor-pdf">Add documents</Link>
+                      <Link to="/gather">Gather sources</Link>
                     </div>
                     {!data.intake.length && <p>No intake jobs yet.</p>}
                     {data.intake
@@ -439,7 +463,11 @@ export default function WorkspacePage() {
                             {d.state} · {d.policy} {d.issue}
                           </small>
                           <div className="ws-actions">
-                            {d.state === 'saved' && <Link to={sourcePath(d.recordId)}>Open source</Link>}
+                            {d.batch ? (
+                              <Link to={'/gather?batch=' + d.batch}>Open batch</Link>
+                            ) : (
+                              d.state === 'saved' && <Link to={sourcePath(d.recordId)}>Open source</Link>
+                            )}
                             {data.owned
                               .filter((r) => r.source === d.recordId)
                               .map((r) => (

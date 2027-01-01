@@ -33,7 +33,7 @@ export interface ComponentContract {
  version:string;title:string;purpose:string;useWhen:string[];limitations:string[];
  inputs?:Record<string,{schema:string;meaning:string;required:boolean;phase:'start'|'review'}>;
  prerequisites?:Array<{id:string;description:string;checkedBy:string}>;
- operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];consequences?:Consequence[];interactionPolicy?:InteractionConsentPolicy;acceptance:string;completion:string;produces:string[]}>;
+ operations?:Array<{id:string;draftEdit?:boolean;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];consequences?:Consequence[];interactionPolicy?:InteractionConsentPolicy;acceptance:string;completion:string;produces:string[]}>;
  recovery?:Record<string,string>;
  composition?:{requestKind:string;doorId:string;completionOutputs:string[];completionStages:string[];coverageArguments?:string[]};
 }
@@ -103,6 +103,7 @@ async function loadSharedPolicy(ctx:Pick<Context,'validator'>){
 // native binding check here read records and authorize; nothing writes.
 type Context=Pick<ReadContext,'validator'|'schemaDir'|'store'|'authorizationService'>;
 export interface InteractionAdapter {
+ sharedEditor?: {surface:string; nodeType:string};
  implemented:boolean;owner:string;capability:string;surface:string;nativeReviewAdapter:string;restoration:string;startInputSchema:string;resultType:string;selectionKinds:string[];
  discovery?:ComponentContract;
  outputs:Record<string,{recordKind:string;schema:string;meaning:string;required:boolean;requiredFor?:string[];accepted:string;selection:Record<string,string>}>;
@@ -119,6 +120,18 @@ export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path
  if(!valid.valid)throw new AgentRuntimeError('The interaction adapter declaration is invalid: '+valid.errors.map(e=>e.path+' '+e.message).join('; '),503);
  return raw as InteractionRegistry;
 }
+// A shared editor must own the same review adapter. The preset comes from the
+// admitted declaration, never from an agent-supplied path or task parameter.
+export function sharedEditorRoute(spec: InteractionAdapter, surfaces: ReturnType<typeof loadDefaultSurfacesRegistry>) {
+ const binding = spec.sharedEditor;
+ if (!binding) return;
+ const host = surfaces.get(binding.surface);
+ if (!host || host.taskAdapter !== spec.nativeReviewAdapter || host.params?.nodeType !== 'record' ||
+     !spec.discovery?.directCreationKinds?.includes(binding.nodeType) ||
+     !/^\/[a-zA-Z0-9_/-]+\/:nodeType$/.test(host.path)) return;
+ return host.path.replace(':nodeType', encodeURIComponent(binding.nodeType));
+}
+
 /** Join the existing authorities once for both discovery and dispatch admission.
  * This inspects installation only: it never reads records or grants authority. */
 export async function interactionInstallation(ctx:Pick<Context,'validator'|'schemaDir'>,registry:InteractionRegistry){
@@ -130,7 +143,12 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
  const reviews=object(parse(await readFile(new URL('../../../config/drafting/adapters.yaml',import.meta.url),'utf8'))).adapters;
  const components=Object.entries(registry.adapters).sort(([a],[b])=>a.localeCompare(b)).map(([id,spec])=>{
   const reasons:string[]=[],capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability),surface=surfaces.get(spec.surface),review=object(object(reviews)[spec.nativeReviewAdapter]);
-  const surfaceInstalled=!!surface&&surface.taskAdapter===id&&Array.isArray(capability?.surfaces)&&capability.surfaces.includes(spec.surface);
+  const admitted = Array.isArray(capability?.surfaces) ? capability.surfaces : [];
+  const editorRoute = sharedEditorRoute(spec,surfaces);
+  const surfaceInstalled = admitted.includes(spec.surface) && (spec.sharedEditor
+    ? !!editorRoute && admitted.includes(spec.sharedEditor.surface) &&
+      (!surface || (surface.path === editorRoute && surface.taskAdapter === id))
+    : !!surface && surface.taskAdapter === id);
   if(!spec.implemented)reasons.push(`Not implemented; owner ${spec.owner}.`);
   else{
    if(!spec.discovery?.provenance&&!admission.legacyProvenanceComponents?.includes(id))reasons.push('Declare the shared origin, capture, version linkage, source access and retrieval contract before admission.');

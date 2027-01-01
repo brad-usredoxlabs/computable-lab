@@ -1,3 +1,6 @@
+import Database from 'better-sqlite3';
+import { registerDocumentLibrary } from '../../api/routes/document-library.js';
+import { Gather } from '../../workspace/Gather.js';
 import { randomUUID } from 'node:crypto';
 import { author, installedContext } from '../../cll/author.js';
 import { InsertReviewService } from '../../agent-runtime/InsertReviewService.js';
@@ -11,7 +14,7 @@ import { LocalIdentityService } from '../../security/LocalIdentityService.js';
 import { ArtifactBlobStore, createArtifactBlobStoreRecorder } from '../../ingestion/ArtifactBlobStore.js';
 import { StorageService } from '../../storage/StorageService.js';
 import { registerPaperIntakeRoutes } from '../../api/routes/paper-intake.js';
-import { acquireRemote, type PaperFetch } from './PaperAcquisition.js';
+import { acquireRemote, publisherDoi, type PaperFetch } from './PaperAcquisition.js';
 
 const prefix = '/paper-intake/reviews';
 const owner = 'USR-CONTRACT',
@@ -58,6 +61,7 @@ async function fixture(fetcher?: PaperFetch) {
     get,
     upload,
     storage,
+    blobs,
     mountPath,
     async close() {
       await app.close();
@@ -152,6 +156,14 @@ describe('private paper source review', () => {
         await f.get(prefix + '/' + ready.reviewId + '/versions/' + ready.version.revisionRef.id)
       ).json();
       const page = paper.extractedText[0];
+      const imagePath =
+        prefix + '/' + ready.reviewId + '/versions/' + ready.version.revisionRef.id + '/pages/1/image';
+      expect((await f.get(imagePath)).json()).toMatchObject({
+        mimeType: 'image/png',
+        data: expect.stringMatching(/^iVBOR/),
+      });
+      expect((await f.get(imagePath, other)).statusCode).not.toBe(200);
+      expect((await f.get(imagePath + '?anchor=missing')).statusCode).not.toBe(200);
       const context = await f.ctx.store.create({
         envelope: {
           recordId: 'CTX-example',
@@ -168,6 +180,40 @@ describe('private paper source review', () => {
         dataKind: 'metric',
         inlineValue: 2,
         runRef: { kind: 'record', type: 'analysis-run', id: 'ANR-test' },
+      });
+      const excerpt = page.text.trim().slice(0, 80);
+      const savedPanel = (
+        await f.post(
+          prefix + '/' + ready.reviewId + '/versions/' + ready.version.revisionRef.id + '/selections',
+          {
+            ...passage(page.text, page.pageNumber, excerpt, 'Chart'),
+            figure: { x: 0.1, y: 0.1, width: 0.4, height: 0.4, label: 'Chart', page: page.pageNumber },
+          },
+        )
+      ).json();
+      const anchor = savedPanel.selections[0].id;
+      expect((await f.get(imagePath + '?anchor=' + anchor)).json().data).toMatch(/^iVBOR/);
+      const citePanel = (version: string) =>
+        prepare(
+          'INSERT INTO evidence(contextId,resultId,assessment,target,publication,page,quote,paperVersion,anchorId) VALUES (' +
+            [
+              'CTX-example',
+              'AOUT-test',
+              'supports',
+              claim.writes[0]!.recordId,
+              ready.reviewId,
+              String(page.pageNumber),
+              excerpt,
+              version,
+              anchor,
+            ]
+              .map((x) => JSON.stringify(x))
+              .join(',') +
+            ');',
+        );
+      await expect(citePanel('REV-ABC')).rejects.toThrow();
+      expect((await citePanel(ready.version.revisionRef.id)).writes[0]?.payload).toMatchObject({
+        sources: [{}, {}, { paperAnchors: [{ id: anchor }] }],
       });
       const cite = (quote: string) =>
         prepare(
@@ -305,6 +351,124 @@ describe('private paper source review', () => {
       expect(
         (await f.get(prefix + '/' + otherReview.json().id + '/versions/' + original, other)).statusCode,
       ).toBe(404);
+    } finally {
+      await f.close();
+    }
+  }, 90000);
+  it('resolves exact publisher IDs and saves indexed abstracts and references through PDF upgrades', async () => {
+    const doi = '10.1234/example',
+      pii = 'S0000000000000000';
+    const link = 'https://www.sciencedirect.com/science/article/pii/' + pii;
+    let matches = 1;
+    const fetcher: PaperFetch = async (url) => {
+      const json = (body: object) => ({
+        url,
+        bytes: Buffer.from(JSON.stringify(body)),
+        contentType: 'application/json',
+      });
+      if (url.includes('alternative-id'))
+        return json({
+          message: { 'total-results': matches, items: [{ 'alternative-id': [pii], DOI: doi }] },
+        });
+      if (url.includes('/search?'))
+        return json({
+          resultList: { result: [{ doi, title: 'Test paper', abstractText: 'Study summary', pmid: '456' }] },
+        });
+      if (url.includes('/works/'))
+        return json({
+          message: { DOI: doi, reference: [{ DOI: '10.1234/ref', 'article-title': 'Prior work' }] },
+        });
+      throw Error('HTTP 403');
+    };
+    expect(await publisherDoi(link, fetcher)).toBe(doi);
+    matches = 2;
+    expect(await publisherDoi(link, fetcher)).toBeUndefined();
+    const f = await fixture(fetcher);
+    try {
+      const selected = await f.post(prefix, { method: 'doi', value: doi });
+      const path = prefix + '/' + selected.json().id;
+      const acquired = await f.post(path + '/acquire');
+      expect(acquired.statusCode, acquired.body).toBe(200);
+      const citation = {
+        doi,
+        abstract: 'Study summary',
+        source: 'europepmc',
+        bibliography: { source: 'crossref', references: [{ text: 'Prior work', doi: '10.1234/ref' }] },
+      };
+      expect(acquired.json()).toMatchObject({ status: 'needs-upload', versions: [], citation });
+      const upgraded = await f.upload(await readFile(synthetic), path + '/acquire?fileName=mine.pdf');
+      expect(upgraded.json()).toMatchObject({ status: 'ready', citation });
+    } finally {
+      await f.close();
+    }
+  }, 90000);
+  it('retains multiple supplements independently of PDF availability and retries only missing files', async () => {
+    let recovered = false,
+      reads = 0;
+    const f = await fixture(async (url) => {
+      if (url.startsWith('https://doi.org/'))
+        return {
+          url: 'https://journal.example/article',
+          contentType: 'text/html',
+          bytes: Buffer.from(
+            '<a href="/supp1.csv">Supplement 1</a><a href="/supp1.csv">Duplicate</a><a href="other.txt">Supporting information</a><a href="supp3.pdf">Supplement</a><a href="other.pdf">References</a>',
+          ),
+        };
+      if (url.endsWith('supp1.csv')) {
+        reads++;
+        return { url, contentType: 'text/csv', bytes: Buffer.from('n,value') };
+      }
+      if (url.endsWith('other.txt')) return { url, contentType: 'text/plain', bytes: Buffer.from('extra') };
+      if (url.endsWith('supp3.pdf'))
+        return recovered
+          ? { url, contentType: 'application/pdf', bytes: await readFile(synthetic) }
+          : { url, contentType: 'text/html', bytes: Buffer.from('<html>login</html>') };
+      throw Error('Unavailable');
+    });
+    try {
+      const path =
+        prefix + '/' + (await f.post(prefix, { method: 'doi', value: '10.1234/example' })).json().id;
+      const result = await f.post(path + '/acquire');
+      expect(result.statusCode, result.body).toBe(200);
+      const files = result.json().supplements;
+      expect(files).toHaveLength(3);
+      expect(files.filter((s: { saved?: unknown }) => s.saved)).toHaveLength(2);
+      const csv = files.find((s: { name: string }) => s.name === 'supp1.csv');
+      const link = path + '/supplements/' + csv.saved.sha256;
+      expect((await f.get(link)).body).toBe('n,value');
+      expect((await f.get(link, other)).statusCode).not.toBe(200);
+      recovered = true;
+      const retry = (await f.post(path + '/acquire')).json();
+      expect(retry.supplements.every((s: { saved?: unknown }) => s.saved)).toBe(true);
+      expect(reads).toBe(1);
+      const attached = (
+        await f.upload(await readFile(synthetic), path + '/acquire?fileName=paper.pdf')
+      ).json();
+      expect(attached.supplements).toEqual(retry.supplements);
+    } finally {
+      await f.close();
+    }
+  }, 90000);
+  it('uses a nested download button and keeps temporary credentials out of the paper record', async () => {
+    const bytes = await readFile(synthetic);
+    const f = await fixture(async (url) => {
+      if (url.startsWith('https://doi.org/'))
+        return {
+          url: 'https://journal.example/article',
+          contentType: 'text/html',
+          bytes: Buffer.from('<a href="/main.pdf?X-Amz-Signature=temporary"><span>Download PDF</span></a>'),
+        };
+      if (url === 'https://journal.example/main.pdf?X-Amz-Signature=temporary')
+        return { url, bytes, contentType: 'application/pdf' };
+      throw Error('Unavailable');
+    });
+    try {
+      const path =
+        prefix + '/' + (await f.post(prefix, { method: 'doi', value: '10.1234/example' })).json().id;
+      const result = (await f.post(path + '/acquire')).json();
+      expect(result.status).toBe('ready');
+      const version = await f.get(path + '/versions/' + result.versions[0].revisionRef.id);
+      expect(version.json().acquisition.resolvedUrl).toBe('https://journal.example/main.pdf');
     } finally {
       await f.close();
     }
@@ -491,7 +655,7 @@ describe('private paper source review', () => {
 });
 
 // A two-page redistributable PDF: repeated native text, followed by an image without a text layer.
-function repeatedAndScannedPdf(): Buffer {
+function repeatedAndScannedPdf(first = 'Repeated sentence.', second = 'Repeated sentence.'): Buffer {
   const page = (contents: number) =>
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 250 250] /Resources << /Font << /F1 7 0 R >> >> /Contents ' +
     contents +
@@ -502,7 +666,7 @@ function repeatedAndScannedPdf(): Buffer {
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
     page(4),
-    stream('BT /F1 11 Tf 10 220 Td (Repeated sentence.) Tj 0 -20 Td (Repeated sentence.) Tj ET'),
+    stream('BT /F1 11 Tf 10 220 Td (' + first + ') Tj 0 -20 Td (' + second + ') Tj ET'),
     page(6),
     stream('q 80 0 0 80 20 20 cm BI /W 8 /H 8 /BPC 1 /CS /G /F /AHx ID AA55AA55AA55AA55> EI Q'),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
@@ -526,3 +690,216 @@ function repeatedAndScannedPdf(): Buffer {
     '\n%%EOF\n';
   return Buffer.from(data, 'ascii');
 }
+
+import { gatherPaper } from '../../workspace/GatherSources.js';
+import { PaperSourceWorkbench } from './PaperSourceWorkbench.js';
+it('opens a gathered paper at the saved revision and reuses the same upload', async () => {
+  const f = await fixture();
+  try {
+    const service = new PaperSourceWorkbench(f.ctx, f.blobs);
+    const bytes = await readFile(synthetic);
+    const first = await gatherPaper(service, owner, 'file', 'paper.pdf', bytes, 'paper.pdf');
+    expect(first.ready).toBe(true);
+    expect(first.route).toContain('&version=REV-');
+    const second = await gatherPaper(service, owner, 'file', 'paper.pdf', bytes, 'paper.pdf');
+    expect(second).toMatchObject({ id: first.id, version: first.version, reused: true });
+  } finally {
+    await f.close();
+  }
+}, 60000);
+
+it('returns a browser PDF and two files from the same page to one private paper through Gather', async () => {
+  const f = await fixture(async () => {
+    throw Error('Offline');
+  });
+  const library = Fastify();
+  try {
+    const service = new PaperSourceWorkbench(f.ctx, f.blobs, async () => {
+      throw Error('Offline');
+    });
+    const { id } = await service.select(
+      owner,
+      { method: 'doi', value: '10.1234/paper' },
+      {
+        title: 'Study',
+        abstract: 'Existing abstract',
+        source: 'crossref',
+        retrievedAt: new Date().toISOString(),
+        doi: '10.1234/paper',
+        authors: '',
+        journal: '',
+        year: '',
+        pmid: '',
+        pmcid: '',
+        url: 'https://example.org/paper',
+      },
+    );
+    await service.acquire(owner, id);
+    const ids = new Set([id]);
+    Object.assign(f.ctx, { sourceReads: { view: async () => ({ ids }) } });
+    await registerDocumentLibrary(library, f.ctx, {} as never, undefined, f.blobs);
+    await library.ready();
+    const db = new Database(join(f.root, 'var', 'document-intake', 'jobs.sqlite'));
+    const parentItem = randomUUID(),
+      parentBatch = randomUUID();
+    try {
+      const g = new Gather(db);
+      g.create(
+        owner,
+        {
+          id: parentBatch,
+          purpose: 'What changed?',
+          items: [{ id: parentItem, kind: 'file', value: 'study.pdf' }],
+        },
+        {} as never,
+        ids,
+      );
+      db.prepare("UPDATE jobs SET recordId=?,state='abstract-only' WHERE id=?").run(id, parentItem);
+      g.complete(owner, parentItem, '/library?doc=' + id);
+    } finally {
+      db.close();
+    }
+    const headers = { 'x-user-id': owner };
+    const items = ['study.pdf', 'table1.csv', 'table2.csv'].map((value, i) => ({
+      value,
+      id: randomUUID(),
+      kind: 'file',
+      browserSource: 'https://example.org/article',
+      ...(i ? {} : { acquisition: 'browser-print' }),
+      attachmentRole: i ? 'supplement' : 'pdf',
+    }));
+    const payload = { id: randomUUID(), items, parentItem };
+    const post = (body: object, user = owner) =>
+      library.inject({ method: 'POST', url: '/gather', headers: { 'x-user-id': user }, payload: body });
+    expect((await post(payload, other)).statusCode).not.toBe(202);
+    expect(
+      (
+        await post({
+          ...payload,
+          items: [{ ...items[0], browserSource: 'https://example.org/?token=secret' }],
+        })
+      ).statusCode,
+    ).not.toBe(202);
+    const accepted = await post(payload);
+    expect(accepted.statusCode, accepted.body).toBe(202);
+    for (const [index, i] of items.entries()) {
+      const r = await library.inject({
+        method: 'POST',
+        url: '/documents/uploads',
+        headers: {
+          ...headers,
+          'content-type': 'application/octet-stream',
+          'x-upload-id': i.id,
+          'x-file-name': i.value,
+        },
+        payload: index ? Buffer.from('row,' + index) : await readFile(synthetic),
+      });
+      expect(r.statusCode, r.body).toBe(202);
+    }
+    const batch = async (key: string) =>
+      (await library.inject({ url: '/gather?batch=' + key, headers })).json().batches[0];
+    await vi.waitFor(async () => expect((await batch(payload.id)).summary).toBeTruthy(), { timeout: 20000 });
+    expect(await batch(payload.id)).toMatchObject({
+      parentBatch,
+      purpose: 'What changed?',
+      summary: 'Gather · 3 ready',
+    });
+    expect((await batch(parentBatch)).items[0].state).toBe('saved');
+    const review = await service.get(owner, id);
+    expect(review.citation?.abstract).toBe('Existing abstract');
+    expect((await service.metadata(owner, id, review.versions[0]!.revisionRef.id)).acquisition.method).toBe(
+      'browser-print',
+    );
+    expect(review.versions).toHaveLength(1);
+    expect(review.supplements).toHaveLength(2);
+    await service.acquire(owner, id);
+    expect((await service.get(owner, id)).supplements).toHaveLength(2);
+  } finally {
+    await library.close();
+    await f.close();
+  }
+}, 90000);
+
+it('records retrieval outcomes and matches an emailed PDF to the owner’s abstract without another fetch', async () => {
+  const offline = async () => {
+    throw Error('HTTP 403 secret-query');
+  };
+  const f = await fixture(offline);
+  const library = Fastify();
+  try {
+    const service = new PaperSourceWorkbench(f.ctx, f.blobs, offline);
+    const title = 'Long example study of two samples';
+    const doi = '10.1234/example';
+    const { id } = await service.select(
+      owner,
+      { method: 'doi', value: doi },
+      {
+        title,
+        doi,
+        abstract: 'Stored abstract',
+        source: 'crossref',
+        retrievedAt: new Date().toISOString(),
+        authors: '',
+        journal: '',
+        year: '',
+        pmid: '',
+        pmcid: '',
+        url: 'https://example.org',
+      },
+    );
+    const previous = await gatherPaper(service, owner, 'doi', doi);
+    expect(previous.abstractOnly).toBe(true);
+    expect(previous.attempt.requests).toContainEqual({
+      host: 'doi.org',
+      request: 'document',
+      response: 'HTTP 403',
+    });
+    expect(JSON.stringify(previous.attempt)).not.toContain('secret-query');
+    expect(await service.matchingAbstract(owner, doi, 'Different work')).toBeUndefined();
+    const ids = new Set([id]);
+    Object.assign(f.ctx, { sourceReads: { view: async () => ({ ids }) } });
+    await registerDocumentLibrary(library, f.ctx, {} as never, undefined, f.blobs);
+    await library.ready();
+    const headers = { 'x-user-id': owner },
+      batch = randomUUID(),
+      item = randomUUID();
+    const submit = await library.inject({
+      method: 'POST',
+      url: '/gather',
+      headers,
+      payload: {
+        id: batch,
+        reference: true,
+        items: [{ id: item, kind: 'file', value: 'mail.pdf', acquisition: 'email' }],
+      },
+    });
+    expect(submit.statusCode, submit.body).toBe(202);
+    const upload = await library.inject({
+      method: 'POST',
+      url: '/documents/uploads',
+      headers: {
+        ...headers,
+        'content-type': 'application/octet-stream',
+        'x-upload-id': item,
+        'x-file-name': 'mail.pdf',
+      },
+      payload: repeatedAndScannedPdf(title, 'Abstract DOI ' + doi),
+    });
+    expect(upload.statusCode, upload.body).toBe(202);
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await library.inject({ url: '/gather?batch=' + batch, headers })).json().batches[0].items[0],
+        ).toMatchObject({ state: 'saved', recordId: id, history: [{ via: 'email', outcome: 'saved' }] }),
+      { timeout: 20000 },
+    );
+    const review = await service.get(owner, id);
+    expect(review.citation?.abstract).toBe('Stored abstract');
+    expect((await service.metadata(owner, id, review.versions[0]!.revisionRef.id)).acquisition.method).toBe(
+      'email',
+    );
+  } finally {
+    await library.close();
+    await f.close();
+  }
+}, 60000);

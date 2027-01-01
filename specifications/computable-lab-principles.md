@@ -293,6 +293,16 @@ For example, two investigators can read the same paper and disagree about whethe
 
 **CLL must let the AI and the native interface inspect each axis separately** for the current actor, object revision and proposed use. Expose the authorized facts, applicable rules, uncertainties and outstanding decisions. The AI may gather evidence and explain what would change. The deterministic compiler enforces policy and checks required human decisions before the service acts.
 
+## 28. The Library Is a Foundational Scientific Resource
+
+Every acquired document has a persistent identity, provenance and version history. Document classification describes what a document is. Context, collections and relationships describe how people use it. Scientific conclusions remain independently reviewable and traceable to the exact source version and passage, figure or table. Adding a document to the Library implies no scientific endorsement.
+
+## 29. Scientists and Agents Share Navigation
+
+Every component a scientist can navigate to must be discoverable and navigable by the agent under the same permissions. Register the destination and its supported selections alongside the component. Use stable identifiers for the object, version and location so a scientist can see exactly what the agent inspected.
+
+The application resolves the destination and checks access again before opening it. Preserve pending work, review requirements and human decisions. Opening a view grants no permission to modify, sign or execute. Distinguish requesting navigation from successfully displaying a result. Test discovery and navigation together whenever a component is added or changed.
+
 ## Engineering acceptance checks
 
 For each changed scientific capability, provide evidence for the applicable checks in review. Identify the code path and test for each claim. Explain any limits on coverage.
