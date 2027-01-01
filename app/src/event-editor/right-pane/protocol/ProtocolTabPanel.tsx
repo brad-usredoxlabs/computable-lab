@@ -1,3 +1,4 @@
+import {purposes} from '../../../../../server/src/governance/WorkspaceTypes'
 /**
  * ProtocolTabPanel — Protocol tab for the workspace right pane.
  *
@@ -1079,11 +1080,19 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
   )
 
   // Run metadata state
+  const [intendedUse, setIntendedUse] = useState('')
+  useEffect(() => setIntendedUse(''), [runId])
   const [runName, setRunName] = useState('')
   const [mode, setMode] = useState<'planning' | 'executing'>('planning')
 
   // Execution context — provides start/complete execution lifecycle
   const { state: execState, startExecution, setStep: setExecStep, abortExecution } = useExecution()
+
+  const [accepted, acknowledge] = useState(false)
+  useEffect(() => acknowledge(false), [execState.confirmation, intendedUse, runId])
+  const confirmation = execState.confirmation?.runId === runId && execState.confirmation?.purpose === intendedUse
+    ? execState.confirmation.codes : undefined
+  const acknowledgements = accepted ? confirmation : undefined
 
   // Sync mode with execution context
   useEffect(() => {
@@ -1521,7 +1530,7 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
       // returned state inactive — stay in planning; the reason is in
       // execState.executionError for the UI to surface.
       void startExecution(
-        { executionName: runName, operatorName },
+        { executionName: runName, operatorName, intendedUse, acknowledgements },
         runId,
         runId,
       ).then((result) => {
@@ -1538,14 +1547,14 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
     if (firstPending) {
       handlePlayStep(firstPending)
     }
-  }, [execState.isActive, startExecution, runName, operatorName, runId, steps, handlePlayStep])
+  }, [execState.isActive, startExecution, runName, operatorName, intendedUse, acknowledgements, runId, steps, handlePlayStep])
 
   const handleToggleMode = useCallback(() => {
     if (mode === 'planning') {
       // Server-authoritative start (see handlePlayAll): only flip to
       // executing mode once the backend accepted the transition.
       void startExecution(
-        { executionName: runName, operatorName },
+        { executionName: runName, operatorName, intendedUse, acknowledgements },
         runId,
         runId,
       ).then((result) => {
@@ -1555,7 +1564,7 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
       abortExecution()
       setMode('planning')
     }
-  }, [mode, startExecution, runName, operatorName, runId, abortExecution])
+  }, [mode, startExecution, runName, operatorName, intendedUse, acknowledgements, runId, abortExecution])
 
   /** Handle completion timestamp edit from StepChip. */
   const handleCompletionChange = useCallback((stepId: string, completedAt: string) => {
@@ -1757,6 +1766,17 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
           />
         ) : null
       })()}
+      {mode==='planning' && <label style={{padding:8,fontSize:12}}>Intended use{' '}
+        <select value={intendedUse} onChange={e=>setIntendedUse(e.target.value)} style={{background:'var(--cl-bg)', color:'var(--cl-text)'}}>
+          <option value="">Use plan or lab baseline</option>{purposes.map(p=><option key={p}>{p}</option>)}
+        </select>
+      </label>}
+      {mode === 'planning' && confirmation?.length ? (
+        <label style={{padding:8,fontSize:12}}>
+          <input type="checkbox" checked={accepted} onChange={e => acknowledge(e.target.checked)} />
+          I acknowledge the listed findings ({confirmation.join(', ')}). Start again to proceed.
+        </label>
+      ) : null}
       {/* Run metadata header */}
       <RunHeader
         runId={runId}

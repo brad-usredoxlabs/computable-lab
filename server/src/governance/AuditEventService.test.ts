@@ -1,3 +1,4 @@
+import { contentHash } from '../revisions/RecordRevisionService.js';
 /**
  * AuditEventService: append-only audit events + governance plumbing in
  * RecordHandlers (signatureRefs validation, append-only kind blocking,
@@ -195,7 +196,7 @@ function signatureEnvelope(over: Record<string, unknown> = {}): RecordEnvelope {
       signedBy: 'USR-REV',
       action: 'approved',
       meaning: { code: 'approved' },
-      subject: { recordId: 'DOC-1' },
+      subject: { recordId:'DOC-1',revisionRef:{id:'REV-A'},contentHash:contentHash(docEnvelope('in_review').payload) },
       signedAt: '2026-09-26T00:00:00.000Z',
       authentication: { method: 'password_reauthentication' },
       ...over,
@@ -327,7 +328,9 @@ describe('RecordHandlers signature-ref validation (requires_signature guard)', (
   it('allows the transition with a matching signature and appends a lifecycle_transition audit event', async () => {
     const auditService = { append: vi.fn().mockResolvedValue(undefined) };
     const { store, handlers } = build({
-      records: { 'DOC-1': docEnvelope('in_review'), 'SIG-1': signatureEnvelope() },
+      records: { 'DOC-1': docEnvelope('in_review'), 'SIG-1': signatureEnvelope(),
+        'REV-A': { recordId:'REV-A', schemaId:'revision',payload:{kind:'record-revision',sourceRecordId:'DOC-1',
+          snapshot:docEnvelope('in_review').payload,contentHash:contentHash(docEnvelope('in_review').payload)} } },
       auditService,
     });
     const reply = makeMockReply();
@@ -434,7 +437,7 @@ describe('RecordHandlers append-only kinds', () => {
     expect(store.delete).not.toHaveBeenCalled();
   });
 
-  it('allows mutations when no accessor is configured (system works with config ripped out)', async () => {
+  it('protects signatures even without an append-only accessor', async () => {
     const store = makeGovernanceStore({ 'SIG-1': signatureEnvelope() });
     const identityService = { resolveRequestUser: async () => ({ userId: 'USR-REV', isSystem: false }) };
     const handlers = createRecordHandlers(store, undefined, undefined, undefined, undefined, undefined, {
@@ -447,7 +450,7 @@ describe('RecordHandlers append-only kinds', () => {
       reply as FastifyReply,
     );
 
-    expect((result as any).success).toBe(true);
-    expect(store.delete).toHaveBeenCalledTimes(1);
+    expect((result as any).error).toBe('APPEND_ONLY');
+    expect(store.delete).not.toHaveBeenCalled();
   });
 });

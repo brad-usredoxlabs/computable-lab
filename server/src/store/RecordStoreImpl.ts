@@ -1,3 +1,4 @@
+import { controlled, type Boundary } from '../integrity/Boundary.js';
 /**
  * RecordStoreImpl — Implementation of RecordStore.
  * 
@@ -87,6 +88,16 @@ export class RecordStoreImpl implements RecordStore {
   private readonly repo: RepoAdapter;
   private readonly validator: AjvValidator;
   private readonly lintEngine: LintEngine;
+  private useGuard?: (record: RecordEnvelope, prior?:RecordEnvelope) => Promise<void>;
+  setUseGuard(guard: (record: RecordEnvelope, prior?:RecordEnvelope) => Promise<void>) {
+    if(this.useGuard) throw Error('Use guard already installed');
+    this.useGuard=guard;
+  }
+  private boundary?: Boundary;
+  setBoundary(boundary: Boundary) {
+    if (this.boundary) throw Error('Publication boundary already configured');
+    this.boundary = boundary;
+  }
   private lifecycleBypassAudit?: LifecycleBypassAuditCollaborator;
   
   // Cache: recordId -> { path, sha }
@@ -340,7 +351,7 @@ export class RecordStoreImpl implements RecordStore {
     if (!seedPath) return null;
     try {
       const parsed = parseRecord(readFileSync(seedPath, 'utf-8'), seedPath);
-      if (!parsed.success || !parsed.envelope) return null;
+      if (!parsed.success || !parsed.envelope || this.boundary?.protected(parsed.envelope,seedPath)) return null;
       return {
         ...parsed.envelope,
         meta: {
@@ -373,6 +384,7 @@ export class RecordStoreImpl implements RecordStore {
       return null;
     }
 
+    if (result.envelope.recordId !== recordId || this.boundary?.allows(result.envelope,entry.path,file.content) === false) return null;
     // Add meta info
     return {
       ...result.envelope,
@@ -397,6 +409,7 @@ export class RecordStoreImpl implements RecordStore {
       return null;
     }
 
+    if (this.boundary?.allows(result.envelope,path,file.content) === false) return null;
     // Prime the path cache so a subsequent get() by recordId is also fast.
     this.pathCache.set(result.envelope.recordId, { path, sha: file.sha });
 
@@ -460,7 +473,7 @@ export class RecordStoreImpl implements RecordStore {
         const content = readFileSync(fullPath, 'utf-8');
         const parsed = parseRecord(content, fullPath);
         if (!parsed.success || !parsed.envelope) continue;
-        if (existing.has(parsed.envelope.recordId)) continue;
+        if (existing.has(parsed.envelope.recordId) || this.boundary?.protected(parsed.envelope,fullPath)) continue;
         results.push({
           ...parsed.envelope,
           meta: {
@@ -512,6 +525,7 @@ export class RecordStoreImpl implements RecordStore {
       const result = parseRecord(file.content, filePath);
       if (!result.success || !result.envelope) continue;
 
+      if (this.boundary?.allows(result.envelope,filePath,file.content) === false) continue;
       // For nested kinds the directory walk yields everything under baseDir,
       // so we have to filter by the payload's own kind (carried on
       // envelope.meta.kind by RecordParser). parseRecordPath can't tell us
@@ -643,14 +657,20 @@ export class RecordStoreImpl implements RecordStore {
     
     // Create file
     const commitMessage = message || `Create ${envelope.recordId}`;
-    const result = await this.repo.createFile({
+    if (!this.boundary && controlled(envelope)) return {success:false,error:'QMS_INTEGRITY: publication boundary required'};
+    try { await this.useGuard?.(envelope); }
+    catch (e) { return {success:false,error:'QMS_INTEGRITY: '+(e instanceof Error ? e.message : 'Source verification failed')}; }
+    const writeFile = async () => this.repo.createFile({
       path,
       content,
       message: commitMessage,
-      author: this.config.author,
-      email: this.config.email,
+      author: controlled(envelope) ? 'CL Controlled Publisher' : this.config.author,
+      email: controlled(envelope) ? 'publisher@computable-lab.invalid' : this.config.email,
     });
-    
+    const result = this.boundary
+      ? await this.boundary.persist(envelope, path, content, undefined, commitMessage, !!(skipValidation || skipLint), writeFile)
+      : await writeFile();
+
     if (!result.success) {
       return {
         success: false,
@@ -762,7 +782,11 @@ export class RecordStoreImpl implements RecordStore {
       target = { mode: 'seed', ...candidate };
     }
     
-    const storedPayload = parseRecord(target.content, target.path).envelope?.payload as Record<string, unknown> | undefined;
+    const source = parseRecord(target.content,target.path).envelope;
+    if (!source || this.boundary?.allows(source,target.path,target.content) === false || source.recordId !== envelope.recordId || (!this.boundary && (controlled(source) || controlled(envelope)))) {
+      return {success:false,error:'QMS_INTEGRITY: invalid source or missing boundary'};
+    }
+    const storedPayload = source.payload as Record<string, unknown> | undefined;
     // Governance triple hardcoded here + config-injected kinds (§3.2): the
     // SAME list the record API walls read, so an API-bypassing service hits
     // the identical store-level wall. Generic evaluation, no domain kinds.
@@ -900,23 +924,28 @@ export class RecordStoreImpl implements RecordStore {
         })
       : target.path;
 
-    const result = target.mode === 'seed'
+    try { await this.useGuard?.(envelope,source); }
+    catch (e) { return {success:false,error:'QMS_INTEGRITY: '+(e instanceof Error ? e.message : 'Source verification failed')}; }
+    const writeFile = async () => target.mode === 'seed'
       ? await this.repo.createFile({
           path: promotionPath,
           content,
           message: commitMessage,
-          author: this.config.author,
-          email: this.config.email,
+          author: controlled(envelope) ? 'CL Controlled Publisher' : this.config.author,
+          email: controlled(envelope) ? 'publisher@computable-lab.invalid' : this.config.email,
         })
       : await this.repo.updateFile({
           path: promotionPath,
           content,
           message: commitMessage,
           sha,
-          author: this.config.author,
-          email: this.config.email,
+          author: controlled(envelope) ? 'CL Controlled Publisher' : this.config.author,
+          email: controlled(envelope) ? 'publisher@computable-lab.invalid' : this.config.email,
         });
-    
+    const result = this.boundary
+      ? await this.boundary.persist(envelope, promotionPath, content, target.content, commitMessage, !!(skipValidation || skipLint), writeFile)
+      : await writeFile();
+
     if (!result.success) {
       return {
         success: false,
@@ -1036,6 +1065,10 @@ export class RecordStoreImpl implements RecordStore {
     }
     
     const storedPayload = parseRecord(file.content, existing.path).envelope?.payload as Record<string, unknown> | undefined;
+    const retained = parseRecord(file.content, existing.path).envelope;
+    if (!retained || retained.recordId !== recordId || controlled(retained) || this.boundary?.protected(retained,existing.path)) {
+      return { success:false, error:'RETENTION: archive the document. Physical deletion is disabled.' };
+    }
     // Same config-injected append-only backstop as update() (§3.2).
     if (['record-revision', 'signature', 'audit-event', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
       return { success: false, error: 'APPEND_ONLY: immutable records cannot be deleted' };

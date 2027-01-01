@@ -1,3 +1,4 @@
+import { authorizeStart, runGate } from '../../governance/use/Gate.js';
 /**
  * Run Execution API Routes
  *
@@ -14,8 +15,8 @@ import { token, RevisionError } from '../../revisions/RecordRevisionService.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AppContext } from '../../server.js';
 import { computeDiff, type EventDiff, type GraphEvent } from '../../utils/eventGraphDiff.js';
-import { buildReadinessReport } from '../../readiness/ReadinessReportService.js';
-import { evaluateRunStartGate } from '../../readiness/RunStartGateService.js';
+import { activeRules } from '../../governance/PolicyBook.js';
+import { resolveRunPolicy, checkRun } from '../../governance/RunPolicy.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,6 +33,7 @@ interface ErrorResponse {
  * Request body for starting a run execution.
  */
 interface StartRunRequest {
+  intendedUse?: string;
   /**
    * DEPRECATED: Operator/user reference executing this run. The authoritative
    * actor is the authenticated session identity resolved server-side; this
@@ -270,30 +272,36 @@ export function registerRunExecutionRoutes(
         // -------------------------------------------------------------------
         // Controlled-use gate (spec §17-20): evaluate the run's readiness
         // report against the ACTIVE policy bundle before planned→in_progress.
-        // No bindings declared (no plannedRunRef) means nothing to evaluate —
-        // skip the gate entirely; never fabricate a report.
-        // -------------------------------------------------------------------
-        const plannedRunRefId = (payload as { plannedRunRef?: { id?: string } }).plannedRunRef?.id;
-        let policyBundleId = 'POL-SANDBOX';
+        const plannedRunRefId = (payload.plannedRunRef as {id?:string} | undefined)?.id
+        const auth = ctx.authorizationService
+        if (auth && !(await auth.canAccess(sessionUserId,'operate',record))) {
+          return reply.code(403).send({error:'FORBIDDEN',message:'Operation access required to start this run.'})
+        }
+        const policyState = await auth?.book?.read()
+        let controls
+        try {
+          controls = resolveRunPolicy(ctx,record,policyState ? activeRules(policyState) : [],body.intendedUse)
+        } catch (err) {
+          return reply.code(422).send({error:'INTENDED_USE_REQUIRED',message:(err as Error).message})
+        }
+        const policyBundleId = controls.baseline
+        const session = request.headers['x-cl-session']
+        if(ctx.reliance){
+          if(typeof session!=='string'||await ctx.sessionStore.resolve(session)!==sessionUserId)
+            return reply.code(401).send({error:'IDENTITY_REQUIRED',message:'Sign in before starting a run.'})
+          try {await runGate(ctx.reliance,record,sessionUserId,String(controls.purpose??''),controls.bundles.includes('POL-REGULATED'))}
+          catch(err){return reply.code(409).send({error:'SOURCE_REVIEW_REQUIRED',message:(err as Error).message})}
+        }
+        if (controls.requiresPlan && !plannedRunRefId) {
+          return reply.code(422).send({error:'PLAN_REQUIRED',message:'This policy requires a linked plan for readiness checks.'})
+        }
         if (plannedRunRefId) {
-          let report;
+          let gate
           try {
-            report = await buildReadinessReport(plannedRunRefId, ctx.store);
+            gate = await checkRun(ctx,plannedRunRefId,controls.bundles)
           } catch (err) {
-        if (err instanceof RevisionError) return reply.code(err.status).send({ error: err.code, message: err.message });
-            // Fail closed: a run referencing a missing planned run cannot start.
-            reply.status(422);
-            return {
-              error: 'CONTROLLED_USE_UNEVALUABLE',
-              message: err instanceof Error ? err.message : 'Readiness report could not be built',
-            };
+            return reply.code(422).send({error:'CONTROLLED_USE_UNEVALUABLE',message:(err as Error).message})
           }
-
-          // Live accessor, same pattern as server.ts: ctx.appConfig is
-          // reassigned at runtime, so resolve the bundle id per request.
-          policyBundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
-          const policy = ctx.policyBundleService.resolveSettings(policyBundleId);
-          const gate = evaluateRunStartGate(report, policy);
 
           if (gate.decision === 'deny') {
             reply.status(403);
@@ -304,7 +312,7 @@ export function registerRunExecutionRoutes(
             };
           }
           if (gate.decision === 'confirm') {
-            const acked = body.acknowledgements ?? [];
+            const acked = Array.isArray(body.acknowledgements) ? body.acknowledgements : [];
             const missing = gate.confirmationRequired.filter((c) => !acked.includes(c));
             if (missing.length > 0) {
               reply.status(409);
@@ -319,6 +327,7 @@ export function registerRunExecutionRoutes(
 
         // Build updated payload — executedBy is the session-proven user.
         const updated: RunPayload = { ...payload };
+        if (controls.purpose) updated.intendedUse = controls.purpose
         updated.status = 'in_progress';
         updated.executedBy = sessionUserId;
         updated.startedAt = body.startedAt ?? new Date().toISOString();
@@ -342,11 +351,12 @@ export function registerRunExecutionRoutes(
 
         Object.assign(updated, await pinRunProtocol(ctx.store, record, sessionUserId));
         // Save only against the run version that passed the gates.
-        const startResult = await ctx.store.update({
+        const nextRun = { ...record, payload: updated }
+        const startResult = await authorizeStart(sessionUserId,String(session??''),nextRun,()=>ctx.store.update({
           envelope: { ...record, payload: updated },
           message: `Start execution of run '${runId}' by ${sessionUserId}`,
           ...(token(record) ? { expectedSha: token(record)! } : {}),
-        });
+        }));
         if (!startResult.success) {
           reply.status(409); return { error: 'RUN_START_FAILED', message: startResult.error ?? 'Could not start the run. Reload and retry.' };
         }
@@ -363,6 +373,7 @@ export function registerRunExecutionRoutes(
             to: 'in_progress',
             ...(plannedRunRefId !== undefined ? { plannedRunRefId } : {}),
             policyBundleId,
+            intendedUse:controls.purpose, policyVersion:policyState?.version, bundles:controls.bundles,
             acknowledgements: body.acknowledgements ?? [],
           },
         }).catch(() => {});
@@ -379,6 +390,7 @@ export function registerRunExecutionRoutes(
           },
         };
       } catch (error) {
+        if (error instanceof RevisionError) return reply.code(error.status).send({error:error.code,message:error.message})
         fastify.log.error({ error }, `Error starting run: ${error}`);
         reply.status(500);
         return {

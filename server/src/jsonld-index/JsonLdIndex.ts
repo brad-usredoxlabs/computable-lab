@@ -55,6 +55,12 @@ export class JsonLdIndex implements RecordIndexer {
     migrate(this.db);
   }
 
+  /** Reconcile previously cached controlled titles after a restore or a manual Git update. */
+  async reconcileKind(kind: string, present: (id: string) => Promise<boolean>): Promise<void> {
+    const ids = this.db.prepare('SELECT record_id FROM records WHERE kind = ? AND tombstone = 0').pluck().all(kind) as string[];
+    for (const id of ids) if (!await present(id)) this.tombstone(id);
+  }
+
   /** Close the underlying sqlite handle. */
   close(): void {
     this.db.close();

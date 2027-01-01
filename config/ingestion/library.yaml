@@ -1,0 +1,12 @@
+# Stable type keys. Add a key to one family to publish it to all readers.
+families:
+  Scientific literature: [scientific_paper, research_article, review, preprint, meta_analysis, thesis, conference_paper]
+  Reference works: [book, textbook, handbook, encyclopedia, monograph]
+  Methods: [protocol, standard_method, application_note, methods_paper]
+  Commercial: [vendor_catalog, product_sheet, specification_sheet, formulation_sheet, quotation, label]
+  Safety and quality: [safety_data_sheet, certificate_of_analysis, certificate_of_conformity]
+  Equipment: [instrument_manual, service_manual, calibration_instructions]
+  Standards and regulatory: [standard, regulation, guidance]
+  Internal: [sop, work-instruction, policy, report, laboratory_notes]
+  Sequence data: [sequence]
+  Other: [other]

@@ -1,0 +1,33 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/library-document.schema.yaml
+title: Library document
+description: A versioned bibliographic entry. Use the native record directly for existing papers, protocols and product documents. An optional source reference classifies an existing document.
+type: object
+additionalProperties: false
+required: [kind, id, title, createdBy, originNote]
+properties:
+  kind: {const: library-document}
+  id: {type: string, minLength: 1}
+  createdBy: {type: string}
+  title: {type: string, minLength: 1, maxLength: 512}
+  documentType: {type: string, description: 'Use SHOW DOCUMENT_TYPES for type keys. Defaults to other.'}
+  originNote: {type: string, minLength: 1, description: 'Origin or acquisition details.'}
+  author: {type: string}
+  edition: {type: string}
+  identifier: {type: string, description: "DOI, ISBN or another public identifier"}
+  url: {type: string, format: uri, pattern: '^https?://'}
+  text: {type: string, description: 'Optional text the lab may store. Use paper intake for PDFs.'}
+  tags: {type: array, items: {type: string, minLength: 1}, uniqueItems: true, examples: [[history]]}
+  sourceRef:
+    $ref: '#/$defs/documentRef'
+    examples: [{kind: record, type: protocol, id: PRT-EXAMPLE}]
+$defs:
+  documentRef:
+    type: object
+    additionalProperties: false
+    required: [kind, type, id]
+    properties:
+      kind: {const: record}
+      type: {enum: [protocol, local-protocol, paper-source-review, controlled-document, vendor-pdf, vendor-product, material-instance, library-document]}
+      id: {type: string, pattern: '^[A-Za-z0-9_-]+$'}
+      attachmentId: {type: string, minLength: 1}

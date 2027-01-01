@@ -2,7 +2,7 @@
 
 > The foundational principles that distinguish computable-lab from laboratory information management hacks. These principles govern how the system is designed, how data is captured, and how the AI reasons over experimental knowledge.
 
-**Last Updated:** 2026-12-22
+**Last Updated:** 2026-12-30
 **Author:** Brad (computable-lab founder)
 **Status:** Canonical — these are the principles that define the project.
 
@@ -109,6 +109,44 @@ Make the full stream available in an expandable view during generation and after
 
 Treat emitted reasoning as diagnostic evidence. It can be wrong and cannot establish a scientific fact or authorize an action. Keep it separate from the scientific record and routine chat exports. The lab controls access, retention and any sharing beyond its premises.
 
+## 14. Working with a Scientific Object Is Separate from Approving It
+
+**When a scientist asks to use something, bring it into the work at hand.** Resolve the source and destination, ask only for choices that matter, and show the object in the native workspace as soon as the available evidence permits. Where policy allows, a scientist can plan with a source before deciding whether to adopt it as a reusable lab standard.
+
+A provisional association records which source and revision the plan uses. Keep that association visible, revisable and recoverable. Preserve the source evidence and unresolved choices. A later source revision must never silently replace the one the scientist chose.
+
+**The existing QMS governs lifecycle states, transitions, approvals and signatures.** “Provisional” describes the association in this plan. It creates no new lifecycle state. Linking an object to a plan neither changes its governed status nor authorizes execution. Apply the existing rules at each operation, including any restriction on planning itself. If policy blocks an action, explain what is blocked and why. Never require publication or an extra save solely to move between screens.
+
+For example, when a scientist asks to attach a protocol to a planned run, show one numbered list of steps. Preserve subprocedures in context. Make each step’s source passage available on hover, keyboard focus or tap, and offer a link to the protocol editor. Keep uncertainties beside the affected steps. When the association changes, update that same view without duplicating the procedure or its review history.
+
+Chat and direct controls must use the same declared capabilities for resolution, association, provenance and policy checks. Object-specific definitions supply scientific structure and validation. A new object type must not require a separate conversation flow or approval system.
+
+## 15. Governance Follows Use
+
+**Ask for a decision when the work changes what an object will be used for, who can see it, or who is responsible for it.** A scientist should be able to read a paper, cite it and explore a method without administering a document lifecycle. When a table becomes the basis of an acceptance criterion, show the table beside the criterion. Ask what the scientist means if that is unclear. Request any necessary review at that point.
+
+Every governed class and operation must describe itself through CLL. Its declaration identifies applicable relationships, evidence, authority, scope, permitted effects and outstanding decisions. The AI can discover the class, gather authorized facts, recognize a change in use, inspect the compiler's requirements and help the appropriate person resolve them. A model inference, a frequently cited source and a chat acknowledgement confer no authority.
+
+**The deterministic compiler evaluates each proposed effect under current policy.** It distinguishes clarification, consent, independent review, authenticated signature and prohibition. The authorized service applies the exact reviewed proposal after checking its dependencies again. Preserve the decision, scope, source revision, attribution and receipt independently of chat. A change of purpose, audience, revision or custody requires a new evaluation. Reuse valid decisions within their scope and leave unrelated work available.
+
+Apply this rule to discovery, sharing, ownership, method adoption and controlled execution. A PI's oversight comes from a declared mandate. A shared publication can have private annotations and competing interpretations. Every required decision must also be possible with inference disabled. See the [implementation plan](library-use-governance-implementation-plan.md).
+
+## 16. The Three Axes of Scientific Governance
+
+**Every scientific object and proposed operation must be describable along three independent axes.** Principle 15 tells us when to ask for a decision. These axes tell us which questions to ask.
+
+| Axis | Governing question | What determines the answer |
+|---|---|---|
+| **Control** | How must the work be conducted? | The intended use, maturity of the process, applicable procedures, validation requirements, signatures and change controls. |
+| **Stewardship** | Who has rights and responsibilities over the work? | Authorship, ownership, custody, access, sharing, oversight and obligations to preserve the work. |
+| **Scientific Authority** | What conclusions or actions can the evidence legitimately support? | Provenance, experimental context, evidence quality, corroboration, conflicting findings and applicability to the specific claim or use. |
+
+Evaluate each axis in context. Never collapse them into a single score or lifecycle stage. A change on one axis prompts a check of the others without predetermining their answers.
+
+For example, two investigators can read the same paper and disagree about whether its findings apply to their instrument. Preserve both interpretations with their authors and evidence. If one investigator proposes using a published value as an acceptance criterion, assess its applicability and apply the review required for that use. Approval covers the specified use. It neither settles the scientific disagreement nor expands access to either investigator's private notes.
+
+**CLL must let the AI and the native interface inspect each axis separately** for the current actor, object revision and proposed use. Expose the authorized facts, applicable rules, uncertainties and outstanding decisions. The AI may gather evidence and explain what would change. The deterministic compiler enforces policy and checks required human decisions before the service acts.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?
@@ -157,6 +195,8 @@ The conditioned medium **is** the context. You can't describe the material witho
 8. **Invoke pages and workflows declaratively** from the user's request, including the context, controls, and operations needed across pages
 9. **Compile every proposed invocation before ghosting it** into the native UI; let the user accept, reject, or revise it, and recompile every revision before review
 10. **Keep AI troubleshooting local** — let authorized users inspect and copy model-emitted reasoning alongside the corresponding tool calls and compiler diagnostics.
+11. **Separate planning from approval** — show the chosen revision and its evidence in the current task, and defer to existing QMS rules for governed actions.
+12. **Check Control, Stewardship and Scientific Authority independently.** Explain which axis requires a decision and ask only for the missing evidence, clarification or signoff.
 
 ---
 

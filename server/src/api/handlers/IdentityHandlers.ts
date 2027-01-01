@@ -1,3 +1,5 @@
+import { catalogKinds } from '../../governance/WorkspaceTypes.js'
+import { activeRules, matchingGrants } from '../../governance/PolicyBook.js'
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { RecordStore } from '../../store/types.js';
 import type { RecordEnvelope } from '../../types/RecordEnvelope.js';
@@ -317,6 +319,10 @@ export function createIdentityHandlers(options: IdentityHandlerOptions) {
         recordId: id,
         kind: kind ?? null,
         isPolicyRoot,
+        inCatalog: catalogKinds.some(k => k === kind),
+        requiredReaders: authorizationService.book ?
+          matchingGrants(activeRules(await authorizationService.book.read()),record,'required')
+            .map(r => ({principal:r.principal, project:r.project})) : [],
         canAdmin,
         canWrite,
         direct,

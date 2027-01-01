@@ -1,3 +1,4 @@
+import {getSessionToken,getCurrentUserId} from '../../shared/api/base'
 /**
  * ExecutionContext — state management for protocol executions.
  *
@@ -19,6 +20,8 @@ import { createContext, useContext, useReducer, useCallback, useRef, type ReactN
 /* ------------------------------------------------------------------ */
 
 export interface ExecutionMetadata {
+  intendedUse?: string
+  acknowledgements?: string[]
   /** Human-readable name for this execution run. */
   executionName: string
   /** Name of the operator who started the execution. */
@@ -46,6 +49,7 @@ export interface ExecutionContextState {
    *  server (error code + failed preconditions). Cleared on the next
    *  successful start or an abort. */
   executionError: string | null
+  confirmation?: { runId:string; purpose:string; codes:string[] } | undefined
 }
 
 export type ExecutionContextAction =
@@ -53,7 +57,7 @@ export type ExecutionContextAction =
   | { type: 'setStep'; stepId: string }
   | { type: 'complete' }
   | { type: 'abort' }
-  | { type: 'startFailed'; message: string }
+  | { type: 'startFailed'; message: string; confirmation?: ExecutionContextState['confirmation'] }
 
 /* ------------------------------------------------------------------ */
 /* Reducer                                                              */
@@ -91,7 +95,7 @@ function executionReducer(
     case 'abort':
       return initialState
     case 'startFailed':
-      return { ...state, executionError: action.message }
+      return { ...state, executionError: action.message, confirmation:action.confirmation }
     default: {
       const _exhaustive: never = action
       return _exhaustive
@@ -140,11 +144,15 @@ export function ExecutionProvider({ children }: ExecutionProviderProps) {
       const runId = protocolId
       let response: Response
       try {
+        const session = getSessionToken()
+        const user = getCurrentUserId()
         response = await fetch(`/api/runs/${encodeURIComponent(runId)}/start`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(session ? {'x-cl-session':session} : {}), ...(user ? {'x-user-id':user} : {}) },
           body: JSON.stringify({
-            executedBy: metadata.operatorName,
+            ...(metadata.acknowledgements?.length ? {acknowledgements:metadata.acknowledgements} : {}),
+            ...(metadata.intendedUse ? {intendedUse:metadata.intendedUse} : {}),
+            ...(!session && !user && metadata.operatorName!=='Operator' ? {executedBy:metadata.operatorName} : {}),
             startedAt: withTimestamp.timestamp,
           }),
         })
@@ -164,6 +172,7 @@ export function ExecutionProvider({ children }: ExecutionProviderProps) {
         })
       }
 
+      let confirmation: ExecutionContextState['confirmation']
       // Rejected: parse the error body defensively and surface which
       // preconditions failed.
       let message = `Run start failed (HTTP ${response.status}).`
@@ -171,9 +180,12 @@ export function ExecutionProvider({ children }: ExecutionProviderProps) {
         const body = (await response.json()) as {
           error?: unknown
           message?: unknown
-          details?: { findings?: Array<{ message?: unknown }> }
+          details?: { confirmationRequired?:string[]; findings?: Array<{ message?: unknown }> }
         }
         const code = typeof body.error === 'string' ? body.error : `HTTP ${response.status}`
+        if (code==='CONFIRMATION_REQUIRED' && Array.isArray(body.details?.confirmationRequired)) {
+          confirmation={runId,purpose:metadata.intendedUse ?? '',codes:body.details.confirmationRequired}
+        }
         const findings = Array.isArray(body.details?.findings)
           ? body.details.findings
               .map((f) => (typeof f?.message === 'string' ? f.message : null))
@@ -183,7 +195,7 @@ export function ExecutionProvider({ children }: ExecutionProviderProps) {
       } catch {
         // Body was not JSON — keep the generic HTTP message above.
       }
-      dispatch({ type: 'startFailed', message })
+      dispatch({ type: 'startFailed', message, confirmation })
       return stateRef.current
     },
     [],

@@ -9,7 +9,7 @@
  * right pane) so the two-pane layout and the per-tab breadcrumb are preserved.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AppShell } from './AppShell'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
 import { useOptionalOpenTabs } from './OpenTabsContext'
@@ -201,7 +201,11 @@ export function RecordHostPage() {
         layout="workspace"
         topbarTabs={<WorkspaceTabStrip />}
         viewerToolbar={
-          canShare ? (
+          !isCreate && recordId && sharePolicy ? <>
+            {sharePolicy.inCatalog && <Link style={{color:'var(--cl-accent)',fontSize:13}} to={'/my-access?id='+encodeURIComponent(recordId)}>
+              {sharePolicy.canWrite ? 'Write access' : 'Read only'} · Who can see this?
+            </Link>}
+            {canShare ? (
             // AppShell's `.cl-workspace__toolbar` slot supplies the row layout;
             // the button reuses the record panel's existing button styling
             // (RecordCreatePanel.css is loaded by the panel in this pane).
@@ -214,7 +218,7 @@ export function RecordHostPage() {
             >
               Share
             </button>
-          ) : undefined
+          ) : null}</> : undefined
         }
         leftPane={leftPane}
         rightPane={<RightPane />}

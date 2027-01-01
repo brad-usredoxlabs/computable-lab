@@ -1,3 +1,4 @@
+import { controlled, governed } from '../../integrity/Boundary.js';
 /**
  * RecordHandlers — HTTP handlers for record CRUD operations.
  * 
@@ -43,6 +44,7 @@ import type { KindLifecycleRegistry } from '../../registry/KindLifecycleRegistry
 interface RecordHandlerSecurityOptions {
   identityService?: LocalIdentityService;
   authorizationService?: AuthorizationService;
+  verifyDocumentSession?: (request: FastifyRequest, id: string) => Promise<boolean>;
   ownershipPolicyService?: OwnershipPolicyService;
   roleResolver?: RoleResolver;
   getPolicySettings?: () => { enforceTransitionRoles: PolicyDisposition; authoringGate?: PolicyDisposition };
@@ -260,7 +262,7 @@ function collectRecordRefIds(payload: unknown): Set<string> {
  *
  * Returns the denial message, or null when the write may proceed.
  */
-async function archivedTargetAssignmentDenial(
+export async function archivedTargetAssignmentDenial(
   store: RecordStore,
   coverage: KindLifecycleRegistry,
   engine: LifecycleEngine,
@@ -324,6 +326,7 @@ export function createRecordHandlers(
       reply.status(401);
       return null;
     }
+    if (security.verifyDocumentSession && await security.verifyDocumentSession(request, user.userId)) verified.add(user);
     return user;
   };
 
@@ -333,6 +336,14 @@ export function createRecordHandlers(
     record: Awaited<ReturnType<RecordStore['get']>>,
     snapshot?: AclSnapshot,
   ): Promise<boolean> => {
+    if (record && controlled(record) && security?.verifyDocumentSession) {
+      if (!verified.has(user) || !security.authorizationService) return false;
+      const payload = object(record.payload);
+      const source = payload.kind === 'signature' ? await store.get(String(object(payload.subject).recordId))
+        : payload.kind === 'record-revision' ? await store.get(String(payload.sourceRecordId)) : record;
+      return !!source && !!await security.authorizationService.resolveEffectivePolicy(source,new Set(),snapshot)
+        && security.authorizationService.canAccess(user.userId,action,source,snapshot);
+    }
     if (record && payloadKind(record.payload) === 'record-revision') {
       const source = await store.get(String(payloadObject(record.payload).sourceRecordId));
       if (!source) return false;
@@ -391,7 +402,7 @@ export function createRecordHandlers(
         if (!source || !(await canAccess(user, 'write', source))) return reply.code(404).send({ error: 'NOT_FOUND' });
         if (!['protocol', 'controlled-document'].includes(String(payloadKind(source.payload)))) return reply.code(422).send({ error: 'DRAFT_COPY_UNSUPPORTED' });
         if (request.body.expectedSha && token(source) !== request.body.expectedSha) return reply.code(409).send({ error: 'STALE_RECORD', message: 'Reload before creating a draft copy.' });
-        const revision = await new RecordRevisionService(store).capture(source, user.userId ?? 'system', 'derivation');
+        const revision = await governed(request, user.userId, source.recordId, 'snapshot', source.payload, [], () => new RecordRevisionService(store).capture(source, user.userId ?? 'system', 'derivation'));
         const recordId = request.body.recordId ?? `${payloadKind(source.payload) === 'protocol' ? 'PRT' : 'DOC'}-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`;
         const payload = { ...object(source.payload), ...request.body.payload, recordId, state: 'draft', createdBy: user.userId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), derivedFromRevisionRef: revisionRef(revision.recordId) };
         for (const key of ['protocolRevisionRef', 'latestRevisionRef', 'signatureRefs', 'approvals', 'reviewerRef', 'approverRef', 'authorRef']) delete (payload as Record<string, unknown>)[key];
@@ -403,7 +414,7 @@ export function createRecordHandlers(
           delete (payload as Record<string, unknown>).recordId;
           (payload as Record<string, unknown>).id = recordId;
         }
-        const result = await store.create({ envelope: { recordId, schemaId: source.schemaId, payload }, message: `Draft from ${source.recordId}` });
+        const result = await governed(request, user.userId, recordId, 'copy', undefined, [], () => store.create({ envelope: { recordId, schemaId: source.schemaId, payload }, message: `Draft from ${source.recordId}` }));
         if (!result.success) return reply.code(422).send({ error: result.error, validation: result.validation });
         if (result.envelope && user.userId) {
           // OWN-15 FIX-2: mint refusals surface response-level here too (this
@@ -656,7 +667,7 @@ export function createRecordHandlers(
         }
 
         const kind = payloadKind(payload);
-        if (['record-revision', 'signature'].includes(String(kind))) {
+        if (['record-revision', 'signature', 'audit-event'].includes(String(kind))) {
           reply.status(403);
           return { error: 'SYSTEM_OWNED', message: 'Use the revision/signing service to create immutable evidence.' };
         }
@@ -835,12 +846,16 @@ export function createRecordHandlers(
         }
         
         // Create record
-        const result = await store.create({
+        const result = await governed(request, user.userId, envelope.recordId, 'save', undefined, [], () => store.create({
           envelope,
           ...(message !== undefined ? { message } : {}),
-        });
+        }));
         
         if (!result.success) {
+          if (result.error?.startsWith('QMS_INTEGRITY:')) {
+            reply.status(409);
+            return { success: false, error: result.error };
+          }
           // Check for validation/lint failures
           if (result.validation && !result.validation.valid) {
             reply.status(422);
@@ -1041,6 +1056,10 @@ export function createRecordHandlers(
 
         const previousPinned = payloadObject(existing.payload);
         const nextPinned = payloadObject(request.body.payload);
+        if (previousPinned.kind === 'run' && previousPinned.status !== 'planned'
+          && previousPinned.intendedUse !== nextPinned.intendedUse) {
+          return reply.code(409).send({error:'USE_LOCKED',message:'Intended use cannot change after run start.'})
+        }
         if (!previousPinned.protocolRevisionRef && nextPinned.protocolRevisionRef) return reply.code(422).send({ error: 'SYSTEM_OWNED_REVISION', message: 'Revision pins are assigned when a graph is accepted or a run starts.' });
         if (previousPinned.protocolRevisionRef && nextPinned.protocolRevisionRef && contentHash(previousPinned.protocolRevisionRef) !== contentHash(nextPinned.protocolRevisionRef)) {
           reply.status(409); return { error: 'REVISION_PIN_IMMUTABLE', message: 'Create a new record to change an accepted source revision.' };
@@ -1249,7 +1268,7 @@ export function createRecordHandlers(
         };
         
         // Update record
-        const result = await store.update({
+        const result = await governed(request, user.userId, id, 'save', existing.payload, presentedSignatures?.map(s => s.id) ?? [], () => store.update({
           envelope,
           ...((expectedSha ?? (presentedSignatures?.length ? token(existing) : undefined)) ? { expectedSha: expectedSha ?? token(existing)! } : {}),
           ...(message !== undefined ? { message } : {}),
@@ -1257,9 +1276,13 @@ export function createRecordHandlers(
           // allowed, AND the state value actually changed — exactly when the
           // store's bypass detector must stand down.
           ...(lifecycleTransition !== undefined ? { viaLifecycleApi: true } : {}),
-        });
+        }));
         
         if (!result.success) {
+          if (result.error?.startsWith('QMS_INTEGRITY:')) {
+            reply.status(409);
+            return { success: false, error: result.error };
+          }
           // Check for validation/lint failures
           if (result.validation && !result.validation.valid) {
             reply.status(422);
@@ -1584,6 +1607,10 @@ export function createRecordHandlers(
         }
         
         // Delete record
+        if (controlled(existing)) {
+          reply.status(405);
+          return {error:'RETENTION',message:'Archive this document to preserve its history.'};
+        }
         const result = await store.delete({
           recordId: id,
           ...(expectedSha !== undefined ? { expectedSha } : {}),

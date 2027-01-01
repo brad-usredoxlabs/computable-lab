@@ -38,6 +38,7 @@ import './shared/styles/tokens.css'
 
 const EventEditorPage = lazy(async () => import('./event-editor/EventEditorPage').then((m) => ({ default: m.EventEditorPage })))
 const ProjectWorkspacePage = lazy(async () => import('./event-editor/projects/ProjectWorkspacePage').then((m) => ({ default: m.ProjectWorkspacePage })))
+const Governance = lazy(() => import('./governance/Governance'))
 const SettingsRoute = lazy(async () => import('./settings/SettingsRoute').then((m) => ({ default: m.SettingsRoute })))
 const LegacyModeRedirect = lazy(async () => import('./event-editor/projects/LegacyModeRedirect').then((m) => ({ default: m.LegacyModeRedirect })))
 const LiteraturePage = lazy(async () => import('./literature/LiteraturePage').then((m) => ({ default: m.LiteraturePage })))
@@ -232,6 +233,8 @@ export function App() {
               {/* QMS-5: multi-kind record registry (people/equipment/training/…).
                   QMS7-1: hosted in the unified workspace shell. */}
               <Route path="/registry" element={<DeferredRoute><RegistryHostPage /></DeferredRoute>} />
+              <Route path="/governance/:section?" element={<DeferredRoute><Governance /></DeferredRoute>} />
+              <Route path="/my-access" element={<DeferredRoute><Governance personal /></DeferredRoute>} />
               <Route path="/settings" element={<DeferredRoute><SettingsRoute /></DeferredRoute>} />
               {/* Phase 7: retired legacy URLs do not redirect. */}
               <Route path="*" element={<NotFoundRoute />} />

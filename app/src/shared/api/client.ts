@@ -1567,7 +1567,7 @@ export async function extractPdfFromUrl(url: string): Promise<ExtractPdfFromUrlR
   })
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -2095,6 +2095,8 @@ export interface AccessPolicyShape {
 }
 
 export interface AccessPolicyResponse {
+  inCatalog?: boolean
+  requiredReaders?: Array<{principal:string;project:string}>
   recordId: string
   kind: string | null
   isPolicyRoot: boolean

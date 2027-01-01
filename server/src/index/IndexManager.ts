@@ -28,6 +28,8 @@ const INDEX_PATH = 'records/_index/records.jsonl';
  * Configuration for IndexManager.
  */
 export interface IndexManagerConfig {
+  /** Optional trust filter shared with the live record store. */
+  allowRecord?: (record: import('../store/types.js').RecordEnvelope, path: string, content: string) => boolean;
   /** Base directory for records (default: 'records') */
   baseDir?: string;
   /** Path for the index file (default: 'records/_index/records.jsonl') */
@@ -153,6 +155,7 @@ export class IndexManager {
   private readonly repo: RepoAdapter;
   private readonly baseDir: string;
   private readonly indexPath: string;
+  private readonly allowRecord: IndexManagerConfig['allowRecord'];
   
   // In-memory index cache
   private entries: Map<string, IndexEntry> = new Map();
@@ -160,6 +163,7 @@ export class IndexManager {
   
   constructor(repo: RepoAdapter, config: IndexManagerConfig = {}) {
     this.repo = repo;
+    this.allowRecord = config.allowRecord;
     this.baseDir = config.baseDir || 'records';
     this.indexPath = config.indexPath || INDEX_PATH;
   }
@@ -168,6 +172,8 @@ export class IndexManager {
    * Load the index from disk into memory.
    */
   async load(): Promise<RecordIndex | null> {
+    // A cached JSONL file cannot attest the current contents of the worktree.
+    if (this.allowRecord) return this.rebuild(undefined, false);
     try {
       const file = await this.repo.getFile(this.indexPath);
       if (!file) {
@@ -208,7 +214,7 @@ export class IndexManager {
    * @param seedDir - Optional override for seed records directory path.
    *                  If not provided, will auto-detect using resolveSeedRecordsDir().
    */
-  async rebuild(seedDir?: string | null): Promise<RecordIndex> {
+  async rebuild(seedDir?: string | null, persist = true): Promise<RecordIndex> {
     console.log('Rebuilding record index...');
     
     const files = await this.repo.listFiles({
@@ -264,7 +270,7 @@ export class IndexManager {
     this.loaded = true;
     
     // Save to disk
-    await this.save(entries);
+    if (persist) await this.save(entries);
     
     console.log(`Index rebuilt: ${entries.length} records`);
     
@@ -338,6 +344,7 @@ export class IndexManager {
       }
       
       const { envelope } = result;
+      if (this.allowRecord && !this.allowRecord(envelope, filePath, fileContent)) return null;
       const payload = envelope.payload as Record<string, unknown>;
       
       // schemaId is required in IndexEntry, provide default if missing
@@ -498,7 +505,7 @@ export class IndexManager {
    * Searches across recordId, title, and kind.
    * Returns results sorted by relevance.
    */
-  async search(searchQuery: string, limit = 50): Promise<IndexEntry[]> {
+  async search(searchQuery: string, limit = 50, allow?: (entry: IndexEntry) => boolean): Promise<IndexEntry[]> {
     if (!this.loaded) {
       await this.load();
     }
@@ -514,6 +521,7 @@ export class IndexManager {
     const scored: Array<{ entry: IndexEntry; score: number }> = [];
     
     for (const entry of this.entries.values()) {
+      if (allow && !allow(entry)) continue;
       let score = 0;
       
       // Check recordId (exact match is best)

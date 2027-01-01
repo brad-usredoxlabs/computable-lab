@@ -1,3 +1,4 @@
+import { governed } from '../../integrity/Boundary.js';
 /**
  * SignatureHandlers — e-signature minting with password re-authentication.
  *
@@ -97,7 +98,7 @@ export function createSignatureHandlers(options: SignatureHandlerOptions) {
 
         // Preserve the signed content independently of repository history.
         // A legacy meta.commitSha is a content token, not a verified commit.
-        const revision = await new RecordRevisionService(store).capture(subject, user.userId, 'signature');
+        const revision = await governed(request, user.userId, subjectRecordId, 'snapshot', subject.payload, [], () => new RecordRevisionService(store).capture(subject, user.userId!, 'signature'));
         const signedRevision: SignedRevisionSubject = { revisionRef: revisionRef(revision.recordId), contentHash: revision.payload.contentHash };
         const gitCommit = revision.payload.gitCommit;
 
@@ -107,7 +108,7 @@ export function createSignatureHandlers(options: SignatureHandlerOptions) {
         const lifecycleId = asString(body.subject?.lifecycleId);
         const targetState = asString(body.subject?.targetState);
 
-        const result = await store.create({
+        const result = await governed(request, user.userId, subjectRecordId, 'sign', subject.payload, [], () => store.create({
           envelope: {
             recordId,
             schemaId: SIGNATURE_SCHEMA_ID,
@@ -130,10 +131,10 @@ export function createSignatureHandlers(options: SignatureHandlerOptions) {
               signedAt: now,
               authentication: { method: 'password_reauthentication' },
             },
-            meta: { createdAt: now, updatedAt: now, createdBy: user.userId },
+            meta: { createdAt: now, updatedAt: now, createdBy: user.userId! },
           },
           message: `Sign ${subjectRecordId} (${action})`,
-        });
+        }));
 
         if (!result.success) {
           reply.status(422);

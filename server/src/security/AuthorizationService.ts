@@ -1,3 +1,5 @@
+import { matchingGrants, activeRules, type PolicyBook } from '../governance/PolicyBook.js'
+import type { Rule, PolicyState } from '../governance/WorkspaceTypes.js'
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 import type { RecordStore } from '../store/types.js';
 import {
@@ -27,6 +29,8 @@ export const ACCESS_POLICY_SCHEMA_ID = 'https://computable-lab.com/schema/comput
  * AclRequestSnapshot.test.ts T4 parity).
  */
 export interface AclSnapshot {
+  rules?: Rule[];
+  policyState?: PolicyState;
   /** Every access-policy envelope from the snapshot's single list pass, in list order. */
   policyEnvelopes: RecordEnvelope[];
   /** resourceRef.id -> FIRST matching policy envelope (matches findPolicyForRecord's `.find` semantics). */
@@ -136,18 +140,37 @@ export class AuthorizationService {
   constructor(
     private readonly store: RecordStore,
     private readonly ownershipPolicy?: OwnershipPolicyService,
+    readonly book?: PolicyBook,
   ) {}
 
   async canAccess(userId: string | null | undefined, action: AccessAction, record: RecordEnvelope, snapshot?: AclSnapshot): Promise<boolean> {
+    return (await this.explainAccess(userId, action, record, snapshot)).allowed
+  }
+
+  async explainAccess(userId: string | null | undefined, action: AccessAction, record: RecordEnvelope, snapshot?: AclSnapshot) {
     // OWN-15 (OQ3 adjudication) — the ONE declared delegation rule: the owner of
     // the record an access-policy row references satisfies `admin` on that ACL
     // row. Checked here (this service owns store access), never branched per
     // handler; every call site keeps its single canAccess(..., 'admin', ...) call.
-    if (await this.referencedRecordOwnerSatisfiesAdmin(userId, action, record, snapshot)) return true;
+    if (await this.referencedRecordOwnerSatisfiesAdmin(userId, action, record, snapshot)) return { allowed: true, reason: 'Owner of the governed record' };
     const effectivePolicy = await this.resolveEffectivePolicy(record, new Set<string>(), snapshot);
     const groups = snapshot ? snapshot.groups : await this.loadGroups();
     const projectPolicies = snapshot ? snapshot.projectPolicies : await this.loadProjectPolicies();
-    return new AccessControlService(groups).canAccess({ policy: effectivePolicy, userId, action, projectPolicies });
+    const evaluator = new AccessControlService(groups)
+    const base = evaluator.explain({ policy: effectivePolicy, userId, action, projectPolicies })
+    if (base.allowed || action !== 'read' || !effectivePolicy) return base
+    const rules = snapshot?.rules ?? await this.rules()
+    for (const r of matchingGrants(rules,record,'required')) {
+      const policy:AccessPolicyRecord = {...effectivePolicy, grants:[{principalType:r.target,principalId:r.principal,role:'viewer'}]}
+      if (evaluator.canAccess({policy,userId,action,projectPolicies})) {
+        return {allowed:true,reason:'Required read via '+r.principal+' · '+(r.project==='*'?'Lab':r.project)}
+      }
+    }
+    return base
+  }
+
+  private async rules() {
+    return this.book ? activeRules(await this.book.read()) : []
   }
 
   /**
@@ -176,7 +199,9 @@ export class AuthorizationService {
       const resourceId = getResourceRefId(env);
       if (coerced && resourceId) byResource.set(resourceId, coerced);
     }
+    const policyState = await this.book?.read()
     return {
+      ...(policyState ? {policyState, rules:activeRules(policyState)} : {rules:[]}),
       policyEnvelopes,
       policyByResource,
       groups,
@@ -285,7 +310,13 @@ export class AuthorizationService {
     // principal is REFUSED HONESTLY — stripped from the minted ACL with a typed,
     // observable refusal (never a silent inert grant like today's coerceGrant
     // drops / groupContainsUser false). The record is never left ownerless/open.
-    const grants: AccessGrant[] = await this.validateDeclaredGrants(resource.recordId, defaults?.grants ?? [], mintRefusalsOut);
+    const initial = [...(defaults?.grants ?? [])]
+    for (const r of matchingGrants(await this.rules(),resource,'default')) {
+      if (!initial.some(g=>g.principalId===r.principal && g.principalType===r.target)) {
+        initial.push({principalType:r.target,principalId:r.principal,role:'viewer'})
+      }
+    }
+    const grants = await this.validateDeclaredGrants(resource.recordId, initial, mintRefusalsOut);
     // Owner resolvability: the creator is always stamped (never ownerless), but
     // an owner with no active user record is reported loudly, never silently.
     if (!(await this.userPrincipalResolves(resolvedOwnerUserId))) {

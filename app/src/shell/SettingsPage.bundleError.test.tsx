@@ -28,7 +28,7 @@ import { MemoryRouter } from 'react-router-dom'
 // nothing; the Policy Bundle section under test is unaffected.
 vi.mock('../extensions', () => ({ Slot: () => null }))
 
-import { SettingsPage } from './SettingsPage'
+import { LabControls } from '../governance/LabControls'
 import { CurrentUserProvider } from '../shared/identity/CurrentUserProvider'
 
 // Merged wire shape: the data-driven PolicyBundleSelector (main's Oct 3-6
@@ -109,7 +109,7 @@ function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/settings']}>
       <CurrentUserProvider>
-        <SettingsPage />
+        <LabControls />
       </CurrentUserProvider>
     </MemoryRouter>,
   )

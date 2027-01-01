@@ -1,3 +1,4 @@
+import { UsePrompt } from '../../governance/UsePrompt'
 /**
  * RecordEditPanel — view/edit an existing record in a TapTab left pane, in
  * place, without leaving the project workspace.
@@ -53,6 +54,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
   const [lockPending, setLockPending] = useState(false)
   const [contentLockedUnresolved, setContentLockedUnresolved] = useState(false)
 
+  const [recordSha, setRecordSha] = useState('')
   const taptabEditorRef = useRef<TapTabEditorHandle | null>(null)
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
       .then(([record, proj]) => {
         if (cancelled) return
         const payload = (record.payload ?? {}) as Record<string, unknown>
+        setRecordSha(record.meta?.contentSha ?? record.meta?.commitSha ?? '')
         setFormData(payload)
         if (proj) setProjection(proj)
         // Prime declared content-locked and terminal sets from the lifecycle
@@ -146,7 +149,8 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
         if ('recordId' in formData || payload.recordId !== undefined) {
           payload.recordId = recordId
         }
-        await apiClient.updateRecord(recordId, payload)
+        const updated = await apiClient.updateRecord(recordId, payload)
+        if (updated?.record) setRecordSha(updated.record.meta?.contentSha ?? updated.record.meta?.commitSha ?? '')
         window.dispatchEvent(new CustomEvent('cl:records-changed'))
         setSavedAt(Date.now())
       } catch (err) {
@@ -204,6 +208,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
 
       <form className="record-create-panel__form" onSubmit={(e) => void handleSave(e)}>
         <div className="record-create-panel__body">
+          {!loading && !loadError && <UsePrompt id={recordId} revision={recordSha} kind={String(formData.kind??recordKind)} />}
           {error ? (
             <div className="record-create-panel__error" role="alert">
               {error}

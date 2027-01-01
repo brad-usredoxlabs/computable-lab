@@ -1,3 +1,4 @@
+import { genericCandidate } from '../../governance/use/ModelAccess.js';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AppContext } from '../../server.js';
@@ -880,6 +881,7 @@ export function registerAiPlanningTools(server: McpServer, ctx: AppContext, regi
         for (const kind of args.kinds) {
           const records = await ctx.store.list({ kind });
           for (const record of records) {
+            if (!genericCandidate(record)) continue;
             const payload = record.payload as Record<string, unknown>;
             const searchable = [
               payload.name,

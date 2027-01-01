@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/library-collection.schema.yaml
+title: Library collection
+description: A named grouping for a purpose such as a teaching corpus. Membership leaves the original document unchanged.
+type: object
+additionalProperties: false
+required: [kind, id, title, createdBy]
+properties:
+  kind: {const: library-collection}
+  id: {type: string, minLength: 1}
+  createdBy: {type: string}
+  title: {type: string, minLength: 1, maxLength: 256}
+  purpose: {type: string}
+  members:
+    type: array
+    uniqueItems: true
+    maxItems: 500
+    items: {$ref: './library-document.schema.yaml#/$defs/documentRef'}
+    examples: [[{kind: record, type: library-document, id: LIB-EXAMPLE}]]

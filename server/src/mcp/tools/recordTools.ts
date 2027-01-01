@@ -1,3 +1,4 @@
+import { genericCandidate } from '../../governance/use/ModelAccess.js';
 /**
  * MCP tools for record CRUD operations.
  */
@@ -20,7 +21,7 @@ export function registerRecordTools(server: McpServer, ctx: AppContext, registry
     async (args) => {
       try {
         const envelope = await ctx.store.get(args.recordId);
-        if (!envelope) {
+        if (!envelope || !genericCandidate(envelope)) {
           return errorResult(`Record not found: ${args.recordId}`);
         }
         return jsonResult(envelope);
@@ -42,11 +43,11 @@ export function registerRecordTools(server: McpServer, ctx: AppContext, registry
     },
     async (args) => {
       try {
-        const filter: RecordFilter = { limit: args.limit ?? 50 };
+        const filter: RecordFilter = {};
         if (args.kind !== undefined) filter.kind = args.kind;
         if (args.schemaId !== undefined) filter.schemaId = args.schemaId;
-        if (args.offset !== undefined) filter.offset = args.offset;
-        const records = await ctx.store.list(filter);
+        const offset = args.offset ?? 0;
+        const records = (await ctx.store.list(filter)).filter(genericCandidate).slice(offset, offset+(args.limit??50));
         return jsonResult({ records, total: records.length });
       } catch (err) {
         return errorResult(`Tool error: ${err instanceof Error ? err.message : String(err)}`);
@@ -99,7 +100,7 @@ export function registerRecordTools(server: McpServer, ctx: AppContext, registry
     async (args) => {
       try {
         const existing = await ctx.store.get(args.recordId);
-        if (!existing) {
+        if (!existing || !genericCandidate(existing)) {
           return errorResult(`Record not found: ${args.recordId}`);
         }
 
@@ -151,7 +152,7 @@ export function registerRecordTools(server: McpServer, ctx: AppContext, registry
     },
     async (args) => {
       try {
-        const results = await ctx.indexManager.search(args.query, args.limit ?? 50);
+        const results = await ctx.indexManager.search(args.query, args.limit ?? 50, genericCandidate);
         return jsonResult({ results, total: results.length });
       } catch (err) {
         return errorResult(`Tool error: ${err instanceof Error ? err.message : String(err)}`);

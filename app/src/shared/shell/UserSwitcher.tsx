@@ -169,6 +169,7 @@ export function UserSwitcher() {
       </button>
       {open ? (
         <ul className="user-switcher__dropdown" role="menu">
+          <li><a role="menuitem" href="/my-access" style={{display:'block', padding:10, color:'var(--cl-accent)'}}>My access</a></li>
           {users.length === 0 ? (
             <li className="user-switcher__empty">No users found</li>
           ) : (

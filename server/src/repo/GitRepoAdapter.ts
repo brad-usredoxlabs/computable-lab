@@ -298,10 +298,9 @@ export class GitRepoAdapter implements RepoAdapter {
     const file = await this.getFile(path);
     if (!file) return undefined;
     try {
-      const log = await git.log({ file: path, maxCount: 1 });
-      const sha = log.latest?.hash;
+      const sha = (await git.raw(['--literal-pathspecs', 'log', '-1', '--format=%H', '--', path])).trim();
       if (!sha) return undefined;
-      const committed = await git.show([`${sha}:${path}`]);
+      const committed = await git.raw(['cat-file', 'blob', `${sha}:${path}`]);
       return committed === file.content ? sha : undefined;
     } catch { return undefined; }
   }

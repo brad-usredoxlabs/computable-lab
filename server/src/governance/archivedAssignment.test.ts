@@ -37,7 +37,7 @@ import type { LifecycleSpec } from '../lifecycle/types.js'
 import { RoleResolver } from '../security/RoleResolver.js'
 import { LocalIdentityService } from '../security/LocalIdentityService.js'
 import { AuditEventService } from '../governance/AuditEventService.js'
-import { createRecordHandlers } from '../api/handlers/RecordHandlers.js'
+import { archivedTargetAssignmentDenial, createRecordHandlers } from '../api/handlers/RecordHandlers.js'
 import { loadAllSchemas } from '../schema/SchemaLoader.js'
 import { createSchemaRegistry } from '../schema/SchemaRegistry.js'
 import { createValidator } from '../validation/AjvValidator.js'
@@ -269,7 +269,7 @@ describe('archive guard: create gate (V4)', () => {
     expect(created.status).toBe(201)
   })
 
-  it('exemptKinds from the archiveGuard data block create freely against an archived target', async () => {
+  it('archive guard exempts evidence while generic callers cannot mint audit events', async () => {
     const world = makeWorld()
     seedActivePair(world)
     archiveClass(world)
@@ -277,7 +277,7 @@ describe('archive guard: create gate (V4)', () => {
     // archived record is not an operational assignment. The payload carries a
     // REAL ref object at the archived target so the exemption is genuinely
     // exercised (without it the guard would pass for the wrong reason).
-    const created = await callCreate(world, SID('audit-event.schema.yaml'), {
+    const payload = {
       kind: 'audit-event',
       recordId: 'EVT-QMS74',
       actor: 'USR-REGOPS',
@@ -286,8 +286,10 @@ describe('archive guard: create gate (V4)', () => {
       subjectId: 'EQC-QMS74',
       occurredAt: '2026-01-01T00:00:00.000Z',
       data: { targetRef: { kind: 'record', type: 'equipment-class', id: 'EQC-QMS74' } },
-    }, 'USR-REGOPS')
-    expect(created.status).toBe(201)
+    }
+    expect(await archivedTargetAssignmentDenial(world.fake.store,world.coverage,world.engine,payload,new Set(['EQC-QMS74']))).toBeNull()
+    const created = await callCreate(world,SID('audit-event.schema.yaml'),payload,'USR-REGOPS')
+    expect(created.status).toBe(403)
   })
 
   it('guard is scoped to COVERED kinds: a document-control archived target is NOT guard-rejected (V7)', async () => {

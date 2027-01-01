@@ -151,10 +151,9 @@ export class EmbeddedGitRepoAdapter implements RepoAdapter {
     const file = await this.getFile(path);
     if (!file) return undefined;
     try {
-      const log = await git.log({ file: path, maxCount: 1 });
-      const sha = log.latest?.hash;
+      const sha = (await git.raw(['--literal-pathspecs', 'log', '-1', '--format=%H', '--', path])).trim();
       if (!sha) return undefined;
-      return await git.show([`${sha}:${path}`]) === file.content ? sha : undefined;
+      return await git.raw(['cat-file', 'blob', `${sha}:${path}`]) === file.content ? sha : undefined;
     } catch { return undefined; }
   }
 
@@ -306,7 +305,8 @@ export class EmbeddedGitRepoAdapter implements RepoAdapter {
       await git.add(paths);
       const status = await git.status();
       if (status.isClean()) return { success: true };
-      const commit = await git.commit(message);
+      // Never include unrelated staged paths in a publication.
+      const commit = await git.commit(message, paths);
       await this.pushToBare();
       return {
         success: true,

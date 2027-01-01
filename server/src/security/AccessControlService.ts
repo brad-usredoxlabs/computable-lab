@@ -60,23 +60,25 @@ export class AccessControlService {
     this.groupsById = new Map(groups.map((group) => [group.recordId, group]));
   }
 
-  canAccess({ policy, userId, action, projectPolicies }: CanAccessInput): boolean {
-    if (!policy) return true;
-    if (action === 'read' && policy.visibility === 'public') return true;
-    if (!userId) return false;
-    if (policy.ownerUserId === userId) return true;
+  canAccess(input: CanAccessInput): boolean {
+    return this.explain(input).allowed
+  }
+
+  explain({ policy, userId, action, projectPolicies }: CanAccessInput) {
+    if (!policy) return { allowed: true, reason: 'No access policy • legacy open access' }
+    if (action === 'read' && policy.visibility === 'public') return { allowed: true, reason: 'Public visibility' }
+    if (!userId) return { allowed: false, reason: 'Identity required' }
+    if (policy.ownerUserId === userId) return { allowed: true, reason: 'Record owner' }
 
     for (const grant of policy.grants) {
-      if (!ROLE_ACTIONS[grant.role].has(action)) continue;
-      if (grant.principalType === 'user' && grant.principalId === userId) return true;
-      if (grant.principalType === 'group' && this.groupContainsUser(grant.principalId, userId)) return true;
-      if (grant.principalType === 'project') {
-        const projectPolicy = projectPolicies?.get(grant.principalId);
-        if (projectPolicy && this.principalIsMember(projectPolicy, userId)) return true;
-      }
+      if (!ROLE_ACTIONS[grant.role].has(action)) continue
+      const project = grant.principalType === 'project' && projectPolicies?.get(grant.principalId)
+      const matches = grant.principalType === 'user' ? grant.principalId === userId
+        : grant.principalType === 'group' ? this.groupContainsUser(grant.principalId, userId)
+        : project && this.principalIsMember(project, userId)
+      if (matches) return { allowed: true, reason: grant.role + ' via ' + grant.principalType + ' ' + grant.principalId }
     }
-
-    return false;
+    return { allowed: false, reason: 'No matching grant' }
   }
 
   private groupContainsUser(groupId: string, userId: string, visited = new Set<string>()): boolean {

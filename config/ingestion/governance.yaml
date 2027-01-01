@@ -1,0 +1,30 @@
+version: 1
+classes:
+  governance_class: Versioned predicates, admissible evidence, authority and permitted effects. Changes require deployment review.
+  document_use: Exact source, passage, destination revision, purpose and approved scope. Never a global endorsement.
+  custody: Retention and responsibility are distinct from attribution and read access.
+  audience: Private, authorized project readers or lab. A collection never extends access.
+  rights: An exact edition needs permission for lab distribution and a separate model processing grant.
+  evidence: The passage must occur in the pinned source. An interpretation belongs to the contributor.
+  reviewer: Active, independently authorized document reviewer with read access to the destination and the cited evidence.
+  signature: Password reauthentication for a specific proposal, purpose, actor and dependency digest.
+  discovery: Only authorized metadata can enter the result set. Private activity stays private.
+operations:
+  associate_source: Inspect proposed reliance on a passage. Bind purpose, destination_field and passage.
+  assess_discovery: Check access to a source for the current authenticated actor.
+  share_resource: Preview a change to project or lab visibility subject to source rights and custodian authority.
+  assign_custody: Preview transfer to an eligible reader. Attribution stays unchanged.
+  propose_governance_class: Describe a candidate for QA review. Installing new predicates requires a reviewed implementation.
+fields:
+  citation: background
+  parameter: development
+  acceptance_criterion: validation
+  instruction: execution
+  report: validation
+purposes:
+  background: {level: 0, obligation: allow}
+  development: {level: 1, obligation: confirm}
+  validation: {level: 2, obligation: review}
+  execution: {level: 3, obligation: sign}
+destinations: [protocol, local-protocol, gc-method, controlled-document, planned-run, run, experiment, claim, study]
+controlledUses: [Validation, Qualification, Routine testing, Customer reporting]

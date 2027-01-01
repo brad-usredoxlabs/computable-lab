@@ -28,6 +28,10 @@ properties:
     type: string
     description: "Human-readable run title."
 
+  intendedUse:
+    type: string
+    enum: [Exploration, Method development, Qualification, Validation, Routine testing, Customer reporting]
+    description: Intended use declared before execution. Does not qualify an output for release.
   shortSlug:
     type: string
     description: "URL-safe short identifier for the run."

@@ -114,6 +114,8 @@ export function BrandMenuDropdown({ onClose, align = 'left' }: BrandMenuDropdown
         role="menu"
         data-testid="brand-menu-dropdown"
       >
+        <li><button type="button" role="menuitem" onClick={() => { onClose(); navigate('/my-access') }}>My access</button></li>
+        <li><button type="button" role="menuitem" onClick={() => { onClose(); navigate('/governance') }}>Quality &amp; Governance</button></li>
         <li>
           <button type="button" role="menuitem" onClick={openSettings}>
             Settings

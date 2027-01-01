@@ -221,6 +221,9 @@ export function ShareRecordDialog({ recordId, onClose }: Props) {
             <p className="share-dialog__muted">No policy information.</p>
           ) : (
             <>
+              {policy.requiredReaders?.map(r=><p key={r.project+'/'+r.principal} className="share-dialog__note">
+                Required read access · {r.principal} · {r.project==='*'?'Laboratory':r.project}. Changing individual grants cannot remove it.
+              </p>)}
               {!policy.isPolicyRoot ? (
                 <p className="share-dialog__note">
                   Sharing is managed on the parent study/experiment/run. This record{' '}

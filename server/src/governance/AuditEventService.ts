@@ -17,7 +17,7 @@ export class AuditEventService {
     const now = new Date().toISOString();
     const recordId = `EVT-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
     try {
-      await this.store.create({
+      const saved = await this.store.create({
         envelope: {
           recordId,
           schemaId: 'https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml',
@@ -35,6 +35,7 @@ export class AuditEventService {
         },
         message: `Audit event: ${input.action}`,
       });
+      if (!saved.success) throw new Error(saved.error ?? 'Store rejected audit event');
     } catch (err) {
       console.error(`Failed to append audit event ${input.action} on ${input.subjectId}:`, err);
     }

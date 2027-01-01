@@ -1,3 +1,13 @@
+import { UseJournal } from './governance/use/Journal.js'
+import { Reliance } from './governance/use/Reliance.js'
+import { registerUse } from './governance/use/Routes.js'
+import { requestScope } from './governance/use/Inspection.js'
+import { checkWrite } from './governance/use/Gate.js'
+import { verifyPassword } from './security/CredentialStore.js';
+import { Ledger } from './integrity/Ledger.js';
+import { Boundary } from './integrity/Boundary.js';
+import { PolicyBook } from './governance/PolicyBook.js';
+import { registerGovernance } from "./governance/Workspace.js";
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
 import { sequenceConfig } from './sequences/sequenceRuntime.js';
 import { sequenceActionPromptSchema } from './sequences/sequenceIntent.js';
@@ -16,7 +26,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import { isAbsolute, resolve, join } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 
 import { SchemaRegistry, createSchemaRegistry } from './schema/SchemaRegistry.js';
@@ -258,6 +268,8 @@ export interface AppContext {
   lintEngine: LintEngine;
   repoAdapter: RepoAdapter;
   store: RecordStoreImpl;
+  boundary: Boundary;
+  reliance?: Reliance;
   indexManager: IndexManager;
   uiSpecLoader: UISpecLoader;
   workspaceRoot: string;
@@ -556,9 +568,31 @@ export async function initializeApp(
   const credentialStore = new CredentialStore(authDir);
   const sessionStore = new SessionStore(authDir);
   const localIdentityService = new LocalIdentityService(store, sessionStore, (userId) => credentialStore.hasCredential(userId));
-  await localIdentityService.ensureLocalAdminUser();
+
   const ownershipPolicyService = new OwnershipPolicyService(store);
-  const authorizationService = new AuthorizationService(store, ownershipPolicyService);
+  const authorizationService = new AuthorizationService(store, ownershipPolicyService,
+    new PolicyBook(join(dataDir, 'governance', encodeURIComponent(repoConfig.id) + '.policies')));
+  const root = process.env.CL_QMS_HOME;
+  if (root) {
+    const workspace = realpathSync(workspaceRoot);
+    const privateDir = realpathSync(root);
+    if (!isAbsolute(root) || privateDir === workspace || privateDir.startsWith(workspace + '/')) {
+      throw new Error('CL_QMS_HOME must be an absolute private directory outside the workspace');
+    }
+  } else {
+    console.warn('Signed document publication disabled. Configure CL_QMS_HOME before using controlled documents.');
+  }
+  const boundary = new Boundary(root ? new Ledger(root,repoConfig.id) : undefined, {
+    repo: repoAdapter, store, auth: authorizationService, sessions: sessionStore, engine: lifecycleEngine,
+    reauthenticate: async (id,password) => {
+      const verifier = await credentialStore.getVerifier(id);
+      return !!verifier && verifyPassword(password,verifier);
+    },
+    schemaFile: join(schemaDir,'lab','controlled-document.schema.yaml'),
+    policy: () => policyBundleService.getBundle(ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'),
+  });
+  store.setBoundary(boundary);
+  await localIdentityService.ensureLocalAdminUser();
   // Backfill owner policies for pre-existing policy-root records that have no
   // ACL (otherwise "no policy = open to everyone" leaks them to other users).
   // Idempotent; a no-op once everything is stamped.
@@ -573,6 +607,7 @@ export async function initializeApp(
   
   // Initialize index manager
   const indexManager = createIndexManager(repoAdapter, {
+    allowRecord: (record,path,content) => boundary.allows(record,path,content),
     baseDir: recordsDir,
   });
   
@@ -613,6 +648,8 @@ export async function initializeApp(
     onUpsert: (env) => jsonLdIndex.upsert(jsonLdProjector.project(env)),
     onDelete: (id) => jsonLdIndex.tombstone(id),
   });
+
+  await jsonLdIndex.reconcileKind('controlled-document', async id => !!await store.get(id));
 
   // Cold rebuild on startup if the index is empty (first run on a fresh
   // workspace). Subsequent runs skip and rely on the writeHook for deltas.
@@ -682,6 +719,7 @@ export async function initializeApp(
 
   const ctx: AppContext = {
     bootedAt,
+    boundary,
     schemaRegistry,
     validator,
     lintEngine,
@@ -713,6 +751,10 @@ export async function initializeApp(
     ...(graphQueryService ? { graphQueryService } : {}),
     storageService: new StorageService(appConfig?.storageDevices ?? []),
   };
+
+  const libraryUse = new Reliance(ctx, new UseJournal(join(dataDir,'governance','library'), repoConfig.id, root));
+  ctx.reliance = libraryUse;
+  store.setUseGuard((record, prior) => checkWrite(libraryUse, record, prior));
 
   // The compile edge lives here, not in createServer, so that EVERY
   // initializeApp consumer (HTTP, MCP stdio, corpus-intake CLI) gets it.
@@ -753,6 +795,8 @@ export async function createServer(
     maxParamLength: 512, // long intake ids must reach handlers, not router 404s
   });
   
+  fastify.addHook('onRequest', (request,_reply,done) => requestScope.run(request,done));
+  fastify.addHook('onClose', async () => {ctx.reliance?.journal.close()});
   // Register CORS if enabled
   if (opts.cors) {
     await fastify.register(cors, {
@@ -795,6 +839,10 @@ export async function createServer(
     {
       identityService: ctx.localIdentityService,
       authorizationService: ctx.authorizationService,
+      verifyDocumentSession: async (request, id) => {
+        const token = request.headers['x-cl-session'];
+        return typeof token === 'string' && await ctx.sessionStore.resolve(token) === id;
+      },
       ownershipPolicyService: ctx.ownershipPolicyService,
       roleResolver,
       auditService,
@@ -1484,13 +1532,17 @@ export async function createServer(
     {
       resolveActor: async (request) => {
         const resolved = await ctx.localIdentityService.resolveRequestUser(request);
-        return { userId: resolved.userId, isSystem: resolved.isSystem };
+        const token = request.headers['x-cl-session'];
+        const verified = typeof token === 'string' && await ctx.sessionStore.resolve(token) === resolved.userId;
+        return { userId: verified ? resolved.userId : null, isSystem: false };
       },
       isAdmin: async (actor) => {
         if (actor.isSystem || actor.userId === LOCAL_ADMIN_USER_ID) return true;
         if (!actor.userId) return false;
-        const roles = await roleResolver.rolesFor(actor.userId);
-        return roles.includes('admin');
+        return (await ctx.store.list({kind:'role-grant'})).some(g => {
+          const grant = g.payload as Record<string,unknown>;
+          return grant.userId === actor.userId && !grant.lifecycleId && Array.isArray(grant.roles) && grant.roles.includes('admin');
+        });
       },
       appendAudit: async ({ from, to, actor }) => {
         await auditService.append({
@@ -1713,6 +1765,8 @@ export async function createServer(
     routeOpts.authHandlers = authHandlers;
     routeOpts.labSyncHandlers = labSyncHandlers;
     registerRoutes(instance, routeOpts);
+    registerGovernance(instance, ctx);
+    if (ctx.reliance) registerUse(instance,ctx.reliance);
     
     // Protocol Steps Routes (CRUD for protocol step sub-graphs, settings, etc.)
     {
