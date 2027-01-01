@@ -1,0 +1,596 @@
+id: gc-analysis
+implemented: true
+owner: CC-13
+capability: journey.gc-sample-analysis
+surface: gc-analysis
+nativeReviewAdapter: gc-review
+restoration: gc-analysis
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml
+resultType: GcAnalysisReference
+selectionKinds: []
+discovery:
+  provenance:
+    origin: server-owned
+    capture: shared-action-context
+    inputs: observed-native-versions
+    outputs: native-transaction-receipts
+    sourceAccess: current-source-acl
+    retrieval: authorized-sources
+  sourceRetrieval:
+    tools:
+      - lab.search
+      - lab.read_source
+      - lab.action_history
+      - lab.query
+      - lab.query_capabilities
+    scope: authorized-sources
+  interactionPolicy:
+    version: 1
+    mode: consequence-based
+  workflow:
+    intent: Compare selected samples with a standard and save the intended analysis.
+    surfaces:
+      - id: select
+        intent: Choose the standard and sample acquisitions.
+        evidence:
+          - Standard version
+          - original acquisition folders
+          - reusable saved results
+        primaryAction: Analyze
+        reason: Establish the evidence to inspect together.
+      - id: analyze
+        intent: Inspect and refine the sample comparison.
+        evidence:
+          - Overlaid chromatograms with distinct sample colors
+          - comparison table
+          - provisional matches
+          - exclusions
+        primaryAction: Save
+        reason: Explore the actual evidence before committing scientific meaning.
+      - id: commit
+        intent: Commit the intended numbers and scientific scope when final review is required.
+        evidence:
+          - Exact results
+          - units
+          - reference versions
+          - assumptions
+          - exclusions
+        primaryAction: Save analysis
+        reason: Collect the scientific decision and applicable regulated signoff.
+  version: 1.5.0
+  continuation:
+    version: 1
+    outputs: {}
+    destinations: []
+    entry:
+      requiredInputs:
+        - annotatedStandard
+    terminalReason: Accepted reporting concludes this analysis; later analyses explicitly select their own saved sources.
+  conformanceProfile: native-ai-v1
+  nativeProposal:
+    operations:
+      - update-working-analysis
+      - analyze-working-samples
+      - cancel-working-analysis
+      - resume-working-analysis
+      - save-working-view
+      - finish-gc-comparison
+      - save-gc-comparison
+      - save-gc-sample-collection
+      - attach-gc-package
+      - integrate-gc
+      - assign-gc-peak
+      - identify-gc-standard
+      - finish-gc-review
+      - compare-gc
+      - calibrate-gc
+      - quantify-gc
+      - finish-gc-analysis
+    instruction: Help the biologist inspect their samples in the same retained working analysis. Requested analytical work uses analyze-working-samples, including configuration with the exact chosen standardRef and sample sources when needed. Copy expectedVersion from workingAnalysis.version. update-working-analysis retains parameters, exclusions and provisional matches without computing. Copy the current configuration and change only the requested fields; preserve other samples, timed events, manual splits, exclusions and matches. Omit configuration to analyze current inputs. Use rerun:true only for an explicitly requested fresh trial, not for reopening or a network retry. inspect_working_gc reads the selected standard/sample peak tables and trace without running anything. cancel-working-analysis stops selected working jobs; resume-working-analysis recovers requested jobs. These working operations run through the authorized native owner without intermediate approval cards. The server
+      checks actual policy and sources; never invent an approval or bypass a strict pre-run rule. save-working-view freezes the displayed evidenceHash for a saved analysis view; it does not adopt or release a scientific result. Results remain unreleased. Final scientific commitments still use their declared native review/Save paths. Legacy saved collections/comparisons and standard edits remain review proposals. Never publish a working result by accepting a technical receipt or claim chemical confirmation, calibration or a signature. Questions receive evidence-based answers; uncertain matches stay provisional and missing values unknown. For explicitly requested legacy scientific collection/comparison/report saves only, retain the exact accepted collectionRef and comparison evidenceHash. Use parameterChanges to preserve unedited legacy integration settings. Legacy reviewed integrations retain their explicit native Run action. Legacy comparison proposals give selectedPeaks and an
+      explicit decision for each standardPeak/sampleId; samplePeak:null stays unresolved. Competing RT candidates need a choice, out-of-window corrections a reason, and one sample peak cannot serve two compounds. Group rows compare combined measured area; do not apportion sample areas using the standard's fractions. Member amounts remain unresolved. Labels and compound identities come from the frozen standard. Within-sample selected_area_percent needs every included area to be usable; do not invent nominal fractions, calibration or absolute quantities. Final reports retain title, notes, metric, standard inclusion and computed completeness. CSV/JSON/HTML exports of accepted reports read saved evidence and never integrate.
+    readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
+  qualification:
+    experience: scientist-first-v1
+    journeys:
+      - gc-evidence-first
+    server:
+      - src/agent-runtime/GcAnalysisTaskService.test.ts
+      - src/agent-runtime/GcAnalysisWorkflow.test.ts
+      - src/analysis/GcSampleCollectionIntegration.test.ts
+      - src/journeys/Installation.test.ts
+      - src/analysis/GcAnalysisReport.test.ts
+      - src/agent-runtime/GcReportTask.test.ts
+      - src/agent-runtime/GcComparisonTask.test.ts
+      - src/analysis/GcComparison.test.ts
+      - src/analysis/GcSampleCollection.test.ts
+      - src/agent-runtime/GcSampleCollectionTask.test.ts
+      - src/analysis/GcAnalysis.test.ts
+    app:
+      - src/run/gc/GcIntegrationReview.test.tsx
+      - src/run/gc/GcAnalysisPage.test.tsx
+      - src/run/gc/gcReportDownload.test.ts
+      - src/run/gc/GcAnalysisReports.test.tsx
+      - src/run/gc/GcComparisonMatrix.test.tsx
+      - src/run/gc/GcSampleCollection.test.tsx
+      - src/run/gc/useGcNativeReview.test.tsx
+  aiContext:
+    schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
+    selection: displayed-sources-at-observed-revisions
+    readTools:
+      - name: inspect_working_gc
+        effect: read-only
+        scope: displayed-sources
+      - name: inspect_gc_graph
+        effect: read-only
+        scope: displayed-sources
+      - name: explain_gc_peaks
+        effect: read-only
+        scope: displayed-sources
+      - name: inspect_gc_trace
+        effect: read-only
+        scope: displayed-sources
+      - name: inspect_gc_context
+        effect: read-only
+        scope: displayed-sources
+  title: GC multi-sample analysis
+  purpose: Collect GC samples against an exact annotated-standard version, review integrations and RT matches, save within-sample area matrices, and publish versioned reports and exports.
+  useWhen:
+    - Compare multiple GC samples using within-sample selected compound areas; preparation and calibrated quantities remain separate.
+  limitations:
+    - Relative profiles are not absolute concentrations or original-sample mass fractions.
+    - Missing preparation/calibration or ambiguous/unusable peaks remain unresolved.
+    - Single-level calibration is provisional and does not demonstrate linearity.
+    - Restore never invokes an engine.
+  workspaceEntry:
+    admission: projection
+    reviewAdapter: workstate
+    tabKind: gc-analysis
+    scopeField: runId
+  inputs:
+    annotatedStandard:
+      schema: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+      meaning: Explicitly selected, accepted versioned GC Standard Review output. Legacy measurement-only comparisons remain historical compatibility.
+      required: false
+      phase: review
+    taskOwner:
+      schema: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+      meaning: Original actor-scoped conversation and task.
+      required: true
+      phase: start
+    review:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+      meaning: Accepted native workspace entry review.
+      required: true
+      phase: start
+  prerequisites:
+    - id: original-task
+      description: The actor owns the originating task and saved run.
+      checkedBy: native-start
+    - id: original-bytes
+      description: Configured provider paths and original checksums remain valid at acceptance and execution.
+      checkedBy: native-engine
+  operations:
+    - id: freeze-working-analysis
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml#/$defs/freeze
+      effects:
+        - workflow_state_change
+      consequences:
+        - working-state
+      acceptance: user-request
+      completion: saved
+      produces: []
+    - id: save-working-analysis
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml#/$defs/save
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml#/$defs/save
+      effects:
+        - domain_mutation
+      consequences:
+        - scientific-commitment
+      acceptance: native-save
+      completion: saved
+      produces:
+        - report
+        - reportRevision
+        - comparison
+    - id: save-working-view
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+      interactionPolicy:
+        version: 1
+        mode: consequence-based
+      effects:
+        - workflow_state_change
+      consequences:
+        - working-state
+      acceptance: user-request
+      completion: saved
+      produces: []
+    - id: update-working-analysis
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+      interactionPolicy:
+        version: 1
+        mode: consequence-based
+      effects:
+        - workflow_state_change
+      consequences:
+        - working-state
+      acceptance: user-request
+      completion: saved
+      produces: []
+    - id: analyze-working-samples
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+      interactionPolicy:
+        version: 1
+        mode: consequence-based
+      effects:
+        - domain_mutation
+        - compute_submission
+      consequences:
+        - working-state
+        - exploratory-compute
+      acceptance: user-request
+      completion: saved
+      produces: []
+    - id: cancel-working-analysis
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+      interactionPolicy:
+        version: 1
+        mode: consequence-based
+      effects:
+        - workflow_state_change
+      consequences:
+        - working-state
+      acceptance: user-request
+      completion: saved
+      produces: []
+    - id: resume-working-analysis
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+      interactionPolicy:
+        version: 1
+        mode: consequence-based
+      effects:
+        - domain_mutation
+        - compute_submission
+      consequences:
+        - working-state
+        - exploratory-compute
+      acceptance: user-request
+      completion: saved
+      produces: []
+    - id: finish-gc-comparison
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - report
+        - reportRevision
+        - comparison
+    - id: save-gc-comparison
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - comparison
+    - id: save-gc-sample-collection
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - working-state
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - sampleCollection
+    - id: attach-gc-package
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - working-state
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - acquisition
+    - id: integrate-gc
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - working-state
+        - exploratory-compute
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-proposal.schema.yaml#/$defs/integration
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: queued
+      produces:
+        - analysisRunRevision
+    - id: execute-integration
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - exploratory-compute
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/execution
+      phase: review
+      effects:
+        - compute_submission
+      acceptance: native-run
+      completion: succeeded
+      produces:
+        - signal
+        - peaks
+    - id: assign-gc-peak
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - methodRevision
+    - id: identify-gc-standard
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - methodRevision
+    - id: finish-gc-review
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - measurementRevision
+        - methodRevision
+        - analysisRunRevision
+        - signal
+        - peaks
+        - acquisition
+    - id: compare-gc
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - exploratory-compute
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/relative
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/relative
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: queued
+      produces:
+        - analysisRunRevision
+    - id: calibrate-gc
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - exploratory-compute
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/calibration
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/calibration
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: queued
+      produces:
+        - analysisRunRevision
+    - id: quantify-gc
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - exploratory-compute
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: queued
+      produces:
+        - analysisRunRevision
+    - id: execute-gc-analysis
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - exploratory-compute
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/execution
+      phase: review
+      effects:
+        - compute_submission
+      acceptance: native-run
+      completion: succeeded
+      produces:
+        - resultArtifact
+    - id: finish-gc-analysis
+      interactionPolicy:
+        version: 1
+        mode: legacy-review
+      consequences:
+        - scientific-commitment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
+      phase: review
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - measurementRevision
+        - analysisRunRevision
+        - artifactRevision
+        - resultArtifact
+  recovery:
+    completedSurfaceFor: report
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: saved-records-at-observed-revisions
+outputs:
+  report:
+    recordKind: gc-analysis-report
+    schema: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml
+    meaning: Accepted report completion with saved values, explicit completeness and pinned comparison sources.
+    required: false
+    requiredFor:
+      - finish-gc-comparison
+    accepted: accepted.reportId
+    selection: {}
+  reportRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Exact revision of the accepted GC Analysis report.
+    required: false
+    requiredFor:
+      - finish-gc-comparison
+    accepted: accepted.reportRevisionId
+    selection: {}
+  comparison:
+    recordKind: gc-comparison
+    schema: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml
+    meaning: Reviewed multi-sample matches and selected-area matrix pinned to a collection and annotated standard version.
+    required: false
+    accepted: accepted.comparisonId
+    selection: {}
+  sampleCollection:
+    recordKind: gc-sample-collection
+    schema: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
+    meaning: Reviewed multi-sample membership, annotated-standard pin and explicitly selected successful integrations.
+    required: false
+    accepted: accepted.collectionId
+    selection: {}
+  measurementRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Reviewed GC analysis measurementRevision
+    required: false
+    requiredFor:
+      - finish-gc-analysis
+    accepted: accepted.measurementRevisionId
+    selection: {}
+  analysisRunRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Reviewed GC analysis analysisRunRevision
+    required: false
+    requiredFor:
+      - finish-gc-analysis
+    accepted: accepted.analysisRunRevisionId
+    selection: {}
+  artifactRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Reviewed GC analysis artifactRevision
+    required: false
+    requiredFor:
+      - finish-gc-analysis
+    accepted: accepted.artifactRevisionId
+    selection: {}
+  resultArtifact:
+    recordKind: analysis-output-artifact
+    schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+    meaning: Reviewed GC analysis resultArtifact
+    required: false
+    requiredFor:
+      - finish-gc-analysis
+    accepted: accepted.artifactId
+    selection: {}
+  methodRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Verified saved GC methodRevision.
+    required: false
+    accepted: accepted.methodRevisionId
+    selection: {}
+  signal:
+    recordKind: analysis-output-artifact
+    schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+    meaning: Verified saved GC signal.
+    required: false
+    accepted: accepted.signalArtifactId
+    selection: {}
+  peaks:
+    recordKind: analysis-output-artifact
+    schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+    meaning: Verified saved GC peaks.
+    required: false
+    accepted: accepted.peakArtifactId
+    selection: {}
+  acquisition:
+    recordKind: acquisition-package
+    schema: https://computable-lab.com/schema/computable-lab/acquisition-package.schema.yaml
+    meaning: Verified saved GC acquisition.
+    required: false
+    accepted: accepted.packageId
+    selection: {}
+relations: []

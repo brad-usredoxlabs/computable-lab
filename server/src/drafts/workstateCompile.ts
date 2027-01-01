@@ -8,9 +8,9 @@
  * DECLARATIVE data (config/drafting/workstate-tab-kinds.yaml), and projects a
  * `version: 1` lab-session transport document.
  *
- * PROJECTION-ONLY: nothing here creates, updates, or deletes anything. The
- * adapter stages ZERO writes, so the pipeline's staged-write set is empty and
- * accept touches only the draft's own lifecycle record.
+ * Ordinary tab composition is projection-only. An explicit run-tab protocol
+ * handoff may stage one governed attachment update; the shared draft lifecycle
+ * validates and applies it only at Accept. No execution events are generated.
  *
  * Resolution discipline is IMPORTED from PB-CH-1 (compileWorkspaceAction.ts):
  * `LOCAL_TIERS` [0,1] and `isMintAffordance` — never re-implemented here. The
@@ -33,6 +33,8 @@ import { loadDefaultSurfacesRegistry } from '../surfaces/surfaces.js';
 import { createResolveSpine } from '../resolve/index.js';
 import { createRecordProvider } from '../resolve/providers/records.js';
 import { createTermProvider } from '../resolve/providers/terms.js';
+import { stageRunProtocolSelection } from '../protocol/RunProtocolView.js';
+import { workstateBindingTargets } from '../ai/workstateComposeRules.js';
 import {
   LOCAL_TIERS,
   isMintAffordance,
@@ -83,9 +85,11 @@ export interface ResolvedWorkstateTerm {
 }
 
 export interface WorkstateCompileResult {
+  protocolSelection?: {runId:string;protocolId:string;sourceProcedureId?:string;localMethodId?:string};
   sessionDocument: SessionDocument;
   summary: string;
   resolvedTerms: ResolvedWorkstateTerm[];
+  preserveTabs?: boolean;
 }
 
 export interface WorkstateDeps {
@@ -94,6 +98,7 @@ export interface WorkstateDeps {
   /** Canonical read view used for existence checks (never mutated). */
   store: RecordStore;
   validate: (doc: unknown, id: string) => ValidationResult;
+  protocolSelection?: (run: RecordEnvelope, selection: Record<string, unknown>) => Promise<{ activeProtocolId: string; summary: string;sourceProcedureId?:string;localMethodId?:string }>;
 }
 
 // ============================================================================
@@ -113,12 +118,17 @@ function requiredString(value: unknown, context: string): string {
 
 /** Loaded per call (the adapters.yaml precedent). Presence checks only — no
  *  kind knowledge lives in TypeScript (repo rule #1). */
-export function loadWorkstateTabKindMapping(): Record<string, KindTabMapping> {
+export function loadWorkstateTabKindMapping(surfaceId?: string): Record<string, KindTabMapping> {
   const raw = parse(readFileSync(mappingPath, 'utf8')) as unknown;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('workstate tab-kind mapping must be an object with a `kinds` map');
   }
-  const kinds = (raw as { kinds?: unknown }).kinds;
+  const policy = raw as { kinds?: unknown; surfaces?: Record<string, unknown> };
+  // A declared surface mapping is restrictive: other record kinds must not
+  // fall through to the general record editor mapping.
+  const kinds = surfaceId && policy.surfaces?.[surfaceId] !== undefined
+    ? policy.surfaces[surfaceId]
+    : policy.kinds;
   if (!kinds || typeof kinds !== 'object' || Array.isArray(kinds)) {
     throw new Error('workstate tab-kind mapping must declare a `kinds` map');
   }
@@ -161,8 +171,9 @@ export function loadWorkstateTabKindMapping(): Record<string, KindTabMapping> {
  * EXACTLY rather than re-implementing a second canonical-store reader. No
  * behavior changed; only the `export` keyword was added.
  */
-export function canonicalReadStore(ctx: AppContext): RecordStore {
+export function canonicalReadStore(ctx: AppContext, readActor?: string): RecordStore {
   const backing = ctx.store;
+  const acl=readActor?ctx.authorizationService.buildAclSnapshot():undefined;
   const baseDir = 'records'; // RecordStoreConfig default (RecordStoreImpl.ts)
   let scan: Promise<RecordEnvelope[]> | null = null;
   const scanAll = (): Promise<RecordEnvelope[]> => {
@@ -178,6 +189,7 @@ export function canonicalReadStore(ctx: AppContext): RecordStore {
           if (!parsed.success || !parsed.envelope) continue;
           const kind = (parsed.envelope.payload as Record<string, unknown>).kind;
           if (kind === 'form-draft') continue;
+          if (readActor && !await ctx.authorizationService.canAccess(readActor,'read',parsed.envelope,await acl)) continue;
           envelopes.push(parsed.envelope);
         }
         return envelopes;
@@ -195,17 +207,18 @@ export function canonicalReadStore(ctx: AppContext): RecordStore {
     if (filter?.limit !== undefined) envelopes = envelopes.slice(0, filter.limit);
     return envelopes;
   };
+  const get=async(id:string)=>{const record=await backing.get(id);return record&&(!readActor||await ctx.authorizationService.canAccess(readActor,'read',record,await acl))?record:null};
   return {
-    get: (id: string) => backing.get(id),
-    exists: async (id: string) => !!(await backing.get(id)),
+    get,
+    exists: async (id: string) => !!(await get(id)),
     list,
     validate: (envelope: RecordEnvelope) => backing.validate(envelope),
     lint: (envelope: RecordEnvelope) => backing.lint(envelope),
   } as unknown as RecordStore;
 }
 
-export function workstateDepsFromContext(ctx: AppContext): WorkstateDeps {
-  const store = canonicalReadStore(ctx);
+export function workstateDepsFromContext(ctx: AppContext, actor?: string, options?: {readActor:string}): WorkstateDeps {
+  const store = canonicalReadStore(ctx,options?.readActor??actor);
   // The spine is composed from the SAME host providers createResolveSpineFromContext
   // uses (createTermProvider tier 0, createRecordProvider tier 1, the ontology
   // config), with one justified difference: createResolveSpineFromContext pins
@@ -227,6 +240,7 @@ export function workstateDepsFromContext(ctx: AppContext): WorkstateDeps {
     surfaces: loadDefaultSurfacesRegistry(ctx.schemaDir),
     store,
     validate: (doc, id) => ctx.validator.validate(doc, id),
+    ...(actor ? { protocolSelection: (run: RecordEnvelope, selection: Record<string, unknown>) => stageRunProtocolSelection(ctx, actor, run, selection) } : {}),
   };
 }
 
@@ -354,13 +368,15 @@ export async function compileWorkstateIntent(
     };
   }
 
-  const mapping = loadWorkstateTabKindMapping();
   const rawTabs = (asRecord(intent)?.tabs ?? []) as unknown[];
   const diagnostics: WorkstateDiagnostic[] = [];
+  const protocolSummaries: string[] = [];
+  const protocolSelections = new Map<string,{runId:string;protocolId:string;sourceProcedureId?:string;localMethodId?:string}>();
   const tabs: SessionTab[] = [];
   const resolvedTerms: ResolvedWorkstateTerm[] = [];
   /** resolved record id -> derived tab id, for activeTab matching. */
-  const tabIdByRecordId = new Map<string, string>();
+  const tabIdByRecordId = new Map<string, Set<string>>();
+  const tabIds: string[] = [];
 
   // 2. Per-tab resolution: registry membership, then term/recordId binding,
   //    then the DECLARATIVE kind→tab mapping. No TS if-chain on kind names.
@@ -394,7 +410,7 @@ export async function compileWorkstateIntent(
       diagnostics.push(bound);
       continue;
     }
-    const map = mapping[bound.kind];
+    const map = loadWorkstateTabKindMapping(surfaceId)[bound.kind];
     if (!map) {
       diagnostics.push({
         code: 'UNMAPPABLE_RECORD_KIND',
@@ -404,10 +420,27 @@ export async function compileWorkstateIntent(
       continue;
     }
     const tab: SessionTab = { kind: map.tabKind, [map.idField]: bound.record.recordId };
+    const handoff = asRecord(intent.protocolHandoff);
+    const protocol = raw.protocol ?? (handoff?.runId === bound.record.recordId && workstateBindingTargets('protocolHandoff', surfaceId) ? { savedReviewId: handoff.savedReviewId, attach: handoff.attach === true } : undefined);
+    if (protocol) {
+      try {
+        if (!deps.protocolSelection) throw new Error('Protocol selection is unavailable');
+        const selected = await deps.protocolSelection(bound.record, asRecord(protocol)!);
+        protocolSelections.set(`${map.idPrefix}:${bound.record.recordId}`,{runId:bound.record.recordId,protocolId:selected.activeProtocolId,...(selected.sourceProcedureId?{sourceProcedureId:selected.sourceProcedureId}:{}),...(selected.localMethodId?{localMethodId:selected.localMethodId}:{})});
+        tab.activeProtocolId = selected.activeProtocolId;
+        protocolSummaries.push(selected.summary);
+      } catch (error) {
+        diagnostics.push({ code: 'UNSUPPORTED_TARGET', path: `${path}/protocol`, message: error instanceof Error ? error.message : 'Protocol selection failed' });
+        continue;
+      }
+    }
     const proposedTitle = trimmedString(raw.title);
     tab.title = proposedTitle ?? bound.label;
     tabs.push(tab);
-    tabIdByRecordId.set(bound.record.recordId, `${map.idPrefix}:${bound.record.recordId}`);
+    tabIds.push(`${map.idPrefix}:${bound.record.recordId}`);
+    const ids = tabIdByRecordId.get(bound.record.recordId) ?? new Set<string>();
+    ids.add(`${map.idPrefix}:${bound.record.recordId}`);
+    tabIdByRecordId.set(bound.record.recordId, ids);
     resolvedTerms.push({ term: bound.named, curieOrRecordId: bound.record.recordId, label: bound.label });
   }
 
@@ -426,7 +459,7 @@ export async function compileWorkstateIntent(
           message: `activeTab index ${index} is not among the ${tabs.length} proposed tab(s).`,
         });
       } else {
-        activeTabId = [...tabIdByRecordId.values()][index] ?? null;
+        activeTabId = tabIds[index] ?? null;
       }
     } else {
       const activeTerm = trimmedString(rawActive.term);
@@ -440,14 +473,14 @@ export async function compileWorkstateIntent(
           : active);
       } else {
         const derived = tabIdByRecordId.get(active.record.recordId);
-        if (!derived) {
+        if (!derived || derived.size !== 1) {
           diagnostics.push({
             code: 'ACTIVE_TAB_UNRESOLVED',
             path: '/activeTab',
-            message: `activeTab "${active.record.recordId}" is not one of the proposed tabs. The active tab must be a tab this proposal projects.`,
+            message: `activeTab "${active.record.recordId}" must name exactly one proposed tab. Use an index when a record is displayed on multiple surfaces.`,
           });
         } else {
-          activeTabId = derived;
+          activeTabId = [...derived][0] ?? null;
         }
       }
     }
@@ -469,6 +502,7 @@ export async function compileWorkstateIntent(
     };
   }
 
-  const summary = `Workstate proposal: ${tabs.length} tab(s)${activeTabId ? `, active ${activeTabId}` : ''}.`;
-  return { ok: true, result: { sessionDocument, summary, resolvedTerms } };
+  const summary = [`Workstate proposal: ${tabs.length} tab(s)${activeTabId ? `, active ${activeTabId}` : ''}.`, ...protocolSummaries].join(' ');
+  const protocolSelection=protocolSelections.get(activeTabId??tabIds.at(-1)??'');
+  return { ok: true, result: { sessionDocument, summary, resolvedTerms, ...(protocolSelection?{protocolSelection}:{}), ...(protocolSummaries.length ? { preserveTabs: true } : {}) } };
 }

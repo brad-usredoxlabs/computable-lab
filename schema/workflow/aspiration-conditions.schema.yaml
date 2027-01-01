@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/aspiration-conditions.schema.yaml
+title: Aspiration conditions
+type: object
+additionalProperties: true
+properties:
+  volume:
+    type: object
+    required: [value, unit]
+    properties:
+      value: {type: number, minimum: 0}
+      unit: {enum: [uL, mL, L]}
+  growth_assumption:
+    type: object
+    additionalProperties: false
+    required: [doublingTimeHours, origin]
+    properties:
+      doublingTimeHours: {type: number, exclusiveMinimum: 0}
+      origin: {const: assumed}

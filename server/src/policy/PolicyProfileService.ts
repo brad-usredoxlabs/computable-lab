@@ -87,6 +87,11 @@ function applySetting(
   key: CompilerPolicySettingKey,
 ): void {
   switch (key) {
+    case 'operationConsent': {
+      if (profile.settings.operationConsent === undefined) return;
+      settings.operationConsent = {...settings.operationConsent, ...structuredClone(profile.settings.operationConsent)};
+      break;
+    }
     case 'allowAutoCreate': {
       const value = profile.settings.allowAutoCreate;
       if (value === undefined) return;
@@ -141,6 +146,18 @@ function applySetting(
       settings.allowUnqualifiedEquipment = value;
       break;
     }
+    case 'requireVerifiedSessionIdentity': {
+      const value = profile.settings.requireVerifiedSessionIdentity;
+      if (value === undefined) return;
+      settings.requireVerifiedSessionIdentity = value;
+      break;
+    }
+    case 'deviationDrafting': {
+      const value = profile.settings.deviationDrafting;
+      if (value === undefined) return;
+      settings.deviationDrafting = value;
+      break;
+    }
     case 'approvalAuthority': {
       const value = profile.settings.approvalAuthority;
       if (value === undefined) return;
@@ -182,6 +199,7 @@ export class PolicyProfileService {
       priority: Number.MIN_SAFE_INTEGER,
     };
     const origins: Record<CompilerPolicySettingKey, PolicySettingOrigin> = {
+      operationConsent: defaultOrigin,
       allowAutoCreate: defaultOrigin,
       allowSubstitutions: defaultOrigin,
       allowPlaceholders: defaultOrigin,
@@ -193,6 +211,8 @@ export class PolicyProfileService {
       allowUnqualifiedEquipment: defaultOrigin,
       enforceTransitionRoles: defaultOrigin,
       authoringGate: defaultOrigin,
+      requireVerifiedSessionIdentity: defaultOrigin,
+      deviationDrafting: defaultOrigin,
       approvalAuthority: defaultOrigin,
     };
     const trace: PolicyResolutionTraceEntry[] = [];

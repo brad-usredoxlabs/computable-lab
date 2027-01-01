@@ -1,0 +1,47 @@
+capability_id: journey.material-create
+version: 1.0.0
+display_name: Create a material and its vendor product from a staged draft
+justification: 'The material create path writes TWO records per accept (the material concept and the vendor-product
+  that references it) through one governed write. No shipped journey capability names that write: material-library-search
+  only returns existing records, and a domain mutation must go through the registry (capability-descriptor.schema.yaml
+  forbids an agent tool that writes). Naming it here keeps one authority for the capability and its ports.'
+ports:
+  input:
+  - version: 1.0.0
+    draft_id: DRAFT-MAT-1
+  output:
+  - version: 1.0.0
+    record_id: MAT-CONCEPT
+    record_type: material
+    receipt_id: RCPT-MAT-CREATE
+  - version: 1.0.0
+    record_id: VEND-PRODUCT
+    record_type: vendor-product
+    receipt_id: RCPT-MAT-CREATE
+implementation:
+  handler_kind: governed_write
+  handler_ref: records.create
+effects:
+- domain_mutation
+permissions:
+- journey.read
+- records.write
+availability:
+  requires_records:
+  - material
+  - vendor-product
+surfaces:
+- journey.workspace
+- material-acquisition
+- formulation-create
+- record-create
+idempotency: non_idempotent
+retry: none
+reconciliation: receipt_required
+evidence:
+- governed_write_receipt
+status:
+  declared: true
+  implemented: false
+  available_now: false
+  browser_certified: false

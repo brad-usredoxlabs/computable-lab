@@ -1,0 +1,9 @@
+constraints:
+  - {left: package_price, test: gte, right: 0, code: negative_price, message: A price must be nonnegative.}
+  - {left: contents, test: gt, right: 0, code: empty_package, message: Package contents must be positive.}
+  - {left: required, test: gte, right: 0, code: negative_quantity, message: The required quantity must be nonnegative.}
+steps:
+  - {as: rate, op: divide, left: package_price, right: contents}
+  - {as: cost, op: multiply, left: package_price, right: required}
+  - {as: prorated, op: divide, left: cost, right: contents}
+bindings: {unit_price: rate, consumption_cost: prorated}

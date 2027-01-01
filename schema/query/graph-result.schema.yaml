@@ -20,6 +20,16 @@ required:
 - summary
 
 properties:
+  freshness:
+    type: object
+    additionalProperties: false
+    required: [state, version, complete]
+    properties:
+      state: {type: string, enum: [ready, building, unavailable]}
+      version: {type: integer, minimum: 1}
+      generation: {type: string}
+      watermark: {type: string}
+      complete: {type: boolean}
   query_id:
     type: string
     description: "Opaque query identifier, e.g. 'qry_018329'."

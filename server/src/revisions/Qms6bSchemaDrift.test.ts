@@ -1,3 +1,4 @@
+import { isolateSchemaFixture } from '../../tests/schemaFixture.js'
 /**
  * QMS-6B-FIX-A — RED tests for the two schema/code drifts merge 81454a4e introduced.
  *
@@ -81,6 +82,7 @@ beforeAll(async () => {
     if (entry) validator.addSchema(entry.schema as never, id);
   }
   store = createRecordStore(createLocalRepoAdapter({ basePath: root }), validator, new LintEngine());
+    isolateSchemaFixture(store);
   for (const payload of [DOC_PAYLOAD, PROTOCOL_PAYLOAD]) {
     const kind = String((payload as { kind: string }).kind);
     const id = String((payload as Record<string, unknown>).id ?? (payload as Record<string, unknown>).recordId);

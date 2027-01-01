@@ -48,7 +48,7 @@ export function stableTabId(tab: WorkspaceTab): string {
     case 'record-create':
       return recordCreateTabId(
         tab.nodeType,
-        tab.nodeType === 'run' ? tab.experimentId : tab.studyId,
+        tab.nodeType === 'run' ? (tab.experimentId ?? tab.studyId) : tab.studyId,
       )
     case 'collection':
       return collectionTabId(tab.collection)
@@ -58,7 +58,27 @@ export function stableTabId(tab: WorkspaceTab): string {
     case 'document':
       return `${tab.kind}:${tab.artifactId}`
     case 'protocol-review':
-      return protocolReviewTabId(tab.recordId)
+      return protocolReviewTabId(tab.recordId, tab.runId)
+    case 'gc-analysis':
+    case 'gc-review':
+    case 'protocol-workbench':
+      return `${tab.kind}:${tab.runId}`
+    case 'paper-intake':
+      // One intake surface per workspace; reviewId/pinnedRevision are fields
+      // that update the tab in place rather than spawning new tabs.
+      return 'paper-intake'
+    case 'sequence-library':
+      return `sequence-library:${tab.studyId}`
+    case 'sequence-alignment':
+      return `sequence-alignment:${tab.studyId}`
+    case 'sequence-specificity':
+      return 'sequence-specificity:'+tab.designId
+    case 'primer-design':
+      return 'primer-design:'+tab.regionSetId
+    case 'sequence-regions':
+      return 'sequence-regions:'+tab.alignmentRunId
+    case 'oligo-comparison':
+      return `oligo-comparison:${tab.alignmentRunId}`
     case 'splash':
       return `splash:${slotSuffix()}`
     default: {

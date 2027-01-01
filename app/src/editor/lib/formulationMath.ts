@@ -181,7 +181,7 @@ function defaultComposition(
     // ROLE-AXES-1: the emission ladder is the config legacy-role mapping
     // (emittedRole per roleType) — no role literals here.
     role: emittedRoleFor(conv, ingredient.roleType) as CompositionRole,
-    ...(ingredient.targetContribution ? { concentration: ingredient.targetContribution } : {}),
+    ...((ingredient.stockConcentration ?? ingredient.targetContribution) ? { concentration: ingredient.stockConcentration ?? ingredient.targetContribution! } : {}),
   }]
 }
 
@@ -249,10 +249,16 @@ function flattenIngredient(
   }
 
   return entries.map((entry) => {
+    // Target contributions already describe the final batch, not the stock.
+    if (!ingredient.compositionSnapshot?.length && !ingredient.stockConcentration && ingredient.targetContribution) return entry;
     if (entry.concentration && ingredientVolumeL !== undefined && totalVolumeL !== undefined && totalVolumeL > 0) {
+      const scaled = scaleConcentration(entry.concentration, ingredientVolumeL / totalVolumeL)
+      const target = !ingredient.compositionSnapshot?.length ? ingredient.targetContribution : undefined
+      const base = scaled ? concentrationToBase(scaled) : undefined
       return {
         ...entry,
-        concentration: scaleConcentration(entry.concentration, ingredientVolumeL / totalVolumeL),
+        concentration: scaled && target && scaled.basis === target.basis && base !== undefined
+          ? concentrationFromBase(base, target) : scaled,
       }
     }
     // ROLE-AXES-1: the synthesized volume fraction rides the declared measure

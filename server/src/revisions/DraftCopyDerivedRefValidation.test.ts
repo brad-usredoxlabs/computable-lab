@@ -1,3 +1,4 @@
+import { isolateSchemaFixture } from '../../tests/schemaFixture.js'
 /**
  * QMS-6C — `derivedFromRevisionRef` must be declared on BOTH draft-copyable
  * leaf schemas and typed against the revision-ref datatype (architect decision
@@ -107,6 +108,7 @@ describe('draft-copy lineage: derivedFromRevisionRef on the real AJV validation 
     await mkdir(testDir, { recursive: true });
     const repo = createLocalRepoAdapter({ basePath: testDir });
     store = createRecordStore(repo, validator, lintEngine);
+    isolateSchemaFixture(store);
   });
 
   afterAll(async () => {

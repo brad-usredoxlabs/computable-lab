@@ -1,12 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 
-// Mock the system prompt module to avoid file system dependencies
-vi.mock('./systemPrompt.js', () => ({
-  buildSystemPrompt: () => 'Test system prompt',
-  buildSurfaceAwarePrompt: () => 'Test surface prompt',
-  buildVolatileContextMessage: () => null,
-}));
-
 // Mock the resolveMentions module
 vi.mock('./resolveMentions.js', () => ({
   resolveMentionsForPrompt: async () => [],
@@ -102,7 +95,6 @@ describe('chatbot-compile E2E', () => {
       draftFlowMode: 'preflight-llm',
       maxTurns: 15,
       maxToolCallsPerTurn: 5,
-      systemPromptPath: '/home/brad/git/computable-lab/server/prompts/event-graph-agent.md',
     };
 
     return createAgentOrchestrator(
@@ -118,7 +110,7 @@ describe('chatbot-compile E2E', () => {
     );
   }
 
-  it('seeds into an existing plate and returns one add_material event', async () => {
+  it('holds the existing plate draft for confirmation before preview', async () => {
     const deps = makeDeps({
       candidateEvents: [{
         verb: 'seed',
@@ -143,9 +135,9 @@ describe('chatbot-compile E2E', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(result.events).toBeDefined();
-    expect(result.events!.length).toBe(1);
-    expect(result.events![0].event_type).toBe('add_material');
+    expect(result.assurance?.decision).toBe('CONFIRM');
+    expect(result.clarificationRequests?.length).toBeGreaterThan(0);
+    expect(result.events).toBeUndefined();
     expect(result.labwareAdditions === undefined || result.labwareAdditions.length === 0).toBe(true);
   });
 

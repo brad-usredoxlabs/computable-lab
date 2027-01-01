@@ -1,0 +1,123 @@
+version: 1
+id: gc-analysis
+required: true
+factReader: gc-analysis
+contextSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml#/$defs/gc-analysis
+title: GC sample analysis
+steps:
+  select:
+    label: Select standard and samples
+    description: Choose a standard and sample acquisitions, then Analyze to open their overlaid chromatograms.
+    board: gc-analysis-select
+    adapter: gc-analysis
+    operations:
+      - update-working-analysis
+      - analyze-working-samples
+      - save-gc-sample-collection
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+  integrate-compare:
+    label: Inspect chromatograms and compounds
+    description: Inspect overlaid traces and compound-by-sample values; optionally adjust settings, exclude peaks or add acquisitions in the same analyzer.
+    board: gc-analysis-integrate-compare
+    adapter: gc-analysis
+    operations:
+      - analyze-working-samples
+      - cancel-working-analysis
+      - integrate-gc
+      - execute-integration
+      - save-gc-comparison
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+  publish:
+    label: Save analysis
+    description: Save the intended numerical view. Scientific adoption and any applicable signoff remain distinct from exploratory work.
+    board: gc-analysis-publish
+    adapter: gc-analysis
+    operations:
+      - save-working-view
+      - finish-gc-comparison
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+factSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-facts.schema.yaml

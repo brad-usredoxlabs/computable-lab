@@ -1,7 +1,21 @@
+import {stageAlignmentReview} from '../sequences/SequenceAnalysisInspection.js';
+import {verifyGcReference} from '../analysis/GcFormProposal.js';
+import {stageRunExecution} from '../execution/RunExecution.js';
+import {stageLocalMethodIntent} from '../protocol/LocalMethodIntent.js';
+import {stageProtocolPublication} from '../protocol/ProtocolLibrary.js';
+import {stageProtocolInstantiation} from '../protocol/ProtocolInstantiation.js';
+import {stageSequenceLibrary} from '../sequences/SequenceLibrary.js';
+import { stagePreparation } from '../materials/PreparationDraft.js';
+import {stageLocalCreation} from '../agent-runtime/LocalCreationDraft.js';
+import {stageLabwareCreation} from '../agent-runtime/LabwareCreationDraft.js';
+import { stageVendorProduct } from '../vendor-products/ProductDraft.js';
+import { stageGcReview } from '../analysis/GcReview.js';
+import { stageProtocolWorkbench, stampProtocolPromotions } from '../ingestion/ProtocolWorkbenchSave.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { object } from '../revisions/RecordRevisionService.js';
 import { SequenceService } from '../sequences/SequenceService.js';
+import { stageAlignmentCollection, stageSequenceIngestion } from '../sequences/AlignmentWorkspace.js';
 import { sequenceRequestDiagnostics } from '../sequences/sequenceRequestFidelity.js';
 import { compileWorkstateIntent, workstateDepsFromContext } from './workstateCompile.js';
 import { compileAnalysisIntent, analysisDepsFromContext } from './analysisCompile.js';
@@ -20,6 +34,7 @@ export interface AcceptOutcome {
   volatileFields?: Record<string, string[]>;
 }
 export interface DraftAdapter {
+  guardAccept?(context:AppContext,actor:string,intent:Record<string,unknown>,writes:RecordEnvelope[],input?:Record<string,any>):Promise<void>;
   checkRequest?(intent: Record<string,unknown>, userRequest?: string): Array<{path:string; message:string}>;
   stage(context: AppContext, actor: string, intent: Record<string,unknown>, targetId: string|undefined, now: ()=>string): Promise<Record<string,unknown>>;
   project(projection: Record<string,unknown>, writes: RecordEnvelope[]): Record<string,unknown>;
@@ -40,6 +55,89 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'cll-record-change': {
+    async stage(ctx,actor,intent,target){
+      if (intent.operation === 'INSERT') {
+        if (target) throw new Error('A new record cannot replace a target.');
+        const recordId = String(intent.recordId);
+        for (const link of intent.dependencies as {id:string;kind:string;write:boolean}[]) {
+          const source = await ctx.store.get(link.id);
+          if (!source || object(source.payload).kind !== link.kind ||
+              !await ctx.authorizationService.canAccess(actor, 'read', source) ||
+              (link.write && !await ctx.authorizationService.canAccess(actor, 'write', source)))
+            throw new Error('Linked record unavailable.');
+        }
+        const result = await ctx.store.create({envelope:{ recordId,schemaId:String(intent.schemaId),payload:object(intent.payload) }});
+        if(!result.success) throw new Error('Invalid record. '+result.error);
+        return {recordId};
+      }
+      if(!target)throw new Error('One reviewed record is required.');
+      const record=await ctx.store.get(target);
+      if(!record)throw new Error('Record unavailable.');
+      const result=await ctx.store.update({envelope:{...record,payload:{...record.payload as object,...intent.patch as object}},expectedSha:String(intent.expected)});
+      if(!result.success)throw new Error('Invalid or unavailable edit.');
+      return {recordId:target};
+    },project(projection){return projection}
+  },
+  'sequence-library': {stage(ctx,actor,intent,_target,now){return stageSequenceLibrary(ctx,actor,intent,now)},project(projection){return projection}},
+  'sequence-specificity':{stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
+  'primer-design':{stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
+  'conservation-regions': {stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
+  'sequence-search': {stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
+  'run-execution':{stage(context,actor,intent,_target,now){return stageRunExecution(context,actor,intent,now)},project(projection){return projection}},
+  'protocol-publication': {stage(context,actor,intent,_target,now){return stageProtocolPublication(context,actor,intent,now)},project(projection){return projection}},
+  'protocol-instantiation': {stage(context,actor,intent){return stageProtocolInstantiation(context,actor,intent)},project(projection){return projection}},
+  'local-record-creation': {stage(context,actor,intent){return stageLocalCreation(context,actor,intent)},project(projection){return projection}},
+  'labware-creation': {
+    stage(context,actor,intent,_target,now){return stageLabwareCreation(context,actor,intent,now)},
+    project(projection){return projection},
+  },
+  'gc-review': {
+    async guardAccept(context,actor,intent){const {gcFinalizationPolicy,guardWorkingAnalysisSave}=await import('../analysis/GcFinalization.js');if(intent.operation===gcFinalizationPolicy(context).saveOperation)await guardWorkingAnalysisSave(context,actor,intent);if(intent.operation==='save-working-standard')await (await import('../analysis/GcStandardWorking.js')).guardWorkingStandardSave(context,actor,intent);},
+    async onAccept(writes,_now,_store,input){verifyGcReference(input?.intent??{});return {writes};},
+    stage(context,actor,intent,_target,now) { return stageGcReview(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
+  'vendor-product-ingestion': {
+    stage(context, actor, intent) { return stageVendorProduct(context, actor, intent); },
+    project(projection) { return projection; },
+  },
+  'oligo-placement': {
+    stage(context,actor,intent,_target,now) {return new SequenceService(context,actor,now).apply(intent);},
+    project(projection) {return projection;},
+  },
+  'dna-alignment': {
+    async guardAccept(context,actor,intent,_writes,input){await (await import('../agent-runtime/DnaOperationConsent.js')).guardDnaNativeConsent(context,actor,intent,input);},
+    stage(context,actor,intent,_target,now) {
+      return ['review_alignment_settings','use_saved_alignment'].includes(String(intent.operation)) ? stageAlignmentReview(context,actor,intent,now) : intent.operation==='import_sequences'
+        ? stageSequenceIngestion(context,actor,intent,now)
+        : stageAlignmentCollection(context,actor,intent,now);
+    },
+    project(projection) { return projection; },
+  },
+  'sequence-ingestion': {
+    async guardAccept(context,actor,intent,_writes,input){await (await import('../agent-runtime/DnaOperationConsent.js')).guardDnaNativeConsent(context,actor,intent,input);},
+    stage(context,actor,intent,_target,now) { return stageSequenceIngestion(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
+  'sequence-collection': {
+    async guardAccept(context,actor,intent,_writes,input){await (await import('../agent-runtime/DnaOperationConsent.js')).guardDnaNativeConsent(context,actor,intent,input);},
+    stage(context,actor,intent,_target,now) { return stageAlignmentCollection(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
+  'local-method': {
+    stage(context,actor,intent,_target,now){return stageLocalMethodIntent(context,actor,intent,now)},
+    project(projection){return projection},
+  },
+  'protocol-workbench': {
+    stage(context, actor, intent, _target, now) { return stageProtocolWorkbench(context, actor, intent, now); },
+    async onAccept(writes, acceptedAt) { return stampProtocolPromotions(writes, acceptedAt); },
+    project(projection) { return projection; },
+  },
+  'formulation-preparation': {
+    stage(context,actor,intent,_target,now) { return stagePreparation(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
   'sequence-authoring': {
     checkRequest: sequenceRequestDiagnostics,
     async stage(context,actor,intent,targetId,now) {
@@ -60,14 +158,14 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
   // needs-missing-fact diagnostic with canAccept:false — the generic gate, not
   // an adapter-name branch.
   'workstate': {
-    async stage(context,_actor,intent) {
-      const compiled = await compileWorkstateIntent(intent, workstateDepsFromContext(context));
+    async stage(context,actor,intent) {
+      const compiled = await compileWorkstateIntent(intent, workstateDepsFromContext(context,actor));
       if(!compiled.ok)throw new Error(compiled.diagnostics.map(d=>`${d.code} ${d.path}: ${d.message}`).join('; '));
       return {...compiled.result};
     },
     project(projection) {
-      // Zero writes to fold in: the projection is the intent echo; the session
-      // document rides in `result` (the accept response body).
+      // The native session document rides in result. Explicit protocol
+      // attachment updates are staged through the shared write boundary.
       return projection;
     },
   },

@@ -1,3 +1,4 @@
+import { withoutReadGeneration } from '../test-support/transactionFixtures.js';
 /**
  * MATRES-RECV §5.2 — ReceiveAccept tests (atomic two-write accept,
  * idempotent-or-supersession, append-only wall).
@@ -29,7 +30,7 @@ import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
 import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
 import { createUISpecLoader, loadAllUISpecs } from '../ui/UISpecLoader.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -68,7 +69,7 @@ beforeAll(async () => {
   await loadAllUISpecs(uiSpecLoader, schemaDir);
   // The append-only wall is the generic DATA knob (config/types.ts
   // DEFAULT_CONFIG.server.appendOnlyKinds) — same injection here.
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, lintEngine, {
     appendOnlyKinds: DEFAULT_CONFIG.server.appendOnlyKinds ?? [],
   });
@@ -245,7 +246,7 @@ describe('receiving accept through the production FormDraftService rail (§5.2)'
     ).rejects.toThrow(/blocked/i);
     expect(createSpy).not.toHaveBeenCalled();
     createSpy.mockRestore();
-    expect(await receiptsFor(instanceId)).toEqual(before);
+    expect((await receiptsFor(instanceId)).map(withoutReadGeneration)).toEqual(before.map(withoutReadGeneration));
   });
 
   it('AC-2(iii) other half: the SAME changed fact WITH supersedes lands a second record and the first record stays byte-unchanged', async () => {

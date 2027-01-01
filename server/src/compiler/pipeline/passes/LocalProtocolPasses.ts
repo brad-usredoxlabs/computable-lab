@@ -1,3 +1,4 @@
+import {effectiveLocalMethod} from '../../../protocol/LocalMethod.js';
 /**
  * LocalProtocolPasses — Real implementations for the last four passes of
  * the local-protocol-compile pipeline.
@@ -256,11 +257,9 @@ export function createExpandLocalCustomizationsPass(
         payload: Record<string, unknown>;
       };
 
-      // Deep copy canonical protocol payload
-      const expandedProtocol = JSON.parse(
-        JSON.stringify(canonicalProtocol.payload),
-      ) as Record<string, unknown>;
-
+      const method=effectiveLocalMethod(canonicalProtocol.payload,localProtocol.payload);
+      if(method.requiresReview)return {ok:false,diagnostics:method.diagnostics.map(message=>({severity:'error' as const,code:'local_method_review_required',message,pass_id:'expand_local_customizations'}))};
+      const expandedProtocol=method.protocol;
       // Extract customizations from local protocol
       // Per spec-022, labContext is stored in notes as JSON string
       const notesRaw = localProtocol.payload['notes'] as
@@ -325,7 +324,7 @@ export function createExpandLocalCustomizationsPass(
       const branchActive = Array.isArray(branchOut?.branchActiveStepIds)
         ? new Set<string>(branchOut.branchActiveStepIds as string[])
         : undefined;
-      if (Array.isArray(expandedProtocol['steps']) && branchActive) {
+      if (Array.isArray(expandedProtocol['steps']) && branchActive && !localProtocol.payload['method']) {
         expandedProtocol['steps'] = (expandedProtocol['steps'] as Array<Record<string, unknown>>).filter(
           (s) => branchActive.has((s.stepId as string) ?? (s.id as string)),
         );

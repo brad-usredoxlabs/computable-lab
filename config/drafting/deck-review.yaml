@@ -14,3 +14,11 @@
 # so 12 covers "every hint could still land" on the largest shipped deck while
 # capping a broad-inventory echo.
 maxResolvedOffers: 12
+
+# Authoring may place a known topology without claiming a capacity.
+# Volume review must disclose that its upper-bound check is unavailable.
+unknownCapacity:
+  label: Capacity unknown
+  code: UNKNOWN_WELL_CAPACITY
+  severity: warning
+  message: "Well {wellId} contains {volume} µL. Capacity is unknown, so overfill has not been checked."

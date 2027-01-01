@@ -267,6 +267,11 @@ form:
           - { value: "publication", label: "Publication" }
           - { value: "file", label: "File (data reference)" }
           - { value: "event_graph", label: "Event graph" }
+          # Controls Plan 2 extended evidence.schema.yaml's source enum with the
+          # Observable-bound evaluation kinds; the options mirror the enum and
+          # the drift guard (gcEvidenceSources.test.ts) pins that contract.
+          - { value: "analysis-run", label: "Analysis run (evaluation-pinned)" }
+          - { value: "analysis-artifact", label: "Analysis artifact (evaluation-pinned)" }
         - path: "ref"
           widget: "record-ref"
           label: "Ref"

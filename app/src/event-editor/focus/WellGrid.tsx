@@ -22,8 +22,15 @@ export interface ComputedWellLayout {
   wells: WellGeometry[]
 }
 
+// Schematic drawings have addresses but no physical dimensions or inventory identity.
+type GridSubject = Labware | {
+  labwareType: 'schematic'
+  addressing: { type: 'grid'; rowLabels: string[]; columnLabels: string[] }
+}
+
 interface WellGridProps {
-  labware: Labware
+  draftPoints?: ReadonlyMap<WellId,number> | undefined
+  labware: GridSubject
   orientation: LabwareOrientation
   size: number // long-edge size in CSS pixels
   hoveredWellId: WellId | null
@@ -54,6 +61,7 @@ interface WellGridProps {
    * data; preview/hover states and the selection ring still take precedence.
    */
   compositionStyles?: ReadonlyMap<WellId, { fill: string; stroke: string }>
+  onWellInspect?:(wellId:WellId,position:{clientX:number;clientY:number})=>void
   onHover: (wellId: WellId | null, event: React.MouseEvent | null) => void
   onWellClick?: (wellId: WellId, event: React.MouseEvent) => void
   onWellContextMenu?: (wellId: WellId, event: React.MouseEvent) => void
@@ -75,6 +83,7 @@ const EMPTY_WELLS: ReadonlySet<WellId> = new Set()
 const EMPTY_TUBES: ReadonlyMap<WellId, { sizeLabel: string; maxVolume_uL: number }> = new Map()
 
 export function WellGrid({
+  draftPoints,
   labware,
   orientation,
   size,
@@ -86,6 +95,7 @@ export function WellGrid({
   tubeWellIds = EMPTY_TUBES,
   compositionStyles,
   onHover,
+  onWellInspect,
   onWellClick,
   onWellContextMenu,
   onWellRangeSelect,
@@ -97,8 +107,11 @@ export function WellGrid({
   const pxPerMm = size / Math.max(layout.width, layout.height)
   const widthPx = layout.width * pxPerMm
   const heightPx = layout.height * pxPerMm
+  const grid = labware.addressing.type === 'grid' ? labware.addressing : null
+  const rowLabels = orientation === 'portrait' ? grid?.columnLabels : grid?.rowLabels
+  const columnLabels = orientation === 'portrait' ? grid?.rowLabels : grid?.columnLabels
 
-  const isTipRack = isTipRackType(labware.labwareType)
+  const isTipRack = labware.labwareType !== 'schematic' && isTipRackType(labware.labwareType)
 
   // Touch long-press → context menu. We attach a single handler at the
   // SVG level and walk the touch target up to a `[data-well-id]` element
@@ -243,6 +256,13 @@ export function WellGrid({
         rx={4}
         className="well-grid__frame"
       />
+      {onWellInspect && rowLabels && columnLabels && (labware.labwareType === 'schematic' || pxPerMm >= 3) && (
+        <g pointerEvents="none" aria-hidden="true" fill="var(--cl-text)" fontSize={2.35}
+          textAnchor="middle" dominantBaseline="middle">
+          {columnLabels.map((label, i) => <text key={'col-' + i} x={layout.wells[i]?.cx} y={2.1}>{label}</text>)}
+          {rowLabels.map((label, i) => <text key={'row-' + i} x={2.1} y={layout.wells[i * columnLabels.length]?.cy}>{label}</text>)}
+        </g>
+      )}
       {layout.wells.map((well) => {
         const hovered = well.wellId === hoveredWellId
         const selected = selectedWellIds.has(well.wellId)
@@ -264,6 +284,10 @@ export function WellGrid({
           if (!selected) interactive.stroke = composition.stroke
         }
         const common = {
+          tabIndex:onWellInspect?0:undefined,role:onWellInspect?'button':undefined,
+          'aria-label':onWellInspect?`Inspect ${well.wellId}`:undefined,
+          onFocus:onWellInspect?(event:React.FocusEvent<SVGElement>)=>{const rect=event.currentTarget.getBoundingClientRect();onWellInspect(well.wellId,{clientX:rect.left+rect.width/2,clientY:rect.bottom})}:undefined,
+          onKeyDown:onWellInspect?(event:React.KeyboardEvent<SVGElement>)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();const rect=event.currentTarget.getBoundingClientRect();onWellInspect(well.wellId,{clientX:rect.left+rect.width/2,clientY:rect.bottom})}}:undefined,
           'data-well-id': well.wellId,
           'data-hovered': hovered ? 'true' : 'false',
           'data-selected': selected ? 'true' : 'false',
@@ -330,21 +354,32 @@ export function WellGrid({
           />
         )
       })}
+      {draftPoints?.size ? <g pointerEvents="none" aria-hidden="true" fill="var(--cl-text)" textAnchor="middle" dominantBaseline="middle">
+        {layout.wells.map(well => {
+          const point = draftPoints.get(well.wellId)
+          return point ? <text key={well.wellId} x={well.cx} y={well.cy} fontSize={Math.min(well.rx, well.ry)}>{point}</text> : null
+        })}
+      </g> : null}
     </svg>
   )
 }
 
-function computeLayout(labware: Labware, orientation: LabwareOrientation): ComputedWellLayout {
+function computeLayout(labware: GridSubject, orientation: LabwareOrientation): ComputedWellLayout {
   const isPortrait = orientation === 'portrait'
   // Frame = the physical object. Landscape footprint is the base; portrait
   // swaps the axes (see labwareFootprintMm) so the frame is the object as it
   // actually sits. Wells then fill the frame interior — a pitch-derived
   // footprint (columns·pitch + 2·edge margin) puts them on their real spacing.
-  const frame = labwareFootprintMm(labware, isPortrait ? 'portrait' : 'landscape')
+  const frame = labware.labwareType === 'schematic'
+    ? {
+        length: (isPortrait ? labware.addressing.rowLabels : labware.addressing.columnLabels).length * 10 + 10,
+        width: (isPortrait ? labware.addressing.columnLabels : labware.addressing.rowLabels).length * 10 + 10,
+      }
+    : labwareFootprintMm(labware, isPortrait ? 'portrait' : 'landscape')
   const width = frame.length
   const height = frame.width
   const addressing = labware.addressing
-  const isTipRack = isTipRackType(labware.labwareType)
+  const isTipRack = labware.labwareType !== 'schematic' && isTipRackType(labware.labwareType)
   const framePadding = addressing.type === 'grid' && !isTipRack
     ? GRID_FRAME_PADDING_MM
     : DEFAULT_FRAME_PADDING_MM
@@ -380,7 +415,7 @@ function computeLayout(labware: Labware, orientation: LabwareOrientation): Compu
     }
   } else if (addressing.type === 'linear') {
     const labels = addressing.linearLabels ?? []
-    const linearAxis = labware.linearAxis ?? 'x'
+    const linearAxis = 'linearAxis' in labware ? labware.linearAxis ?? 'x' : 'x'
     const visualAxis = isPortrait ? (linearAxis === 'x' ? 'y' : 'x') : linearAxis
     if (visualAxis === 'x') {
       const cellW = innerW / labels.length

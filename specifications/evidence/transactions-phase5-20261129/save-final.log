@@ -1,0 +1,48 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+ ✓ src/protocol-intake/ProtocolIntakeService.test.ts  (20 tests) 1536ms
+ ✓ src/sequences/SequenceService.test.ts  (11 tests | 2 skipped) 7889ms
+stdout | src/transactions/recordOperation.test.ts > application record decisions > rebuilds derived Git indexes without an extra publication
+Rebuilding record index...
+
+ ✓ src/transactions/httpDecisions.test.ts  (3 tests) 8570ms
+stdout | src/transactions/recordOperation.test.ts > application record decisions > rebuilds derived Git indexes without an extra publication
+[index-manager] merged 141 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 143 records
+
+ ✓ src/transactions/recordOperation.test.ts  (11 tests) 22025ms
+ ✓ src/transactions/applicationBoundaries.test.ts  (6 tests) 37379ms
+stdout | src/drafts/FormDraftTransactions.test.ts > phase-four native acceptance and ordinary authoring (real Git) > groups ordinary create, lifecycle/revision edit and cascade delete without a Git index rebuild
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/drafts/FormDraftTransactions.test.ts > phase-four native acceptance and ordinary authoring (real Git) > commits a declared lifecycle transition and its audit together
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/drafts/FormDraftTransactions.test.ts > phase-four native acceptance and ordinary authoring (real Git) > commits a declared lifecycle transition and its audit together
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+ ✓ src/drafts/FormDraftTransactions.test.ts  (14 tests) 43418ms
+
+ Test Files  6 passed (6)
+      Tests  63 passed | 2 skipped (65)
+   Start at  18:47:17
+   Duration  55.17s (transform 11.54s, setup 0ms, collect 25.62s, tests 120.82s, environment 2ms, prepare 3.06s)

@@ -448,11 +448,22 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
       additionalProperties: false,
       required: ['intent'],
       properties: {
+        eventEdit: {
+          type:'object', description:'event_edit only. Propose changing already saved plan events. Target an event ID, event #N, last event or last incubation. Include units in value.',
+          additionalProperties:false,required:['operation'],
+          properties:{operation:{type:'string',enum:['delete','update','undo_batch']},target:{type:'string'},field:{type:'string',enum:['duration','temperature','volume','notes']},value:{type:'string'}},
+        },
         intent: {
           type: 'string',
-          enum: ['event_graph', 'deck_layout', 'create_record', 'protocol_edit', 'workspace_action', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer'],
+          enum: ['event_graph', 'deck_layout', 'create_record', 'event_edit', 'protocol_edit', 'workspace_action', 'run_execution', 'gc_review', 'protocol_method', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer'],
           description:
             'event_graph: compile a draft event graph (ghostable events / clarification gaps). deck_layout: change the run deck layout — set platformId/variantId and leave the event fields empty. protocol_edit: propose edits to the attached protocol via `ops` — cite only stepIds/roleIds from the ATTACHED PROTOCOL block; the server validates the envelope and PROPOSES it (it writes nothing). workspace_action: propose a workspace action (focus | open-surface) via the `action` envelope — VERBS AND TERMS ONLY; the server resolves your terms through the lab spine + surface registry and REJECTS invented ids (it writes nothing). compose_workstate: propose the workspace tabs to open via the `workstate` envelope (operation + tabs {surface, target:{term|recordId}} + optional activeTab) — VERBS AND TERMS ONLY; the server compiles it into a review card the user must accept, and writes nothing. compose_analysis: propose opening an analysis run, or a new QUEUED run against an analysis method the lab already has, via the `analysis` envelope (operation + target {revision|run} + optional newRun/focus/open) — VERBS AND TERMS ONLY; the server compiles it into a review card the user must accept; Accept creates at most a QUEUED run record, and it NEVER executes and NEVER promotes. query_workstate_history: ask the server for the user\'s stored WORKSTATE HISTORY of a run/study/record — VERBS AND TERMS ONLY via `ledgerQuery` ({term} or {recordId}); the SERVER supplies the time anchor from its own audit clock and answers honestly, including "no workstate history exists for that time". event_shorthand: draft events onto the deck by writing a SCIENTIST-INTENT YAML document in `shorthand` (SHORTHAND-CHAT) — high-level verbs with natural-language noun labels ONLY; the deterministic compiler expands it into the event graph, so you NEVER write events, wells grids, labware ids, or deck slots yourself. compose_record_draft: propose a NEW record for human review via the `recordDraft` envelope (operation \"compose-record\" + `kind` + `fields` — fields the target schema declares ONLY, e.g. title/materialType for a training-material) — the server COMPILES this into a review card via POST /api/drafts/compile: it resolves the kind through the schema corpus, DERIVES the record id from the declared pattern of that schema (never supply an id), validates the fields against the target schema, and NOTHING is written until the user accepts; Accept creates exactly ONE governed DRAFT record. answer: respond to a direct question with a short `text` — cite only surface facts from the injected context; never invent ids. You never supply a timestamp and never invent an id.',
+        },
+        gcReview: {type:'object',description:'gc_review only. Modify the active conversation-owned GC review through native compilation. First open gc-review for standard integration/naming or gc-analysis for sample comparison/quantities with compose_workstate for the current run. Once that interaction is active, propose {operation:attach-gc-package|use-gc-package|integrate-gc|assign-gc-peak|identify-gc-standard|finish-gc-review,runId,...}. Attachment uses configured deviceId/directoryKey, saved methodId and optional sourceDocuments [{deviceId,path,role}]. Integration uses measurementId and parameterChanges (only changed keys; the native owner merges the current working parameters) or complete declared parameters. Peak naming uses measurementId, analysisRunId, measured peak number, compoundRef:{kind:ontology,id,namespace,label},rtWindowMin. Formatting existing labels uses identify-gc-standard with methodId,measurementId,analysisRunId,libraryId,referenceRevision (the supplied library revision), and root labelFormat:structure-name-without-methyl; omit mapping and repeated assignments. Existing identities and scientific states are preserved. Bulk naming uses identify-gc-standard with methodId,measurementId,analysisRunId,libraryId and mapping:{order,libraryRevision,peakArtifactId,peakArtifactRevision,firstPeak,firstComponent,count,instruction,unavailableBeforeFirst?,labelFormat?}; use the native formProposal.propertySchemas types. labelFormat:structure-name-without-methyl generates labels such as C6:0 caproate while preserving compound IDs; instruction records only the mapping assumption. Copy exact tokens from nativeInteraction.referenceTable and measuredPeaks. Only use order when the scientist explicitly instructs it. The compiler expands the rule; all names remain provisional. Completion uses measurementId,analysisRunId and an explanation for remaining unassigned peaks. In gc-analysis propose compare-gc (relative profile), calibrate-gc (actual lot/certificate/vial facts), quantify-gc (successful calibration plus explicit sample factors/range), or finish-gc-analysis. Comparison includes standardMeasurementId,standardRunId,sampleMeasurementId,sampleRunId,matches[{standardPeak,samplePeak,compoundRef,nominalFraction,rtWindowMin}],attestations and unassignedReason. Never convert unknown dilution or a manual example into a preparation fact. Use only saved or measured identities supplied in GC context. Review never runs the engine; the scientist separately runs an accepted integration. No invented peak identities, biological context, calibration or success.'},
+        runExecution: {type:'object',description:'run_execution only. Native reviewed execution intent: {operation:start-execution|record-outcome|complete-execution|pause-execution|resume-execution|fail-execution|prepare-improvement,runId,commandId,observedAt?,attemptId?,eventId?,state:running|completed|skipped,actualDetails?,severity:minor|significant|major,reason?,methodId?,title?,omitSkipped?,newAttempt?,backendExecutionRunId?}. Use only supplied saved plan/attempt/event identities. Actual scientific values and observation times require scientist confirmation. A completed backend or attached file does not establish scientific completion. Native Review/Accept is mandatory. No hardware is dispatched by this proposal.'},
+        protocolMethod: {
+          type:'object',additionalProperties:true,
+          description:'protocol_method only. Native reviewed method intent. publish-method: {operation:"publish-method",runId,sourceId,sourceRevisionRef?,title,rationale,roleAssignments:[{category:"labware"|"materials"|"instruments",sourceId,roleId,description?}],parameterBindings?:[{stepId,eventId,path,parameter}]}. instantiate-method: {operation:"instantiate-method",runId,methodId,methodRevisionRef?,bindings:{labware:[{roleId,labwareId}],materials:[{roleId,materialRef}],instruments:[{roleId,instrumentRef}]},parameters:{name:value}}. Use only identities supplied in context. Source/run method pins can be resolved by the compiler. Never copy a plate, stock lot, actual time or result into a reusable recipe. Attachment is a separate compose_workstate review. The server compiles this intent onto native review; no publication, plan mutation or execution occurs until Accept.'
         },
         platformId: {
           type: 'string',
@@ -462,7 +473,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
           type: 'string',
           minLength: 1,
           maxLength: 800,
-          description: 'answer only: the model\'s direct response to a question. Cite only facts from the injected surface context; never invent identifiers or references.',
+          description: 'For answer or event_shorthand: the model\'s direct response to a question. Cite only facts from the injected surface context; never invent identifiers or references.',
         },
         variantId: {
           type: 'string',
@@ -487,6 +498,8 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
                   'step_update',
                   'step_insert',
                   'step_delete',
+                  'step_move',
+                  'step_replace',
                   'labware_add',
                   'labware_update',
                   'labware_delete',
@@ -495,6 +508,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
                   'equipment_delete',
                 ],
               },
+              replacement: { type: 'object', additionalProperties: true, description: 'step_replace: complete replacement step preserving the existing stepId; native schema validation remains authoritative.' },
               stepId: { type: 'string', description: 'step_update / step_delete: existing step id (^[a-z][a-z0-9-]*$).' },
               afterStepId: { type: 'string', description: 'step_insert: anchor — insert after this existing step (exactly one of afterStepId/beforeStepId).' },
               beforeStepId: { type: 'string', description: 'step_insert: anchor — insert before this existing step.' },
@@ -542,6 +556,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
                 label: { type: 'string', description: 'The term, in the words the biologist used, for the server to resolve.' },
               },
             },
+            view: {type:'string',description:'Optional registered view within this surface.'},
             surface: { type: 'string', description: 'open-surface: a registered surface id (e.g. "analysis", "run-design").' },
             contextNote: { type: 'string', description: 'A human-readable note. It never overrides the authoritative resolved label.' },
           },
@@ -549,7 +564,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
         workstate: {
           type: 'object',
           description:
-            'compose_workstate only: the workstate proposal envelope (the workstate-intent schema shape). VERBS AND TERMS ONLY — `operation` is "compose-workstate"; `tabs` each carry a registered `surface` and a `target` that is either a TERM ({term:"the biologist words"}) or an explicit recordId ({recordId:"RUN-7"}); optional `activeTab` selects one proposed tab ({index} | {term} | {recordId}). THE SERVER compiles this into a review card via POST /api/drafts/compile — terms are spine-resolved, recordIds store-verified, invented ids rejected — and the card only becomes actionable after the user accepts. Nothing is written.',
+            'compose_workstate only: the workstate proposal envelope (the workstate-intent schema shape). VERBS AND TERMS ONLY — `operation` is "compose-workstate"; `tabs` each carry a registered `surface` and a `target` that is either a TERM ({term:"the biologist words"}) or an explicit recordId ({recordId:"RUN-7"}); optional `activeTab` selects one proposed tab ({index} | {term} | {recordId}). A run tab may include protocol:{recordId} to select an attached protocol, or protocol:{savedReviewId,attach:true} to attach/select an accepted source-workbench procedure. Use only IDs supplied in context. The server resolves the immutable pin and compiles a review card via POST /api/drafts/compile. Nothing is written before Accept; accepting a protocol handoff may append its reviewed run reference, never execution events.',
           properties: {
             operation: { type: 'string', enum: ['compose-workstate'], description: 'The registered workstate verb.' },
             tabs: {
@@ -587,6 +602,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
                     ],
                   },
                   title: { type: 'string', description: 'Optional display title; the resolved record\u2019s authoritative label wins when absent.' },
+                  protocol: { type: 'object', additionalProperties: false, description: 'Run tabs only: select an attached protocol, or attach/select the accepted procedure named by a saved source-workbench review. Never invent these IDs.', properties: { recordId: { type: 'string' }, savedReviewId: { type: 'string' }, attach: { type: 'boolean' } }, oneOf: [{ required: ['recordId'] }, { required: ['savedReviewId'] }] },
                 },
               },
             },
@@ -667,12 +683,12 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
           additionalProperties: false,
           required: ['operation'],
           description:
-            'compose_record_draft only: the record proposal envelope (the record-drafting shape). VERBS AND FIELDS ONLY — `operation` is \"compose-record\"; `kind` is a record kind the lab\'s schema corpus declares (e.g. training-material); `fields` carries ONLY the target schema\'s declared fields (e.g. title, materialType from its enum vocabulary). NEVER an id, a kind inside fields, a state/status, a lifecycleId, or an approval/signature field — the server derives the id from the schema\'s declared pattern and the draft-ness is read-side. THE SERVER compiles this into a review card via POST /api/drafts/compile — the kind is schema-resolved, the fields run the REAL schema validate + lint, an invalid proposal yields a blocked card with path-named diagnostics — and the card only becomes actionable after the user accepts. Accept creates AT MOST ONE governed DRAFT record (compose-record) or applies AT MOST ONE governed edit to the named target record (edit-record, OQ-4 OPT-A — `term` is the compound noun in the lab\'s own words that the server resolves through the ontology-term registry; an unknown/ambiguous noun yields a blocked card, NEVER a guessed CURIE); nothing is written before Accept.',
+            'compose_record_draft only: the record proposal envelope (the record-drafting shape). For current record facets, edit-record-fields merges only changed fields allowed by the selected record’s object-edit guard, requires a target, and needs no kind or term. VERBS AND FIELDS ONLY — `operation` for creation is \"compose-record\"; `kind` is a record kind the lab\'s schema corpus declares (e.g. training-material); `fields` carries ONLY the target schema\'s declared fields (e.g. title, materialType from its enum vocabulary). NEVER an id, a kind inside fields, a state/status, a lifecycleId, or an approval/signature field — the server derives the id from the schema\'s declared pattern and the draft-ness is read-side. THE SERVER compiles this into a review card via POST /api/drafts/compile — the kind is schema-resolved, the fields run the REAL schema validate + lint, an invalid proposal yields a blocked card with path-named diagnostics — and the card only becomes actionable after the user accepts. Accept creates AT MOST ONE governed DRAFT record (compose-record) or applies AT MOST ONE governed edit to the named target record (edit-record, OQ-4 OPT-A — `term` is the compound noun in the lab\'s own words that the server resolves through the ontology-term registry; an unknown/ambiguous noun yields a blocked card, NEVER a guessed CURIE); nothing is written before Accept.',
           properties: {
-            operation: { type: 'string', enum: ['compose-record', 'edit-record'], description: 'The registered record-drafting verb: compose a NEW record (compose-record) or EDIT a named existing record (edit-record — OQ-4 OPT-A).' },
+            operation: { type: 'string', enum: ['compose-record', 'edit-record', 'edit-record-fields'], description: 'The registered record-drafting verb: compose a NEW record (compose-record), append a resolved compound assignment (edit-record), or merge schema-guarded fields on an existing record (edit-record-fields).' },
             kind: { type: 'string', minLength: 1, description: 'compose-record only: a record kind the lab\'s schema corpus declares — the server resolves it through the corpus and rejects an unknown kind. ABSENT on the edit-record arm (the target\'s kind is the target\'s).' },
             term: { type: 'string', minLength: 1, description: 'edit-record only: the compound noun the scientist named, in the lab\'s own words — the server resolves it through the ontology-term registry (an exact known term yields its governed CURIE; an unknown/ambiguous noun yields a blocked card, NEVER a guessed CURIE). It is NEVER a self-invented CURIE and NEVER a term the lab does not declare. ABSENT on the compose-record arm.' },
-            fields: { type: 'object', description: 'The proposed field values, restricted to the target schema\'s declared fields (create arm: the new record\'s fields; edit arm: the entry the edit appends). The server validates them against the target schema at compile time; unevaluated or smuggled fields are rejected.' },
+            fields: { type: 'object', description: 'For edit-record-fields, supply only changed fields under the selected record’s declared object-edit guard (experimental notes: design, conclusion, deviations, openQuestions); omit unchanged fields. Notes are narrative, never execution facts or assay approval. The proposed field values, restricted to the target schema\'s declared fields (create arm: the new record\'s fields; edit arm: the entry the edit appends). The server validates them against the target schema at compile time; unevaluated or smuggled fields are rejected.' },
           },
         },
         receiving: {
@@ -796,7 +812,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
  * byte-identical, so every existing pin on AGENT_INTENT_TOOL_DEF keeps
  * passing. The static const is never mutated (the def is cloned).
  */
-export function buildAgentIntentToolDef(surfaceIds?: readonly string[]): ToolDefinition {
+export function buildAgentIntentToolDef(surfaceIds?: readonly string[], registry?: readonly import('../surfaces/surfaces.js').SurfaceSpec[]): ToolDefinition {
   if (surfaceIds === undefined || surfaceIds.length === 0) {
     return AGENT_INTENT_TOOL_DEF;
   }
@@ -812,6 +828,23 @@ export function buildAgentIntentToolDef(surfaceIds?: readonly string[]): ToolDef
   if (actionSurface) {
     actionSurface.description = `open-surface: a registered surface id — registered ids: ${registeredIds}. Nothing else is valid.`;
   }
+  if (registry?.some(s => s.chatNavigation)) {
+    // Publish names and capabilities only. The browser owns route construction.
+    const fields = def.function.parameters.properties as Record<string, Record<string, unknown>>;
+    const destinations = registry.filter(s => s.chatNavigation);
+    const map = destinations.map(s => {
+      const nav = s.chatNavigation!;
+      const views = Object.entries(nav.views ?? {}).map(([id,names]) => id+' ('+names.join(', ')+')');
+      return [s.id, s.aiRole || s.label, [...nav.names ?? [],...nav.localEditorNames ?? [],...nav.editorNames ?? []].join(', '), Object.keys(s.params ?? {}).join(', '),
+        views.length ? 'views '+views.join(' / ') : ''].filter(Boolean).join(' | ');
+    });
+    const intents = fields.intent!.enum as string[];
+    intents.push('navigate');
+    fields.surface = {type:'string',enum:destinations.map(s=>s.id),
+      description:'navigate only. Choose a destination for a navigation request. Current workspace bindings supply IDs. Never edit the plan to change views. Destinations, purpose, aliases, requirements and views:\n'+map.join('\n')};
+    fields.view = {type:'string',description:'navigate only. Optional view ID declared for the chosen surface.'};
+    fields.target = {type:'string',enum:['current-run'],description:'Optional current run scope for navigate.'};
+  }
   const tabSurface = params.properties.workstate?.properties?.tabs?.items?.properties?.surface;
   if (tabSurface) {
     tabSurface.description = `A registered surface id — registered ids: ${registeredIds}. Nothing else is valid.`;
@@ -819,8 +852,38 @@ export function buildAgentIntentToolDef(surfaceIds?: readonly string[]): ToolDef
   return def;
 }
 
+// Project the declaration for interactive discovery without duplicating job
+// instructions in tool descriptions. Keep all validation and registry fields.
+export function interactiveIntentTool(definition: ToolDefinition): ToolDefinition {
+  const tool = structuredClone(definition);
+  tool.function.description = 'Submit one proposed intent, clarification or answer.';
+  const fields = tool.function.parameters.properties as Record<string, Record<string, unknown>>;
+  const labels: Record<string, string> = {
+    intent: 'Requested operation. Ordinary conversation can use plain text.',
+    text: 'Your reply to the scientist. Required for answer, optional alongside a supported proposal.',
+    shorthand: 'event_shorthand scientist-intent YAML. Include intentId and actions.',
+    gcReview: 'gc_review proposal for the current review.',
+    runExecution: 'run_execution proposal for the selected run.',
+    protocolMethod: 'protocol_method proposal.',
+    clarificationRequests: 'Unresolved decisions, one stable ID per question.',
+    equipmentRequirements: 'Bench instruments for the proposed draft.',
+    records: 'New record proposals for review.',
+    action: 'workspace_action envelope.',
+    workstate: 'compose_workstate proposal.',
+    analysis: 'compose_analysis proposal.',
+    recordDraft: 'compose_record_draft proposal.',
+    receiving: 'compose_receiving attestation proposal.',
+    chain: 'compose_execute_chain proposal.',
+  };
+  for (const [key, label] of Object.entries(labels)) {
+    const field = fields[key];
+    if (field) field.description = label;
+  }
+  return tool;
+}
+
 export interface AgentIntentArgs {
-  intent: 'event_graph' | 'deck_layout' | 'create_record' | 'protocol_edit' | 'workspace_action' | 'compose_workstate' | 'compose_analysis' | 'query_workstate_history' | 'event_shorthand' | 'compose_record_draft' | 'compose_receiving' | 'compose_execute_chain' | 'sequence_action' | 'answer' | 'unknown';
+  intent: 'event_graph' | 'deck_layout' | 'create_record' | 'event_edit' | 'protocol_edit' | 'workspace_action' | 'run_execution' | 'gc_review' | 'protocol_method' | 'compose_workstate' | 'compose_analysis' | 'query_workstate_history' | 'event_shorthand' | 'compose_record_draft' | 'compose_receiving' | 'compose_execute_chain' | 'sequence_action' | 'answer' | 'unknown';
   platformId?: string;
   variantId?: string;
   /**
@@ -849,6 +912,9 @@ export interface AgentIntentArgs {
    * parser never "helps" and never compiles.
    */
   workstate?: Record<string, unknown>;
+  protocolMethod?: Record<string,unknown>;
+  gcReview?: Record<string,unknown>;
+  runExecution?: Record<string,unknown>;
   /**
    * compose_analysis only (PB-CH-5): the analysis proposal envelope EXACTLY as
    * the model emitted it — retained by reference, no copy/filter (the same
@@ -898,6 +964,14 @@ export interface AgentIntentArgs {
 /** Decode the selected intent from an agent_intent args payload. */
 export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntentArgs {
   const intent = args.intent;
+  if (intent === 'navigate') {
+    if (typeof args.surface !== 'string' || !args.surface.trim() ||
+        (args.target !== undefined && args.target !== 'current-run') ||
+        Object.keys(args).some(key => !['intent','surface','view','target'].includes(key))) return {intent:'unknown'};
+    return {intent:'workspace_action',action:{action:'open-surface',surface:args.surface,
+      ...(args.view !== undefined ? {view:args.view} : {}),
+      ...(args.target ? {scope:args.target} : {})}};
+  }
   if (intent === 'answer') {
     // SEQ-ANSWER-CONTRACT-1: answer requires a non-empty text payload.
     // Fail-closed: no text or empty text → unknown (step 3).
@@ -906,9 +980,10 @@ export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntent
     }
     return { intent: 'unknown' };
   }
-  if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
+  if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'event_edit' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'protocol_method' || intent === 'run_execution' || intent === 'gc_review' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
     return {
       intent,
+      ...((intent === 'gc_review' || intent === 'event_shorthand') && typeof args.text === 'string' && args.text.trim() ? {text:args.text} : {}),
       ...(typeof args.platformId === 'string' && args.platformId.trim().length > 0 ? { platformId: args.platformId.trim() } : {}),
       ...(typeof args.variantId === 'string' && args.variantId.trim().length > 0 ? { variantId: args.variantId.trim() } : {}),
       ...(intent === 'protocol_edit' && Array.isArray(args.ops) ? { ops: args.ops } : {}),
@@ -918,6 +993,9 @@ export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntent
       ...(intent === 'workspace_action' && args.action !== null && typeof args.action === 'object' && !Array.isArray(args.action)
         ? { action: args.action as Record<string, unknown> }
         : {}),
+      ...(intent === 'gc_review' && args.gcReview && typeof args.gcReview==='object' && !Array.isArray(args.gcReview)?{gcReview:args.gcReview as Record<string,unknown>}:{}),
+      ...(intent === 'run_execution' && args.runExecution && typeof args.runExecution==='object' && !Array.isArray(args.runExecution)?{runExecution:args.runExecution as Record<string,unknown>}:{}),
+      ...(intent === 'protocol_method' && args.protocolMethod && typeof args.protocolMethod === 'object' && !Array.isArray(args.protocolMethod) ? {protocolMethod:args.protocolMethod as Record<string,unknown>} : {}),
       ...(intent === 'compose_workstate' && args.workstate !== null && typeof args.workstate === 'object' && !Array.isArray(args.workstate)
         ? { workstate: args.workstate as Record<string, unknown> }
         : {}),

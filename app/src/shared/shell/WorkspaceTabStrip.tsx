@@ -14,6 +14,7 @@
  */
 
 import { useNavigate } from 'react-router-dom'
+import { bumpRouteGeneration } from '../session/routeGeneration'
 import { useOpenTabs, backTargetId, forwardTargetId } from './OpenTabsContext'
 import { entityTabType, splashTabId, type WorkspaceTab } from '../../event-editor/workspace/types'
 import './WorkspaceTabStrip.css'
@@ -28,11 +29,24 @@ const TYPE_LABELS: Record<string, string> = {
 export function WorkspaceTabStrip() {
   const { state, closeTab, activateTab, openTab, canGoBack, canGoForward, back, forward, withinBack, withinForward } = useOpenTabs()
   const navigate = useNavigate()
+  // Surface-driven navigations bump the route generation when they LEAVE the
+  // current pathname, so an in-flight async response on the outgoing surface
+  // knows the user moved and must not navigate back over the move
+  // (shared/session/routeGeneration.ts — the review round 3 pull-back).
+  // Same-pathname navigations (re-clicks, param updates) re-render the
+  // surface anyway; its own effect lifecycle (cleanup + re-run with a fresh
+  // generation snapshot) cancels stale work there.
+  const navigateTab = (path: string) => {
+    if (new URL(path, window.location.origin).pathname !== window.location.pathname) {
+      bumpRouteGeneration()
+    }
+    navigate(path)
+  }
 
   const handleAddTab = () => {
     const tab: WorkspaceTab = { id: splashTabId(), kind: 'splash', title: 'New Tab' }
-    openTab(tab, true)
-    navigate('/splash')
+    openTab(tab, true, undefined, 'fresh')
+    navigateTab('/splash')
   }
 
   const handleBack = () => {
@@ -46,7 +60,7 @@ export function WorkspaceTabStrip() {
       const target = e.contentHistory[e.contentCursor - 1]
       withinBack()
       const path = target ? tabPath(target) : null
-      if (path) navigate(path)
+      if (path) navigateTab(path)
       return
     }
     const targetId = backTargetId(state)
@@ -54,7 +68,7 @@ export function WorkspaceTabStrip() {
     back()
     const target = state.tabs.find((t) => t.tab.id === targetId)
     const path = target ? tabPath(target.tab) : null
-    if (path) navigate(path)
+    if (path) navigateTab(path)
   }
 
   const handleForward = () => {
@@ -67,7 +81,7 @@ export function WorkspaceTabStrip() {
       const target = e.contentHistory[e.contentCursor + 1]
       withinForward()
       const path = target ? tabPath(target) : null
-      if (path) navigate(path)
+      if (path) navigateTab(path)
       return
     }
     const targetId = forwardTargetId(state)
@@ -75,7 +89,7 @@ export function WorkspaceTabStrip() {
     forward()
     const target = state.tabs.find((t) => t.tab.id === targetId)
     const path = target ? tabPath(target.tab) : null
-    if (path) navigate(path)
+    if (path) navigateTab(path)
   }
 
   return (
@@ -123,14 +137,14 @@ export function WorkspaceTabStrip() {
             onClick={() => {
               activateTab(tab.id)
               const path = tabPath(tab)
-              if (path) navigate(path)
+              if (path) navigateTab(path)
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
                 activateTab(tab.id)
                 const path = tabPath(tab)
-                if (path) navigate(path)
+                if (path) navigateTab(path)
               }
             }}
           >
@@ -179,7 +193,7 @@ export function tabPath(tab: WorkspaceTab): string | null {
     case 'project':
       return `/project/${tab.studyId}`
     case 'run':
-      return `/runs/${tab.runId}`
+      return `/runs/${tab.runId}${tab.activeProtocolId ? `?protocol=${encodeURIComponent(tab.activeProtocolId)}` : ''}`
     case 'claim':
       return `/claims/${tab.claimId}`
     case 'lab-entity':
@@ -195,11 +209,55 @@ export function tabPath(tab: WorkspaceTab): string | null {
     case 'document':
       return `/artifact/document/${tab.artifactId}`
     case 'protocol-review':
-      return `/ingestion/vendor-pdf/${tab.recordId}`
+      return `/ingestion/vendor-pdf/${tab.recordId}${tab.runId ? `?runId=${encodeURIComponent(tab.runId)}` : ''}`
+    case 'gc-analysis': {
+      // Working-analysis owner params ride along so a tab return reattaches
+      // to the accepted conversation instead of cold-starting the analyzer.
+      const q = new URLSearchParams()
+      if (tab.conversationId) q.set('agentConversation', tab.conversationId)
+      if (tab.taskId) q.set('agentTask', tab.taskId)
+      if (tab.actionId) q.set('agentAction', tab.actionId)
+      return `/runs/${encodeURIComponent(tab.runId)}/analysis${q.size ? `?${q}` : ''}`
+    }
+    case 'paper-intake': {
+      // Owner params ride along (mirroring gc-analysis) so a tab return —
+      // including a re-click of the already-active tab — reattaches to the
+      // same conversation. Without them the re-navigation looks like an
+      // owner change to PaperIntake's guard and wipes the unsaved draft.
+      const q = new URLSearchParams()
+      if (tab.reviewId) q.set('paper', tab.reviewId)
+      if (tab.pinnedRevision) q.set('paperVersion', tab.pinnedRevision)
+      if (tab.conversationId) q.set('agentConversation', tab.conversationId)
+      if (tab.taskId) q.set('agentTask', tab.taskId)
+      if (tab.actionId) q.set('agentAction', tab.actionId)
+      return `/literature/paper-intake${q.size ? `?${q}` : ''}`
+    }
+    case 'gc-review':
+      return `/runs/${encodeURIComponent(tab.runId)}/gc`
+    case 'protocol-workbench':
+      return `/runs/${encodeURIComponent(tab.runId)}/protocol`
+    case 'sequence-specificity':
+      return '/sequences/specificity/'+encodeURIComponent(tab.designId)
+    case 'primer-design':
+      return '/sequences/design/'+encodeURIComponent(tab.regionSetId)
+    case 'sequence-regions':
+      return '/sequences/regions/'+encodeURIComponent(tab.alignmentRunId)
+    case 'oligo-comparison':
+      return `/sequences/oligo-comparison/${encodeURIComponent(tab.alignmentRunId)}`
+    case 'sequence-library':
+      return '/sequences/library'+(tab.studyId?'?project='+encodeURIComponent(tab.studyId):'')
+    case 'sequence-alignment': {
+      const query=new URLSearchParams()
+      if(tab.alignmentRunId)query.set('alignment',tab.alignmentRunId)
+      else if(tab.collectionId)query.set('collection',tab.collectionId)
+      else if(tab.stage)query.set('stage',tab.stage)
+      if(tab.comparisonRunId)query.set('comparison',tab.comparisonRunId)
+      return `/ingestion/dna${tab.studyId?'/'+encodeURIComponent(tab.studyId):''}${query.size?`?${query}`:''}`
+    }
     case 'project-details':
       return null
     case 'record-create': {
-      const parent = tab.nodeType === 'run' ? tab.experimentId : (tab.nodeType === 'experiment' ? tab.studyId : undefined)
+      const parent = tab.nodeType === 'run' ? (tab.experimentId ?? tab.studyId) : (tab.nodeType === 'experiment' ? tab.studyId : undefined)
       return `/record/new/${tab.nodeType}${parent ? '/' + parent : ''}`
     }
     case 'record-edit':

@@ -1,6 +1,10 @@
 .sequences-page { padding: 1rem; overflow: auto; height: 100%; color: var(--cl-text, #25252a); background: var(--cl-bg, #fff); font-size: .9rem; }
 .sequences-page h1 { font-size: 1.3rem; margin: 0 0 1rem; }
 .sequences-page h2 { font-size: 1.05rem; }
+.conservation-page { min-width: 0; padding-bottom: 4rem; }
+.conservation-page mark { background: var(--cl-accent-soft, #fff1a8); color: inherit; }
+.region-member { padding: .5rem; margin: .5rem 0; border-bottom: 1px solid var(--cl-border, #ccc); }
+.region-save { margin: 1rem 0; }
 .sequences-page nav, .sequence-toolbar, .sequence-fields { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .sequences-page label, .sequence-import label { display: block; margin: .7rem 0; }
 .sequences-page input:not([type=checkbox]), .sequences-page select, .sequences-page textarea, .sequence-import input:not([type=checkbox]), .sequence-import textarea, .sequence-import select { display: block; box-sizing: border-box; width: 100%; padding: .5rem; margin-top: .25rem; border: 1px solid var(--cl-border, #aaa); border-radius: .3rem; color: var(--cl-text, #1f2328); background: var(--cl-bg-elev, #f6f8fa); }
@@ -54,3 +58,46 @@
 .sequence-library__row { display: flex; align-items: flex-start; gap: .5rem; margin: .4rem 0; }
 .sequence-library__row > input[type=checkbox] { margin-top: .55rem; flex: 0 0 auto; }
 .sequence-library__row > button { flex: 1 1 auto; min-width: 0; }
+
+.dna-alignment-page { max-width: 100%; min-width: 0; padding-bottom: 4rem; }
+.dna-alignment-page h1 { margin-top: .4rem; }
+.dna-alignment-page p, .dna-alignment-page small { overflow-wrap: anywhere; }
+.dna-alignment-row { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--cl-border); }
+.dna-alignment-row input { flex: 0 0 auto; width: auto; margin-top: .2rem; }
+.dna-alignment-row small, .sequence-alignment small { display: block; font-size: .75rem; color: var(--cl-text-dim); }
+.dna-alignment-page .sequence-review-bar { top: 0; padding: .5rem; }
+.dna-alignment-page textarea { width: 100%; box-sizing: border-box; }
+.dna-alignment-page .sequence-proposed textarea { border: 2px dashed var(--cl-accent, #456bdd); }
+.dna-alignment-page.sequence-proposed input:not([type=checkbox]):not([type=file]), .dna-alignment-page.sequence-proposed textarea { border: 2px dashed var(--cl-accent, #456bdd); }
+.oligo-comparison { margin-top: 1rem; border-top: 1px solid var(--cl-border); padding-top: .6rem; min-width: 0; }
+.oligo-comparison h2, .oligo-comparison h3, .oligo-comparison h4 { margin: .4rem 0; }
+.oligo-choice { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--cl-border); padding: .4rem 0; }
+.oligo-choice > label:first-child { display: flex; flex-direction: row; align-items: flex-start; gap: .4rem; flex: 1; min-width: 0; }
+.oligo-choice input[type=checkbox] { width: auto; flex: 0 0 auto; margin-top: .2rem; }
+.oligo-choice small { display: block; }
+.oligo-role { max-width: 7rem; }
+.oligo-reviewed-bases { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0; }
+.oligo-comparison-result { border-bottom: 1px solid var(--cl-border); padding: .6rem 0; }
+.oligo-score { display: block; }
+.oligo-reference-result { margin: .6rem 0; padding-left: .6rem; border-left: 2px solid var(--cl-border); }
+.oligo-overlay-row { border-top: 1px dashed var(--cl-accent, #456bdd); padding-top: .3rem; }
+.oligo-overlay-row [data-state=exact] { color: var(--cl-text); background: rgba(35,150,80,.15); }
+.oligo-overlay-row [data-state=compatible] { color: var(--cl-text); background: rgba(200,160,0,.25); }
+.oligo-overlay-row [data-state=mismatch] { color: var(--cl-text); background: rgba(230,45,45,.3); text-decoration: underline; font-weight: bold; }
+.oligo-overlay-row [data-state=reference-gap], .oligo-overlay-row [data-state=query-gap] { color: var(--cl-text); background: rgba(150,70,215,.25); }
+@media (max-width: 600px) {
+ .dna-alignment-page input, .dna-alignment-page textarea, .dna-alignment-page select { font-size: 16px; }
+ .dna-alignment-page .sequence-review-bar { position: static; }
+ .dna-alignment-page button { min-height: 2.5rem; }
+}
+.primer-design-page {min-width:0;padding-bottom:24px;}
+.primer-design-page fieldset {min-width:0;margin:12px 0;}
+.primer-design-page label {display:flex;flex-direction:column;gap:4px;margin:8px 0;}
+.primer-design-page label:has(input[type=checkbox]),.primer-design-page label:has(input[type=radio]) {display:flex;flex-direction:row;align-items:flex-start;gap:8px;}
+.primer-design-page pre {max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;}
+.primer-candidate {padding:10px 0;border-bottom:1px solid var(--cl-border);min-width:0;}
+.specificity-page fieldset { margin-block: 1rem; min-width: 0; }
+.specificity-page label { display: block; margin-block: .6rem; }
+.specificity-page input:not([type=checkbox]), .specificity-page textarea, .specificity-page select { max-width: 100%; }
+.specificity-page pre { max-height: 32rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.specificity-page small { display: block; margin-bottom: .6rem; }

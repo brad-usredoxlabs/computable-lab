@@ -1,3 +1,4 @@
+import { transactionRoutes } from '../../transactions/httpDecisions.js';
 /**
  * Intent-accept handlers — persist an ACCEPTED one-shot local macro as a
  * `local-protocol` record (the durable artifact, D4).
@@ -137,5 +138,5 @@ export function createIntentAcceptHandlers(ctx: AppContext) {
 
 export function registerIntentAcceptRoutes(instance: FastifyInstance, ctx: AppContext): void {
   const h = createIntentAcceptHandlers(ctx);
-  instance.post('/intent/accept', h.accept.bind(h));
+  transactionRoutes(instance,ctx,'intent-accept').post('/intent/accept', h.accept.bind(h));
 }

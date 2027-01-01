@@ -20,7 +20,7 @@ import {
 } from './submitSuggestionTool.js';
 
 describe('agent_intent — compose_workstate intent (PB-CH-4)', () => {
-  it('exposes a SEVEN-intent menu, exactly (event_graph | deck_layout | create_record | protocol_edit | workspace_action | compose_workstate | compose_analysis)', () => {
+  it('exposes the installed intent menu (event_graph | deck_layout | create_record | protocol_edit | workspace_action | compose_workstate | compose_analysis)', () => {
     const params = AGENT_INTENT_TOOL_DEF.function.parameters as {
       required?: string[];
       properties: Record<string, { type?: string; enum?: string[] }>;
@@ -36,8 +36,12 @@ describe('agent_intent — compose_workstate intent (PB-CH-4)', () => {
       'event_graph',
       'deck_layout',
       'create_record',
+      'event_edit',
       'protocol_edit',
       'workspace_action',
+      'run_execution',
+      'gc_review',
+      'protocol_method',
       'compose_workstate',
       'compose_analysis',
       'query_workstate_history',
@@ -51,6 +55,7 @@ describe('agent_intent — compose_workstate intent (PB-CH-4)', () => {
       // MATRES-CHAIN (OQ-3(a) RATIFIED, DELIBERATE golden diff): compose_execute_chain
       // on the SAME forced tool; POST /api/drafts/compile remains the trust boundary.
       'compose_execute_chain',
+      'answer',
     ]);
   });
 

@@ -19,6 +19,7 @@ required:
 - method_version
 
 properties:
+  sourceMethodRef: {$ref: './datatypes/ref.schema.yaml'}
   kind:
     const: "gc-method"
 
@@ -173,13 +174,47 @@ properties:
         items:
           type: object
           additionalProperties: false
-          required: [label, compound_ref]
+          # An entry is EITHER one compound or one declared co-eluting GROUP.
+          required: [label]
+          anyOf:
+          - required: [compound_ref]
+          - required: [group]
+          not:
+            required: [compound_ref, group]
           properties:
             label:
               type: string
               minLength: 1
             compound_ref:
               $ref: "./datatypes/ref.schema.yaml"
+            # GROUP: one MEASURED peak carrying several declared compounds.
+            # It never creates a second retention time and never apportions
+            # area unless the scientist declares the basis.
+            group:
+              type: object
+              additionalProperties: false
+              required: [id, basis, members]
+              properties:
+                id:
+                  type: string
+                  minLength: 1
+                basis:
+                  type: string
+                  enum: [unresolved, declared-fraction]
+                members:
+                  type: array
+                  minItems: 2
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [compound_ref]
+                    properties:
+                      compound_ref:
+                        $ref: "./datatypes/ref.schema.yaml"
+                      declared_fraction:
+                        type: number
+                        exclusiveMinimum: 0
+                        maximum: 1
             expected_rt_min:
               type: number
               minimum: 0
@@ -213,6 +248,8 @@ properties:
                   $ref: "./datatypes/ref.schema.yaml"
                 source_peak_label:
                   type: string
+                source_peak_artifact_ref:
+                  $ref: "./datatypes/ref.schema.yaml"
             # FAME-3: the REPORTING face as a declaration (the FID face is the
             # entry's identity; the basis note renders beside it). NO enum — a
             # missing basis term is a scientist-minted local term via the
@@ -245,6 +282,76 @@ properties:
             type: array
             items:
               $ref: "./datatypes/ref.schema.yaml"
+      # The DECLARED standard this working method was reviewed against (the GC
+      # standard review). Provenance only: which library the identities came
+      # from, its declared elution-order assumption, the components that could
+      # not be determined in this analysis, and the approved calibration facts.
+      # Absent = no declared standard was reviewed against this method.
+      standard:
+        type: object
+        additionalProperties: false
+        properties:
+          libraryId:
+            type: string
+            minLength: 1
+          elutionOrderAssumption:
+            type: string
+            minLength: 1
+          unavailable:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [label, reason]
+              properties:
+                label:
+                  type: string
+                  minLength: 1
+                reason:
+                  type: string
+                  minLength: 1
+                note:
+                  type: string
+          calibration:
+            type: object
+            additionalProperties: false
+            properties:
+              stock:
+                type: object
+                additionalProperties: false
+                required: [concentration, fractionBasis]
+                properties:
+                  concentration:
+                    type: object
+                    additionalProperties: false
+                    required: [value, unit]
+                    properties:
+                      value:
+                        type: number
+                      unit:
+                        type: string
+                        minLength: 1
+                  fractionBasis:
+                    type: string
+                    minLength: 1
+                  lot:
+                    type: string
+                    minLength: 1
+                  certificate:
+                    type: string
+                    minLength: 1
+                  dilution_factor:
+                    type: number
+                    exclusiveMinimum: 0
+              scope:
+                type: string
+                minLength: 1
+          approvedAt:
+            type: string
+            format: date-time
+          approvedBy:
+            type: string
+            minLength: 1
       # EXECUTABLE-USE GATE (declared data, optional): timed_events/global are
       # capture; a record is executable only with a declared engine binding.
       # The lint rule (gc-method.lint.yaml) refuses executable interpretation

@@ -366,7 +366,14 @@ describe('createExpandLocalCustomizationsPass', () => {
     // Canonical fields preserved
     expect(expanded.kind).toBe('protocol');
     expect(expanded.recordId).toBe('PRT-000001');
-    expect(expanded.title).toBe('Test Protocol');
+    expect(expanded.title).toBe('Test Local Protocol');
+  });
+
+  it('blocks realization while local compatibility is unresolved',()=>{
+    const source={kind:'protocol',recordId:'PRT-SOURCE',title:'Source',steps:[{stepId:'prepare',kind:'other',label:'Prepare',description:'Use source buffer'}],roles:{materialRoles:[{roleId:'buffer'}]}};
+    const local={kind:'local-protocol',title:'Local',overrides:{substitutions:[{role:'buffer',material_ref:{kind:'record',id:'MAT-LOCAL'},compatibility:{status:'unresolved',assumptions:['Composition needs review']}}]}};
+    const result=createExpandLocalCustomizationsPass().run({pass_id:'expand_local_customizations',state:makeMockState({},new Map([['resolve_protocol_ref',{localProtocol:{payload:local},canonicalProtocol:{payload:source}}]]))});
+    expect(result.ok).toBe(false);expect(result.output).toBeUndefined();expect(result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({severity:'error',code:'local_method_review_required'})]));
   });
 
   it('missing localProtocol → ok:false', () => {

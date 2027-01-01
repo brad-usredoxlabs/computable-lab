@@ -1,0 +1,9 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workspace-move.schema.yaml
+title: Physical labware relocation
+type: object
+required: [labwareId, from, to]
+properties:
+  labwareId: {type: string, minLength: 1}
+  from: {type: string, pattern: '^(unknown|bench|side|(slot|equipment|storage):\S+)$'}
+  to: {type: string, pattern: '^(bench|side|(slot|equipment|storage):\S+)$'}

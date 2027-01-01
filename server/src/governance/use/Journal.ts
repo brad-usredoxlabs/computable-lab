@@ -27,22 +27,7 @@ export type Publication = {
   withdrawn: boolean
   requested: Audience
 }
-export type Association = {
-  id: string
-  requester: string
-  input: Use
-  purpose: string
-  authority: string
-  destinationHash: string
-  sourceHash: string
-  scope: string
-  policyHash: string
-  status: 'pending' | 'accepted' | 'declined' | 'withdrawn'
-  reason: string
-  reviewer?: string
-  expires?: string
-  at: string
-}
+export type Association = import('../WorkspaceTypes.js').UseAssociation<Use>
 type Change =
   | { kind: 'publication'; value: Publication }
   | { kind: 'association'; value: Association }

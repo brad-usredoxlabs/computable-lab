@@ -1,0 +1,14 @@
+$schema: https://computable-lab.com/schema/computable-lab/equipment-capability.schema.yaml
+kind: equipment-capability
+id: ECP-INCUBATOR
+status: active
+equipmentRef: { kind: record, type: equipment, id: EQP-INCUBATOR }
+capabilities:
+  - verbRef: { kind: record, type: verb-definition, id: VERB-INCUBATE }
+    constraints:
+      seat: bay
+      capacity: 1
+      accepts: { mode: by_class, flask: true }
+    notes: >-
+      Generic planning model with one flask position. Does not certify physical
+      fit, operating conditions or the capacity of a particular device.

@@ -232,7 +232,7 @@ function inferredCompositionForIngredient(
     // ROLE-AXES-1: the emission ladder is the config legacy-role mapping
     // (emittedRole per roleType) — no role literals here.
     role: emittedRoleFor(conv, ingredient.roleType) as CompositionRole,
-    ...(ingredient.targetContribution ? { concentration: ingredient.targetContribution } : {}),
+    ...((ingredient.stockConcentration ?? ingredient.targetContribution) ? { concentration: ingredient.stockConcentration ?? ingredient.targetContribution! } : {}),
   }];
 }
 
@@ -334,8 +334,15 @@ function flattenIngredientComposition(
   if (baseComposition.length === 0) return [];
 
   return baseComposition.map((entry) => {
+    // A target contribution is already expressed in the final batch. Only a
+    // source composition/concentration is diluted by the ingredient volume.
+    if (!ingredient.compositionSnapshot?.length && !ingredient.stockConcentration && ingredient.targetContribution) return entry;
     if (entry.concentration && ingredientVolumeL !== undefined && totalVolumeL !== undefined && totalVolumeL > 0) {
-      const concentration = scaleConcentration(entry.concentration, ingredientVolumeL / totalVolumeL);
+      const scaled = scaleConcentration(entry.concentration, ingredientVolumeL / totalVolumeL);
+      const target = !ingredient.compositionSnapshot?.length ? ingredient.targetContribution : undefined;
+      const base = scaled ? concentrationToBase(scaled) : undefined;
+      const concentration = scaled && target && scaled.basis === target.basis && base !== undefined
+        ? concentrationFromBase(base, target) : scaled;
       return {
         ...entry,
         ...(concentration ? { concentration } : {}),

@@ -49,6 +49,18 @@ export interface TrainingRecordPayload {
   expiresAt?: string;
   limitations?: string[];
   notes?: string;
+  /** Plan 4 (M2): how competency was established (schema/lab/training-record.schema.yaml). */
+  qualificationBasis?: string;
+  /** Plan 4 (M2): evidence refs backing an empirical qualification basis. */
+  evidenceRefs?: Array<{ kind?: string; type?: string; id: string }>;
+}
+
+/** Minimal SIG record shape the admissibility service reads (Plan 4 M2.3). */
+export interface SignatureRecordPayload {
+  kind: 'signature';
+  id: string;
+  signedBy: string;
+  subject?: { recordId?: string; [key: string]: unknown };
 }
 
 export interface AuthorizationScope {

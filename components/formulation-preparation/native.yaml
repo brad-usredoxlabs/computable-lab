@@ -1,0 +1,127 @@
+id: formulation-preparation
+implemented: true
+owner: CC-06
+discovery:
+  version: 1.0.0
+  title: Formulation and stock preparation
+  purpose: Review a planned formulation or explicitly attest a prepared stock, resolve ingredients as child interactions, then return the correct source layer to the original instruction.
+  useWhen:
+    - A parked instruction needs a local formulation, mixture, cell source or prepared stock.
+  limitations:
+    - Planning creates a specification and recipe only. It does not create inventory.
+    - Physical stock requires positive quantity, preparation date and explicit scientist attestation.
+    - Cell source density retains its origin, growth mode and attached protocol parameter.
+  inputs:
+    origin:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+      meaning: Server-owned original request and creation door.
+      required: true
+      phase: start
+    review:
+      schema: https://computable-lab.com/schema/computable-lab/formulation-preparation-intent.schema.yaml
+      meaning: Native formulation fields, component quantities, ontology references and optional preparation attestation.
+      required: true
+      phase: review
+  operations:
+    - id: save-formulation-preparation
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialSave
+      payloadSchema: https://computable-lab.com/schema/computable-lab/formulation-preparation-intent.schema.yaml
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - material
+        - spec
+        - recipe
+        - instance
+        - derivation
+  recovery:
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: saved-records-at-observed-revisions
+  composition:
+    requestKind: material
+    doorId: local-formulation
+    completionOutputs:
+      - material
+      - spec
+      - recipe
+    completionStages:
+      - saved
+    coverageArguments:
+      - material
+      - composition
+  prerequisites:
+    - id: original-instruction
+      description: The request checkpoint and current sources belong to the active original instruction.
+      checkedBy: native-start
+    - id: reviewed-source
+      description: The specification, recipe and any physical attestation pass native review and current source checks.
+      checkedBy: native-save
+capability: journey.material-create
+surface: formulation-create
+nativeReviewAdapter: formulation-preparation
+restoration: formulation-preparation
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+resultType: FormulationPreparationReference
+selectionKinds: []
+dependencies:
+  ingredient:
+    adapter: material-acquisition
+    resultType: MaterialReference
+    invalidatesReview: true
+outputs:
+  material:
+    recordKind: material
+    required: true
+    accepted: accepted.materialId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/material.schema.yaml
+    meaning: Reusable focal concept, never an alias for the complete stock.
+  spec:
+    recordKind: material-spec
+    required: true
+    accepted: accepted.materialSpecId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/material-spec.schema.yaml
+    meaning: Reviewed formulation; does not attest physical preparation.
+  recipe:
+    recordKind: recipe
+    required: true
+    accepted: accepted.recipeId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/recipe.schema.yaml
+    meaning: Reviewed recipe with quantities and biological source assumptions.
+  instance:
+    recordKind: material-instance
+    required: false
+    accepted: accepted.instanceRecordId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/material-instance.schema.yaml
+    meaning: Physical stock only after explicit preparation attestation.
+  derivation:
+    recordKind: material-derivation
+    required: false
+    accepted: accepted.derivationId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/material-derivation.schema.yaml
+    meaning: Scientist attestation supporting the prepared instance.
+relations:
+  - from: spec
+    path: material_ref.id
+    to: material
+  - from: recipe
+    path: output_material_spec_ref.id
+    to: spec
+  - from: instance
+    path: material_spec_ref.id
+    to: spec
+  - from: instance
+    path: material_ref.id
+    to: material
+  - from: instance
+    path: derivation_ref.id
+    to: derivation

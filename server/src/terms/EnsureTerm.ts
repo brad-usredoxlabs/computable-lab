@@ -107,8 +107,9 @@ export async function ensureTermForLabel(
 
   // Dedup by normalized alias across the existing term set (the F-praus fix).
   // term records carry a TermKind in payload.kind (material/organism/...), so
-  // filter by SCHEMA, not by kind.
-  const existing = await store.list({ schemaId: TERM_SCHEMA_ID });
+  // filter by schema and canonical ID prefix, not payload kind. The prefix
+  // also avoids parsing unrelated signal artifacts during alias lookup.
+  const existing = await store.list({ schemaId: TERM_SCHEMA_ID, idPrefix: 'TERM-' });
   for (const env of existing) {
     const payload = asPayload(env);
     const payloadSpelled = payloadKinds(payload);
@@ -186,7 +187,7 @@ export async function ensureTermForCurie(
         label: trimmed,
       };
 
-  const preExisting = await store.list({ schemaId: TERM_SCHEMA_ID });
+  const preExisting = await store.list({ schemaId: TERM_SCHEMA_ID, idPrefix: 'TERM-' });
   const preIds = new Set(preExisting.map((e) => e.recordId));
 
   const env = await ensureTermForLabel(store, trimmed, (options.kind as never) ?? 'material', {

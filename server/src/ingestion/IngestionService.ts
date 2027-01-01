@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { ArtifactBlobStore } from './ArtifactBlobStore.js';
 import { buildIngestionArtifactEnvelope, buildIngestionJobEnvelope, createRecordRef, createSourceRef } from './records.js';
@@ -125,6 +126,7 @@ export class RecordBackedIngestionService {
   }
 
   async createJob(input: CreateIngestionJobInput): Promise<IngestionJobDetail> {
+    if(this.store.transactionRequest&&!this.store.preparingRecords?.()&&!this.store.activeTransaction?.())return prepareRecordDecision(this.store,{input:input,message:'Ingestion source acquisition'},()=>this.createJob(input));
     const envelope = buildIngestionJobEnvelope(input);
     const result = await this.store.create({
       envelope,
@@ -171,6 +173,8 @@ export class RecordBackedIngestionService {
   }
 
   async addArtifact(jobId: string, input: CreateIngestionArtifactInput): Promise<RecordEnvelope<IngestionArtifactPayload>> {
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{jobId,input},message:'RecordBackedIngestionService.addArtifact'},()=>this.addArtifact(jobId,input));
+
     const job = asJobEnvelope(await this.store.get(jobId));
     if (!job) throw new Error(`Ingestion job not found: ${jobId}`);
 

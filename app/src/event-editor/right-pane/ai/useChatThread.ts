@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react'
+import { useAgentTask } from '../../../agent/AgentTaskProvider'
 import {
   chatReducer,
   initialChatState,
@@ -169,6 +170,8 @@ export function useChatThread({
 }: UseChatThreadOptions): UseChatThreadResult {
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
   const abortRef = useRef<AbortController | null>(null)
+  const task = useAgentTask(), taskObserver = useRef(task?.observe)
+  taskObserver.current = task?.observe
   const isStreaming = state.pending !== null
 
   // Cancel any in-flight stream on unmount so a closed tab doesn't keep
@@ -229,7 +232,15 @@ export function useChatThread({
           onEvent: (event) => {
             switch (event.type) {
               case 'status':
-                dispatch({ type: 'stream-status', message: event.message })
+                // The draft-recovery marker rides the status frame for one
+                // turn. Conditional spread, matching `workingFocus` above:
+                // `{ recoveredFrom: undefined }` would change the shape the
+                // reducer receives (app does not set exactOptionalPropertyTypes).
+                dispatch({
+                  type: 'stream-status',
+                  message: event.message,
+                  ...(event.recoveredFrom ? { recoveredFrom: event.recoveredFrom } : {}),
+                })
                 return
               case 'text_delta':
                 dispatch({ type: 'stream-delta', delta: event.delta })
@@ -278,6 +289,9 @@ export function useChatThread({
                   dispatch({ type: 'stream-trace', entry: { seq: traceSeq++, kind: 'diagnostic', passId: d.pass_id, code: d.code, severity: d.severity, message: d.message } })
                 }
                 return
+              case 'agent_task':
+                taskObserver.current?.(event.view)
+                return
               case 'draft':
                 dispatch({ type: 'stream-trace', entry: { seq: traceSeq++, kind: 'draft', evidence: `${event.events.length} event(s) drafted` } })
                 return
@@ -289,7 +303,7 @@ export function useChatThread({
                 // break the chat turn (same wrapper as onDraftResult).
                 let mountText: string | void
                 try {
-                  mountText = onAgentAction?.(event.action)
+                  mountText = onAgentAction ? onAgentAction(event.action) : 'This page cannot apply workspace navigation.'
                 } catch {
                   mountText = 'Agent action failed to apply — nothing was written.'
                 }

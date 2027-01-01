@@ -14,8 +14,26 @@ import type { SurfaceId } from '../surfaceContext/SurfaceContext.js';
 
 export interface SurfaceSpec {
   id: SurfaceId;
+  chatNavigation?: {
+    names?: string[]
+    views?: Record<string, string[]>
+    viewParam?: string
+    eventReviewView?: string
+    scopeField?: string
+    commands?: string[]
+    editorNames?: string[]
+    localEditorNames?: string[]
+    workPrefixes?: string[]
+    editorWorkPrefixes?: string[]
+    recordPrefix?: string
+    contextQuery?: Record<string, string>
+    entryPath?: string
+    query?: string
+  }
   label: string;
   path: string;
+  paths?: string[];
+  aliases?: string[];
   /**
    * `:token` in `path` → the objectType that fills it. PRESENCE makes the
    * surface deep-linkable (see app/src/shared/surfaces/surfaceRoute.ts); a
@@ -26,6 +44,9 @@ export interface SurfaceSpec {
   objectTypes: string[];
   selectableKinds: string[];
   aiRole?: string;
+  taskAdapter?: string;
+  navigationReview?: { returnSurface?: string; scopeField?: string };
+  scopedSurface?: { scopeField: string; surface: string };
   /**
    * HARNESS-SEQ-2 (OQ1 ruling): the DECLARED in-page tab vocabulary
    * (surfaces.yaml `tabs`). Pure data passthrough — the workspace-action
@@ -77,6 +98,8 @@ function normalizeSurface(raw: unknown, index: number): SurfaceSpec {
     path: requiredString(obj.path, `surfaces[${index}].path`),
     objectTypes: stringArray(obj.objectTypes, `surfaces[${index}].objectTypes`),
     selectableKinds: stringArray(obj.selectableKinds, `surfaces[${index}].selectableKinds`),
+    ...(obj.aliases !== undefined ? { aliases: stringArray(obj.aliases, `surfaces[${index}].aliases`) } : {}),
+    ...(obj.paths!==undefined?{paths:stringArray(obj.paths,`surfaces[${index}].paths`)}:{}),
   };
   if (obj.params !== undefined) {
     const params = asObject(obj.params, `surfaces[${index}].params`);
@@ -100,8 +123,18 @@ function normalizeSurface(raw: unknown, index: number): SurfaceSpec {
   if (typeof aiRole === 'string' && aiRole.trim().length > 0) {
     spec.aiRole = aiRole.trim();
   }
+  if (typeof obj.taskAdapter === 'string') spec.taskAdapter = obj.taskAdapter;
   if (obj.tabs !== undefined) {
     spec.tabs = stringArray(obj.tabs, `surfaces[${index}].tabs`);
+  }
+  if (obj.chatNavigation !== undefined) {
+    spec.chatNavigation = obj.chatNavigation as NonNullable<SurfaceSpec['chatNavigation']>;
+  }
+  if (obj.navigationReview !== undefined) {
+    spec.navigationReview = obj.navigationReview as NonNullable<SurfaceSpec['navigationReview']>;
+  }
+  if (obj.scopedSurface !== undefined) {
+    spec.scopedSurface = obj.scopedSurface as NonNullable<SurfaceSpec['scopedSurface']>;
   }
   return spec;
 }

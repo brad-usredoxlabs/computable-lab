@@ -326,32 +326,24 @@ describe('AgentOrchestrator — sequences workspace_action turns (ONE emit path)
     const declared = ['Alpha', 'Beta'];
     const { requests } = await runSequencesTurn(
       { intent: 'workspace_action', action: { action: 'open-surface', surface: 'sequences', target: { kind: 'sequence-tab', tab: 'Analysis' } } },
-      { store: mutationTripwire(), surfaces: { get: () => ({ tabs: [...declared] }), list: () => [{ id: 'sequences' }] } },
+      { store: mutationTripwire(), surfaces: { get: () => ({ tabs: [...declared] }), list: () => [{ id: 'sequences', label: 'Sequences' }] } },
     );
-    const system = requests[0]?.messages.find((m) => m.role === 'system')?.content ?? '';
-    expect(system).toContain('intent=workspace_action');
-    expect(system).toContain('sequence-tab');
-    expect(system).toContain(declared.join(', '));
-    // The bullet does NOT leak the real page's tab names when the registry
-    // declares something else — the list is the registry's, not a literal.
-    expect(system).not.toContain('one of: Editor, Assay');
-    // DEFECT-2 gate fix (2026-10-15_1255 leg2): the strengthened bullet pins
-    // the tab-name-is-never-a-term rule (the missable shape that produced the
-    // one UNRESOLVED_TERM emission). Guidance text only — the compiler is
-    // unchanged; this pin proves the strengthened text actually rides the
-    // request the model receives.
-    expect(system).toContain('NEVER a term, record label, or ontology target');
+    const turn = requests[0]!.messages.find(m=>m.role==='user')!.content!;
+    expect(turn).toContain('workspace_action');
+    expect(turn).toContain('sequence-tab');
+    expect(turn).toContain(JSON.stringify(declared));
+    expect(requests[0]?.messages[0]?.content).not.toContain('Alpha');
   });
 
   it('GUIDANCE (B4): with NO declared tabs the navigation bullet is absent (no invented vocabulary)', async () => {
     const { requests } = await runSequencesTurn(
       { intent: 'workspace_action', action: { action: 'open-surface', surface: 'sequences', target: { kind: 'sequence-tab', tab: 'Analysis' } } },
-      { store: mutationTripwire(), surfaces: { get: () => null, list: () => [{ id: 'sequences' }] } },
+      { store: mutationTripwire(), surfaces: { get: () => null, list: () => [{ id: 'sequences', label: 'Sequences' }] } },
     );
-    const system = requests[0]?.messages.find((m) => m.role === 'system')?.content ?? '';
+    const system = requests[0]!.messages.find(m=>m.role==='user')!.content!;
     expect(system).not.toContain('sequence-tab');
     // Drafting guidance stays regardless — the relaxation is additive only.
-    expect(system).toContain('intent=sequence_action');
+    expect(system).toContain('sequence_action');
   });
 });
 
@@ -435,29 +427,23 @@ describe('SEQ2FIX2 — routing rule, repair nudge, narration (gate D1/D2/D3/D5)'
 
   it('T2 (D1a/D1b): the composed sequences guidance carries the ROUTING RULE with the gate\'s named negative examples and the envelope-shape pin', async () => {
     const { requests } = await runSequencesTurn(tabActionArgs, { store: mutationTripwire() });
-    const system = requests[0]?.messages.find((m) => m.role === 'system')?.content ?? '';
-    expect(system).toContain('ROUTING RULE');
-    // Negative example 1 (the gate's C1 failure) rides the DECLARED tab list —
-    // surfaces.yaml declares Analysis, so the example names it via the data.
-    expect(system).toContain('"switch to the Analysis tab"');
-    // Negative example 2 (the gate's C2-positive failure).
-    expect(system).toContain('focus on record SEQ-');
-    expect(system).toContain('NEVER drafting requests');
-    // D1b: the 9cqo0l rejection was a non-object envelope — pin the shape.
-    expect(system).toMatch(/ONE JSON object/);
-    expect(system).toMatch(/never a string, never an array/);
+    const system = requests[0]!.messages.find(m=>m.role==='user')!.content!;
+    expect(system).toContain('sequence-record');
+    expect(system).toContain('sequence-tab');
+    expect(system).toContain('Analysis');
+    expect(JSON.stringify(requests[0]?.tools)).toContain('workspace_action');
   });
 
   it('T2 flip (B-2): the negative examples ride the registry tabs list — swap the data, the guidance follows', async () => {
     const { requests } = await runSequencesTurn(tabActionArgs, {
       store: mutationTripwire(),
-      surfaces: { get: () => ({ tabs: ['Alpha', 'Beta'] }), list: () => [{ id: 'sequences' }] },
+      surfaces: { get: () => ({ tabs: ['Alpha', 'Beta'] }), list: () => [{ id: 'sequences', label: 'Sequences' }] },
     });
-    const system = requests[0]?.messages.find((m) => m.role === 'system')?.content ?? '';
-    expect(system).toContain('"switch to the Alpha tab"');
-    expect(system).toContain('"switch to the Beta tab"');
+    const system = requests[0]!.messages.find(m=>m.role==='user')!.content!;
+    expect(system).toContain('"Alpha"');
+    expect(system).toContain('"Beta"');
     // The real page's tab names cannot appear once the registry declares others.
-    expect(system).not.toContain('"switch to the Analysis tab"');
+    expect(system).not.toContain('"Analysis"');
   });
 
   it('T5 (D1a): the sequences repair nudge carries the routing rule — it must NOT demand intent=sequence_action for a navigation request', async () => {
@@ -498,16 +484,11 @@ describe('SEQ2FIX2 — routing rule, repair nudge, narration (gate D1/D2/D3/D5)'
     expect(result.sequenceProposal).toMatchObject({ operation: 'save_sequence' });
   });
 
-  it('T3 (D5): sequences status narration names the ACTUAL forced tool (agent_intent), never compile_event_graph_draft', async () => {
+  it('does not announce a compiler call before receiving a model decision', async () => {
     const { events } = await runSequencesTurn(tabActionArgs, { store: mutationTripwire() });
-    const statuses = events.filter((e) => e.type === 'status').map((e) => String(e.message ?? ''));
-    const skip = statuses.find((m) => /Skipping compiler preflight/.test(m));
-    expect(skip, 'the sequences turn emits the skip-preflight status').toBeDefined();
-    expect(skip).toContain(AGENT_INTENT_TOOL_NAME);
-    expect(skip).not.toContain(COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME);
-    const sent = statuses.find((m) => /AI request sent/.test(m));
-    expect(sent, 'the sequences turn emits the request-sent status').toBeDefined();
-    expect(sent).toContain(AGENT_INTENT_TOOL_NAME);
-    expect(sent).not.toContain(COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME);
+    const statuses = events.filter(e => e.type === 'status').map(e => String(e.message));
+    expect(statuses).toContain('Reviewing current context…');
+    expect(statuses).toContain('Preparing response…');
+    expect(statuses.join(' ')).not.toContain(COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME);
   });
 });

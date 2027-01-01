@@ -1,0 +1,17 @@
+capability_id: journey.oligo-intake
+version: 1.0.0
+display_name: Save supplied oligo bases and modifications
+justification: A missing oligo is a native child intake that returns to the retained parent comparison.
+ports:
+  input: [{version: 1.0.0, draft_id: DRAFT-OLIGO-INTAKE}]
+  output: [{version: 1.0.0, record_id: OLIGO-SAVED, record_type: oligo-spec, receipt_id: RCPT-OLIGO-INTAKE}]
+implementation: {handler_kind: governed_write, handler_ref: records.create}
+effects: [domain_mutation]
+permissions: [records.write]
+availability: {}
+surfaces: [oligo-intake]
+idempotency: idempotent
+retry: manual
+reconciliation: receipt_required
+evidence: [governed_write_receipt]
+status: {declared: true, implemented: true, available_now: true, browser_certified: true}

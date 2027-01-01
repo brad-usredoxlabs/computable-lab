@@ -1,3 +1,4 @@
+import {displayResult} from '../../../../server/src/compiler/derive/quantityPolicy'
 /**
  * SCIENCE-CHAIN-1 unit 2 — mixture-share formatting.
  *
@@ -11,6 +12,7 @@
  */
 import conventionRaw from '../../../../config/drafting/composition-fraction-convention.yaml?raw'
 import { parse as parseYaml } from 'yaml'
+import type { MaterialEntry, WellComputedState } from './eventGraph'
 import type { ConcentrationValue } from '../../types/material'
 import { formatComputedConcentration } from '../../shared/lib/formHelpers'
 
@@ -18,6 +20,8 @@ export const MIXTURE_SHARE_CONVENTION_PATH = 'config/drafting/composition-fracti
 
 export interface MixtureShareConvention {
   displayRoundingFactor: number
+  sourceReferenceFields: string[]
+  componentVolumeAggregation?: {unit:string; basis:string; amountKind:string; excludedRoles:string[]}
 }
 
 /**
@@ -49,7 +53,12 @@ export function loadMixtureShareConvention(rawText: string = conventionRaw): Mix
   if (typeof factor !== 'number' || !isFinite(factor) || factor <= 0) {
     throw new Error(`mixture-share convention (${displayPath}): \`displayRoundingFactor\` must be a positive number`)
   }
-  return { displayRoundingFactor: factor }
+  const sourceFields = doc.sourceReferenceFields ?? []
+  if (!Array.isArray(sourceFields) || !sourceFields.every(field => typeof field === 'string' && field.length > 0)) {
+    throw new Error(`mixture-share convention (${displayPath}): sourceReferenceFields must be a list of field names`)
+  }
+  const aggregation=doc.componentVolumeAggregation as MixtureShareConvention['componentVolumeAggregation']
+  return { displayRoundingFactor: factor, sourceReferenceFields: sourceFields, ...(aggregation?{componentVolumeAggregation:aggregation}:{}) }
 }
 
 // ---- Concentration display ladder (L2-PROMPT2-TOOLTIP-FINAL-CONC-1) ----
@@ -160,7 +169,7 @@ export function loadConcentrationDisplayConvention(
  *   never emit exponential notation.
  */
 export function formatLadderedConcentration(
-  concentration: ConcentrationValue | null | undefined,
+  concentration: (ConcentrationValue & {fixedDisplayUnit?:boolean}) | null | undefined,
   convention: ConcentrationDisplayConvention | undefined,
   unknownFlag = false,
 ): string | null {
@@ -172,7 +181,7 @@ export function formatLadderedConcentration(
   if (concentration.value <= 0) {
     return formatComputedConcentration(concentration, unknownFlag)
   }
-  if (!convention) {
+  if (!convention || concentration.fixedDisplayUnit) {
     return formatComputedConcentration(concentration, unknownFlag)
   }
 
@@ -212,13 +221,7 @@ export function formatLadderedConcentration(
 
   // Format with significant digits
   const digits = convention.significantDigits
-  const formatted = displayedValue.toPrecision(digits)
-
-  // Strip trailing zeros and trailing dot
-  let result = formatted
-  if (result.includes('.')) {
-    result = result.replace(/\.?0+$/, '')
-  }
+  const result = displayResult(displayedValue, digits)
 
   // Safety: never emit exponential notation
   if (/e[+-]/i.test(result)) {
@@ -243,4 +246,28 @@ export function formatMixtureShare(
   const pct = (numeratorUl / denominatorUl) * 100
   const decimals = Math.round(Math.log10(roundingFactor))
   return `${formatVolume(numeratorUl)} / ${formatVolume(denominatorUl)} (${pct.toFixed(decimals)} %)`
+}
+
+// Only presentation uses the rounded shares. A separately added product's
+// share describes the volume of that product, not its active ingredients.
+export function wellVolumePercentFormatter(state: Pick<WellComputedState,'volume_uL'|'materials'>) {
+  const convention = loadMixtureShareConvention()
+  const policy = convention?.componentVolumeAggregation
+  const total = state.volume_uL
+  if (!policy || !convention || !Number.isFinite(total) || total <= 0 ||
+      !state.materials.some(row => row.concentration?.unit === policy.unit)) return () => undefined
+  const decimals = Math.round(Math.log10(convention.displayRoundingFactor))
+  const display = new Intl.NumberFormat('en-US', {maximumFractionDigits: decimals})
+  return (row: MaterialEntry): string | undefined => {
+    if (row.concentrationUnknown || policy.excludedRoles.includes(row.role ?? '')) return
+    let percent = row.concentration?.unit === policy.unit ? row.concentration.value : undefined
+    if (percent === undefined && !row.concentration && !row.volumeIsCarrier &&
+        row.count === undefined && !row.counterDensity && row.volume_uL > 0 && row.volume_uL <= total) {
+      percent = row.volume_uL / total * 100
+    }
+    if (percent === undefined || !Number.isFinite(percent)) return
+    const value = percent > 0 && percent < 1 / convention.displayRoundingFactor
+      ? '<' + display.format(1 / convention.displayRoundingFactor) : display.format(percent)
+    return value + ' ' + policy.unit
+  }
 }

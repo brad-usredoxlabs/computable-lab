@@ -8,6 +8,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { WorkstateProposalCard } from './WorkstateProposalCard'
 
+it('retains the reviewed identity with visible progress and no mutation controls during a save',()=>{
+ render(<WorkstateProposalCard phase="saving" draftId="DRAFT-saving" revision={1} summary="Save five samples" onAccept={vi.fn()} onReject={vi.fn()}/>);expect(screen.getByRole('status')).toHaveTextContent('Saving reviewed changes');expect(screen.getByText('DRAFT-saving · revision 1')).toBeVisible();expect(screen.getByRole('region',{name:'Workstate proposal'})).toHaveAttribute('aria-busy','true');expect(screen.queryByRole('button')).toBeNull()
+})
+
 // Registry seam mocked with RENAMED ids (useWorkstateExecutor.test.tsx
 // precedent): the card must read labels from the registry, never hardcode.
 const REGISTRY = [

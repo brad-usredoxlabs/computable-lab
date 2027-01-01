@@ -1,0 +1,20 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/datatypes/record-field-evidence.schema.yaml
+title: Source evidence for an extracted record field
+description: A citation to stored original bytes and a quoted passage supporting a record field; reviewed edits remain distinguishable from source-declared values.
+type: object
+additionalProperties: false
+required: [field, source_ref, extraction_ref, page, quote, source_value, recorded_value, relationship]
+properties:
+  field: {type: string, minLength: 1}
+  source_ref: {$ref: './ref.schema.yaml'}
+  data_ref: {$ref: './ref.schema.yaml'}
+  extraction_ref: {$ref: './ref.schema.yaml'}
+  source_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+  page: {type: integer, minimum: 1}
+  quote: {type: string, minLength: 1}
+  source_value: {type: [string, number]}
+  source_unit: {type: string}
+  recorded_value: {type: [string, number]}
+  recorded_unit: {type: string}
+  relationship: {enum: [supports, reviewed_edit]}

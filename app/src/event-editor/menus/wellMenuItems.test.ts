@@ -113,3 +113,50 @@ describe('buildWellMenuItems plate-scoped menu (no wells)', () => {
     expect(items[0].disabled).toBe(true)
   })
 })
+describe('buildWellMenuItems wash action (wash domain model)', () => {
+  const plate = () => createLabware('plate_96', 'plate')
+  it('offers a Wash action that realizes the full wash domain model (cycles, volume, buffer, removal)', () => {
+    const labware = plate()
+    const states = computeLabwareStates([], new Map([[labware.labwareId, labware]]))
+    const appendEvent = vi.fn()
+    const prompts = ['2', '100', 'Lab 1× DPBS']
+    const prompt = vi.spyOn(window, 'prompt').mockImplementation(() => prompts.shift() ?? null)
+    const { items } = buildWellMenuItems({
+      labware,
+      labwareStates: states,
+      targetWells: ['A1', 'A2'],
+      tip: { kind: 'empty' },
+      actions: { appendEvent } as unknown as EventEditorActions,
+      onClearSelection: vi.fn(),
+    })
+    const wash = items.find((i) => i.id === 'wash')
+    expect(wash, 'the well menu offers a Wash action — a buffer ADD cannot stand in for washing').toBeTruthy()
+    wash!.onSelect!()
+    expect(appendEvent).toHaveBeenCalledTimes(1)
+    const event = appendEvent.mock.calls[0]![0] as Record<string, any>
+    expect(event.event_type).toBe('wash')
+    expect(event.details.cycles).toBe(2)
+    expect(event.details.volume).toEqual({ value: 100, unit: 'uL' })
+    expect(event.details.remove_after).toBe(true)
+    expect(event.details.buffer_label).toBe('Lab 1× DPBS')
+    expect(event.details.wells).toEqual(['A1', 'A2'])
+    prompt.mockRestore()
+  })
+  it('cancels cleanly when any wash prompt is dismissed', () => {
+    const labware = plate()
+    const states = computeLabwareStates([], new Map([[labware.labwareId, labware]]))
+    const appendEvent = vi.fn()
+    const prompt = vi.spyOn(window, 'prompt').mockImplementation(() => null)
+    const { items } = buildWellMenuItems({
+      labware,
+      labwareStates: states,
+      targetWells: ['A1'],
+      tip: { kind: 'empty' },
+      actions: { appendEvent } as unknown as EventEditorActions,
+      onClearSelection: vi.fn(),
+    })
+    items.find((i) => i.id === 'wash')!.onSelect!()
+    expect(appendEvent).not.toHaveBeenCalled()
+    prompt.mockRestore()
+  })
+})

@@ -12,6 +12,7 @@ import {
   type LabwareStates,
   getWellState,
   getWellEvents,
+  formatMaterialVolume,
   formatVolume,
 } from '../lib/eventGraph'
 import {
@@ -22,6 +23,7 @@ import {
 } from '../../shared/lib/formHelpers'
 import {
   formatLadderedConcentration,
+  wellVolumePercentFormatter,
   loadConcentrationDisplayConvention,
 } from '../lib/mixtureShareFormat'
 
@@ -81,6 +83,8 @@ export function WellTooltip({
     )
   }
 
+  const volumePercentLabel = wellVolumePercentFormatter(state)
+  const concentrationDisplay = loadConcentrationDisplayConvention()
   const volumePercent = Math.min(100, (state.volume_uL / maxVolume) * 100)
   const scientificSummary = formatScientificStateSummary(state.materials.length, formatVolume(state.volume_uL))
   const displayedMaterials = state.materials.slice(0, 4)
@@ -113,25 +117,22 @@ export function WellTooltip({
               // must not repeat the mixture's volume — the header/summary above
               // is the single volume assertion. The row states its share of the
               // mixture plus count/density. Non-carrier rows render as before.
-              const conc = formatLadderedConcentration(m.concentration, loadConcentrationDisplayConvention(), m.concentrationUnknown) || 'no concentration'
-              const density = formatComputedConcentration(m.counterDensity)
+              const conc = volumePercentLabel(m) || formatLadderedConcentration(m.concentration, concentrationDisplay, m.concentrationUnknown) || 'no concentration'
+              const densityValue = formatComputedConcentration(m.counterDensity)
+              const density = densityValue && m.counterDensityOrigin ? `${densityValue} (${m.counterDensityOrigin})` : densityValue
               // CELLRATE-1: the per-well total is DISPLAY truth over the declared
               // data — derived ONLY from a declared rate x a declared volume and
               // labeled derived; a bare count is labeled absolute-unverified and
-              // never scaled. A carrier row cites the header volume (the single
-              // volume assertion); a single-material row cites its own volume.
+              // never scaled. Source density uses the contributing source volume;
+              // the well-volume assertion remains in the header.
               const cellTotal = describeCellTotal({
                 ...(typeof m.count === 'number' ? { count: m.count } : {}),
                 ...(m.counterDensity ? { density: m.counterDensity } : {}),
-                ...(m.volumeIsCarrier
-                  ? (state.volume_uL > 0 ? { volume_uL: state.volume_uL } : {})
-                  : (m.volume_uL > 0 ? { volume_uL: m.volume_uL } : {})),
+                ...(m.volume_uL > 0 ? { volume_uL: m.volume_uL } : {}),
               })
               const countLabel = formatComputedCount(m.count)
               const amountParts = density ? [countLabel, density, cellTotal] : [cellTotal ?? countLabel]
-              const metaParts = m.volumeIsCarrier
-                ? [conc, m.fractionOfMixture, ...amountParts].filter(Boolean)
-                : [conc, formatVolume(m.volume_uL), ...amountParts].filter(Boolean)
+              const metaParts = [conc, formatMaterialVolume(m, state.volume_uL), ...amountParts].filter(Boolean)
               return (
                 <li key={idx}>
                   <span className="well-tooltip__material-name">{m.materialRef}</span>

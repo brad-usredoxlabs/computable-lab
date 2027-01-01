@@ -139,6 +139,7 @@ export function SelectRow({ label, value, onChange, options, disabled }: SelectR
     <div className="info-row edit-row">
       <label className="info-row__label">{label}</label>
       <select
+        aria-label={label}
         className="edit-row__select"
         value={value}
         onChange={(e) => onChange(e.target.value)}

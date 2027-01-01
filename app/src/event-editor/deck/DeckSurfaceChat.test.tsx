@@ -158,6 +158,7 @@ describe('deck door AI context — parity core fields (D1; T-3 retarget)', () =>
         labwareId: 'plate1',
         labwareType: 'plate_96',
         name: 'Plate plate1',
+        addressing: {type: 'grid'},
         rows: 8,
         columns: 12,
       },

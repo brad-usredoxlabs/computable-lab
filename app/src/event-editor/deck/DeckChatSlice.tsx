@@ -1,3 +1,6 @@
+import { useProposalOrigin } from '../protocol/useProposalOrigin'
+import { moveReviewGraph } from './moveReview'
+import {workspaceInventory,workspaceScope} from '../physicalWorkspace'
 /**
  * DeckChatSlice — CHATHOST-CONSOLIDATE-1: the deck slice PUBLISHER.
  *
@@ -41,7 +44,8 @@ const DECK_ENDPOINT = 'event-editor' as const
 const DECK_SURFACE = 'event-editor'
 
 export function DeckChatSlice() {
-  const { state, actions } = useEventEditor()
+  const { state, actions, ready } = useEventEditor()
+  const originFor = useProposalOrigin(state.runId, state.preview?.stepPlans)
   // The universal GHOST MOUNT seam (one event/ghost path shared by /deck and
   // the run workspace — the SAME implementation the old two bridges used).
   const { onProposalDrafted, onPreviewDiscarded } = useDeckGhostMount()
@@ -57,26 +61,14 @@ export function DeckChatSlice() {
     const platforms = state.platforms ?? []
     const selection = state.selection
 
-    const variant = getVariantManifest(platforms, state.platformId, state.variantId)
-    const allowedSurfaces = variant
-      ? ([
-          ...(variant.slots.length > 0 ? (['slot'] as const) : []),
-          ...(variant.surface || variant.sideLawn ? (['lawn'] as const) : []),
-        ] as const)
-      : undefined
-    const allowedSlots = variant
-      ? variant.slots
-          .filter((slot) => slot.kind !== 'trash' && slot.kind !== 'special' && slot.reachable !== false)
-          .map((slot) => slot.id)
-      : undefined
-    const focusedPlacement = state.focusPlacementId
-      ? placements.find((p) => p.placementId === state.focusPlacementId) ?? null
-      : null
-
+    const scope = workspaceScope(state)
+    const allowedSurfaces = scope?.allowedSurfaces
+    const allowedSlots = scope?.allowedSlots
     // The SAME projection the retired deck bridge put on the wire (the
     // server's own vocabulary — field names, selection shape, well-state
     // snapshot). Guarded: the publisher must not throw on a sparse mock.
     const projection = buildAcceptedEventGraphProjection({
+      includeInspection: true,
       labwares: new Map(Object.entries(labwares)),
       events,
       vocabPackId: state.vocabPackId ?? '',
@@ -91,13 +83,10 @@ export function DeckChatSlice() {
         : {}),
       deckPlatform: state.platformId,
       deckVariant: state.variantId,
-      deckPlacements: placements.map((p) => ({
-        slotId: p.location.kind === 'slot' ? p.location.slotId : 'lawn',
-        labwareId: p.labwareId,
-      })),
+      deckPlacements: workspaceInventory(state),
       ...(allowedSurfaces && allowedSurfaces.length > 0 ? { deckAllowedSurfaces: [...allowedSurfaces] } : {}),
       ...(allowedSlots && allowedSlots.length > 0 ? { deckAllowedSlots: allowedSlots } : {}),
-      ...(focusedPlacement?.labwareId ? { focusedLabwareId: focusedPlacement.labwareId } : {}),
+      ...(scope?.focusedLabwareId ? { focusedLabwareId: scope.focusedLabwareId } : {}),
       ...(state.runId ? { runId: state.runId } : {}),
       ...(state.eventGraphId ? { eventGraphId: state.eventGraphId } : {}),
     })
@@ -111,6 +100,9 @@ export function DeckChatSlice() {
       adoptStagedPreview(
         preview as unknown as DeckPreviewLike,
         {
+          platforms: state.platforms,
+          originFor,
+          ...(state.methodInstances ? { methodInstances: state.methodInstances } : {}),
           eventGraphId: state.eventGraphId,
           runId: state.runId,
           ...(state.platformId ? { platformId: state.platformId } : {}),
@@ -142,6 +134,7 @@ export function DeckChatSlice() {
     }
 
     return {
+      ...(state.loadState?{ready:ready??state.loadState==='ready'}:{}),
       endpoint: DECK_ENDPOINT,
       surface: DECK_SURFACE,
       summary: `Deck ${state.eventGraphId ?? '(unsaved)'} — ${state.platformId} / ${state.variantId}`,
@@ -200,6 +193,7 @@ export function DeckChatSlice() {
           const preview = state.preview
           if (!preview) return null
           return {
+            moveReviewGraph: (events: DeckPreviewLike['previewEvents']) => moveReviewGraph(state, preview, events),
             previewLabwares: preview.previewLabwares as Record<string, unknown>,
             previewPlacements: preview.previewPlacements,
             ...(preview.previewEquipments ? { previewEquipments: preview.previewEquipments as Record<string, unknown> } : {}),
@@ -215,6 +209,8 @@ export function DeckChatSlice() {
     // changes (the same deps the retired deck bridge memoized on), so the
     // registrar re-renders (the slice version bumps) and re-wires fresh handlers.
   }, [
+    originFor,
+    state.methodInstances,
     state.eventGraphId,
     state.runId,
     state.platformId,
@@ -225,6 +221,8 @@ export function DeckChatSlice() {
     state.focusPlacementId,
     state.events,
     state.selection,
+    state.loadState,
+    ready,
     state.labwares,
     state.equipments,
     state.preview,

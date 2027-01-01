@@ -1,0 +1,31 @@
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react'
+import {beforeEach,expect,it,vi} from 'vitest'
+import {useState} from 'react'
+import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
+import {GcFolderPicker,type GcFolder} from './GcFolderPicker'
+const api=vi.hoisted(()=>({listStorageDevices:vi.fn(),browseStorage:vi.fn()}))
+vi.mock('../../shared/api/client',()=>({apiClient:api}))
+const entry=(name:string,path='machine/'+name)=>({name,path,isDirectory:true})
+beforeEach(()=>{vi.resetAllMocks();api.listStorageDevices.mockResolvedValue({devices:[{id:'source',label:'GC storage'},{id:'second',label:'Other storage'}]});api.browseStorage.mockResolvedValue({path:'machine',entries:[entry('A.D'),entry('B.D'),entry('GCFID_CHECKOUT 2026-10-25 17-08-00'),{name:'RUN.LOG',path:'machine/RUN.LOG',isDirectory:false}]})})
+function mount(existing:GcFolder[]=[]){const onAdd=vi.fn(),onClose=vi.fn(),change=vi.fn().mockResolvedValue(undefined);function Fields(){const [values,setValues]=useState<Record<string,unknown>>({'analysis.collectionDeviceId':'source','analysis.collectionBrowsePath':'machine'});return <CreationFieldsProvider values={values} change={async(key,value)=>{await change(key,value);setValues(current=>({...current,[key]:value}))}}><GcFolderPicker existing={existing} onAdd={onAdd} onClose={onClose}/></CreationFieldsProvider>}const page=render(<Fields/>);return {onAdd,onClose,change,...page}}
+it('keeps acquisition checkboxes separate from storage navigation and hides files',async()=>{
+ const p=mount();const acquisitions=await screen.findByRole('region',{name:'GC acquisition folders'});expect(within(acquisitions).getAllByRole('checkbox')).toHaveLength(2);expect(within(acquisitions).queryByRole('button',{name:/CHECKOUT/})).toBeNull();expect(screen.queryByText('RUN.LOG')).toBeNull();expect(screen.queryByRole('button',{name:/Open GCFID/})).toBeNull();expect(screen.getByText('Browse other folders (1)').closest('details')).not.toHaveAttribute('open')
+ fireEvent.click(screen.getByText('Browse other folders (1)'));const browse=screen.getByRole('button',{name:'Browse into GCFID_CHECKOUT 2026-10-25 17-08-00'});fireEvent.click(browse);await waitFor(()=>expect(api.browseStorage).toHaveBeenLastCalledWith('source','machine/GCFID_CHECKOUT 2026-10-25 17-08-00'));expect(p.onAdd).not.toHaveBeenCalled()
+})
+it('retains multi-selection across search, pages and nested folders',async()=>{
+ api.browseStorage.mockResolvedValueOnce({path:'machine',entries:[...Array.from({length:57},(_,i)=>entry('Sample-'+(i+1)+'.D')),entry('nested')]});const p=mount();await screen.findByLabelText('Sample-1.D');expect(screen.getAllByRole('checkbox')).toHaveLength(25);fireEvent.click(screen.getByLabelText('Sample-1.D'))
+ const pages=screen.getByRole('navigation',{name:'Acquisition pages'});fireEvent.click(within(pages).getByRole('button',{name:'Next'}));fireEvent.click(screen.getByLabelText('Sample-26.D'));fireEvent.change(screen.getByLabelText('Filter GC folders'),{target:{value:'Sample-57'}});fireEvent.click(screen.getByLabelText('Sample-57.D'));fireEvent.change(screen.getByLabelText('Filter GC folders'),{target:{value:''}});expect(screen.getByLabelText('Sample-1.D')).toBeChecked()
+ fireEvent.click(screen.getByText('Browse other folders (1)'));api.browseStorage.mockResolvedValueOnce({path:'machine/nested',entries:[entry('Nested.D','machine/nested/Nested.D')]});fireEvent.click(screen.getByRole('button',{name:'Browse into nested'}));await screen.findByLabelText('Nested.D');fireEvent.click(screen.getByLabelText('Nested.D'));fireEvent.click(screen.getByRole('button',{name:'Add selected folders'}));expect(p.onAdd).toHaveBeenCalledWith(['Sample-1.D','Sample-26.D','Sample-57.D','nested/Nested.D'].map(name=>({deviceId:'source',directoryKey:'machine/'+name})));expect(p.onClose).toHaveBeenCalledOnce()
+})
+it('marks existing draft folders and never adds them twice',async()=>{
+ const p=mount([{deviceId:'source',directoryKey:'machine/A.D'}]);const a=await screen.findByRole('checkbox',{name:/A.D/});expect(a).toBeChecked();expect(a).toBeDisabled();fireEvent.click(screen.getByLabelText('B.D'));fireEvent.click(screen.getByRole('button',{name:'Add selected folders'}));expect(p.onAdd).toHaveBeenCalledWith([{deviceId:'source',directoryKey:'machine/B.D'}])
+})
+it('cancels pending selection and only offers a direct add for a .D path',async()=>{
+ const p=mount();await screen.findByLabelText('A.D');expect(screen.queryByRole('button',{name:'Add this GC folder'})).toBeNull();fireEvent.click(screen.getByLabelText('A.D'));fireEvent.click(screen.getByRole('button',{name:'Cancel'}));expect(p.onAdd).not.toHaveBeenCalled();expect(p.onClose).toHaveBeenCalledOnce();await act(async()=>fireEvent.change(screen.getByLabelText('GC collection folder path'),{target:{value:'machine/direct.D'}}));fireEvent.click(screen.getByRole('button',{name:'Add this GC folder'}));expect(p.onAdd).toHaveBeenCalledWith([{deviceId:'source',directoryKey:'machine/direct.D'}])
+})
+it('ignores a late browse reply after switching devices',async()=>{
+ let finish!:(value:any)=>void;api.browseStorage.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}));const p=mount();await screen.findByRole('option',{name:'Other storage'});api.browseStorage.mockResolvedValueOnce({path:'',entries:[entry('New.D','New.D')]});fireEvent.change(screen.getByLabelText('GC collection storage device'),{target:{value:'second'}});await screen.findByLabelText('New.D');await act(async()=>finish({path:'machine',entries:[entry('Stale.D')]}));expect(screen.queryByLabelText('Stale.D')).toBeNull();fireEvent.click(screen.getByLabelText('New.D'));fireEvent.click(screen.getByRole('button',{name:'Add selected folders'}));expect(p.onAdd).toHaveBeenCalledWith([{deviceId:'second',directoryKey:'New.D'}])
+})
+it('shows read failures and retries without adding any folders',async()=>{
+ api.browseStorage.mockRejectedValueOnce(new Error('Storage offline'));const p=mount();expect(await screen.findByRole('alert')).toHaveTextContent('Storage offline');fireEvent.click(screen.getByRole('button',{name:'Browse folders'}));await screen.findByLabelText('A.D');expect(screen.queryByRole('alert')).toBeNull();expect(p.onAdd).not.toHaveBeenCalled()
+})

@@ -450,9 +450,15 @@ export function LocalProtocolStepsWidget({
     if (!protocolId) return
     let cancelled = false
     setState('loading')
-    fetch(`${API_BASE}/protocols/${encodeURIComponent(protocolId)}/steps`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((data: { steps?: LocalProtocolStep[] }) => {
+    const load = protocolId.startsWith('REV-')
+      ? apiClient.getRecord(protocolId).then(record => {
+          const snapshot = record.payload.snapshot as { kind?: string; steps?: LocalProtocolStep[] }
+          if (record.payload.kind !== 'record-revision' || snapshot?.kind !== 'protocol') throw Error('Invalid protocol revision')
+          return snapshot
+        })
+      : fetch(`${API_BASE}/protocols/${encodeURIComponent(protocolId)}/steps`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    load.then((data: { steps?: LocalProtocolStep[] }) => {
         if (cancelled) return
         setSteps(Array.isArray(data.steps) ? data.steps : [])
         setState('ready')

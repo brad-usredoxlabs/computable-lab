@@ -1,3 +1,10 @@
+import { requireOrdinaryBatch } from '../security/ProvisionalBoundary.js';
+import {knowledgeDependencyIds} from '../security/knowledgeDependencies.js';
+import { paperEvidenceSources } from '../security/paperEvidenceSources.js';
+import {MetadataCache,metadataCacheVersion} from './MetadataCache.js';
+import type {RecordEnvelope} from '../types/RecordEnvelope.js';
+import type { RecordWriteBatch } from '../store/transactionTypes.js';
+import { serializeRecord } from '../store/RecordParser.js';
 /**
  * IndexManager — Manages the record index for fast tree navigation and search.
  * 
@@ -30,8 +37,10 @@ const INDEX_PATH = 'records/_index/records.jsonl';
 export interface IndexManagerConfig {
   /** Optional trust filter shared with the live record store. */
   allowRecord?: (record: import('../store/types.js').RecordEnvelope, path: string, content: string) => boolean;
+  catalogDefaults?: readonly RecordEnvelope[];
   /** Base directory for records (default: 'records') */
   baseDir?: string;
+  cachePath?:string;
   /** Path for the index file (default: 'records/_index/records.jsonl') */
   indexPath?: string;
 }
@@ -45,7 +54,9 @@ function buildIndexEntry(
   schemaId: string,
   content: string,
   filePath: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  createdBy?: string,
+  sourceHash?:string
 ): IndexEntry {
   // Extract links - handle both flat and nested formats
   // Build links object only with defined values (exactOptionalPropertyTypes)
@@ -69,7 +80,7 @@ function buildIndexEntry(
   }
   
   // Compute content hash
-  const hash = createHash('sha256').update(content).digest('hex').slice(0, 16);
+  const hash = sourceHash??createHash('sha256').update(content).digest('hex').slice(0, 16);
   
   // Build entry with conditional properties (exactOptionalPropertyTypes)
   const kind = payload.kind as string | undefined;
@@ -91,6 +102,11 @@ function buildIndexEntry(
   const targetType = (payload.targetType as string) ?? undefined;
   const verb = (payload.verb as string) ?? undefined;
 
+  const claimRefId = (payload.claim_ref as {id?:string} | undefined)?.id;
+  // Paper evidence carries excerpts. Its read access follows every cited paper.
+  const knowledgeSources=knowledgeDependencyIds(payload);
+  const paperSourceIds = kind==='evidence' ? paperEvidenceSources(payload) : kind==='record-revision' && (payload.snapshot as {kind?:string}|undefined)?.kind==='evidence' ? paperEvidenceSources(payload.snapshot) : undefined;
+
   // Capture projectIds[] for multi-project run linking
   const rawProjectIds = payload.projectIds;
   const projectIds = Array.isArray(rawProjectIds)
@@ -107,6 +123,8 @@ function buildIndexEntry(
   return {
     recordId,
     schemaId,
+    ...(createdBy ? {createdBy} : {}),
+    ...(typeof payload.sourceRecordId === 'string' ? {sourceRecordId:payload.sourceRecordId} : {}),
     status,
     path: filePath,
     hash,
@@ -118,6 +136,9 @@ function buildIndexEntry(
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(sourceId !== undefined ? { sourceId } : {}),
     ...(sourceType !== undefined ? { sourceType } : {}),
+    ...(claimRefId ? {claimRefId} : {}),
+    ...(knowledgeSources.length ? {knowledgeSources} : {}),
+    ...(paperSourceIds ? {paperSourceIds} : {}),
     ...(targetId !== undefined ? { targetId } : {}),
     ...(targetType !== undefined ? { targetType } : {}),
     ...(verb !== undefined ? { verb } : {}),
@@ -152,6 +173,7 @@ function indexEntryToArtifactSummary(
  * IndexManager — Build and query the record index.
  */
 export class IndexManager {
+  private readonly catalog: IndexEntry[];
   private readonly repo: RepoAdapter;
   private readonly baseDir: string;
   private readonly indexPath: string;
@@ -160,20 +182,50 @@ export class IndexManager {
   // In-memory index cache
   private entries: Map<string, IndexEntry> = new Map();
   private loaded = false;
+  private generation = 0;
+  private readonly cache:MetadataCache|undefined;
+  private metadataCommit:string|undefined;
   
   constructor(repo: RepoAdapter, config: IndexManagerConfig = {}) {
     this.repo = repo;
     this.allowRecord = config.allowRecord;
+    this.catalog = (config.catalogDefaults ?? []).map(record => buildIndexEntry(
+      record.recordId, record.schemaId, serializeRecord(record), 'catalog/' + record.recordId,
+      record.payload as Record<string, unknown>,
+    ));
     this.baseDir = config.baseDir || 'records';
     this.indexPath = config.indexPath || INDEX_PATH;
+    this.cache=config.cachePath?new MetadataCache(config.cachePath):undefined;
+    if(this.cache?.get('version')===metadataCacheVersion)for(const entry of this.cache.entries())this.entries.set(entry.recordId,entry);
   }
   
+  private seedHash(dir?: string | null): string {
+    // Bundled records change independently of the connected repository.
+    const hash = createHash('sha256');
+    if (dir) for (const path of this.recursiveYamlFiles(dir).sort()) {
+      hash.update(path).update('\0').update(readFileSync(path)).update('\0');
+    }
+    return hash.digest('hex');
+  }
+
   /**
    * Load the index from disk into memory.
    */
   async load(): Promise<RecordIndex | null> {
     // A cached JSONL file cannot attest the current contents of the worktree.
     if (this.allowRecord) return this.rebuild(undefined, false);
+    if (this.cache && this.cache.get('seedHash') !== this.seedHash(resolveSeedRecordsDir())) {
+      return this.rebuild();
+    }
+    const cached=this.cache?.snapshot();
+    if(cached?.version===metadataCacheVersion){
+      const snapshot=await this.repo.captureSnapshot?.();
+      if(snapshot?.commit===cached.commit){
+        this.entries=new Map(cached.entries.map(entry=>[entry.recordId,entry]));this.metadataCommit=cached.commit;
+        this.loaded=true;return {version:INDEX_VERSION,generatedAt:new Date().toISOString(),entries:[...this.entries.values()]};
+      }
+    }
+    if (this.repo.transactionCapabilities?.().atomicPublication) return this.rebuild();
     try {
       const file = await this.repo.getFile(this.indexPath);
       if (!file) {
@@ -217,25 +269,27 @@ export class IndexManager {
   async rebuild(seedDir?: string | null, persist = true): Promise<RecordIndex> {
     console.log('Rebuilding record index...');
     
+    const generation = this.generation;
+    const snapshot = await this.repo.captureSnapshot?.();
+    const rebuilt = new Map<string,IndexEntry>();
     const files = await this.repo.listFiles({
       directory: this.baseDir,
       pattern: '*.yaml',
       recursive: true,
-    });
+    },snapshot);
     
-    this.entries.clear();
     const entries: IndexEntry[] = [];
     
     for (const filePath of files) {
       // Skip the index directory itself
-      if (filePath.includes('_index/')) {
+      if (filePath.includes('_index/') || filePath.endsWith('/workspace.yaml')) {
         continue;
       }
       
-      const entry = await this.extractEntry(filePath);
+      const entry = await this.extractEntry(filePath,(await this.repo.getFile(filePath,snapshot))?.content);
       if (entry) {
         entries.push(entry);
-        this.entries.set(entry.recordId, entry);
+        rebuilt.set(entry.recordId, entry);
       }
     }
     
@@ -250,9 +304,9 @@ export class IndexManager {
           const entry = await this.extractEntryFromContent(filePath);
           if (entry) {
             // Only add seed entry if no connected-lab record with same id exists
-            if (!this.entries.has(entry.recordId)) {
+            if (!rebuilt.has(entry.recordId)) {
               entries.push(entry);
-              this.entries.set(entry.recordId, entry);
+              rebuilt.set(entry.recordId, entry);
               seedCount++;
             }
           }
@@ -267,9 +321,14 @@ export class IndexManager {
       console.log('[index-manager] no seed records found');
     }
     
+    if (generation !== this.generation) return {version:INDEX_VERSION,generatedAt:new Date().toISOString(),entries:[...this.entries.values()]};
+    this.entries = rebuilt;
+    this.generation++;
     this.loaded = true;
     
     // Save to disk
+    this.cache?.replace(entries,snapshot?.commit,this.seedHash(resolvedSeedDir));
+    this.metadataCommit=snapshot?.commit;
     if (persist) await this.save(entries);
     
     console.log(`Index rebuilt: ${entries.length} records`);
@@ -355,7 +414,8 @@ export class IndexManager {
         schemaId,
         fileContent,
         filePath,
-        payload
+        payload,
+        envelope.meta?.createdBy
       );
     } catch (error) {
       console.warn(`Failed to extract entry from ${filePath}:`, error);
@@ -367,6 +427,7 @@ export class IndexManager {
    * Save the index to disk in JSONL format.
    */
   private async save(entries: IndexEntry[]): Promise<void> {
+    if (this.repo.transactionCapabilities?.().atomicPublication) return; // Derived indexes never produce Git commits.
     // Sort by recordId for deterministic output
     const sorted = [...entries].sort((a, b) => a.recordId.localeCompare(b.recordId));
     
@@ -398,10 +459,50 @@ export class IndexManager {
     }
   }
   
-  /**
-   * Update a single entry in the index.
-   */
+  /** Apply a committed write set to the local cache without writing derived Git files. */
+  applyCommittedBatch(batch: Pick<RecordWriteBatch,'upserts'|'deletes'> & {projectionCommit?:string;receipt?:RecordWriteBatch['receipt']}): void {
+    requireOrdinaryBatch(batch.upserts);
+    const entries = new Map(this.entries);
+    for (const id of batch.deletes) entries.delete(id);
+    for (const record of batch.upserts) {
+      const path = record.meta?.path;
+      if (!path) throw new Error('A projected record has no source path.');
+      entries.set(record.recordId, buildIndexEntry(record.recordId, record.schemaId, record.meta?.contentSha?'':serializeRecord(record), path, record.payload as Record<string, unknown>, record.meta?.createdBy,record.meta?.contentSha));
+    }
+    this.entries = entries;
+    this.cache?.apply(batch.upserts.map(record=>entries.get(record.recordId)!),batch.deletes,batch.receipt?{commit:batch.receipt.commit,baseCommit:batch.receipt.document.baseCommit}:undefined);
+    this.generation++;
+  }
+
+  async readSnapshot():Promise<{entries:IndexEntry[];commit?:string}>{
+    if(!this.loaded)await this.load();
+    const cached=this.cache?.snapshot();
+    if(cached?.version===metadataCacheVersion){
+      this.entries=new Map(cached.entries.map(entry=>[entry.recordId,entry]));this.metadataCommit=cached.commit;
+    }
+    // Include defaults before authorization, without persisting them in the
+    // repository index or shadowing an existing record in a warm cache.
+    const entries = [...this.entries.values()];
+    for (const entry of this.catalog) {
+      if (!this.entries.has(entry.recordId)) entries.push(entry);
+    }
+    return {entries,...(this.metadataCommit?{commit:this.metadataCommit}:{})};
+  }
+  async isCurrent(expectedCommit=this.metadataCommit):Promise<boolean>{
+    if(!this.cache)return true;
+    const snapshot=await this.repo.captureSnapshot?.();
+    return !snapshot||expectedCommit===snapshot.commit;
+  }
+  close():void{this.cache?.close();}
+
+  /** Publish a nontransactional store notification to metadata only. */
+  applySourceChanges(upserts:RecordEnvelope[],deletes:string[]):void {
+    this.applyCommittedBatch({upserts,deletes});
+  }
+
+  /** Update a single entry in the legacy persisted index. */
   async updateEntry(entry: IndexEntry): Promise<void> {
+    this.generation++;
     this.entries.set(entry.recordId, entry);
     
     // Save to disk
@@ -412,6 +513,7 @@ export class IndexManager {
    * Remove an entry from the index.
    */
   async removeEntry(recordId: string): Promise<void> {
+    this.generation++;
     this.entries.delete(recordId);
     
     // Save to disk
@@ -425,7 +527,8 @@ export class IndexManager {
     if (!this.loaded) {
       await this.load();
     }
-    return this.entries.get(recordId) || null;
+    await this.readSnapshot();
+    return this.entries.get(recordId) ?? this.catalog.find(entry => entry.recordId === recordId) ?? null;
   }
 
   /**
@@ -452,7 +555,7 @@ export class IndexManager {
       await this.load();
     }
     
-    let results = Array.from(this.entries.values());
+    let results = (await this.readSnapshot()).entries;
     
     if (query.kind) {
       results = results.filter(e => e.kind === query.kind);
@@ -467,7 +570,9 @@ export class IndexManager {
     }
     
     if (query.studyId) {
-      results = results.filter(e => e.links?.studyId === query.studyId);
+      results = results.filter(e => e.projectIds !== undefined
+        ? e.projectIds.includes(query.studyId!)
+        : e.links?.studyId === query.studyId);
     }
     
     if (query.experimentId) {
@@ -505,7 +610,7 @@ export class IndexManager {
    * Searches across recordId, title, and kind.
    * Returns results sorted by relevance.
    */
-  async search(searchQuery: string, limit = 50, allow?: (entry: IndexEntry) => boolean): Promise<IndexEntry[]> {
+  async search(searchQuery: string, limit = 50, allowedIds?:ReadonlySet<string> | ((entry: IndexEntry) => boolean)): Promise<IndexEntry[]> {
     if (!this.loaded) {
       await this.load();
     }
@@ -514,6 +619,7 @@ export class IndexManager {
       return [];
     }
     
+    await this.readSnapshot();
     const query = searchQuery.toLowerCase().trim();
     const terms = query.split(/\s+/).filter(t => t.length > 0);
     
@@ -521,7 +627,7 @@ export class IndexManager {
     const scored: Array<{ entry: IndexEntry; score: number }> = [];
     
     for (const entry of this.entries.values()) {
-      if (allow && !allow(entry)) continue;
+      if (allowedIds && !(typeof allowedIds === "function" ? allowedIds(entry) : allowedIds.has(entry.recordId))) continue;
       let score = 0;
       
       // Check recordId (exact match is best)
@@ -574,24 +680,25 @@ export class IndexManager {
   /**
    * Build the study hierarchy tree.
    */
-  async getStudyTree(): Promise<StudyTreeNode[]> {
+  async getStudyTree(allowedIds?:ReadonlySet<string>): Promise<StudyTreeNode[]> {
     if (!this.loaded) {
       await this.load();
     }
 
+    const visible=(await this.query({})).filter(entry=>!allowedIds||allowedIds.has(entry.recordId));
     // Get all studies
-    const studies = await this.query({ kind: 'study' });
+    const studies = visible.filter(entry=>entry.kind==='study');
 
     // Get all experiments
-    const experiments = await this.query({ kind: 'experiment' });
+    const experiments = visible.filter(entry=>entry.kind==='experiment');
 
     // Get all runs
-    const runs = await this.query({ kind: 'run' });
+    const runs = visible.filter(entry=>entry.kind==='run');
 
     // Phase 12: pre-bucket artifacts by their most-specific parent so we
     // emit each one exactly once on the correct tree node. A `links.runId`
     // wins over `links.experimentId` wins over `links.studyId`.
-    const allArtifacts = await this.query({ kind: 'artifact' });
+    const allArtifacts = visible.filter(entry=>entry.kind==='artifact');
     const artifactsByRun = new Map<string, IndexEntry[]>();
     const artifactsByExperiment = new Map<string, IndexEntry[]>();
     const artifactsByStudy = new Map<string, IndexEntry[]>();
@@ -604,10 +711,13 @@ export class IndexManager {
         const arr = artifactsByExperiment.get(a.links.experimentId) ?? [];
         arr.push(a);
         artifactsByExperiment.set(a.links.experimentId, arr);
-      } else if (a.links?.studyId) {
-        const arr = artifactsByStudy.get(a.links.studyId) ?? [];
-        arr.push(a);
-        artifactsByStudy.set(a.links.studyId, arr);
+      } else {
+        const projectIds = a.projectIds ?? (a.links?.studyId ? [a.links.studyId] : []);
+        for (const projectId of projectIds) {
+          const arr = artifactsByStudy.get(projectId) ?? [];
+          arr.push(a);
+          artifactsByStudy.set(projectId, arr);
+        }
       }
       // Artifacts with no parent link at all are orphaned — Phase 12 tree
       // ignores them so the Find tab doesn't surface stray records. The
@@ -615,7 +725,7 @@ export class IndexManager {
     }
 
     // Get all other records for counting
-    const allEntries = Array.from(this.entries.values());
+    const allEntries = visible;
 
     // Build tree
     const tree: StudyTreeNode[] = [];

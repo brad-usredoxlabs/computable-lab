@@ -53,6 +53,7 @@ export function draftProducedNothing(result: AssistDraftResult): boolean {
     !(result.labwareRequirements?.length ?? 0) &&
     !(result.equipmentRequirements?.length ?? 0) &&
     !(result.recordCreations?.length ?? 0) &&
+    !result.cllDesign &&
     !result.deckLayout &&
     // L2-FREEFORM-1 H5 (OQ3): a doc-discussion prose answer IS a deliverable
     // (the marker rides the success arm only) — never "produced nothing".

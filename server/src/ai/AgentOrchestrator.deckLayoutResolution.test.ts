@@ -260,3 +260,16 @@ describe('AgentOrchestrator — the deck_layout model-output gap (D1 contract)',
     expect(message).not.toContain('requires a variantId');
   });
 });
+
+it('delivers every pending question before attempting a deck switch', async () => {
+  const questions = ['format', 'rows', 'columns', 'source'].map(id => ({
+    id, kind: id === 'source' ? 'well-selection' : 'parameter', prompt: id === 'source' ? 'Which source column?' : 'Which ' + id + '?',
+  }));
+  const { result } = await runDeckLayoutTurn({
+    intent: 'deck_layout', variantId: 'manual_freeform', clarificationRequests: questions,
+  }, 'Show the layout');
+  expect(result.clarificationRequests).toMatchObject(questions);
+  expect(result.clarification).toMatchObject({ id: 'format', prompt: 'Which format?' });
+  expect(result.deckLayout).toBeUndefined();
+  expect(result.events).toEqual([]);
+});

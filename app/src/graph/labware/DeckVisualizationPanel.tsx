@@ -316,6 +316,7 @@ function moduleEmoji(moduleId?: string): string {
 function tipVolumeBadge(labware?: Labware): { label: string; color: string } | null {
   if (!labware || !isTipRackType(labware.labwareType)) return null
   const volume = labware.geometry.maxVolume_uL
+  if (volume === undefined) return null
   const rows = labware.addressing.rows || 8
   const cols = labware.addressing.columns || 12
   const wells = rows * cols

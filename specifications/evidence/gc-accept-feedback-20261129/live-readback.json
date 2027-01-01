@@ -1,0 +1,9 @@
+{
+  "timestamp": "2026-11-29T15:07:38.210Z",
+  "receipt": "Saved collection 202610-Butters with 5 samples. Ready to prepare sample integrations.",
+  "workingValuesUnchanged": true,
+  "writes": [
+    "/api/session"
+  ],
+  "errors": []
+}

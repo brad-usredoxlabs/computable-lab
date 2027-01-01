@@ -259,3 +259,11 @@ describe('saveSemanticDraftEdit (TapTab lock discipline — bait 6)', () => {
     expect((e as Error).message).toContain('vendor-protocol-candidate is append-only')
   })
 })
+
+it('refuses a stale editor even when a fresh read returns a usable revision', async () => {
+  mockClient.getRecord.mockResolvedValue(xdrEnvelope())
+  const result = await saveSemanticDraftEdit(XDR_ID, 0, { title: 'Edit' },
+    { draft: {}, sha: 'sha-opened' }).catch(error => error.message)
+  expect(result).toContain('Someone changed')
+  expect(mockClient.updateRecord).not.toHaveBeenCalled()
+})

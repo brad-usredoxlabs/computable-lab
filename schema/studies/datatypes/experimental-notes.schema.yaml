@@ -1,0 +1,19 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/datatypes/experimental-notes.schema.yaml
+title: Experimental notes
+description: Optional scientist narrative. Conclusions are interpretations; deviations here do not replace structured execution records.
+type: object
+additionalProperties: false
+properties:
+  design:
+    type: string
+    title: Experimental Design
+  conclusion:
+    type: string
+    title: Experimental Conclusion
+  deviations:
+    type: string
+    title: Deviations
+  openQuestions:
+    type: string
+    title: Open Questions

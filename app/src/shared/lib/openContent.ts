@@ -39,7 +39,7 @@ export function openInNewTab(
   route: string,
   seedBreadcrumb?: BreadcrumbItem[],
 ): void {
-  openTabs?.openTab({ ...tab, id: uniqueTabSlotId(tab) }, true, seedBreadcrumb)
+  openTabs?.openTab({ ...tab, id: uniqueTabSlotId(tab) }, true, seedBreadcrumb, 'fresh')
   navigate(route)
 }
 

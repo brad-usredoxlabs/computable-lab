@@ -1,0 +1,9 @@
+defined_quantity:
+  measure: {label: Measure, shape: term, prefixes: [STATO, UO, local]}
+  numerator: {label: Numerator, shape: term, prefixes: [CHEBI, local]}
+  denominator: {label: Denominator, shape: term, prefixes: [CHEBI, local]}
+  tissue: {label: Tissue, shape: term, prefixes: [UBERON, local]}
+  lipid_fraction: {label: Lipid fraction, shape: term-or-pool, prefixes: [CHEBI, LIPIDMAPS, local]}
+specimen_fraction:
+  tissue: {label: Tissue, shape: term, prefixes: [UBERON, local]}
+  lipid_fraction: {label: Lipid fraction, shape: term-or-pool, prefixes: [CHEBI, LIPIDMAPS, local]}

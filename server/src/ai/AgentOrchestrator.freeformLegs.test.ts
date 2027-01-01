@@ -28,9 +28,6 @@ import {
 import type { DeckLabwareSummary } from './shorthandChat.js';
 import {
   clarificationAskCount,
-  clarificationLoopEscalation,
-  clarificationLoopRequestIds,
-  type LoopAskFact,
 } from './clarificationLoopAsk.js';
 import { assertHonestOutcome, classifyHonestOutcome } from './honestOutcome.js';
 import type { AgentRequest, CompletionRequest, CompletionResponse } from './types.js';
@@ -72,6 +69,7 @@ function stubModel(responses: Array<Record<string, unknown>>) {
     const spec = responses[Math.min(call, responses.length - 1)]!;
     call += 1;
     const delta: Record<string, unknown> = { role: 'assistant' };
+    if (typeof spec.content==='string') delta.content=spec.content;
     if (Array.isArray(spec.toolCalls)) {
       delta.tool_calls = spec.toolCalls.map((tc, i) => ({
         index: i,
@@ -85,7 +83,7 @@ function stubModel(responses: Array<Record<string, unknown>>) {
       choices: [{ index: 0, delta, finish_reason: Array.isArray(spec.toolCalls) ? 'tool_calls' : 'stop' }],
     } as unknown as CompletionResponse;
   });
-  return { client: { complete: vi.fn(), completeStream } as never, callCount: () => completeStream.mock.calls.length };
+  return { completeStream, client: { complete: vi.fn(), completeStream } as never, callCount: () => completeStream.mock.calls.length };
 }
 
 function shorthandCall(yaml: string) {
@@ -397,17 +395,7 @@ describe('L2-FREEFORM-1 H1 — orchestrator leg (real shipped shape, write-free)
 });
 
 // ---------------------------------------------------------------------------
-// H4 — unresolvable-noun clarification LOOP escalation (OQ4: requestId
-// identity, N=1). The text-identity detector (clarificationLoop.ts) never
-// sees a PARAPHRASED re-ask of the same slot; the content-keyed
-// factRequestId (stable across compiles) is the identity that survives the
-// paraphrase. The occurrence ledger is per-conversation (the held-intent
-// store seam); the escalation = an honest failure naming the unresolvable
-// noun + why the mint affordance is closed when the noun-shape DATA
-// refused it — composed from requestId-scoped data, no vocab literals (B3),
-// and the QUESTION is never removed (B7: the card channel stays).
-// ---------------------------------------------------------------------------
-
+// Repeated open fields across user turns keep their identity and remain answerable.
 function h4Yaml(intentId: string): string {
   return [
     `intentId: ${intentId}`,
@@ -422,6 +410,7 @@ function h4Yaml(intentId: string): string {
 }
 
 function multiTurnShorthand(labwares: Parameters<typeof runRequest>[0], yaml: string) {
+  const runId = `RUN-fixture-${crypto.randomUUID()}`;
   const model = stubModel([{ toolCalls: [shorthandCall(yaml)] }]);
   const orchestrator = createAgentOrchestrator(
     model.client,
@@ -434,6 +423,8 @@ function multiTurnShorthand(labwares: Parameters<typeof runRequest>[0], yaml: st
   const turn = (prompt: string, clarificationAnswers?: AgentRequest['clarificationAnswers']) =>
     orchestrator.run({
       ...runRequest(labwares),
+      surface:'run-workspace',
+      context:{...runRequest(labwares).context,runId},
       prompt,
       ...(clarificationAnswers && clarificationAnswers.length > 0 ? { clarificationAnswers } : {}),
     } as AgentRequest).then((result) => ({
@@ -445,38 +436,14 @@ function multiTurnShorthand(labwares: Parameters<typeof runRequest>[0], yaml: st
   return { deckIds, turn };
 }
 
-describe('L2-FREEFORM-1 H4 — the tracker unit (OQ4: N=1 on requestId identity)', () => {
-  it('N=1: the looped flag flips on the SECOND occurrence of the same requestId, paraphrase or not', () => {
-    const after1 = clarificationAskCount(undefined, ['unresolved-c-aaaa']);
-    expect(clarificationLoopRequestIds(after1)).toEqual([]);
-    const after2 = clarificationAskCount(after1, ['unresolved-c-aaaa']);
-    expect(clarificationLoopRequestIds(after2)).toEqual(['unresolved-c-aaaa']);
-    // A DIFFERENT requestId in the same ask does NOT loop (N=1 per id).
-    const mixed = clarificationAskCount(after2, ['unresolved-c-bbbb']);
-    expect(clarificationLoopRequestIds(mixed)).toEqual(['unresolved-c-aaaa']);
-    expect(clarificationAskCount(undefined, [])).toEqual({});
-  });
-
-  it('the escalation text names the unresolvable noun + the closed mint affordance (composed from requestId-scoped data)', () => {
-    const text = clarificationLoopEscalation([
-      { label: '1:2 BufferMix X', reason: 'unknown-noun', mintRefused: true },
-    ]);
-    expect(text).toContain('1:2 BufferMix X');
-    expect(text).toContain('unknown-noun');
-    expect(text).toContain('mint affordance');
-    expect(text).toContain('never removed the QUESTION');
-    expect(text).toMatch(/^clarification_loop:/);
-  });
-
-  it('an unrefused noun escalates WITHOUT the mint clause', () => {
-    const text = clarificationLoopEscalation([{ label: 'ghostgoop', reason: 'unknown-noun' }]);
-    expect(text).toContain('ghostgoop');
-    expect(text).not.toContain('mint affordance');
-  });
+it('counts repeated open fields without mutating the prior delivery',()=>{
+  const first=clarificationAskCount(undefined,['a']);
+  expect(clarificationAskCount(first,['a','b'])).toEqual({a:2,b:1});
+  expect(first).toEqual({a:1});
 });
 
 describe('L2-FREEFORM-1 H4 — orchestrator leg (scripted multi-turn, write-free)', () => {
-  it('paraphrase re-ask of the same unresolvable-noun slot: turn-1 cards, turn-2 (same requestId) ESCALATES — honest failure naming the noun; a third turn stays escalated', async () => {
+  it('preserves the same field across paraphrases without escalating', async () => {
     const { deckIds, turn } = multiTurnShorthand(
       [{ labwareId: 'lw-a', labwareType: 'plate_96', name: 'Plate One' }],
       h4Yaml('ff1-h4-p1'),
@@ -488,7 +455,7 @@ describe('L2-FREEFORM-1 H4 — orchestrator leg (scripted multi-turn, write-free
     expect(t1.result.clarificationRequests?.length).toBeGreaterThan(0);
     // The mint-refused card: no create-a-local-term affordance (noun-shape DATA).
     const mintRefusedCard = (t1.result.clarificationRequests ?? []).find(
-      (r) => r.query === '1:2 BufferMix X',
+      (r) => r.query?.toLowerCase() === '1:2 buffermix x',
     )!;
     expect(mintRefusedCard.allowCreateLocal).toBe(false);
     const rid = mintRefusedCard.id; // the content-keyed factRequestId
@@ -496,22 +463,15 @@ describe('L2-FREEFORM-1 H4 — orchestrator leg (scripted multi-turn, write-free
     // Trichotomy on the REAL delivered shape: cards on turn 1.
     expect(classifyHonestOutcome(t1.result)).toBe('cards');
 
-    // TURN 2: a NON-identical paraphrase of the same ask (B5: byte-identical
-    // surface+context — runRequest is shared; only the prompt moves) re-asks
-    // the SAME slot. Today (the text-identity detector only) this re-asks a
-    // THIRD time: cards again, no escalation. OQ4: the 2nd occurrence of the
-    // same requestId escalates.
     const t2 = await turn('Please add 100 microliters of the 1:2 BufferMix X mixture into well A1');
     expect(t2.result.clarificationRequests?.some((r) => r.id === rid)).toBe(true); // same slot
-    expect(t2.result.error).toBeTruthy(); // RED today
-    expect(t2.result.error).toContain('1:2 BufferMix X');
-    expect(t2.result.error).toContain('mint affordance');
-    expect(classifyHonestOutcome(t2.result)).toBe('honest-failure');
+    expect(t2.result.error).toBeUndefined();
+    expect(t2.result.events).toEqual([]);
+    expect(classifyHonestOutcome(t2.result)).toBe('cards');
 
-    // TURN 3: stays escalated (count 3 >= 2) — never a silent 3rd card.
     const t3 = await turn('Try again: 100ul 1:2 BufferMix X into A1, please');
-    expect(t3.result.error).toBeTruthy();
-    expect(t3.result.error).toContain('1:2 BufferMix X');
+    expect(t3.result.error).toBeUndefined();
+    expect(t3.result.loopAskCounts?.[rid]).toBe(3);
     void deckIds;
   });
 
@@ -521,7 +481,7 @@ describe('L2-FREEFORM-1 H4 — orchestrator leg (scripted multi-turn, write-free
       h4Yaml('ff1-h4-neg'),
     );
     const t1 = await turn('Add 100ul of 1:2 BufferMix X to A1');
-    const rid = (t1.result.clarificationRequests ?? []).find((r) => r.query === '1:2 BufferMix X')!.id;
+    const rid = (t1.result.clarificationRequests ?? []).find((r) => r.query?.toLowerCase() === '1:2 buffermix x')!.id;
     // The scientist PICKS an existing lab term (the store-seeded DMEM): the
     // fold binds the slot and the re-derived bar is gone — no escalation,
     // events bound to the deck.
@@ -535,43 +495,26 @@ describe('L2-FREEFORM-1 H4 — orchestrator leg (scripted multi-turn, write-free
     expect(classifyHonestOutcome(t2.result, { deckIds, resolvedIds: ['MAT-dmem-1'] })).toBe('events-bound');
   });
 
-  // ADVX FIX1 probe (advc1 Defect 1): the FOLD seam's N=1 — an answer that
-  // does NOT resolve the slot (a ref the store cannot bind) re-asks the
-  // SAME requestId on the fold recompile. The fold arm's re-hold advances
-  // the held ledger to 2; the fold mapper MUST see that advanced ledger
-  // (the 2nd occurrence) so the escalation lands IN THE SAME TURN —
-  // today the fold mapper call drops the seed and the mapper recomputes
-  // from prior=undefined (cards-only, count=1; the result's ledger
-  // contradicts the held one), delaying the escalation by one turn.
-  // The answer's label is the BAR FACT'S OWN label (the splice is a
-  // no-op on the document) so the re-ask is the SAME content-keyed
-  // requestId — the defect's exact shape (a changed label would re-derive
-  // a NEW fact id and the 2nd-occurrence ruling would not apply).
-  it('fold re-ask of the SAME requestId (an answer that does NOT resolve the slot): the escalation lands in the SAME turn — ledger consistency (result == re-hold)', async () => {
+  it('keeps unresolved fields after an unsuccessful fold', async () => {
     const { turn } = multiTurnShorthand(
       [{ labwareId: 'lw-a', labwareType: 'plate_96', name: 'Plate One' }],
       h4Yaml('ff1-h4-fold'),
     );
     const t1 = await turn('Add 100ul of 1:2 BufferMix X to A1');
-    const rid = (t1.result.clarificationRequests ?? []).find((r) => r.query === '1:2 BufferMix X')!.id;
+    const rid = (t1.result.clarificationRequests ?? []).find((r) => r.query?.toLowerCase() === '1:2 buffermix x')!.id;
     expect(t1.result.error).toBeUndefined();
     // The answer names the bar's own label but carries a ref the store
     // cannot bind (the mock store seeds DMEM only) — the slot STILL bars
     // on the fold recompile (the 1:1 fold path; not the fold-free
     // re-extraction fallback), so the re-ask is the 2nd occurrence of
-    // `rid` and MUST escalate in this turn.
+    // `rid` and remains open.
     const t2 = await turn('Add 100ul of 1:2 BufferMix X to A1', [
       { requestId: rid, label: '1:2 BufferMix X', ref: { id: 'MAT-nope' } },
     ]);
     // The held-intent arm fired: the fold recompile made ZERO model calls.
     expect(t2.modelCalls).toBe(1);
-    // OQ4: the 2nd occurrence flips the looped flag IN THE SAME TURN (the
-    // paraphrase leg above pins the fold-free seam; this leg pins the fold
-    // seam — same ruling, different ledger path).
-    expect(t2.result.error).toBeTruthy();
-    expect(t2.result.error).toContain('1:2 BufferMix X');
-    expect(t2.result.error).toContain('mint affordance');
-    // B7: the QUESTION stands — the card channel stays beside the error.
+    expect(t2.result.error).toBeUndefined();
+    expect(t2.result.events).toEqual([]);
     expect(t2.result.clarificationRequests?.some((r) => r.id === rid)).toBe(true);
     // Ledger consistency: the fold re-hold advanced the held ledger to 2
     // (prior=1 + this turn's ask) and the fold mapper's seed was that
@@ -579,11 +522,11 @@ describe('L2-FREEFORM-1 H4 — orchestrator leg (scripted multi-turn, write-free
     // dropped: the mapper recomputes from prior=undefined and ships
     // count=1, contradicting the held ledger's 2).
     expect(t2.result.loopAskCounts?.[rid]).toBe(2);
-    expect(classifyHonestOutcome(t2.result)).toBe('honest-failure');
+    expect(classifyHonestOutcome(t2.result)).toBe('cards');
   });
 });
 
-describe('L2-FREEFORM-1 H4 — mapper leg (the escalation shape, no model)', () => {
+describe('L2-FREEFORM-1 H4 — mapper leg (repeated open fields, no model)', () => {
   const factFixture = {
     label: '1:2 BufferMix X',
     reason: 'unknown-noun',
@@ -595,15 +538,13 @@ describe('L2-FREEFORM-1 H4 — mapper leg (the escalation shape, no model)', () 
     terminalArtifacts: { events: [], gaps: [] },
   }) as never;
 
-  it('a needs-clarification compile whose prior turn already asked the same requestId returns the escalation result (ledger advanced, question channel intact)', () => {
+  it('a needs-clarification compile whose prior turn already asked the same requestId keeps the draft (ledger advanced, question channel intact)', () => {
     const out = shorthandResultFromCompile(compiledFixture('1:2 BufferMix X'), 'intentId: h4\nactions: []\n', 'note', undefined, {
       priorLoopAskCounts: { [factRequestId(factFixture)]: 1 },
     });
     expect(out.success).toBe(true);
-    expect(out.error).toBeTruthy();
-    expect(out.error).toContain('1:2 BufferMix X');
+    expect(out.error).toBeUndefined();
     expect(out.loopAskCounts?.[factRequestId(factFixture)]).toBe(2);
-    // B7: the QUESTION stands — the card channel stays beside the error.
     expect(out.clarificationRequests?.length).toBe(1);
     expect(out.clarificationRequests?.[0]?.id).toBe(factRequestId(factFixture));
   });
@@ -809,3 +750,19 @@ describe('L2-FREEFORM-1 H5 — the doc-discussion prose deliverable marker (OQ3)
     expect(result.proseDeliverable).toBeUndefined();
   });
 });
+
+it.each(['run-workspace','analysis','sequences'] as const)('accepts plain discussion and quoted drafts without tool coercion on %s',async surface=>{
+  const content='Example only.\n\n```yaml\nintentId: quoted\nactions: []\n```\n\nWhich one should I use?'
+  const model=stubModel([{content}])
+  const executeTool=vi.fn()
+  const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool},
+    {baseUrl:'http://test.invalid',model:'fixture'},{maxTurns:2},orchestratorDeps())
+  const deltas:string[]=[]
+  const result=await agent.run({context:runRequest([]).context,surface,prompt:'Explain this example.',
+    onEvent:e=>{if(e.type==='text_delta') deltas.push(e.delta)}})
+  expect(result).toMatchObject({success:true,proseDeliverable:true,notes:[content]})
+  expect(deltas.join('')).toBe(content)
+  expect(model.callCount()).toBe(1)
+  expect(model.completeStream.mock.calls[0]![0].tool_choice).toBe('auto')
+  expect(executeTool).not.toHaveBeenCalled()
+})

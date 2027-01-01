@@ -1,0 +1,10 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/component-qualification.schema.yaml
+title: Shared native component qualification suites
+type: object
+additionalProperties: false
+required: [version, server, app]
+properties:
+  version: {const: 1}
+  server: {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/qualificationTests'}
+  app: {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/qualificationTests'}

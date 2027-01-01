@@ -55,6 +55,8 @@ export interface RedundancyStripResult {
 }
 
 export interface RedundancyOptions {
+  /** Caller-validated identities accepted during clarification, never model guesses. */
+  acceptedBindings?: readonly { label: string; ref: string }[];
   /** Cue DATA override (tests); production reads the shipped cue file. */
   cuesPath?: URL | string;
   /** Noun-shape DATA override (tests); production reads the drafting config. */
@@ -105,19 +107,21 @@ function componentLabelsOf(
   action: Record<string, unknown>,
   vocabulary: ScientistIntentVocabulary,
   verb: string,
-): string[] | null {
-  const validLabels = (raw: unknown, nounField: string): string[] | null => {
+): { labels: string[]; entries: Record<string, unknown>[] } | null {
+  const validLabels = (raw: unknown, nounField: string): { labels: string[]; entries: Record<string, unknown>[] } | null => {
     if (!Array.isArray(raw)) return null;
     const labels: string[] = [];
+    const entries: Record<string, unknown>[] = [];
     for (const entry of raw) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const noun = (entry as Record<string, unknown>)[nounField];
       if (typeof noun !== 'string' || noun.trim().length === 0) continue;
       labels.push(noun.trim());
+      entries.push(entry as Record<string, unknown>);
     }
     // The expander's own floor (simpleVerbs :368/:396): fewer than two valid
     // entries is not a composition (B7).
-    return labels.length >= 2 ? labels : null;
+    return labels.length >= 2 ? { labels, entries } : null;
   };
 
   for (const contract of vocabulary.argContracts(verb)) {
@@ -147,6 +151,8 @@ function isRedundantAgainstComponents(
   componentLabels: readonly string[],
   cues: CueConfig,
   nounShape: ReturnType<typeof loadNounShape>,
+  components: readonly Record<string, unknown>[],
+  aliases: ReadonlyMap<string, readonly string[]>,
 ): boolean {
   const connectives = nounShape?.connectives ?? new Set<string>();
   const normalizedLabel = normalizeLabel(label);
@@ -157,7 +163,8 @@ function isRedundantAgainstComponents(
   // component) fails coverage — the strip does NOT fire.
   const componentWords = new Set<string>();
   for (const component of componentLabels) {
-    const allWords = wordsOf(normalizeLabel(component));
+    const allWords = [component, ...(aliases.get(normalizeLabel(component)) ?? [])]
+      .flatMap((label) => wordsOf(normalizeLabel(label)));
     for (const w of allWords) componentWords.add(w);
     const covered = allWords.filter((w) => isContentWord(w, cues, connectives) && labelWords.has(w));
     if (covered.length === 0) return false;
@@ -170,7 +177,31 @@ function isRedundantAgainstComponents(
   // (nounShape.residueIgnorePatterns), then every connective (cue stopWords +
   // nounShape connectives). Redundant iff what remains is empty or
   // connectives-only.
-  let residue = normalizedLabel;
+  // Match quantities before case folding: unit prefixes are case-sensitive.
+  let residue = label.trim().replace(/\s+/gu, ' ');
+  const at = (object: unknown, path: string): unknown => path.split('.').reduce<unknown>(
+    (value, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined,
+    object,
+  );
+  for (const rule of nounShape?.declaredQuantityResidues ?? []) {
+    const unitKey = (unit: string) => {
+      let key = unit.replace(/\s/gu, '');
+      for (const [alias, replacement] of Object.entries(rule.unitAliases)) key = key.replaceAll(alias, replacement);
+      return key;
+    };
+    const pattern = new RegExp(rule.pattern.source, rule.pattern.flags.includes('g') ? rule.pattern.flags : `${rule.pattern.flags}g`);
+    residue = residue.replace(pattern, (match, ...parts: unknown[]) => {
+      const groups = parts[parts.length - 1] as Record<string, string> | undefined;
+      if (!groups?.value || !groups.unit) return match;
+      const value = Number(groups.value);
+      if (!Number.isFinite(value)) return match;
+      return components.some(component => {
+        const unit = at(component, rule.unitPath);
+        return at(component, rule.valuePath) === value && typeof unit === 'string' && unitKey(unit) === unitKey(groups.unit!);
+      }) ? ' ' : match;
+    });
+  }
+  residue = normalizeLabel(residue);
   const deletePattern = (pattern: RegExp): void => {
     residue = residue.replace(new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`), ' ');
   };
@@ -210,6 +241,27 @@ export function stripRedundantMixtureLabels(
     return { intent, stripped: [] };
   }
   const nounShape = loadNounShape(options.nounShapePath);
+  const refsByLabel = new Map<string, Set<string>>();
+  for (const binding of options.acceptedBindings ?? []) {
+    const label = normalizeLabel(binding.label);
+    if (!label || !binding.ref) continue;
+    const refs = refsByLabel.get(label) ?? new Set<string>();
+    refs.add(binding.ref);
+    refsByLabel.set(label, refs);
+  }
+  const labelsByRef = new Map<string, string[]>();
+  for (const [label, refs] of refsByLabel) {
+    // A spelling accepted for multiple identities cannot prove equivalence.
+    if (refs.size !== 1) continue;
+    const ref = [...refs][0]!;
+    const labels = labelsByRef.get(ref) ?? [];
+    labels.push(label);
+    labelsByRef.set(ref, labels);
+  }
+  const aliases = new Map<string, readonly string[]>();
+  for (const labels of labelsByRef.values()) {
+    for (const label of labels) aliases.set(label, labels);
+  }
 
   const stripped: StrippedSlot[] = [];
   let working: ScientistIntent | undefined;
@@ -238,7 +290,7 @@ export function stripRedundantMixtureLabels(
       if (nounShape?.stripDomains && !(contractDomains.length > 0 && contractDomains.every((d) => nounShape.stripDomains!.has(d)))) continue;
       const value = action[contract.name];
       if (typeof value !== 'string' || value.trim().length === 0) continue;
-      if (!isRedundantAgainstComponents(value, componentLabels, cues, nounShape)) continue;
+      if (!isRedundantAgainstComponents(value, componentLabels.labels, cues, nounShape, componentLabels.entries, aliases)) continue;
 
       if (!working) working = structuredClone(intent);
       delete (working.actions[index] as unknown as Record<string, unknown>)[contract.name];

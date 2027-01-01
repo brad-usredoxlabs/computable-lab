@@ -349,6 +349,8 @@
 }
 
 .cl-app--workspace .cl-workspace__panels {
+  /* The optional toolbar owns row 1; without it, row 1 stays empty. */
+  grid-row: 2;
   min-height: 0;
   min-width: 0;
 }
@@ -502,6 +504,8 @@
    Only rendered in the isMobile branch of WorkspaceMain. When docked it sits
    ~90% off-screen; its revealed edge stays tappable to pull it into place. */
 .cl-app--workspace .cl-workspace__drawer-stage {
+  --cl-drawer-width: min(88%, 480px);
+  grid-row: 2;
   position: relative;
   min-height: 0;
   min-width: 0;
@@ -519,8 +523,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 88%;
-  max-width: 480px;
+  width: var(--cl-drawer-width);
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -571,3 +574,11 @@
   line-height: 1;
 }
 
+
+/* Surface tools share their column with the anchored conversation. */
+.cl-tools-and-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cl-tools-and-chat__tools { flex: 0 1 auto; max-height: 50%; overflow: auto; border-bottom: 1px solid var(--cl-border); }
+.cl-tools-and-chat > .harness-chat-pane { flex: 1; min-height: 0; }
+
+.cl-task-header { display: flex; align-items: center; flex-wrap: wrap; padding: .375rem .75rem; gap: .5rem 1rem; }
+.cl-task-header strong { margin-right: auto; }

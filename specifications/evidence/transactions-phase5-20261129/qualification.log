@@ -1,0 +1,20 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+ ✓ src/transactions/trace.test.ts  (3 tests) 19ms
+ ✓ src/transactions/contract.test.ts  (26 tests) 176ms
+ ✓ src/repo/RemoteTransactions.test.ts  (6 tests) 9038ms
+stdout | src/transactions/recordOperation.test.ts > application record decisions > rebuilds derived Git indexes without an extra publication
+Rebuilding record index...
+[index-manager] merged 141 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 143 records
+
+ ✓ src/transactions/httpDecisions.test.ts  (3 tests) 11174ms
+ ✓ src/transactions/recordOperation.test.ts  (9 tests) 19531ms
+ ✓ src/repo/GitTransactions.test.ts  (25 tests) 27978ms
+ ✓ src/transactions/applicationBoundaries.test.ts  (5 tests) 29919ms
+
+ Test Files  7 passed (7)
+      Tests  77 passed (77)
+   Start at  18:37:22
+   Duration  39.57s (transform 15.53s, setup 1ms, collect 28.36s, tests 97.83s, environment 3ms, prepare 3.65s)

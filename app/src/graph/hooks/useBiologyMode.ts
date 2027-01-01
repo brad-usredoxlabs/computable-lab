@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   apiClient,
   type MeasurementContextRecord,
@@ -6,7 +6,7 @@ import {
   type WellRoleAssignmentRecord,
 } from '../../shared/api/client'
 import { parseBiologyNotes } from '../lib/biologyMetadata'
-import { buildBiologyContextTags, isBiologyContext } from '../lib/readoutMetadata'
+import { isBiologyContext } from '../lib/readoutMetadata'
 
 function toWellKey(subjectId: string): { labwareId: string; wellId: string } | null {
   const parts = subjectId.split('#')
@@ -47,12 +47,26 @@ export interface BiologyAssignmentSummary {
   biologicalIntent?: string
 }
 
+/** Per-channel projection: the same wells can hold different roles on
+ * different acquisition channels of the same plate (controls are bound to
+ * (Context, Channel), never to well coordinates alone). */
+export interface ChannelAssignmentSummary {
+  contextId: string
+  readoutDefRef?: { id: string; label?: string }
+  roleType: string
+  label: string
+  assignmentId: string
+}
+
 export interface UseBiologyModeResult {
+  contexts: MeasurementContextRecord[]
   activeContext: MeasurementContextRecord | null
   assignments: WellRoleAssignmentRecord[]
   allAssignments: WellRoleAssignmentRecord[]
   assignmentsByContext: Record<string, WellRoleAssignmentRecord[]>
   assignmentsByWell: Record<string, BiologyAssignmentSummary[]>
+  /** wellId -> readoutDefRef id -> role summaries (channel-bound roles). */
+  assignmentsByWellAndChannel: Record<string, Record<string, ChannelAssignmentSummary[]>>
   assignmentCounts: Record<string, Record<string, number>>
   totalAssignmentCount: number
   wellGroups: WellGroupRecord[]
@@ -74,9 +88,7 @@ export function useBiologyMode(args: {
   const [wellGroups, setWellGroups] = useState<WellGroupRecord[]>([])
   const [assignmentsByContext, setAssignmentsByContext] = useState<Record<string, WellRoleAssignmentRecord[]>>({})
   const [loading, setLoading] = useState(false)
-  const [creatingContext, setCreatingContext] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const creatingContextRef = useRef(false)
 
   const refresh = useCallback(async () => {
     if (!enabled || !sourceLabwareId) {
@@ -92,39 +104,9 @@ export function useBiologyMode(args: {
         apiClient.listMeasurementContexts(sourceLabwareId),
         apiClient.listWellGroups(sourceLabwareId),
       ])
-      let nextContexts = contextResponse.items
-      let biologyContext = nextContexts.find((context) => isBiologyContext(context)) || null
-
-      if (!biologyContext && !creatingContextRef.current) {
-        creatingContextRef.current = true
-        setCreatingContext(true)
-        try {
-          await apiClient.createMeasurementContext({
-            name: `Biology Layer · ${sourceLabwareId}`,
-            sourceRef: { kind: 'record', id: sourceLabwareId, type: 'labware', label: `Plate ${sourceLabwareId}` },
-            equipmentRef: {
-              kind: 'record',
-              id: 'EQP-PLATE-READER',
-              type: 'equipment',
-              label: 'Plate Reader',
-            },
-            readoutDefRefs: [{
-              kind: 'record',
-              id: 'RDEF-PLATE-FAR_RED-ROS',
-              type: 'readout-definition',
-              label: 'Far-Red Fluorescence',
-            }],
-            notes: 'Auto-managed biology layer for biological role assignment.',
-            tags: buildBiologyContextTags(),
-          })
-          const refreshedContexts = await apiClient.listMeasurementContexts(sourceLabwareId)
-          nextContexts = refreshedContexts.items
-          biologyContext = nextContexts.find((context) => isBiologyContext(context)) || null
-        } finally {
-          creatingContextRef.current = false
-          setCreatingContext(false)
-        }
-      }
+      // Viewing a plate must not invent equipment, a channel or a biological
+      // context. Show the recorded contexts; setup remains an explicit action.
+      const nextContexts = contextResponse.items
 
       setContexts(nextContexts)
       setWellGroups(wellGroupResponse.items)
@@ -137,7 +119,8 @@ export function useBiologyMode(args: {
       )
       setAssignmentsByContext(
         assignmentResponses.reduce<Record<string, WellRoleAssignmentRecord[]>>((acc, item) => {
-          acc[item.contextId] = item.response.items
+          const superseded = new Set(item.response.items.map(a => a.supersedes_ref?.id).filter(Boolean))
+          acc[item.contextId] = item.response.items.filter(a => !superseded.has(a.id))
           return acc
         }, {}),
       )
@@ -163,7 +146,12 @@ export function useBiologyMode(args: {
   )
 
   const assignments = useMemo(
-    () => (activeContext ? (assignmentsByContext[activeContext.id] || []) : []),
+    // This legacy view has no readout selector. Only a context with a single
+    // readout has an unambiguous role projection; the plate panel handles
+    // explicit readout focus for contexts with several readouts.
+    () => activeContext?.readout_def_refs.length === 1
+      ? (assignmentsByContext[activeContext.id] || []).filter(a => !a.readout_def_ref || a.readout_def_ref.id === activeContext.readout_def_refs[0]!.id)
+      : [],
     [activeContext, assignmentsByContext],
   )
 
@@ -182,7 +170,7 @@ export function useBiologyMode(args: {
 
   const assignmentsByWell = useMemo(() => {
     const entries: Record<string, BiologyAssignmentSummary[]> = {}
-    for (const assignment of allAssignments) {
+    for (const assignment of assignments) {
       const parsedNotes = parseBiologyNotes(assignment.notes)
       for (const subject of assignment.subject_refs || []) {
         const key = subject.id
@@ -191,7 +179,7 @@ export function useBiologyMode(args: {
           roleType: assignment.role_type,
           label: assignment.role_type.replace(/_/g, ' '),
           ...(assignment.expected_behavior ? { expectedBehavior: assignment.expected_behavior } : {}),
-          ...(parsedNotes.biologicalIntent ? { biologicalIntent: parsedNotes.biologicalIntent } : {}),
+          ...(assignment.justification || parsedNotes.biologicalIntent ? { biologicalIntent: assignment.justification || parsedNotes.biologicalIntent } : {}),
         }
         if (!entries[key].some((item) =>
           item.roleType === summary.roleType
@@ -203,12 +191,36 @@ export function useBiologyMode(args: {
       }
     }
     return entries
-  }, [allAssignments])
+  }, [assignments])
+
+  const assignmentsByWellAndChannel = useMemo(() => {
+    const entries: Record<string, Record<string, ChannelAssignmentSummary[]>> = {}
+    for (const [contextId, contextAssignments] of Object.entries(assignmentsByContext)) {
+      for (const assignment of contextAssignments) {
+        const readoutKey = assignment.readout_def_ref?.id ?? '__unbound__'
+        for (const subject of assignment.subject_refs || []) {
+          const parsed = toWellKey(subject.id)
+          if (!parsed) continue
+          const byChannel = entries[parsed.wellId] ?? (entries[parsed.wellId] = {})
+          const list = byChannel[readoutKey] ?? (byChannel[readoutKey] = [])
+          if (list.some(item => item.assignmentId === assignment.id)) continue
+          list.push({
+            contextId,
+            ...(assignment.readout_def_ref ? { readoutDefRef: { id: assignment.readout_def_ref.id, ...(assignment.readout_def_ref.label ? { label: assignment.readout_def_ref.label } : {}) } } : {}),
+            roleType: assignment.role_type,
+            label: assignment.role_type.replace(/_/g, ' '),
+            assignmentId: assignment.id,
+          })
+        }
+      }
+    }
+    return entries
+  }, [assignmentsByContext])
 
   const buildOverlayEntries = (labwareId: string | undefined): BiologyOverlayEntry[] => {
     if (!labwareId) return []
     const deduped = new Map<string, BiologyOverlayEntry>()
-    for (const assignment of allAssignments) {
+    for (const assignment of assignments) {
       for (const subject of assignment.subject_refs || []) {
         const parsed = toWellKey(subject.id)
         if (!parsed || parsed.labwareId !== labwareId) continue
@@ -225,16 +237,18 @@ export function useBiologyMode(args: {
   }
 
   return {
+    contexts,
     activeContext,
     assignments,
     allAssignments,
     assignmentsByContext,
     assignmentsByWell,
+    assignmentsByWellAndChannel,
     assignmentCounts,
     totalAssignmentCount: allAssignments.reduce((sum, assignment) => sum + assignment.subject_refs.length, 0),
     wellGroups,
     loading,
-    creatingContext,
+    creatingContext: false,
     error,
     refresh,
     leftOverlayEntries: buildOverlayEntries(sourceLabwareId),

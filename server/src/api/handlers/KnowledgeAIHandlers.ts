@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 /**
  * REST handlers for the knowledge-extraction AI endpoint.
  *
@@ -166,6 +167,7 @@ function repairTruncatedJson(raw: string): string | null {
 function extractClaimsFromResponse(
   content: string | null,
   usage: { promptTokens: number; completionTokens: number },
+  allowEmpty = false,
 ): { claims: ClaimObject[]; unresolvedRefs: unknown[]; notes: string[]; usage: KnowledgeResult['usage'] } | { error: string; clarificationNeeded?: string; usage: KnowledgeResult['usage'] } {
   const usageResult = {
     ...usage,
@@ -177,8 +179,6 @@ function extractClaimsFromResponse(
   if (!content) {
     return { error: 'Empty response from model', usage: usageResult };
   }
-
-  console.log('[knowledge-extraction] Raw response (%d chars):\n%s', content.length, content.slice(0, 2000));
 
   // Try multiple extraction strategies
   const candidates: string[] = [];
@@ -201,7 +201,7 @@ function extractClaimsFromResponse(
 
   for (const candidate of candidates) {
     const parsed = lenientJsonParse(candidate.trim());
-    if (parsed && Array.isArray(parsed.claims) && parsed.claims.length > 0) {
+    if (parsed && Array.isArray(parsed.claims) && (allowEmpty || parsed.claims.length > 0)) {
       return {
         claims: parsed.claims as ClaimObject[],
         unresolvedRefs: Array.isArray(parsed.unresolvedRefs) ? parsed.unresolvedRefs : [],
@@ -339,30 +339,9 @@ export function generateAssertionsAndEvidence(
 // Single-turn knowledge extraction (no agent loop, no tools)
 // ============================================================================
 
-async function runKnowledgeExtraction(opts: {
-  inferenceClient: InferenceClient;
-  inferenceConfig: InferenceConfig;
-  agentConfig: AgentConfig;
-  body: ExtractKnowledgeBody;
-  predicateBlock?: string;
-  onEvent?: (event: AgentEvent) => void;
-}): Promise<KnowledgeResult> {
-  const { inferenceClient, inferenceConfig, agentConfig, body, predicateBlock = '', onEvent } = opts;
-
-  const templatePath = agentConfig.systemPromptPath ?? 'prompts/knowledge-extraction-agent.md';
-  const systemPrompt = buildKnowledgeSystemPrompt(body.sourceData, body.userHint, templatePath, predicateBlock);
-
-  const userPrompt = `Extract structured claims from this ${body.source} record (ID: ${body.sourceId}).${
-    body.userHint ? ` Focus on: ${body.userHint}` : ''
-  }`;
-
-  const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt },
-  ];
-
-  onEvent?.({ type: 'status', message: 'Extracting claims...' });
-
+export async function completeKnowledgeClaims(inferenceClient: InferenceClient, inferenceConfig: InferenceConfig,
+  messages: ChatMessage[], onEvent?: (event: AgentEvent) => void,
+  options?: { maxTokens: number; enableThinking: boolean; allowEmpty: boolean; responseFormat: NonNullable<CompletionRequest['response_format']> }) {
   // Single completion — no tools, no agent loop
   let response;
   try {
@@ -370,12 +349,12 @@ async function runKnowledgeExtraction(opts: {
       model: inferenceConfig.model,
       messages,
       temperature: inferenceConfig.temperature ?? 0.1,
-      max_tokens: Math.max(inferenceConfig.maxTokens ?? 4096, 8192),
+      max_tokens: options?.maxTokens ?? Math.max(inferenceConfig.maxTokens ?? 4096, 8192),
+      ...(options ? {enableThinking: options.enableThinking, response_format:options.responseFormat} : {}),
     };
     response = await inferenceClient.complete(completionReq);
   } catch (err) {
     return {
-      success: false,
       error: `Inference error: ${err instanceof Error ? err.message : String(err)}`,
       usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, turns: 1, toolCalls: 0 },
     };
@@ -388,12 +367,15 @@ async function runKnowledgeExtraction(opts: {
 
   const choice = response.choices[0];
   if (!choice) {
-    return { success: false, error: 'No response from model' };
+    return { error: 'No response from model', usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, turns: 1, toolCalls: 0 } };
   }
 
   let content = choice.message.content;
 
   // If truncated, retry once with higher limit
+  if (options && choice.finish_reason === 'length') {
+    return { error: 'The response exceeded the extraction output limit.', usage: { ...totalUsage, totalTokens: totalUsage.promptTokens + totalUsage.completionTokens, turns: 1, toolCalls: 0 } };
+  }
   if (choice.finish_reason === 'length' && content) {
     onEvent?.({ type: 'status', message: 'Output truncated — retrying...' });
 
@@ -423,7 +405,31 @@ async function runKnowledgeExtraction(opts: {
   }
 
   // Parse claims from model output
-  const parsed = extractClaimsFromResponse(content, totalUsage);
+  return extractClaimsFromResponse(content, totalUsage, options?.allowEmpty);
+}
+
+async function runKnowledgeExtraction(opts: {
+  inferenceClient: InferenceClient;
+  inferenceConfig: InferenceConfig;
+  agentConfig: AgentConfig;
+  body: ExtractKnowledgeBody;
+  predicateBlock?: string;
+  onEvent?: (event: AgentEvent) => void;
+}): Promise<KnowledgeResult> {
+  const { inferenceClient, inferenceConfig, agentConfig, body, predicateBlock = '', onEvent } = opts;
+
+  const templatePath = agentConfig.systemPromptPath ?? 'prompts/knowledge-extraction-agent.md';
+  const systemPrompt = buildKnowledgeSystemPrompt(body.sourceData, body.userHint, templatePath, predicateBlock);
+
+  const userPrompt = `Extract structured claims from this ${body.source} record (ID: ${body.sourceId}).${
+    body.userHint ? ` Focus on: ${body.userHint}` : ''
+  }`;
+
+  const messages: ChatMessage[] = jobMessages(systemPrompt, userPrompt);
+
+  onEvent?.({ type: 'status', message: 'Extracting claims...' });
+
+  const parsed = await completeKnowledgeClaims(inferenceClient, inferenceConfig, messages, onEvent);
 
   if ('error' in parsed) {
     const result: KnowledgeResult = {
@@ -431,7 +437,7 @@ async function runKnowledgeExtraction(opts: {
       error: parsed.error,
       usage: parsed.usage!,
     };
-    if (parsed.clarificationNeeded) result.clarificationNeeded = parsed.clarificationNeeded;
+    if ('clarificationNeeded' in parsed && parsed.clarificationNeeded) result.clarificationNeeded = parsed.clarificationNeeded;
     return result;
   }
 

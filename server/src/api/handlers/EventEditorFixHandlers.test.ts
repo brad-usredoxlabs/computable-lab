@@ -192,7 +192,7 @@ describe('EventEditorFixHandlers.chatStream', () => {
     const call = completeStream.mock.calls[0]![0] as {
       messages: Array<{ role: string; content: string }>;
     };
-    const systemContent = call.messages[0]!.content;
+    const systemContent = call.messages.at(-1)!.content;
     expect(systemContent).toContain('real pass outputs');
     expect(systemContent).toContain('Do not jump from "the matched verb is add_material"');
     expect(systemContent).toContain('emit a labware placement candidate with deckSlot');
@@ -282,7 +282,7 @@ describe('EventEditorFixHandlers.synthesizeSpec', () => {
     const call = complete.mock.calls[0]![0] as {
       messages: Array<{ role: string; content: string }>;
     };
-    const systemContent = call.messages[0]!.content;
+    const systemContent = call.messages.at(-1)!.content;
     expect(systemContent).toContain('placement-emission are compiler fixes');
     expect(systemContent).toContain('spec.fixClass = "compiler"');
     expect(systemContent).toContain('do not emit a registry');

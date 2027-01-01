@@ -1,7 +1,8 @@
+import {inspectionWellStatuses} from '../protocol/inspectionView'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useEventEditor } from '../EventEditorContext'
+import { usePhysicalEditor, useFocusHost } from '../WorkspaceView'
 import { getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
-import { computeLabwareStates, getWellState } from '../../graph/lib/eventGraph'
+import { computeLabwareStates, getWellState,getWellEvents } from '../../graph/lib/eventGraph'
 import { buildCompositionStyles, wellCompositionSignature, type WellHueStyle } from '../../graph/lib/wellSignature'
 import { eventsWithPreviewState, labwareMapWithPreviewState, occupiedWellsForLabware, tubeWellsForLabware } from './wellStateProjection'
 import type { Labware } from '../../types/labware'
@@ -27,23 +28,29 @@ import {
   previewStepStatusForLabware,
 } from '../lib/previewProjection'
 import { ReadPlateModal } from '../rail/ReadPlateModal'
+import { RecordedPlateMeaning } from '../rail/RecordedPlateMeaning'
 import { InstrumentFocus } from './InstrumentFocus'
 import { EquipmentFocus } from './EquipmentFocus'
 import type { LabwareOrientation, WellSelection } from '../types'
 
-/**
- * Maximum long-edge pixel size for the well-grid SVG. The actual rendered
- * size is the smaller of this and the available container space — see
- * the ResizeObserver wiring on `stageRef` below. On mobile the
- * `--cl-focus-size` CSS token narrows the container, so the SVG shrinks
- * with the viewport without any media-query duplication here.
- */
-const MAX_FOCUS_SIZE_PX = 720
+import { useSurfaceChatSession } from '../../agent/SurfaceChatSessionContext'
+
 const MIN_FOCUS_SIZE_PX = 120
 
+function DesignSelection({name, wells}: {name:string; wells:ReadonlySet<string>}) {
+  const session = useSurfaceChatSession()
+  if (!session || !wells.size) return null
+  return <button type="button" className="focus__btn" onClick={() => {
+    const text = 'Selected wells on ' + JSON.stringify(name) + ': ' + [...wells].join(', ')
+    session.setPrompt(previous => [previous,text].filter(Boolean).join('\n'))
+  }}>Add {wells.size} {wells.size === 1 ? 'well' : 'wells'} to chat</button>
+}
+
 export function LabwareFocus() {
-  const { state, actions } = useEventEditor()
+  const { state, actions } = usePhysicalEditor()
+  const focusHost = useFocusHost()
   const { openAddMaterial } = useFocusModals()
+  const design = state.preview?.designReferences
   const placementId = state.focusPlacementId
   // Look for the focused placement in committed state first, then in the
   // current preview so a click on a ghost tile drills into the proposed
@@ -91,7 +98,7 @@ export function LabwareFocus() {
   // `.focus__stage` (whose max-width is driven by `--cl-focus-size`) so
   // the SVG shrinks smoothly with the viewport on mobile and stays at
   // 720 on desktop.
-  const [focusSize, setFocusSize] = useState(MAX_FOCUS_SIZE_PX)
+  const [focusSize, setFocusSize] = useState(MIN_FOCUS_SIZE_PX)
   const focusOrientation = placement?.orientation ?? 'landscape'
 
   // Phase 13: AddMaterialModal is hosted by FocusModalsProvider so the
@@ -100,6 +107,7 @@ export function LabwareFocus() {
   // setting a local open-state. ReadPlateModal still lives here because
   // it's only triggered from the header's "Read plate" button.
   const [readPlateOpen, setReadPlateOpen] = useState(false)
+  const [meaningOpen, setMeaningOpen] = useState(false)
   // Inline rename of the focused labware. `null` = not editing; otherwise the
   // working draft of the name shown in the header input.
   const [nameDraft, setNameDraft] = useState<string | null>(null)
@@ -124,10 +132,10 @@ export function LabwareFocus() {
   // Auto-dismiss a pinned tooltip after a few seconds — touch users
   // don't have a "move pointer away" gesture to clear it themselves.
   useEffect(() => {
-    if (!hover?.pinned) return
+    if (!hover?.pinned||state.inspection) return
     const timer = window.setTimeout(() => setHover(null), 4000)
     return () => window.clearTimeout(timer)
-  }, [hover])
+  }, [hover,state.inspection])
 
   useEffect(() => {
     const el = stageRef.current
@@ -147,7 +155,7 @@ export function LabwareFocus() {
       const long = focusOrientation === 'portrait'
         ? Math.min(h, w * frameAspect)
         : Math.min(w, h * frameAspect)
-      const next = Math.max(MIN_FOCUS_SIZE_PX, Math.min(long, MAX_FOCUS_SIZE_PX))
+      const next = Math.max(MIN_FOCUS_SIZE_PX, long)
       setFocusSize((prev) => (Math.abs(prev - next) < 1 ? prev : next))
     }
     update()
@@ -163,22 +171,30 @@ export function LabwareFocus() {
 
   const labwareStates = useMemo(() => {
     if (!labware) return null
-    return computeLabwareStates(
-      eventsWithPreviewState(state.events, state.preview),
-      labwareMapWithPreviewState(state.labwares, state.preview),
+    const states = computeLabwareStates(
+      eventsWithPreviewState(state.events, state.preview,state.inspection),
+      labwareMapWithPreviewState(state.labwares, state.preview,state.inspection),
     )
-  }, [labware, state.labwares, state.events, state.preview])
+    const mixtures = design?.[labware.labwareId]?.inspection?.mixtures
+    if (mixtures?.size && !state.inspection && !state.preview?.previewEvents.length) {
+      const wells = new Map(states.get(labware.labwareId))
+      for (const [id, mixture] of mixtures) {
+        if (!wells.has(id)) wells.set(id, mixture)
+      }
+      states.set(labware.labwareId, wells)
+    }
+    return states
+  }, [labware, state.labwares, state.events, state.preview,state.inspection, design])
 
+  const afterStates=useMemo(()=>state.inspection&&!state.inspection.diagnostics.length?computeLabwareStates(state.inspection.afterEvents,new Map(Object.entries(state.labwares))):null,[state.inspection,state.labwares])
   const previewIndex = useMemo(() => buildPreviewWellIndex(state.preview, [...new Set(state.placements.map((p) => p.labwareId))]), [state.preview, state.placements])
   const previewWells = useMemo(
     () =>
-      labware ? new Set<WellId>(previewWellsForLabware(previewIndex, labware.labwareId)) : EMPTY_SET,
-    [previewIndex, labware],
+      labware ? design?.[labware.labwareId]?.wells ?? new Set<WellId>(previewWellsForLabware(previewIndex, labware.labwareId)) : EMPTY_SET,
+    [previewIndex, labware, design],
   )
-  const protocolStepStatus = useMemo(
-    () => (labware ? previewStepStatusForLabware(previewIndex, labware.labwareId) : undefined),
-    [previewIndex, labware],
-  )
+  const protocolStepStatus=useMemo(()=>state.inspection?inspectionWellStatuses(state.inspection,labware??undefined):(labware?previewStepStatusForLabware(previewIndex,labware.labwareId):undefined),[state.inspection,labware,previewIndex])
+  const beforeStates=useMemo(()=>state.inspection&&!state.inspection.diagnostics.length?computeLabwareStates(state.inspection.beforeEvents,new Map(Object.entries(state.labwares))):null,[state.inspection,state.labwares])
   const occupiedWellIds = useMemo(
     () => occupiedWellsForLabware(labwareStates, labware?.labwareId),
     [labwareStates, labware],
@@ -264,6 +280,7 @@ export function LabwareFocus() {
   const handleWellClick = useCallback(
     (wellId: WellId, event: React.MouseEvent) => {
       if (!labware) return
+      if(state.inspection){setHover({wellId,clientX:event.clientX,clientY:event.clientY,pinned:true});return}
       // Complete a pending "move tube" gesture: the click is the destination.
       if (moveTubeFrom) {
         const labwareId = labware.labwareId
@@ -331,7 +348,7 @@ export function LabwareFocus() {
       actions.setSelection({ labwareId, wells: [wellId], anchor: wellId })
       setSelectionWarning(null)
     },
-    [actions, activePipette, labware, placement, state.selection, moveTubeFrom],
+    [actions, activePipette, labware, placement, state.selection, moveTubeFrom,state.inspection],
   )
 
   // One opener shared by every route into the plate menu (right-click on a
@@ -342,6 +359,7 @@ export function LabwareFocus() {
   //   no well at all                                → the current selection
   const openWellMenu = useCallback(
     (clientX: number, clientY: number, wellId: WellId | null) => {
+      if (design) return
       const targetWells = wellId
         ? selectedSet.has(wellId)
           ? Array.from(selectedSet)
@@ -349,7 +367,7 @@ export function LabwareFocus() {
         : Array.from(selectedSet)
       setMenu({ open: true, x: clientX, y: clientY, targetWells })
     },
-    [selectedSet],
+    [selectedSet, design],
   )
 
   // Right-click anywhere on the plate opens the menu. WellGrid already handles
@@ -399,14 +417,15 @@ export function LabwareFocus() {
     )
   }
 
+  const draftInspection = labware && design?.[labware.labwareId]?.inspection
   const wellState = hover && labwareStates && labware
     ? getWellState(labwareStates, labware.labwareId, hover.wellId)
     : null
 
-  const locationLabel =
+  const locationLabel = focusHost ?? (
     placement.location.kind === 'slot'
       ? `slot ${placement.location.slotId}`
-      : `lawn (${placement.location.xMm}, ${placement.location.yMm} mm)`
+      : `lawn (${placement.location.xMm}, ${placement.location.yMm} mm)`)
 
   // First-class bench equipment is NOT well-addressable — show its capabilities
   // pane (settings + accepted labware from the equipment-class) instead of a
@@ -440,7 +459,7 @@ export function LabwareFocus() {
 
   return (
     <div className="focus" onClick={handleBackdropClick}>
-      <div className="focus__canvas" ref={canvasRef} onClick={(e) => e.stopPropagation()}>
+      <div className={`focus__canvas${meaningOpen ? ' focus__canvas--meaning' : ''}`} ref={canvasRef} onClick={(e) => e.stopPropagation()}>
         <header className="focus__header">
           <span className="focus__icon" aria-hidden>{LABWARE_TYPE_ICONS[labware.labwareType]}</span>
           <div className="focus__title-block">
@@ -499,11 +518,13 @@ export function LabwareFocus() {
               <div className="focus__name-error" role="alert">{nameError}</div>
             ) : null}
             <div className="focus__meta">
-              {LABWARE_TYPE_LABELS[labware.labwareType]} · {locationLabel} · {placement.orientation}
+              {design ? ['Design draft', ...design[labware.labwareId]?.contents ?? [],
+                previewWells.size ? previewWells.size + ' positions referenced' : 'Positions unassigned'].join(' · ')
+                : [LABWARE_TYPE_LABELS[labware.labwareType],locationLabel,placement.orientation].join(' · ')}
               {activePipette ? ` · tool: ${activePipette.label}` : ''}
             </div>
           </div>
-          <button
+          {design ? <DesignSelection name={labware.name} wells={selectedSet} /> : <button
             type="button"
             className="focus__btn"
             data-testid="focus-actions"
@@ -514,15 +535,15 @@ export function LabwareFocus() {
               const rect = event.currentTarget.getBoundingClientRect()
               openWellMenu(rect.left, rect.bottom + 4, null)
             }}
-          >Actions ▾</button>
+          >Actions ▾</button>}
           <button
             type="button"
             className="focus__btn focus__btn--ghost"
             onClick={() => actions.setFocus(null)}
-            title="Close (Esc)"
-          >Close</button>
+            title="Back to bench (Esc)"
+          >Back to bench</button>
         </header>
-        <div className="focus__body">
+        <div className={`focus__body${meaningOpen ? ' focus__body--meaning' : ''}`}>
         <div className="focus__stage" ref={stageRef} onContextMenu={handleStageContextMenu}>
           <WellGrid
             labware={labware}
@@ -531,6 +552,7 @@ export function LabwareFocus() {
             hoveredWellId={hover?.wellId ?? null}
             selectedWellIds={selectedSet}
             previewWellIds={previewWells}
+            draftPoints={draftInspection?.points}
             protocolStepStatus={protocolStepStatus}
             occupiedWellIds={occupiedWellIds}
             tubeWellIds={tubeWellIds}
@@ -545,16 +567,22 @@ export function LabwareFocus() {
               }
               setHover({ wellId, clientX: event.clientX, clientY: event.clientY })
             }}
+            onWellInspect={state.inspection || draftInspection ?(wellId,position)=>setHover({wellId,...position,pinned:true}):undefined}
             onWellClick={handleWellClick}
             onWellRangeSelect={handleWellRangeSelect}
             onWellContextMenu={(wellId, event) => {
-              openWellMenu(event.clientX, event.clientY, wellId)
+              if(!state.inspection)openWellMenu(event.clientX, event.clientY, wellId)
             }}
           />
           {hover && wellState ? (
-            <WellTooltip wellId={hover.wellId} state={wellState} isTubeRack={labware ? isTubeRack(labware) : false} clientX={hover.clientX} clientY={hover.clientY} />
+            <WellTooltip wellId={hover.wellId} state={afterStates?getWellState(afterStates,labware!.labwareId,hover.wellId):wellState} {...(beforeStates?{beforeState:getWellState(beforeStates,labware!.labwareId,hover.wellId),inspectionLabel:state.inspection!.stepId,currentEvents:getWellEvents(state.inspection!.currentEvents,labware!.labwareId,hover.wellId,new Map(Object.entries(state.labwares)))}: {})} isTubeRack={labware ? isTubeRack(labware) : false} clientX={hover.clientX} clientY={hover.clientY} />
           ) : null}
         </div>
+        {!isPreviewPlacement ? <details className="focus__meaning" onToggle={event => setMeaningOpen(event.currentTarget.open)}>
+          <summary>Group meaning and readout</summary>
+          {meaningOpen ? <RecordedPlateMeaning placementId={placement.placementId} selectedWells={[...selectedSet]}
+            drafts={state.plateRail[placement.placementId]?.knowledge.groups ?? []} /> : null}
+        </details> : null}
         {menu.open && labware && labwareStates ? (
           (() => {
             const built = buildWellMenuItems({

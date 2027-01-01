@@ -1,0 +1,106 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/vendor-document-registry.schema.yaml
+title: Vendor document discovery registry
+type: object
+additionalProperties: false
+required: [version, defaults, journey, documentRoles, vendors]
+properties:
+  version: {const: 1}
+  defaults:
+    type: object
+    additionalProperties: false
+    required: [country, language, searchResults, searchCharacters, identityMetaNames, identityJsonLdFields, searchQuery, signedQueryPrefixes]
+    properties:
+      country: {type: string, pattern: '^[A-Z]{2}$'}
+      language: {type: string, pattern: '^[a-z]{2}$'}
+      searchResults: {type: integer, minimum: 1, maximum: 10}
+      searchCharacters: {type: integer, minimum: 100, maximum: 10000}
+      identityMetaNames: {$ref: '#/$defs/strings'}
+      identityJsonLdFields: {$ref: '#/$defs/strings'}
+      searchQuery: {type: string}
+      signedQueryPrefixes: {$ref: '#/$defs/strings'}
+  journey:
+    type: object
+    additionalProperties: false
+    required: [selectionAuthorizesIntake]
+    properties:
+      selectionAuthorizesIntake: {type: boolean}
+  documentRoles:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [kind, label, target, formats, searchTerms, pattern]
+      properties:
+        kind: {type: string}
+        label: {type: string}
+        target: {enum: [vendor-product, material-instance]}
+        requires: {$ref: '#/$defs/strings'}
+        formats: {$ref: '#/$defs/strings'}
+        searchTerms: {type: string}
+        pattern: {type: string}
+  vendors:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, name, productHosts, documentHosts, identityPattern, access]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        productHosts: {$ref: '#/$defs/strings'}
+        documentHosts: {$ref: '#/$defs/strings'}
+        identityPattern: {type: string}
+        transforms: {type: object, additionalProperties: {enum: [lowercase, uppercase]}}
+        references: {$ref: '#/$defs/strings'}
+        access:
+          type: object
+          additionalProperties: false
+          required: [mode, challenge, notes]
+          properties:
+            mode: {const: public}
+            challenge: {const: report-and-fallback}
+            notes: {type: string}
+        links:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, url]
+            properties:
+              kind: {type: string}
+              url: {type: string}
+        lotDocuments:
+          type: object
+          additionalProperties: false
+          required: [kind, requires, notes]
+          properties:
+            kind: {type: string}
+            requires: {$ref: '#/$defs/strings'}
+            notes: {type: string}
+        api:
+          type: object
+          additionalProperties: false
+          required: [url, method, headers, body, documents]
+          properties:
+            url: {type: string, format: uri}
+            method: {enum: [GET, POST]}
+            headers: {type: object, additionalProperties: {type: string}}
+            body: {type: object, additionalProperties: true}
+            documents:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [kind, path, urlField, titleField]
+                properties:
+                  kind: {type: string}
+                  path: {type: string}
+                  urlField: {type: string}
+                  titleField: {type: string}
+                  baseUrl: {type: string, format: uri}
+                  languageField: {type: string}
+                  countryField: {type: string}
+$defs:
+  strings: {type: array, items: {type: string, minLength: 1}}

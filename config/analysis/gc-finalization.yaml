@@ -1,0 +1,26 @@
+version: 1
+component: gc-analysis
+freezeOperation: freeze-working-analysis
+saveOperation: save-working-analysis
+decisionSchema: https://computable-lab.com/schema/computable-lab/analysis-decision.schema.yaml
+snapshotSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml#/$defs/snapshot
+defaultTitle: GC sample comparison
+includeStandard: true
+minimumSuccessfulSamples: 1
+minimumIncludedPeaks: 1
+interpretation: Provisional measured retention-time correspondences. Saving retains
+  the stated scope and observed integrations; it does not establish calibrated quantities,
+  original-sample concentrations, or individual amounts within co-eluting groups.
+outputs:
+  collection:
+    schema: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
+    kind: gc-sample-collection
+    prefix: GCCOL-
+  comparison:
+    schema: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml
+    kind: gc-comparison
+    prefix: GCCMP-
+  report:
+    schema: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml
+    kind: gc-analysis-report
+    prefix: GCRPT-

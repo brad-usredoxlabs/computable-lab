@@ -1,0 +1,15 @@
+[
+  {
+    "label": "DMEM with 10% FBS · 1% DMSO throughout · 2 mM stock · 10 µL transfer",
+    "recipe": {
+      "medium": "DMEM",
+      "supplement": "FBS",
+      "percent": "10",
+      "stockMm": "2",
+      "solvent": "DMSO",
+      "vehiclePercent": "1",
+      "prefill": "100",
+      "transfer": "10"
+    }
+  }
+]

@@ -35,7 +35,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AppContext } from '../../server.js';
 import type { ToolRegistry } from '../../ai/ToolRegistry.js';
-import { dualRegister } from './dualRegister.js';
+import { decisionRegister } from './decisionRegister.js';
 import { jsonResult, errorResult } from '../helpers.js';
 import {
   coerceOwnershipPolicy,
@@ -65,7 +65,7 @@ export function registerOwnershipPolicyTools(server: McpServer, ctx: AppContext,
     return ctx.store.get(DEFAULT_OWNERSHIP_POLICY_RECORD_ID);
   }
 
-  dualRegister(server, registry,
+  decisionRegister(ctx, server, registry,
     'ownership_policy_get',
     'Read the lab ownership & sharing policy: per-kind defaults for owner, visibility, project filing, edit roles and share targets. Call this before proposing a change.',
     {},
@@ -86,7 +86,7 @@ export function registerOwnershipPolicyTools(server: McpServer, ctx: AppContext,
     },
   );
 
-  dualRegister(server, registry,
+  decisionRegister(ctx, server, registry,
     'ownership_policy_update',
     'Replace the lab ownership & sharing policy document. Requires admin on the document. Describe the change to the user and get confirmation before calling this.',
     {

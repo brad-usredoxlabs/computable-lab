@@ -37,6 +37,10 @@ export const EVIDENCE_SOURCE_TYPE_ENUM: readonly string[] = [
   'publication',
   'file',
   'event_graph',
+  // Controls Plan 2 extended evidence.schema.yaml's source enum with the
+  // Observable-bound evaluation kinds; the mirror table must track the schema.
+  'analysis-run',
+  'analysis-artifact',
 ]
 
 /** The stance target kinds the evd-*-target-shape lint rules accept

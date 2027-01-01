@@ -1,3 +1,4 @@
+import { isolateSchemaFixture } from '../../tests/schemaFixture.js'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -24,6 +25,7 @@ describe('revision schemas and durable storage', () => {
     validator = createValidator();
     for (const id of registry.getTopologicalOrder()) { const entry = registry.getById(id); if (entry) validator.addSchema(entry.schema as never, id); }
     store = createRecordStore(createLocalRepoAdapter({ basePath: root }), validator, new LintEngine());
+    isolateSchemaFixture(store);
   });
   afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }); });
   it('persists protocol snapshots through YAML and protects them even with validation bypassed', async () => {

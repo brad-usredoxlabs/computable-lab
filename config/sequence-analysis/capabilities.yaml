@@ -1,6 +1,22 @@
 version: 1
+methods:
+  primer-design:
+    engine: primer3
+  oligo-placement:
+    engine: mafft
+  specificity-blastn:
+    engine: blastn
+  specificity-pcr:
+    engine: virtual-pcr
 actionSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
 engines:
+- id: primer3
+  label: Primer3 primer/probe design
+  runtime:
+  - local
+  operation: prepare_primer_design
+  versionArgs:
+  - --about
 - id: virtual-pcr
   label: Virtual PCR
   runtime:
@@ -24,11 +40,13 @@ engines:
   versionArgs:
   - -version
 frozenRunFields:
+- frozenInputRefs
 - revisionRef
 - frozenRevisionRef
 - inputs
 - parameters
 limits:
+  maxArtifactBytes: 67108864
   maxReferenceResidues: 20000000
   maxOligoResidues: 2000
   maxSequenceCount: 10000

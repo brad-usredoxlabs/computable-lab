@@ -11,6 +11,7 @@ import type { EventEditorPlacement, PlacementLocation } from '../../types'
 import type { PlateEvent } from '../../../types/events'
 import { expandEventWells } from '../../lib/wellRange'
 import {
+  labwareDefinitionRecordToEditorLabware,
   labwareDefinitionRecordToPayload,
   labwareRecordToEditorLabware,
   type Labware,
@@ -24,6 +25,7 @@ import type { AiActiveDeckScope, AiAlsoPlace, AiEquipmentRequirement, AiLabwareA
 import type { PlatformManifest, PlatformVariantManifest } from '../../../types/platformRegistry'
 import { assignVisibleLabwareHandle } from '../../labwareHandles'
 import { resolveOrientation, validatePlacement } from '../../lib/placementRules'
+import { bindReturnedPlacementEvents, existingReferences } from '../../deck/returnedPlacementEvents'
 
 function labwareRecordFallbackPayload(recordId: string): LabwareRecordPayload {
   const label = recordId
@@ -76,11 +78,42 @@ function nextPreviewPlacementId(): string {
   return `pl-preview-${Date.now().toString(36)}-${previewPlacementCounter.toString(36)}`
 }
 
+/**
+ * L2-P1-PLACE-AND-MINT-1 u2: the placement identity of a vessel a resolved
+ * DEFINITION offer places. The definition record id may back MANY vessels
+ * (it names the GEOMETRY); the placement needs its OWN identity so a second
+ * "place a plate" request is not read as "already there" by the placement
+ * dedupe in the shared loop below. The record identity stays where the mint
+ * reads it: sourceRecordId (the chosen store record) + definitionId
+ * (the geometry) — the three identities keep their distinct truths.
+ */
+function nextPlacementIdentity(): string {
+  return `lbw-placed-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/**
+ * THE DISCRIMINATOR (u2): does the resolved offer's record hydrate through
+ * the definition mapper — i.e. carry topology+capacity (a labware-definition
+ * record)? That is the RECORD-level truth, and it is deliberately NOT the
+ * ghost's `definitionSource`: a vessel ghost ALSO reads 'registry' once its
+ * legacy type resolves through the registry (labwareDefinition.ts BY_LEGACY
+ * TYPE), which is exactly why the D5 vessel must NOT be re-keyed.
+ *
+ * A DEFINITION record names GEOMETRY and may back many vessels => the ghost
+ * gets its OWN placement identity (nextPlacementIdentity). A VESSEL record
+ * has exactly ONE placement => keep the record-id key and let the dedupe
+ * below reuse it (L2-SUITE-A-uifix1 D5).
+ */
+function isDefinitionRecordPayload(record: LabwareRecordPayload): boolean {
+  return labwareDefinitionRecordToEditorLabware(record, record.recordId) != null
+}
+
 export interface BuildPreviewArgs {
   platform: PlatformManifest | null | undefined
   variant: PlatformVariantManifest | null | undefined
   events: PlateEvent[]
   labwareAdditions: AiLabwareAddition[]
+  labwareRecords?: Record<string, LabwareRecordPayload>
   labwareRequirements: AiLabwareRequirement[]
   /** Hints the compile resolved against REAL inventory records — offered as
    *  PLACEMENTS of the existing records (never authored; see the resolved arm
@@ -92,6 +125,7 @@ export interface BuildPreviewArgs {
   recordCreations?: AiRecordCreation[]
   /** Place the created record on the bench in the same turn (explicit). */
   alsoPlace?: AiAlsoPlace
+  existingEquipments?: Record<string, Equipment>
   existingLabwares: Record<string, Labware>
   activeDeckScope?: AiActiveDeckScope
   existingPlacements?: EventEditorPlacement[]
@@ -154,11 +188,12 @@ function existingFootprintFor(
  * in this batch, then returns the next free grid slot. Occupied rects and the
  * candidate grid both use RESOLVED physical footprints (see labwareFootprint).
  */
-function nextLawnPosition(
+export function nextLawnPosition(
   footprint: { wMm: number; hMm: number },
   existing: EventEditorPlacement[],
   placed: Array<{ x: number; y: number; w: number; h: number }>,
   labwaresById: Record<string, Labware>,
+  bounds?: {widthMm:number;heightMm:number},
 ): { kind: 'lawn'; xMm: number; yMm: number } {
   const { wMm, hMm } = footprint
 
@@ -188,6 +223,7 @@ function nextLawnPosition(
     for (let row = 0; row < 20; row += 1) {
       const x = startX + col * (wMm + LAWN_GAP_MM)
       const y = startY + row * (hMm + LAWN_GAP_MM)
+      if (bounds && (x+wMm>bounds.widthMm || y+hMm>bounds.heightMm)) continue
       const candidate = { x, y, w: wMm, h: hMm }
       const overlap = occupied.some((o) => {
         return (
@@ -202,6 +238,7 @@ function nextLawnPosition(
       }
     }
   }
+  if (bounds) return {kind:"lawn",xMm:bounds.widthMm,yMm:bounds.heightMm}
   // Fallback: last resort position (shouldn't happen in practice).
   return { kind: 'lawn', xMm: LAWN_FALLBACK_STEP_W_MM + LAWN_GAP_MM + placed.length * (LAWN_FALLBACK_STEP_W_MM + LAWN_GAP_MM), yMm: LAWN_FALLBACK_STEP_H_MM + LAWN_GAP_MM }
 }
@@ -248,14 +285,30 @@ function placementForAlsoPlace(
   return nextLawnPosition(footprint, existing, placed, labwaresById)
 }
 
+// Only a bound inventory id can place an existing instrument. Method names,
+// free text, and protocol roles are never equipment records.
+export function boundInstruments(events: PlateEvent[]): AiEquipmentRequirement[] {
+  const records = new Map<string, AiEquipmentRequirement>()
+  for (const event of events) {
+    const details = event.details as { instrument?: unknown; instrument_label?: unknown } | undefined
+    const id = details?.instrument
+    if (typeof id !== 'string' || !/^EQP-[a-zA-Z0-9_.-]+$/.test(id)) continue
+    const label = details?.instrument_label
+    records.set(id, { recordId: id, handle: typeof label === 'string' && label.trim() ? label : id })
+  }
+  return [...records.values()]
+}
+
 export function buildPreviewFromDraft({
   platform,
   variant,
   events,
   labwareAdditions,
+  labwareRecords = {},
   labwareRequirements,
   resolvedLabwares = [],
   equipmentRequirements = [],
+  existingEquipments = {},
   recordCreations = [],
   alsoPlace,
   existingLabwares,
@@ -283,34 +336,71 @@ export function buildPreviewFromDraft({
     return false
   })
 
+  // Resolution lists noun bindings. Multiple names for the same record and
+  // destination describe one placement; explicit additions still carry count.
+  const layout = {labwares: existingLabwares, placements: existingPlacements}
+  const reuse = existingReferences(events, layout)
+  const resolvedDestinations = new Set<string>()
   const proposedLabware = [
     ...usableLabwareRequirements.map((requirement) => ({
       label: requirement.classCurie,
       deckSlot: requirement.deckSlot,
       labware: createLabwareFromRequirement(requirement),
     })),
-    ...labwareAdditions.map((addition) => ({
+    ...labwareAdditions.filter(addition => {
+      const returned = labwareRecords[addition.recordId]?.productBinding?.creationRequest
+      return !returned || !resolvedLabwares.some(resolved => resolved.recordId === addition.recordId)
+    }).map((addition) => ({
       label: addition.recordId,
       deckSlot: addition.deckSlot,
-      labware: labwareRecordToEditorLabware(labwarePayloadForAddition(addition)),
+      labware: labwareRecordToEditorLabware(labwareRecords[addition.recordId] ?? labwarePayloadForAddition(addition)),
     })),
     // The RESOLVED arm: a hint bound against a REAL inventory record is a
     // PLACEMENT of the record the lab already owns, never a re-creation
     // (submitSuggestionTool.ts:311). labwareRecordToEditorLabware keys the
-    // editor labware BY THE RECORD ID (labwareId/sourceRecordId === recordId)
-    // and never sets proposedRecord — authoring lives ONLY in the
-    // recordCreations arm below. Payload stays the same honest best-effort the
-    // additions arm ships (definition catalog, else fallback geometry); the
-    // title rides as the name so the ghost shows the record's REAL title
-    // (conditional spread — exactOptionalPropertyTypes, never name: undefined).
-    ...resolvedLabwares.map((resolved) => ({
-      label: resolved.recordId,
-      deckSlot: resolved.deckSlot,
-      labware: labwareRecordToEditorLabware({
-        ...labwarePayloadForAddition(resolved),
+    // editor labware BY THE RECORD ID and never sets proposedRecord —
+    // authoring lives ONLY in the recordCreations arm below.
+    //
+    // L2-P1-PLACE-AND-MINT-1 u2: the record id may name a DEFINITION (it
+    // names the GEOMETRY and may back many vessels) or a VESSEL (exactly
+    // one placement). isDefinitionRecordPayload (the record-level gate —
+    // topology+capacity, NOT the ghost's definitionSource) keys a
+    // definition-backed ghost by its OWN placement identity (the mint reads
+    // the record identity from sourceRecordId/definitionId —
+    // labwareInstanceMint.ts resolution), so the placement dedupe below
+    // compares PLACEMENT identity, never definition id. Vessel offers keep
+    // the record-id key and reuse their existing placement (L2-SUITE-A-uifix1 D5).
+    // Payload stays the same honest best-effort the additions arm ships
+    // (definition catalog, else fallback geometry); the title rides as the
+    // name so the ghost shows the record's REAL title (conditional spread —
+    // exactOptionalPropertyTypes, never name: undefined).
+    ...resolvedLabwares.flatMap((resolved, index) => {
+      if (reuse.has(resolved.recordId) && !resolved.deckSlot &&
+          !labwareRecords[resolved.recordId]?.productBinding?.creationRequest &&
+          !labwareAdditions.some(a => a.recordId === resolved.recordId) &&
+          !events.some(e => e.event_type === 'create_container')) return []
+      const destination = JSON.stringify([resolved.recordId, normalizeDeckSlot(resolved.deckSlot)])
+      if (resolvedDestinations.has(destination)) return []
+      resolvedDestinations.add(destination)
+      const payload: LabwareRecordPayload = {
+        ...(labwareRecords[resolved.recordId] ?? labwarePayloadForAddition(resolved)),
         ...(resolved.title ? { name: resolved.title } : {}),
-      }),
-    })),
+      }
+      const vessel = labwareRecordToEditorLabware(payload)
+      const creationRequest = vessel.productBinding?.creationRequest
+      // Keep the original index so alias removal cannot change another
+      // placement's durable identity when a held preview is retried.
+      const placementRequest = creationRequest??(vessel.placementRequestId?`${vessel.placementRequestId}-${index}`:undefined)
+      return [{
+        label: resolved.recordId,
+        deckSlot: resolved.deckSlot,
+        // A definition offer places a NEW vessel (own placement identity);
+        // a vessel offer reuses its record-id placement (D5 dedupe).
+        labware: isDefinitionRecordPayload(payload)
+          ? { ...vessel,...(placementRequest?{placementRequestId:placementRequest}:{}), labwareId: placementRequest ? `lbw-placed-${placementRequest}` : nextPlacementIdentity() }
+          : vessel,
+      }]
+    }),
   ]
 
   for (let index = 0; index < proposedLabware.length; index += 1) {
@@ -377,7 +467,7 @@ export function buildPreviewFromDraft({
     const orientation = resolveOrientation(validation, undefined, labware)
     previewLabwares[labware.labwareId] = labware
     previewPlacements.push({
-      placementId: nextPreviewPlacementId(),
+      placementId: labware.placementRequestId||labware.productBinding?.creationRequest ? `pl-${labware.placementRequestId??labware.productBinding?.creationRequest}` : nextPreviewPlacementId(),
       labwareId: labware.labwareId,
       location,
       orientation,
@@ -388,7 +478,15 @@ export function buildPreviewFromDraft({
   // the bench. Equipment is bench-only by construction — a deck slot is not a
   // valid destination even under a locked run scope, because the reducer refuses
   // to slot-promote equipment (EventEditorContext place_equipment guard).
-  for (const requirement of equipmentRequirements) {
+  const placedRecords = new Set(existingPlacements.flatMap(p => {
+    const id = existingEquipments[p.equipmentId ?? p.labwareId]?.recordId
+    return id ? [id] : []
+  }))
+  const inferred = (variant?.surface || variant?.sideLawn) && (!activeDeckScope || activeDeckScope.allowedSurfaces.includes('lawn'))
+    ? boundInstruments(events) : []
+  for (const requirement of [...equipmentRequirements, ...inferred]) {
+    if (requirement.recordId && placedRecords.has(requirement.recordId)) continue
+    if (requirement.recordId) placedRecords.add(requirement.recordId)
     const label = requirement.handle ?? requirement.recordId ?? requirement.classCurie ?? 'equipment'
     // A record the user named beats a generic kind: the stand-in must never win.
     const token = requirement.recordId ?? requirement.classCurie
@@ -480,6 +578,12 @@ export function buildPreviewFromDraft({
     })
   }
 
+  // An adjacent bench is the default free surface when a robot owns the primary grid.
+  if (variant?.sideLawn && !variant.surface) {
+    for (const p of previewPlacements) if (p.location.kind==='lawn') p.location.surfaceId='side'
+  }
+  const previewEvents = bindReturnedPlacementEvents(events.map(expandEventWells), previewLabwares, previewPlacements, layout)
+
   return {
     preview: {
       previewLabwares,
@@ -495,7 +599,7 @@ export function buildPreviewFromDraft({
       previewPlacements,
       // Expand any compact well ranges the AI emitted ("A1:H12") into literal
       // wells, so committed events keep the existing per-well format.
-      previewEvents: events.map(expandEventWells),
+      previewEvents,
     },
     skips,
   }

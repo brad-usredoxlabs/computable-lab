@@ -1,0 +1,29 @@
+
+> @computable/server@1.0.0 test:run
+> vitest run src/analysis/GcSampleCollection.test.ts src/agent-runtime/GcTaskService.test.ts
+
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+stdout | src/agent-runtime/GcTaskService.test.ts > carries a GC observation through the real task and default orchestrator as prose, without an event-graph fallback or source writes
+[agent lkjxqg] start surface=analysis model=test promptLen=60 effectivePromptLen=60 historyLen=0 attachments=0 deterministicOnly=false clarificationAnswers=0
+[agent lkjxqg] skipping compiler preflight for native dialogue
+[agent lkjxqg] tools=3 docDiscussion=false maxTurns=15
+[agent lkjxqg] turn 1 starting, promptChars=13073, docDiscussion=false
+[agent-summary] {"traceId":"lkjxqg","surface":"analysis","model":"test","success":true,"elapsedMs":10,"turns":[{"turn":1,"durationMs":0,"finishReason":"stop","promptTokens":0,"completionTokens":0,"tools":[]}],"totals":{"turns":1,"toolCalls":0,"promptTokens":0,"completionTokens":0,"totalTokens":0},"resolvedMentions":0,"bypass":null}
+
+stdout | src/agent-runtime/GcTaskService.test.ts > carries a novel schema-defined proposal through the shared AI path and real native compile/accept without a new intent branch
+[agent 1761bq] start surface=analysis model=fixture promptLen=20 effectivePromptLen=20 historyLen=0 attachments=0 deterministicOnly=false clarificationAnswers=0
+[agent 1761bq] skipping compiler preflight for native dialogue
+[agent 1761bq] tools=3 docDiscussion=false maxTurns=15
+[agent 1761bq] turn 1 starting, promptChars=10810, docDiscussion=false
+[agent-summary] {"traceId":"1761bq","surface":"analysis","model":"fixture","success":true,"elapsedMs":11,"turns":[{"turn":1,"durationMs":0,"finishReason":"tool_calls","promptTokens":0,"completionTokens":0,"tools":[]}],"totals":{"turns":1,"toolCalls":0,"promptTokens":0,"completionTokens":0,"totalTokens":0},"resolvedMentions":0,"bypass":null}
+
+ ✓ src/agent-runtime/GcTaskService.test.ts  (12 tests) 32904ms
+ ✓ src/analysis/GcSampleCollection.test.ts  (7 tests) 35982ms
+
+ Test Files  2 passed (2)
+      Tests  19 passed (19)
+   Start at  09:49:20
+   Duration  41.79s (transform 2.85s, setup 0ms, collect 11.48s, tests 68.89s, environment 0ms, prepare 651ms)
+

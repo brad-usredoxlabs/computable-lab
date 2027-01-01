@@ -1,3 +1,4 @@
+import type {ProtocolReplayProjection} from '../protocol/protocolReplay'
 import type { Labware } from '../../types/labware'
 import type { PlateEvent } from '../../types/events'
 import type { WellId } from '../../types/plate'
@@ -7,7 +8,9 @@ import type { LabwareStates, WellComputedState } from '../../graph/lib/eventGrap
 export function eventsWithPreviewState(
   committedEvents: PlateEvent[],
   preview: EventEditorPreview | null,
+  inspection?:ProtocolReplayProjection|null,
 ): PlateEvent[] {
+  if(inspection&&!inspection.diagnostics.length)return inspection.displayEvents
   if (!preview || preview.previewEvents.length === 0) return committedEvents
   return [...committedEvents, ...preview.previewEvents]
 }
@@ -15,10 +18,11 @@ export function eventsWithPreviewState(
 export function labwareMapWithPreviewState(
   committedLabwares: Record<string, Labware>,
   preview: EventEditorPreview | null,
+  inspection?:ProtocolReplayProjection|null,
 ): Map<string, Labware> {
   const labwareMap = new Map<string, Labware>()
   for (const lw of Object.values(committedLabwares)) labwareMap.set(lw.labwareId, lw)
-  for (const lw of Object.values(preview?.previewLabwares ?? {})) labwareMap.set(lw.labwareId, lw)
+  for (const lw of Object.values(inspection&&!inspection.diagnostics.length?{}:preview?.previewLabwares ?? {})) labwareMap.set(lw.labwareId, lw)
   return labwareMap
 }
 

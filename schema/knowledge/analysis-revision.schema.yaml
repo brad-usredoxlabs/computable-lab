@@ -41,7 +41,10 @@ properties:
     additionalProperties: false
     required: [operation, endpointRevisionRef]
     properties:
-      operation: {type: string, enum: [virtual-pcr, mafft, blastn]}
+      operation: {type: string, enum: [virtual-pcr, mafft, blastn, oligo-placement, primer-design, specificity-blastn, specificity-pcr]}
+      adapterSha256:
+        type: string
+        pattern: '^[a-f0-9]{64}$'
       endpointRevisionRef:
         $ref: "./datatypes/ref.schema.yaml"
 
@@ -52,6 +55,35 @@ properties:
   sdkVersion:
     type: string
     description: "Version of computable_lab_analysis the script targets."
+
+  gcAnalysis:
+    type: object
+    additionalProperties: true
+    required: [operation, sourceRunRef, sources, reviewedInput]
+    properties:
+      operation: {type: string}
+      sourceRunRef: {$ref: './datatypes/ref.schema.yaml'}
+      sources: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/sources'}
+      reviewedInput: {type: object}
+  gcReview:
+    type: object
+    additionalProperties: false
+    required: [methodRef, acquisitionPackageRef, recipeHash]
+    anyOf:
+    - required: [entryRef]
+    - required: [measurementRef]
+    properties:
+      collectionRef: {$ref: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference}
+      entryRef: {$ref: './datatypes/ref.schema.yaml'}
+      inputReferencePins:
+        type: array
+        items: {$ref: './datatypes/ref.schema.yaml'}
+      measurementRef: {$ref: './datatypes/ref.schema.yaml'}
+      sourceContext: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/sourceContext'}
+      methodRef: {$ref: './datatypes/ref.schema.yaml'}
+      acquisitionPackageRef: {$ref: './datatypes/ref.schema.yaml'}
+      areaReject: {type: object}
+      recipeHash: {type: string, pattern: '^[a-f0-9]{64}$'}
 
   methodNotes:
     type: string
@@ -69,7 +101,7 @@ properties:
         description: { type: string }
         dataKind:
           type: string
-          enum: [ table, signal, signal-collection, spatial-array, image, model, binary, metric, sequence, sequence-collection, alignment, sequence-hits ]
+          enum: [ table, signal, signal-collection, spatial-array, image, model, binary, metric, sequence, sequence-collection, alignment, sequence-hits, measurement ]
         required: { type: boolean }
         # FAME-7 (OQ-3 ratified — .hermes/plans/2026-11-02_fame-7-oq1234-decision.md):
         # generic per-slot declaration keys (zero domain nouns in the schema; the
@@ -136,6 +168,7 @@ properties:
       # values are NOT invented — the spec text names them.
       - curve_fitting
       - weighted_regression
+      - relative_response_correction
 
   createdBy:
     type: string

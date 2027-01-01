@@ -21,6 +21,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useWorkstateProposalFlow } from './useWorkstateProposalFlow'
+import { ApiError } from '../api/errors'
 import { apiClient } from '../api/client'
 import type { WorkstateExecutor } from '../session/useWorkstateExecutor'
 
@@ -35,6 +36,9 @@ const executorCalls = vi.hoisted(() => ({
   executeTier1: vi.fn(),
   applyAcceptedWorkstate: vi.fn(),
 }))
+vi.mock('../surfaces/registry', () => ({ useSurfaceRegistry: () => [
+  { id: 'protocol-workbench', label: 'Protocol workbench', navigationReview: { returnSurface: 'run-plan' } },
+] }))
 
 vi.mock('../session/useWorkstateExecutor', () => ({
   useWorkstateExecutor: () => executorCalls as unknown as WorkstateExecutor,
@@ -61,6 +65,7 @@ const COMPILED_OK = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  sessionStorage.clear() // u1persist isolation: a fresh mount must see no prior pending entry
   vi.mocked(apiClient.compileWorkstateDraft).mockResolvedValue(COMPILED_OK)
   vi.mocked(apiClient.acceptWorkstateDraft).mockResolvedValue(COMPILED_OK.result)
   executorCalls.executeTier1.mockReturnValue({ ok: true, kind: 'replaced', diagnostics: [] })
@@ -73,6 +78,21 @@ function setup() {
 }
 
 describe('useWorkstateProposalFlow — compile→card lifecycle', () => {
+  it('compiles declared review navigation and requires Accept before leaving the run', async () => {
+    const result = setup()
+    act(() => { result.current.handleAgentAction({ action: 'open-surface', surface: 'protocol-workbench', target: { kind: 'record', type: 'planned-run', id: 'RUN-ONE', label: 'Original run' } }) })
+    await waitFor(() => expect(result.current.card?.phase).toBe('review'))
+    expect(executorCalls.executeTier1).not.toHaveBeenCalled()
+    expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+    expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith({ adapter: 'workstate', intent: {
+      operation: 'compose-workstate', tabs: [
+        { surface: 'run-plan', target: { recordId: 'RUN-ONE' } },
+        { surface: 'protocol-workbench', target: { recordId: 'RUN-ONE' }, title: 'Protocol workbench · Original run' },
+      ], activeTab: { index: 1 },
+    } })
+    act(() => result.current.rejectWorkstate())
+    expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+  })
   it('proposal fires the compile with the adapter as a parameter; card is the compiling slot (NO accept control)', async () => {
     const result = setup()
     act(() => {
@@ -410,6 +430,14 @@ describe('useWorkstateProposalFlow — edit-record target (FAME-3 D1)', () => {
     expect((reqBody.intent as Record<string, unknown>).target).toBeUndefined()
   })
 
+  it('forwards the observed revision for a guarded note edit and can reject it without a native save', async () => {
+    const result=setup(), target={recordId:'RUN-NOTES',expectedSha:'observed-revision'}
+    await act(async()=>{await result.current.proposeWorkstate('record-drafting',{operation:'edit-record-fields',fields:{design:'Revised'}},target)})
+    expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith(expect.objectContaining({target}))
+    act(()=>result.current.rejectWorkstate())
+    expect(apiClient.acceptWorkstateDraft).not.toHaveBeenCalled()
+  })
+
   it('an edit proposal WITHOUT a target sends NO target key (never an undefined slot) — the compile then names EDIT_TARGET_REQUIRED', async () => {
     const result = setup()
     act(() => {
@@ -433,5 +461,73 @@ describe('useWorkstateProposalFlow — edit-record target (FAME-3 D1)', () => {
     await waitFor(() => expect(result.current.card?.phase).toBe('review'))
     const reqBody = vi.mocked(apiClient.compileWorkstateDraft).mock.calls[0]?.[0] as Record<string, unknown>
     expect('target' in reqBody).toBe(false)
+  })
+})
+
+it('returns an accepted domain result to its native owner and restores its separate pending identity after reload', async () => {
+  const accepted = vi.fn()
+  const first = renderHook(() => useWorkstateProposalFlow({ storageKey: 'prep:origin-1', onAccepted: accepted }))
+  await act(async () => { await first.result.current.proposeWorkstate('formulation-preparation', {operation:'compose-formulation-preparation'}) })
+  expect(sessionStorage.getItem('prep:origin-1')).not.toBeNull()
+  first.unmount()
+  const second = renderHook(() => useWorkstateProposalFlow({ storageKey: 'prep:origin-1', onAccepted: accepted }))
+  await waitFor(() => expect(second.result.current.card?.phase).toBe('review'))
+  await act(async () => { await second.result.current.acceptWorkstate() })
+  expect(accepted).toHaveBeenCalledWith(COMPILED_OK.result)
+  expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem('prep:origin-1')).toBeNull()
+})
+
+it('keeps a partial accept retryable with the same identity and blocks abandonment', async () => {
+  const result = setup()
+  await act(async () => { await result.current.proposeWorkstate('workstate', INTENT) })
+  vi.mocked(apiClient.acceptWorkstateDraft).mockRejectedValueOnce(new ApiError({ status: 503, code: 'DRAFT_FAILED', message: 'Save incomplete; retry the same draft' }))
+  await act(async () => { await result.current.acceptWorkstate() })
+  expect(result.current.card?.phase).toBe('incomplete')
+  act(() => result.current.rejectWorkstate())
+  expect(result.current.card?.phase).toBe('incomplete')
+  await act(async () => { await result.current.acceptWorkstate() })
+  expect(result.current.card?.phase).toBe('applied')
+  expect(apiClient.acceptWorkstateDraft).toHaveBeenNthCalledWith(2, { draftId: 'DRAFT-11', revision: 2, reviewHash: 'b'.repeat(64) })
+})
+
+it('binds a workspace compile to its current task and lets the accepted controller project its own route',async()=>{
+ const owner={conversationId:'CONV-original',taskId:'TASK-original'},accepted={sessionDocument:{},agentTaskView:{state:{activeTaskId:owner.taskId}}} as Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>
+ vi.mocked(apiClient.compileWorkstateDraft).mockResolvedValue(COMPILED_OK);vi.mocked(apiClient.acceptWorkstateDraft).mockResolvedValue(accepted)
+ const adopt=vi.fn(()=>true),{result}=renderHook(()=>useWorkstateProposalFlow({taskOwner:async()=>owner,onInvocationAccepted:adopt}))
+ await act(async()=>{await result.current.proposeWorkstate('workstate',INTENT)})
+ expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith(expect.objectContaining({taskOwner:owner}))
+ await act(async()=>{await result.current.acceptWorkstate()})
+ expect(adopt).toHaveBeenCalledWith(accepted);expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled();expect(result.current.card?.phase).toBe('applied')
+})
+
+it('shows saving immediately and prevents repeated accepts, rejection and recompilation while the same save is pending',async()=>{
+ let finish!:(body:typeof COMPILED_OK.result)=>void;vi.mocked(apiClient.acceptWorkstateDraft).mockReturnValue(new Promise(resolve=>{finish=resolve}))
+ const hook=setup();await act(async()=>hook.current.proposeWorkstate('workstate',INTENT));expect(hook.current.card?.phase).toBe('review')
+ let saving!:Promise<void>;act(()=>{saving=hook.current.acceptWorkstate()});expect(hook.current.card?.phase).toBe('saving')
+ await act(async()=>{await hook.current.acceptWorkstate();hook.current.rejectWorkstate();await hook.current.proposeWorkstate('workstate',INTENT)})
+ expect(hook.current.card?.phase).toBe('saving');expect(apiClient.acceptWorkstateDraft).toHaveBeenCalledOnce();expect(apiClient.compileWorkstateDraft).toHaveBeenCalledOnce()
+ await act(async()=>{finish(COMPILED_OK.result);await saving});expect(hook.current.card?.phase).toBe('applied')
+})
+
+describe('continuing a reviewed workspace request', () => {
+  const action = {action:'open-surface' as const, surface:'protocol-workbench',
+    target:{kind:'record' as const, id:'RUN-ONE'}}
+  const route = '/runs/RUN-ONE/protocol'
+  it.each(['apply','reject','replace','duplicate'])('only resumes on the original accepted navigation: %s', async mode => {
+    const flow = setup()
+    const resume = vi.fn()
+    executorCalls.applyAcceptedWorkstate.mockReturnValue({
+      ok:true, kind:mode === 'duplicate' ? 'duplicate-ignored' : 'replaced', route, diagnostics:[],
+    })
+    act(() => { flow.current.handleAgentAction(action, resume) })
+    await waitFor(() => expect(flow.current.card?.phase).toBe('review'))
+    expect(resume).not.toHaveBeenCalled()
+    if (mode === 'reject') act(() => flow.current.rejectWorkstate())
+    if (mode === 'replace') await act(async () => flow.current.proposeWorkstate('workstate', INTENT))
+    await act(async () => flow.current.acceptWorkstate())
+    await act(async () => flow.current.acceptWorkstate())
+    expect(resume).toHaveBeenCalledTimes(mode === 'apply' ? 1 : 0)
+    if (mode === 'apply') expect(resume).toHaveBeenCalledWith(route)
   })
 })

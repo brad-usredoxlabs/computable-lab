@@ -108,6 +108,7 @@ export class Boundary {
     reason: string,
     skip: boolean,
     write: () => Promise<FileOperationResult>,
+    defer?: (path:string, output:string, prepare:()=>void, commit:(sha:string)=>void)=>void,
   ): Promise<FileOperationResult> {
     const previous = old === undefined ? undefined : parseRecord(old, path).envelope
     if (!this.protected(record, path) && !(previous && this.protected(previous, path))) return write()
@@ -194,7 +195,7 @@ export class Boundary {
           requireThat(
             target &&
               sub.targetState === target &&
-              p.action === 'approved' &&
+              p.action === (target === 'effective' ? 'released_effective' : 'approved') &&
               p.signedBy === actor &&
               sub.contentHash === contentHash(source.payload) &&
               (!sub.lifecycleId || sub.lifecycleId === lifecycle),
@@ -313,6 +314,11 @@ export class Boundary {
           }
         }
         permit(evidence.role)
+      }
+      if (defer) {
+        const staged = await write()
+        if (staged.success) defer(path, output, () => ledger.append('prepare', evidence), sha => ledger.append('commit', evidence, sha))
+        return staged
       }
       ledger.append('prepare', evidence)
       const result = await write()

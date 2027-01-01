@@ -1,3 +1,5 @@
+import { contentHash } from '../revisions/RecordRevisionService.js';
+import { recordChunks } from '../transactions/recordOperation.js';
 /**
  * applyOwnershipDefaults — opt-in migration that brings existing
  * `access-policy` records in line with the declared `ownership-policy`
@@ -127,6 +129,12 @@ function coerceStampedAcl(env: RecordEnvelope): StampedAcl | null {
  * injected dir string. Returns the full report; prints as it goes.
  */
 export async function applyOwnershipDefaults(input: MigrationInput): Promise<MigrationReport> {
+  const queued: import('../store/types.js').UpdateRecordOptions[]=[];
+  const sources=new Map<string,{kind:string;hash:string}>();
+  const update: typeof input.store.update = async options => {
+    if(input.store.transactionRequest){const sha=options.expectedSha??options.envelope.meta?.contentSha??options.envelope.meta?.commitSha;queued.push({...options,...(sha&&sha!=='seed'?{expectedSha:sha}:{})});return {success:true};}
+    return input.store.update(options);
+  };
   const log = input.log ?? ((line: string) => console.log(line));
 
   // Requirement 1: name the dir FIRST. Never touch a dir we did not name.
@@ -177,6 +185,7 @@ export async function applyOwnershipDefaults(input: MigrationInput): Promise<Mig
     // (via the service's active document). Creator-owned kinds KEEP the
     // stamped owner — the migration never guesses who the creator was.
     const doc = await input.service.activeLabPolicy();
+    sources.set(acl.aclId,{kind:acl.kind,hash:contentHash({rule,doc})});
     const toOwnerUserId =
       rule.owner === 'lab' && doc ? doc.labOwnerUserId : acl.ownerUserId;
 
@@ -208,7 +217,7 @@ export async function applyOwnershipDefaults(input: MigrationInput): Promise<Mig
     if (input.apply) {
       const payload = { ...asRecord(acl.envelope.payload), visibility: rule.visibility, ownerUserId: toOwnerUserId };
       const envelope: RecordEnvelope = { ...acl.envelope, payload };
-      const result = await input.store.update({
+      const result = await update({
         envelope,
         message: `applyOwnershipDefaults: ${acl.aclId}`,
       });
@@ -219,6 +228,15 @@ export async function applyOwnershipDefaults(input: MigrationInput): Promise<Mig
       report.applied.push(change);
     }
   }
+
+  if(queued.length)await recordChunks(input.store,{operationId:'migration/applyOwnershipDefaults/v1',input:{resolvedDir:input.resolvedDir},message:'applyOwnershipDefaults'},queued,async chunk=>{
+    for(const options of chunk){
+      const source=sources.get(options.envelope.recordId)!;
+      const rule=await input.service.ruleFor(source.kind),doc=await input.service.activeLabPolicy();
+      if(contentHash({rule,doc})!==source.hash)throw new Error('Ownership rules changed while preparing the migration. Review and plan again.');
+      const result=await input.store.update(options);if(!result.success)throw new Error(result.error??'Migration chunk refused.');}
+    return chunk.map(options=>options.envelope.recordId);
+  });
 
   if (report.planned.length === 0) {
     log('No planned changes: every access-policy already matches the declared document (idempotent).');

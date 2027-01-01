@@ -48,6 +48,7 @@ export interface VendorPdfDownloadResult {
 }
 
 export interface VendorPdfExtractionInput {
+  buffer?: Buffer;
   workspaceRoot: string;
   artifactPath?: string;
   contentBase64?: string;
@@ -407,6 +408,7 @@ async function fallbackLayoutExtraction(buffer: Buffer): Promise<LayoutPdfExtrac
 }
 
 async function loadPdfBuffer(input: VendorPdfExtractionInput): Promise<{ buffer: Buffer; fileName: string; artifactPath?: string }> {
+  if (input.buffer) return { buffer:input.buffer, fileName:input.fileName ?? "document.pdf" };
   if (input.contentBase64) {
     return {
       buffer: Buffer.from(input.contentBase64, 'base64'),
@@ -432,7 +434,7 @@ function parseHttpUrl(value: string): URL {
   return url;
 }
 
-async function readResponseBodyLimited(response: Response, maxBytes: number): Promise<Buffer> {
+export async function readResponseBodyLimited(response: Response, maxBytes: number): Promise<Buffer> {
   if (!response.body) {
     const data = Buffer.from(await response.arrayBuffer());
     if (data.length > maxBytes) throw new Error(`download exceeded max bytes (${maxBytes})`);
@@ -447,7 +449,10 @@ async function readResponseBodyLimited(response: Response, maxBytes: number): Pr
       if (done) break;
       if (!value) continue;
       total += value.byteLength;
-      if (total > maxBytes) throw new Error(`download exceeded max bytes (${maxBytes})`);
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`download exceeded max bytes (${maxBytes})`);
+      }
       chunks.push(value);
     }
   } finally {
@@ -456,7 +461,7 @@ async function readResponseBodyLimited(response: Response, maxBytes: number): Pr
   return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
 }
 
-function validatePdfBytes(data: Buffer, contentType: string): string {
+export function validatePdfBytes(data: Buffer, contentType: string): string {
   if (data.length < 8) throw new Error('download too small to be a PDF');
   const prefix = data.subarray(0, 1024).toString('utf8').trimStart().toLowerCase();
   if (prefix.startsWith('<!doctype html') || prefix.startsWith('<html') || prefix.slice(0, 256).includes('<html')) {

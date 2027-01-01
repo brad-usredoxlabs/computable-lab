@@ -1,0 +1,71 @@
+
+ RUN  v1.6.1 /tmp/cl-transactions-phase3-baseline-t8fT8F/server
+
+ ❯ src/governance/AuditEventService.test.ts  (13 tests | 2 failed) 33ms
+   ❯ src/governance/AuditEventService.test.ts > RecordHandlers signature-ref validation (requires_signature guard) > allows the transition with a matching signature and appends a lifecycle_transition audit event
+     → expected undefined to be true // Object.is equality
+   ❯ src/governance/AuditEventService.test.ts > RecordHandlers append-only kinds > allows mutations when no accessor is configured (system works with config ripped out)
+     → expected undefined to be true // Object.is equality
+ ❯ src/api/handlers/OwnershipPolicyHandlers.test.ts  (7 tests | 1 failed) 161ms
+   ❯ src/api/handlers/OwnershipPolicyHandlers.test.ts > ownership-policy API (§T9) > route smoke: real registerRoutes + fastify.inject GET /api/settings/ownership-policy -> 200 {record,resolved} (QMS-7 lesson: prove the ROUTE exists, not just the service)
+     → Cannot read properties of undefined (reading 'bind')
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/governance/AuditEventService.test.ts > RecordHandlers signature-ref validation (requires_signature guard) > allows the transition with a matching signature and appends a lifecycle_transition audit event
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ src/governance/AuditEventService.test.ts:337:37
+    335|     const result = await handlers.updateRecord(makeUpdateRequest({ sig…
+    336|
+    337|     expect((result as any).success).toBe(true);
+       |                                     ^
+    338|     expect(store.update).toHaveBeenCalledTimes(1);
+    339|     expect(auditService.append).toHaveBeenCalledTimes(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/governance/AuditEventService.test.ts > RecordHandlers append-only kinds > allows mutations when no accessor is configured (system works with config ripped out)
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ src/governance/AuditEventService.test.ts:450:37
+    448|     );
+    449|
+    450|     expect((result as any).success).toBe(true);
+       |                                     ^
+    451|     expect(store.delete).toHaveBeenCalledTimes(1);
+    452|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/api/handlers/OwnershipPolicyHandlers.test.ts > ownership-policy API (§T9) > route smoke: real registerRoutes + fastify.inject GET /api/settings/ownership-policy -> 200 {record,resolved} (QMS-7 lesson: prove the ROUTE exists, not just the service)
+TypeError: Cannot read properties of undefined (reading 'bind')
+ ❯ Module.registerRoutes src/api/routes.ts:320:85
+    318|   // Get single record
+    319|   // L2-RECORD-DELETE-DEPENDENTS-1 criterion (d): static path must be …
+    320|   fastify.get('/records/dangling-references', recordHandlers.listDangl…
+       |                                                                                     ^
+    321|   fastify.get('/records/:id/revisions', recordHandlers.listRevisions.b…
+    322|   fastify.post('/records/:id/draft-copy', recordHandlers.draftCopy.bin…
+ ❯ app.register.prefix src/api/handlers/OwnershipPolicyHandlers.test.ts:260:7
+ ❯ Plugin.exec ../../../mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/avvio@9.2.0/node_modules/avvio/lib/plugin.js:125:28
+ ❯ Boot._loadPlugin ../../../mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/avvio@9.2.0/node_modules/avvio/boot.js:446:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  2 failed (2)
+      Tests  3 failed | 17 passed (20)
+   Start at  12:53:20
+   Duration  3.35s (transform 1.65s, setup 1ms, collect 2.72s, tests 194ms, environment 0ms, prepare 104ms)

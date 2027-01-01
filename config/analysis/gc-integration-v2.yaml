@@ -1,0 +1,44 @@
+version: 1
+title: GC chromatogram and provisional peak review
+sdkVersion: 0.4.0
+engineRef: {kind: record, type: analysis-engine, id: ENG-PEAKINTEG-2}
+requiredCapabilities: [peak_detection, baseline_control, area_height_reject, timed_integration_windows]
+inputs: [{name: signal, dataKind: signal, required: true}]
+outputs: {signal: signal_plus_baseline, peaks: peak_table}
+peakFields: {id: peak, rt: rt_min, area: area_pa_min, height: height_pa, saturated: saturated, flags: flags}
+peakColumns:
+  - {field: peak, label: Peak}
+  - {field: rt_min, label: Retention time}
+  - {field: area_pa_min, label: Area}
+  - {field: height_pa, label: Height}
+  - {field: flags, label: Review flags}
+assignmentDefaults: {assignment_state: provisional}
+identitySearch:
+  sources: [ols, local-obo]
+  ontologies: [chebi, fame-local]
+  searchField: keywords
+  isRef: true
+  isCombobox: true
+  ontologyBinding: allow-ontology
+  valueShape: ontology-ref
+methodNotes: >-
+  Uses the version 2 GC integration engine with window-bounded absolute plateau detection and native v181 reader. Processing
+  settings are starting values for review, not a validated analytical method.
+  The original signal remains immutable. Names are provisional assignments to
+  measured peaks, not confirmed identifications or a quantitative calibration.
+entryScript: |
+  from computable_lab_analysis.d_reader import attach
+  from computable_lab_analysis.peak_integration_v2 import integrate_peaks
+
+  def run(ctx):
+      decoded = attach(ctx)
+      for name, signal in decoded.items():
+          if isinstance(signal, dict) and "axis" in signal and "values" in signal:
+              source_hash = ctx.input(name).meta.get("contentHash")
+              if source_hash:
+                  signal.setdefault("meta", {})["contentHash"] = source_hash
+      integrate_peaks(ctx, decoded, ctx.parameters)
+      ctx.view("chromatogram_review", "chromatogram", artifact="signal_plus_baseline",
+               bindings={"markersFrom": "peak_table", "markerRtField": "rt_min",
+                         "markerLabelField": "peak", "markerSaturatedField": "saturated",
+                         "markerFlagsField": "flags"})

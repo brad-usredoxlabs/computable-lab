@@ -23,7 +23,7 @@ export function resolveRunPolicy(ctx: AppContext, run: RecordEnvelope, rules: Ru
 }
 
 export async function checkRun(ctx: AppContext, planId: string, bundles: string[]) {
-  const report = await buildReadinessReport(planId, ctx.store)
+  const report = await buildReadinessReport(planId, ctx.store, { requireIndependentSignatures: bundles.some(id => ctx.policyBundleService.resolveSettings(id).requireVerifiedSessionIdentity === 'deny') })
   const gates = bundles.map((id) => {
     if (!ctx.policyBundleService.getBundle(id)) throw problem('Missing readiness policy ' + id, 422)
     return evaluateRunStartGate(report, ctx.policyBundleService.resolveSettings(id))

@@ -1,8 +1,9 @@
+import {inspectionWellStatuses} from '../protocol/inspectionView'
 import { useMemo, useState, type DragEvent } from 'react'
 import { getDeckSlotLockedOrientation, getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
 import type { PlatformSlotManifest } from '../../types/platformRegistry'
 import type { WellId } from '../../types/plate'
-import { useEventEditor } from '../EventEditorContext'
+import { usePhysicalEditor } from '../WorkspaceView'
 import { resolveOrientation, validatePlacement } from '../lib/placementRules'
 import { AddToDeckDialog } from './AddToDeckDialog'
 import { LabwareTile } from './LabwareTile'
@@ -21,7 +22,7 @@ interface DeckSlotProps {
 }
 
 export function DeckSlot({ slot }: DeckSlotProps) {
-  const { state, actions } = useEventEditor()
+  const { state, actions } = usePhysicalEditor()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [isDragOver, setDragOver] = useState(false)
   const [dropError, setDropError] = useState<string | null>(null)
@@ -58,7 +59,7 @@ export function DeckSlot({ slot }: DeckSlotProps) {
   const eventWellIndex = useMemo(
     () =>
       buildEventWellIndex(
-        state.events,
+        state.inspection&&!state.inspection.diagnostics.length?state.inspection.displayEvents:state.events,
         state.preview,
         state.committedOfferByEvent,
         // L2-SUITE-A-uifix2 FIX2 (D2): the deck's placed vessels — the
@@ -71,7 +72,7 @@ export function DeckSlot({ slot }: DeckSlotProps) {
         // forbids the placed-vessel fallback (never guess its target).
         state.committedOfferAmbiguousByEvent,
       ),
-    [state.events, state.preview, state.committedOfferByEvent, state.placements, state.committedOfferAmbiguousByEvent],
+    [state.events, state.preview,state.inspection, state.committedOfferByEvent, state.placements, state.committedOfferAmbiguousByEvent],
   )
   const affectedWells = placement
     ? eventWellIndex.get(placement.labwareId) ?? EMPTY_WELL_SET
@@ -200,6 +201,7 @@ export function DeckSlot({ slot }: DeckSlotProps) {
           variant="slot"
           affected={committedAffected}
           affectedWells={affectedWells}
+          protocolStepStatus={inspectionWellStatuses(state.inspection,labware)}
           onRemove={handleRemove}
           onRotate={!orientationLock ? handleRotate : undefined}
           onFocus={() => actions.setFocus(placement.placementId)}

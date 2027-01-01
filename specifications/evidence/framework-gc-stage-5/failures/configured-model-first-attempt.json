@@ -1,0 +1,21 @@
+{
+  "prompt": "I saved the standard. Now I want to compare multiple samples!",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "phase": "failed",
+  "delivery": {
+    "deliveryId": "msg-1795723316427-1asc-reply",
+    "prompt": "I saved the standard. Now I want to compare multiple samples!",
+    "result": {
+      "success": false,
+      "error": "Choose a ready declared component transition. No task was changed.",
+      "usage": {
+        "promptTokens": 22506,
+        "completionTokens": 254,
+        "totalTokens": 22760,
+        "turns": 1,
+        "toolCalls": 0
+      }
+    }
+  },
+  "requestId": "chat-46e7923bf43f0a5cec4f5194cefb487cf7fd34829ba3429d9f38f664b11525f1"
+}

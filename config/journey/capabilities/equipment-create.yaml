@@ -1,0 +1,37 @@
+capability_id: journey.equipment-create
+version: 1.0.0
+display_name: Create a local equipment identity through native review
+justification: The native equipment schema form stages one actor-authorized record, requiring explicit physical-existence
+  attestation. Placement and execution keep their separate native reviews.
+ports:
+  input:
+  - version: 1.0.0
+    draft_id: DRAFT-EQUIPMENT
+  output:
+  - version: 1.0.0
+    record_id: EQP-LOCAL
+    record_type: equipment
+    receipt_id: RCPT-EQUIPMENT
+implementation:
+  handler_kind: governed_write
+  handler_ref: records.create
+effects:
+- domain_mutation
+permissions:
+- journey.read
+- records.write
+availability:
+  requires_records:
+  - equipment
+surfaces:
+- equipment-create
+idempotency: non_idempotent
+retry: none
+reconciliation: receipt_required
+evidence:
+- governed_write_receipt
+status:
+  declared: true
+  implemented: false
+  available_now: false
+  browser_certified: false

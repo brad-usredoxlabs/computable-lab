@@ -657,6 +657,8 @@ function toPattern(
 
 function serialDilutionPattern(action: Record<string, unknown>, index: number): ProtocolPatternIntent {
   const params: Record<string, unknown> = {};
+  const direction = (action.params as Record<string, unknown> | undefined)?.serialDirection;
+  if (direction !== undefined) params['direction'] = direction;
   if (typeof action.factor === 'number') params['factor'] = action.factor;
   if (typeof action.points === 'number') params['points'] = action.points;
   if (typeof action.replicates === 'number') params['replicates'] = action.replicates;
@@ -708,14 +710,20 @@ function toCandidateEvent(
   const mappings: Array<[string, string[]]> = [
     ['material', ['material', 'source_name']],
     ['volume_uL', ['volumeUl']],
+    ['channels', ['channels']],
     ['volume', ['volume']],
     ['cycles', ['cycles']],
     ['duration', ['duration']],
     ['temperature', ['temperatureC']],
+    ['co2Percent', ['co2Percent']],
+    ['assumedDoublingTimeHours', ['assumedDoublingTimeHours']],
+    ['count', ['count']],
     ['rpm', ['rpm']],
     ['mode', ['mode']],
     ['wavelength', ['wavelength']],
     ['instrument', ['instrument']],
+    ['from', ['from']],
+    ['to', ['to']],
     ['assayId', ['assayId']],
     ['readout', ['readout']],
     ['factor', ['factor']],
@@ -1089,6 +1097,9 @@ export function normalizeScientistIntent(
   // file/section ⇒ the role-gap affordance is OFF — LOUD (one console.warn
   // naming the path), entries pass through unchanged.
   const roleGuidance = loadCompositionRoleGuidance(options?.compositionRoleGuidancePath ?? COMPOSITION_ROLE_GUIDANCE_PATH);
+  const argumentSupport = parseYaml(readFileSync(
+    new URL('../../../../config/drafting/unrealized-arguments.yaml', import.meta.url), 'utf8',
+  )) as { unsupported: Record<string, Record<string, string>> };
   // MIXROLE-1 (§5b step 4): the answered clarification LABELS as a set (the
   // handler builds it from Object.keys(answers)). Membership only — the answer
   // VALUES never reach the producer bars from here.
@@ -1110,6 +1121,17 @@ export function normalizeScientistIntent(
   intent.actions.forEach((action, index) => {
     const rec = action as unknown as Record<string, unknown>;
     const verb = String(rec.action ?? '');
+    for (const contract of vocabulary.argContracts(verb)) {
+      const message = argumentSupport.unsupported[verb]?.[contract.name];
+      const value = rec[contract.name] ?? (rec.params as Record<string, unknown> | undefined)?.[contract.name];
+      // Scalar well labels already carry the dedicated unrealized-well-label
+      // diagnostic below. Only a concrete well array reaches this consumer gap.
+      if (message && value !== undefined && (contract.kind !== 'wells' || Array.isArray(value))) unrealized.push({
+        label: String(value), reason: UNREALIZED_DECLARED_ARGUMENT_REASON,
+        actionLocation: { actionIndex: index, action: verb as ScientistIntentActionKind, argument: contract.name },
+        message,
+      });
+    }
 
     const source = firstString(rec, ['source', 'sourceHint']);
     const target = firstString(rec, ['target', 'targetHint']);

@@ -160,7 +160,6 @@ export function FindTabPanel() {
   const [treeError, setTreeError] = useState<string | null>(null)
   const [treeLoading, setTreeLoading] = useState(true)
   const [protocolContext, setProtocolContext] = useState<ProtocolContextResponse | null>(null)
-  const [createMenuOpen, setCreateMenuOpen] = useState(false)
 
   const refreshTree = useCallback(() => {
     let cancelled = false
@@ -239,7 +238,6 @@ export function FindTabPanel() {
   // SAME path as home-page run creation (/runs/:runId), and lands straight in
   // the event editor. No experiment required, no TapTab surface.
   const createProjectRun = useCallback(async () => {
-    setCreateMenuOpen(false)
     try {
       const { recordId, title } = await quickCreateRun({ studyId })
       openContent(
@@ -255,7 +253,6 @@ export function FindTabPanel() {
   }, [studyId, openTabs, navigate, projectCrumb])
 
   const createProjectProtocol = useCallback(async () => {
-    setCreateMenuOpen(false)
     try {
       const record = await promptForNewProjectProtocol(studyId, 'New protocol template')
       if (!record) return
@@ -288,7 +285,7 @@ export function FindTabPanel() {
           data-testid="find-tab-open-study"
           title={`Open ${study?.title ?? studyId} record`}
         >
-          <h3 className="right-panel__heading">{studyId}</h3>
+          <h3 className="right-panel__heading">{study?.title ?? studyId}</h3>
         </button>
         <button
           type="button"
@@ -308,18 +305,29 @@ export function FindTabPanel() {
         </button>
       </header>
 
-      {/* Primary project action — New Run at the top of the project homepage.
-          Same create path as home "+ Create → New Run" (quickCreateRun →
-          /runs/:runId → event editor), but scoped to THIS project. */}
       <div className="find-tab__actions" data-testid="find-tab-actions">
         <button
           type="button"
           className="find-tab__action find-tab__action--primary"
+          data-testid="find-tab-new-experiment"
+          onClick={() => openRecordTab(
+            { id: recordCreateTabId('experiment', studyId), kind: 'record-create', nodeType: 'experiment', studyId, title: 'New experiment' },
+            `/record/new/experiment/${studyId}`,
+          )}
+        >
+          + New Experiment
+        </button>
+        <button
+          type="button"
+          className="find-tab__action"
           onClick={() => void createProjectRun()}
           data-testid="find-tab-new-run"
-          title="Create a run in this project and open it in the event editor"
+          title="Create an unassigned run in this project"
         >
           + New Run
+        </button>
+        <button type="button" className="find-tab__action" onClick={() => void createProjectProtocol()}>
+          + New Protocol
         </button>
       </div>
 
@@ -328,24 +336,6 @@ export function FindTabPanel() {
           <h4 className="right-panel__heading find-tab__group-heading">
             Experiments
           </h4>
-          <div className="find-tab__create-menu-wrap">
-            <button
-              type="button"
-              className="find-tab__create-btn"
-              onClick={() => setCreateMenuOpen((open) => !open)}
-              data-testid="find-tab-new-experiment"
-              title="Add to this project"
-              aria-haspopup="menu"
-              aria-expanded={createMenuOpen}
-            >
-              +
-            </button>
-            {createMenuOpen ? (
-              <div className="find-tab__create-menu" role="menu">
-                <button type="button" role="menuitem" onClick={() => void createProjectProtocol()}>Protocol</button>
-              </div>
-            ) : null}
-          </div>
         </div>
         {treeError ? (
           <p className="right-panel__error">{treeError}</p>
@@ -355,7 +345,7 @@ export function FindTabPanel() {
           <>
             {study.experiments.length === 0 && !study.runs?.length ? (
               <p className="right-panel__hint">
-                No runs yet in <code>{studyId}</code> — use <strong>New Run</strong> above.
+                No runs yet. Start an experiment with a scientific question, or create an unassigned run.
               </p>
             ) : null}
             {study.experiments.length > 0 ? (
@@ -381,7 +371,7 @@ export function FindTabPanel() {
                   className="right-panel__heading find-tab__group-heading"
                   data-testid="find-tab-runs-heading"
                 >
-                  Runs ({study.runs.length})
+                  Unassigned Runs ({study.runs.length})
                 </h4>
                 <ul className="find-tab__tree-list">
                   {study.runs.map((run) => (

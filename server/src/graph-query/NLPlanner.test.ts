@@ -24,38 +24,20 @@ describe('NLPlanner (deterministic offline)', () => {
     expect(p.query.where).toEqual([{ field: 'channel', operator: '=', value: 'FITC' }]);
   });
 
-  it('maps "runs performed by Alice" to a run find', async () => {
-    const p = await planner.plan('runs performed by Alice last month');
-    expect(p.query.type).toBe('run');
-    expect(p.query.where?.[0]?.value).toContain('Alice');
+  it('refuses author/time clauses it cannot faithfully represent', async () => {
+    await expect(planner.plan('runs performed by Alice last month')).rejects.toMatchObject({status:422});
   });
 
-  it('falls back to a free-text well find for anything unknown', async () => {
-    const p = await planner.plan('strange phrased query here');
-    expect(p.query.op).toBe('find');
-    expect(p.query.type).toBe('well');
-    expect(p.explain.length).toBeGreaterThan(0);
+  it('does not fall back to a generic well search for unknown language', async () => {
+    await expect(planner.plan('strange phrased query here')).rejects.toMatchObject({status:422});
   });
 
-  it('uses the LLM path when configured and skips determinism flag', async () => {
-    const plannerWithLlm = new NLPlanner({
-      llmPlan: async () => ({
-        query: { op: 'find', type: 'material', where: [{ field: 'name', operator: 'contains', value: 'rotenone' }] },
-        explain: 'LLM planned query',
-      }),
-    });
-    const p = await plannerWithLlm.plan('anything');
-    expect(p.deterministic).toBe(false);
-    expect(p.query.type).toBe('material');
-    expect(p.explain).toBe('LLM planned query');
+  it('refuses a partially recognized compound legacy request', async () => {
+    await expect(planner.plan('wells treated with rotenone and incubated overnight')).rejects.toMatchObject({status:422});
   });
 
-  it('falls back to deterministic when the LLM path throws', async () => {
-    const plannerWithLlm = new NLPlanner({
-      llmPlan: async () => { throw new Error('llm down'); },
-    });
-    const p = await plannerWithLlm.plan('wells treated with rotenone');
-    expect(p.deterministic).toBe(true);
-    expect(p.query.where?.[0]?.value).toBe('rotenone');
+  it('normalizes only declared channel aliases and preserves quoted material names', async () => {
+    expect((await planner.plan('show me fitc measurements')).query.where?.[0]?.value).toBe('FITC');
+    expect((await planner.plan('wells treated with "hydrogen peroxide"')).query.where?.[0]?.value).toBe('hydrogen peroxide');
   });
 });

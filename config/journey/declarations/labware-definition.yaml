@@ -1,0 +1,83 @@
+# The declaration is consumed by the Conversation Controller's installed
+# labware-creation adapter (CC-05). Ordinary native definition/product saves
+# precede explicit deck Apply. Generic governed-write executor dispatch remains
+# separately unimplemented; native acceptance is the authority for these saves.
+journey_id: journey-labware-definition
+revision: 1
+authoring_actor:
+  actor_kind: agent
+  actor_id: journey-author
+request_anchor:
+  message_id: corpus2-prompt1
+  verbatim_text: "define and place a deepwell plate that does not exist yet"
+objective: >
+  create a geometry-bearing labware-definition record, anchor or
+  visibly-unanchor it via journey.ontology-lookup, place an instance, and
+  resume the origin prompt.
+completion_contract:
+  - "the labware-definition record is committed"
+  - "the origin prompt is resumed at the journey checkpoint"
+parameters:
+  - name: plate-noun
+    provenance: user-supplied
+    status: unresolved
+steps:
+  - id: anchor-noun
+    capability_ref: journey.ontology-lookup
+    input_ports: []
+    output_ports:
+      - version: v1
+        draft_id: DRAFT-labware-definition
+    interaction_mode: automatic
+  - id: complete-definition
+    capability_ref: journey.labware-definition-create
+    input_ports: []
+    output_ports:
+      - version: v1
+        labware_definition_id: LAB-DEF-1
+    interaction_mode: human_in_the_loop
+    human_task:
+      decision: "complete the geometry for the new labware definition"
+      surface: labware-create
+      controls:
+        - author-new-definition
+      selectable_kinds: []
+      completion:
+        kind: governed_write
+        receipt_required: true
+      output_port:
+        version: v1
+        record_id: REC-labware-definition
+        record_type: labware-definition
+        receipt_id: RCPT-labware-definition
+      on_cancel: keep_journey_active
+      on_defer: keep_journey_active
+  - id: place-instance
+    capability_ref: journey.labware-instance-place
+    input_ports:
+      - version: v1
+        labware_definition_id: LAB-DEF-1
+    output_ports:
+      - version: v1
+        record_id: LAB-INST-1
+        record_type: labware-instance
+        receipt_id: RCPT-labware-instance
+    interaction_mode: automatic
+alternatives:
+  options:
+    - alternative_id: author-new-definition
+      summary: "Create a labware definition for this item"
+      surface: labware-create
+      capability_ref: journey.labware-definition-create
+  selection_authority: user
+return_contract:
+  checkpoint_ref: cp-journey-labware-definition
+  permitted_result_types:
+    - completed
+    - abandoned
+  require_explicit_resume: true
+assumptions:
+  - "a geometry-bearing labware-definition record is the durable artifact this journey commits"
+unresolved_questions:
+  - "the place-instance capability is admitted but status.implemented is false — the governed-write executor leg for the placement is still unresolved and owned by a later unit"
+  - "generic governed-write dispatch remains separate from the installed native labware-creation adapter"

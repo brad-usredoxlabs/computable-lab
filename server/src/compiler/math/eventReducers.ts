@@ -46,7 +46,7 @@ function num(v: unknown): number | undefined {
   return undefined;
 }
 
-function parseVolume(details: Record<string, unknown>): number | undefined {
+export function parseVolume(details: Record<string, unknown>): number | undefined {
   const vol = details.volume as { value?: unknown; unit?: unknown } | undefined;
   if (vol && typeof vol.value === 'number') {
     const unit = typeof vol.unit === 'string' ? vol.unit : 'uL';

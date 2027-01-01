@@ -47,6 +47,7 @@ properties:
     description: "Lifecycle state of the manifest."
 
   lines:
+    examples: [[{"lineId": "line-1", "materialRef": {"kind": "record", "type": "material", "id": "MAT-EXAMPLE"}, "quantity": {"value": 1, "unit": "mL"}}]]
     type: array
     description: "Derived requirement lines."
     items:
@@ -60,6 +61,15 @@ properties:
         materialRef:
           $ref: "./datatypes/ref.schema.yaml"
           description: "Canonical material concept this line covers."
+        materialSpecRef:
+          $ref: "./datatypes/ref.schema.yaml"
+          description: Require an active specification explicitly covering this catalog product.
+        requiredClaimRefs:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: "./datatypes/ref.schema.yaml"}
+          description: Evidence must support each product-specific claim before costing.
         vendorProductRef:
           $ref: "./datatypes/ref.schema.yaml"
           description: "Optional: pre-selected vendor-product for this line."

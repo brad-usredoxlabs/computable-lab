@@ -1,0 +1,115 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml
+title: Conversation-owned fixed-backbone oligo comparison
+type: object
+additionalProperties: false
+required: [taskOwner, review]
+properties:
+  taskOwner: {$ref: 'https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner'}
+  review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+$defs:
+  revision:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision]
+    properties:
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedRevision: {type: integer, minimum: 0}
+  child:
+    type: object
+    additionalProperties: false
+    required: [conversationId, taskId, actionId, expectedRevision]
+    properties:
+      conversationId: {type: string, minLength: 1}
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedRevision: {type: integer, minimum: 0}
+  run:
+    type: object
+    additionalProperties: false
+    required: [operation]
+    properties:
+      operation: {const: run-comparison}
+      newAttempt: {type: boolean}
+  # Native proposal payload for reviewed preparation only. Running the
+  # comparison (run-comparison) stays an explicit native-run gesture outside
+  # this schema and outside the native proposal tool.
+  prepare:
+    type: object
+    additionalProperties: false
+    required: [operation, label, alignmentRef, endpointRef, oligos]
+    properties:
+      operation: {const: prepare_oligo_placement}
+      projectIds:
+        type: array
+        items: {type: string, minLength: 1}
+      label: {type: string, minLength: 1}
+      alignmentRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: analysis-run}
+          id: {type: string, minLength: 1}
+      endpointRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: sequence-endpoint}
+          id: {type: string, minLength: 1}
+      oligos:
+        type: array
+        minItems: 1
+        maxItems: 100
+        items:
+          type: object
+          additionalProperties: false
+          required: [ref, role]
+          properties:
+            ref:
+              type: object
+              additionalProperties: false
+              required: [kind, type, id]
+              properties:
+                kind: {const: record}
+                type: {enum: [sequence, oligo-spec]}
+                id: {type: string, minLength: 1}
+            role: {enum: [primer, probe]}
+  intake:
+    type: object
+    additionalProperties: false
+    required: [operation, intent]
+    properties:
+      operation: {const: save-oligo}
+      intent:
+        type: object
+        required: [operation]
+        properties:
+          operation: {const: create_oligo}
+  cancel:
+    type: object
+    additionalProperties: false
+    required: [operation]
+    properties:
+      operation: {const: cancel-intake}
+  save:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision]
+    oneOf:
+    - required: [review]
+    - required: [input]
+    properties:
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedRevision: {type: integer, minimum: 0}
+      review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+      input:
+        oneOf:
+        - {$ref: '#/$defs/run'}
+        - {$ref: '#/$defs/intake'}
+        - {$ref: '#/$defs/cancel'}

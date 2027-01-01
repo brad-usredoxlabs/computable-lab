@@ -1,0 +1,39 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-proposal.schema.yaml
+title: Native GC standard review proposals
+$defs:
+  integration:
+    type: object
+    additionalProperties: false
+    required: [operation]
+    properties:
+      operation: {const: integrate-gc}
+      runId: {type: string, minLength: 1}
+      measurementId: {type: string, minLength: 1}
+      entryId: {type: string, minLength: 1}
+      parameters: {$ref: gc-review.schema.yaml#/$defs/parameters}
+      parameterChanges: {$ref: '#/$defs/parameterChanges'}
+      areaReject: {$ref: gc-review.schema.yaml#/$defs/integration/properties/areaReject}
+    oneOf:
+    - required: [parameters]
+      not: {required: [parameterChanges]}
+    - required: [parameterChanges]
+      not: {required: [parameters]}
+  parameterChanges:
+    type: object
+    additionalProperties: false
+    minProperties: 1
+    properties:
+      baseline_correction: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/baseline_correction}
+      baseline_window_s: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/baseline_window_s}
+      peak_width_s: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/peak_width_s}
+      slope_sensitivity: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/slope_sensitivity}
+      min_width_factor: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/min_width_factor}
+      max_width_factor: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/max_width_factor}
+      saturated_top_fraction_of_max: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/saturated_top_fraction_of_max}
+      saturated_min_plateau_points: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/saturated_min_plateau_points}
+      backend: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/backend}
+      area_reject_pa_min: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/area_reject_pa_min}
+      height_reject_pa: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/height_reject_pa}
+      manual_splits: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/manual_splits}
+      timed_events: {$ref: gc-review.schema.yaml#/$defs/parameters/properties/timed_events}

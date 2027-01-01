@@ -219,12 +219,14 @@ export function ChainProposalCard({
         </ul>
       ) : null}
 
+      {phase==='saving'&&<p role="status">Saving reviewed changes…</p>}
       {phase === 'applied' ? (
         <p className="chain-card__applied" data-testid="chain-card-applied">
           Accepted — the chain records were written as ONE reviewed act.
         </p>
       ) : null}
 
+      {phase === 'incomplete' ? <div className="chain-card__actions"><button type="button" onClick={onAccept}>Retry save</button></div> : null}
       {phase === 'review' ? (
         <div className="chain-card__actions">
           <button type="button" className="chain-card__btn chain-card__btn--accept" data-testid="chain-card-accept" onClick={onAccept}>

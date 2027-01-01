@@ -1,0 +1,17 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+ ✓ src/terms/seedBiologicalTerms.test.ts  (3 tests) 26ms
+ ✓ src/ingestion/vendor-protocol/VendorProtocolCandidateService.test.ts  (10 tests) 61ms
+ ✓ src/transactions/httpDecisions.test.ts  (3 tests) 5025ms
+stdout | src/transactions/recordOperation.test.ts > application record decisions > rebuilds derived Git indexes without an extra publication
+Rebuilding record index...
+[index-manager] merged 141 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 143 records
+
+ ✓ src/transactions/recordOperation.test.ts  (9 tests) 12759ms
+
+ Test Files  4 passed (4)
+      Tests  25 passed (25)
+   Start at  18:35:08
+   Duration  16.82s (transform 3.79s, setup 0ms, collect 10.26s, tests 17.87s, environment 1ms, prepare 1.21s)

@@ -16,21 +16,21 @@ export function registerVendorProtocolEventGraphPromotionTools(
     server,
     registry,
     'vendor_protocol_promote_event_graph',
-    'Promote a vendor protocol draft event graph artifact into a canonical event-graph YAML record. Writes a provenance sidecar and blocks incomplete/empty/invalid drafts unless explicitly allowed.',
+    'Publish a vendor protocol draft through the validated record store with its provenance file in the same save.',
     {
       draftPath: z.string().optional().describe('Path returned by vendor_protocol_draft_event_graph; must be under artifacts/foundry/protocol-event-graph-drafts'),
       draft: z.any().optional().describe('Inline vendor-protocol-event-graph-draft object'),
       recordId: z.string().optional().describe('Optional event-graph recordId override'),
-      outputDir: z.string().optional().describe('Workspace-relative output directory; default records/event-graph'),
+      outputDir: z.string().optional().describe('Offline export directory; runtime saves use the canonical record-store path'),
       overwrite: z.boolean().optional().describe('Replace an existing YAML file for the same recordId/path; default false'),
       allowIncompleteCompile: z.boolean().optional().describe('Allow promotion when compileStatus is not complete; default false'),
       allowEmptyEvents: z.boolean().optional().describe('Allow promotion of a draft with zero events; default false'),
-      writeInvalid: z.boolean().optional().describe('Write YAML even if schema validation or lint fails; default false'),
+      writeInvalid: z.boolean().optional().describe('Offline export only; runtime records always undergo store validation'),
     },
     async (args) => {
       try {
         return jsonResult(await promoteVendorProtocolEventGraph({
-          workspaceRoot: ctx.workspaceRoot,
+          workspaceRoot: ctx.workspaceRoot,store:ctx.store,repoAdapter:ctx.repoAdapter,
           ...(args.draftPath ? { draftPath: args.draftPath } : {}),
           ...(args.draft ? { draft: args.draft as VendorProtocolEventGraphDraftResult } : {}),
           ...(args.recordId ? { recordId: args.recordId } : {}),

@@ -2,7 +2,11 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/material.schema.yaml"
 title: "Material"
 description: >
-  A material concept used in experiments (cells, chemicals, media, etc.). Meaning about materials is expressed via Claims/Assertions, not embedded here.
+  A material concept lets labs recognize the same substance, organism or preparation
+  across synonyms, changed names and suppliers. Search local materials for reuse first.
+  Use an exact ontology identity when supported. If uncertain, leave identity open
+  for review. A proprietary kit may be identifiable only by its linked vendor product.
+  Record scientific claims separately in Claims and Assertions.
 
 type: object
 unevaluatedProperties: false
@@ -12,6 +16,10 @@ allOf:
 required: [ kind, id, name, domain ]
 
 properties:
+  field_evidence:
+    type: array
+    description: Source citations for the recorded material identity and chemistry.
+    items: {$ref: './datatypes/record-field-evidence.schema.yaml'}
   kind:
     const: "material"
 
@@ -70,12 +78,13 @@ properties:
 
   class:
     type: array
-    description: "Ontology-backed classifications (CURIEs)."
+    description: "Ontology classifications can include broader categories and the identity term. Membership alone does not establish identity."
     items:
       $ref: "./datatypes/ref.schema.yaml"
     uniqueItems: true
 
   activities:
+    examples: [[{"relation": "targets", "term": {"kind": "ontology", "namespace": "EX", "id": "EX:2", "label": "Example target"}}]]
     type: array
     description: >
       Biological roles / mechanisms this material participates in — what it
@@ -107,6 +116,10 @@ properties:
           type: string
           description: "Optional free-text or citation note for this activity."
     uniqueItems: true
+
+  ontology_links:
+    $ref: "https://computable-lab.com/schema/computable-lab/datatypes/ontology-links.schema.yaml"
+    description: "At most one link with role identity identifies this exact material across labs. Species, tissue and cell-type links supply context. Never substitute a parent category for an identity."
 
   pipetteHints:
     type: object

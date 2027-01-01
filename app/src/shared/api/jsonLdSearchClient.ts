@@ -6,6 +6,7 @@
  */
 
 import { API_BASE } from './base'
+import { fetchApi } from './client'
 
 export type FacetValue = string | number | boolean
 
@@ -49,7 +50,7 @@ export interface JsonLdReindexResponse {
 }
 
 export async function searchJsonLd(query: JsonLdQuery): Promise<JsonLdSearchResponse> {
-  const res = await fetch(`${API_BASE}/search/jsonld`, {
+  const res = await fetchApi('/search/jsonld', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(query),

@@ -1,0 +1,55 @@
+version: 1
+requiredProfile: native-ai-v1
+legacyConsentComponents:
+- formulation-preparation
+- labware-creation
+- local-equipment-creation
+- local-record-creation
+- material-acquisition
+- oligo-intake
+- protocol-handoff
+- protocol-workbench
+- sequence-library
+- sequence-regions
+legacyComponents:
+- formulation-preparation
+- labware-creation
+- local-equipment-creation
+- local-record-creation
+- material-acquisition
+- oligo-intake
+- protocol-handoff
+- protocol-workbench
+legacyConsentOperations:
+  gc-review:
+  - attach-gc-package
+  - use-gc-package
+  - integrate-gc
+  - assign-gc-peak
+  - identify-gc-standard
+  - approve-gc-calibration
+  - finish-gc-review
+  gc-analysis:
+  - finish-gc-comparison
+  - save-gc-comparison
+  - save-gc-sample-collection
+  - attach-gc-package
+  - integrate-gc
+  - execute-integration
+  - assign-gc-peak
+  - identify-gc-standard
+  - finish-gc-review
+  - compare-gc
+  - calibrate-gc
+  - quantify-gc
+  - execute-gc-analysis
+  - finish-gc-analysis
+
+# Existing gaps are inventoried; this exemption does not admit new components.
+legacyProvenanceComponents:
+- material-acquisition
+- labware-creation
+- formulation-preparation
+- local-record-creation
+- oligo-intake
+- local-equipment-creation

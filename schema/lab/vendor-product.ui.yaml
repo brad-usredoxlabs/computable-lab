@@ -1,0 +1,104 @@
+# UI specification for Vendor Product records (L2-DOC-INTAKE-1 g1viewable).
+# Without this sibling every vendor product rendered UI_SPEC_NOT_FOUND: the
+# record path resolves its spec by schemaId (UIHandlers.ts:236) and had none.
+# This is a VIEW of the finished intake, never an editor: the item's contract
+# is propose-never-write, so every field is readonly.
+#
+# Documents / drafts are declared as `array` rows, NOT as `$.documents[*].x`
+# field rows: the record page resolves a row's value with the dotted-only
+# getValueAtPath (app/src/shared/lib/formHelpers.ts:15-25 via
+# documentMapper.ts:283), so a `[*]` row renders its label with an EMPTY value.
+# Documents use a dedicated read-only widget for authenticated original-file
+# downloads. Composition drafts retain the generic array rendering.
+uiVersion: 1
+schemaId: "https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml"
+
+display:
+  titleField: "$.name"
+  icon: "material"
+
+form:
+  layout: "sections"
+  sections:
+  - title: "Identity"
+    fields:
+    - path: "$.id"
+      widget: "text"
+      label: "ID"
+      readonly: true
+    - path: "$.kind"
+      widget: "text"
+      label: "Kind"
+      readonly: true
+      hidden: true
+    - path: "$.name"
+      widget: "text"
+      label: "Name"
+      readonly: true
+    - path: "$.vendor"
+      widget: "text"
+      label: "Vendor"
+      readonly: true
+    - path: "$.catalog_number"
+      widget: "text"
+      label: "Catalog number"
+      readonly: true
+    - path: "$.package_size"
+      widget: "text"
+      label: "Selected package size"
+      readonly: true
+    - path: "$.provenance.packageSizeOptions"
+      widget: "array"
+      label: "Available package sizes"
+      help: "Vendor-listed options; no package is selected or received by recording this list."
+      readonly: true
+    - path: "$.material_ref"
+      widget: "object"
+      label: "Shared material identity"
+      readonly: true
+    - path: "$.grade"
+      widget: "text"
+      label: "Grade"
+      readonly: true
+    - path: "$.formulation"
+      widget: "text"
+      label: "Formulation"
+      readonly: true
+    - path: "$.status"
+      widget: "text"
+      label: "Status"
+      readonly: true
+    - path: "$.product_url"
+      widget: "text"
+      label: "Product URL"
+      readonly: true
+    - path: "$.molecular_weight"
+      widget: "object"
+      label: "Vendor-reported molecular weight"
+      readonly: true
+    - path: "$.chemical_properties"
+      widget: "object"
+      label: "Vendor-reported chemistry"
+      readonly: true
+    - path: "$.ontology_links"
+      widget: "array"
+      label: "Ontology links by role"
+      readonly: true
+  - title: "Documents"
+    fields:
+    - path: "$.documents"
+      widget: "vendor-documents"
+      label: "Attached documents"
+      help: "Stored originals, document roles, media types, source links and recorded extraction details."
+      readonly: true
+    - path: "$.field_evidence"
+      widget: "vendor-evidence"
+      label: "Evidence for extracted fields"
+      readonly: true
+  - title: "Composition drafts"
+    fields:
+    - path: "$.composition_drafts"
+      widget: "array"
+      label: "Composition drafts"
+      help: "Draft status and the extraction method each draft came from."
+      readonly: true

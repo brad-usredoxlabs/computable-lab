@@ -5,7 +5,14 @@ import type { RecordEnvelope, RecordStore, StoreResult } from '../../store/types
 import { getInstrumentRegistry, type InstrumentDefinition } from '../../registry/InstrumentRegistry.js';
 import { getReadoutDefinitionRegistry, type ReadoutDefinition } from '../../registry/ReadoutDefinitionRegistry.js';
 import { getAssayDefinitionRegistry, type AssayDefinition } from '../../registry/AssayDefinitionRegistry.js';
-import { getMeasurementPanelRegistry } from '../../registry/MeasurementPanelRegistry.js';
+import { RoleAssignmentService, DesignationError, type RoleDesignation } from '../../semantics/RoleAssignmentService.js';
+import { ControlEvidenceService, ControlEvaluationError, type ControlEvaluationRequest } from '../../semantics/ControlEvidenceService.js';
+import { DeviationDrafter, DeviationDrafterError, type DeviationDraftInput, type DeviationAcceptInput } from '../../semantics/DeviationDrafter.js';
+import { DEFAULT_CONFIG } from '../../config/types.js';
+import { ControlLabMemory } from '../../semantics/ControlLabMemory.js';
+import { ControlTranslator } from '../../semantics/ControlTranslator.js';
+import { deriveWellContext } from '../../semantics/deriveWellContext.js';
+import { contentHash } from '../../revisions/RecordRevisionService.js';
 
 type RefShape = {
   kind: 'record' | 'ontology';
@@ -15,8 +22,6 @@ type RefShape = {
   namespace?: string;
   uri?: string;
 };
-
-type RoleFamily = 'sample' | 'control' | 'calibration';
 
 type MeasurementContextBody = {
   name?: string;
@@ -38,21 +43,7 @@ type WellGroupBody = {
   tags?: string[];
 };
 
-type WellRoleAssignmentBody = {
-  measurementContextRef?: RefShape;
-  subjectRefs?: RefShape[];
-  roleFamily?: RoleFamily;
-  roleType?: string;
-  readoutDefRef?: RefShape;
-  targetRef?: RefShape;
-  expectedBehavior?: string;
-  calibration?: {
-    standardLevel?: string;
-    nominalValue?: number;
-    nominalUnit?: string;
-  };
-  notes?: string;
-};
+type WellRoleAssignmentBody = RoleDesignation;
 
 const SCHEMA_IDS = {
   instrumentDefinition: 'https://computable-lab.com/schema/computable-lab/instrument-definition.schema.yaml',
@@ -73,10 +64,6 @@ function token(prefix: string): string {
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
-function numberValue(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -119,14 +106,6 @@ function payloadOf(envelope: RecordEnvelope | null): Record<string, unknown> | n
   return envelope && isObject(envelope.payload) ? envelope.payload : null;
 }
 
-function toRef(id: string, type: string, label?: string): RefShape {
-  return { kind: 'record', id, type, ...(label ? { label } : {}) };
-}
-
-function ontologyRef(id: string, label: string, namespace = 'computable-lab'): RefShape {
-  return { kind: 'ontology', id, namespace, label };
-}
-
 async function createRecord(store: RecordStore, recordId: string, schemaId: string, payload: Record<string, unknown>, message: string): Promise<StoreResult> {
   return store.create({
     envelope: { recordId, schemaId, payload },
@@ -153,29 +132,6 @@ function roleAssignmentsForContext(assignments: RecordEnvelope[], measurementCon
     return ref?.id === measurementContextRef;
   });
 }
-
-function roleLabel(roleType: string): string {
-  return roleType.replace(/_/g, ' ');
-}
-
-function defaultClaimObject(roleType: string, targetRef?: RefShape, assayRef?: RefShape): RefShape {
-  return targetRef ?? assayRef ?? ontologyRef(`computable-lab:${roleType}`, roleLabel(roleType));
-}
-
-function contextRoleRefForAssignment(roleType: string, readoutDefRef?: RefShape): RefShape {
-  const normalized = roleType.replace(/_/g, '-');
-  const readoutId = readoutDefRef?.id ?? '';
-  if (normalized === 'vehicle-control') return toRef('CR-vehicle-baseline', 'context-role', 'Vehicle baseline');
-  if (normalized === 'sample' || normalized === 'unknown-sample') return toRef('CR-test-perturbation', 'context-role', 'Test perturbation');
-  if (normalized === 'positive-control' && readoutId === 'RDEF-PLATE-FAR_RED-ROS') {
-    return toRef('CR-ros-positive-control', 'context-role', 'ROS positive control');
-  }
-  if (normalized === 'negative-control' && readoutId === 'RDEF-PLATE-FAR_RED-ROS') {
-    return toRef('CR-ros-negative-control', 'context-role', 'ROS negative control');
-  }
-  return toRef(`CR-${normalized}`, 'context-role', roleLabel(roleType));
-}
-
 
 // ---------------------------------------------------------------------------
 // Seeded definitions sourced from YAML registries
@@ -244,174 +200,18 @@ function buildSeededDefinitions(): SeededDef[] {
     });
   }
 
-  // Measurement panels from registry
-  for (const panel of getMeasurementPanelRegistry().list()) {
-    definitions.push({
-      schemaId: SCHEMA_IDS.assayDefinition,
-      payload: {
-        kind: 'measurement-panel',
-        id: panel.id,
-        name: panel.name,
-        readout_refs: panel.readout_refs,
-        ...(panel.notes ? { notes: panel.notes } : {}),
-      },
-    });
-  }
-
   return definitions;
 }
 
 const SEEDED_DEFINITIONS: readonly SeededDef[] = buildSeededDefinitions();
 
-async function ensureSeedDefinitions(store: RecordStore): Promise<void> {
-  for (const definition of SEEDED_DEFINITIONS) {
-    const payload = definition.payload as Record<string, unknown> & { id: string; name: string };
-    if (await store.exists(payload.id)) continue;
-    await store.create({
-      envelope: {
-        recordId: payload.id,
-        schemaId: definition.schemaId,
-        payload: {
-          ...definition.payload,
-          title: payload.name,
-        },
-      },
-      message: `Seed semantics definition ${payload.id}`,
-    });
-  }
-}
-
 async function listDefinitionPayloads(store: RecordStore, kind: string): Promise<Record<string, unknown>[]> {
-  const envelopes = await store.list({ kind });
-  return envelopes.map((envelope) => payloadOf(envelope)).filter((payload): payload is Record<string, unknown> => Boolean(payload));
-}
-
-async function generateKnowledgeRecords(
-  store: RecordStore,
-  args: {
-    measurementContext: Record<string, unknown>;
-    measurementContextRef: RefShape;
-    subjectRefs: RefShape[];
-    roleFamily: RoleFamily;
-    roleType: string;
-    readoutDefRef?: RefShape | undefined;
-    targetRef?: RefShape | undefined;
-    expectedBehavior?: string | undefined;
-    notes?: string | undefined;
-    assignmentId: string;
-  },
-): Promise<{ contextRef: RefShape; claimRef: RefShape; assertionRef: RefShape; evidenceRef: RefShape; generatedIds: string[] }> {
-  const measurementContextName = stringValue(args.measurementContext.name) ?? args.measurementContextRef.label ?? args.measurementContextRef.id;
-  const assayRef = refValue(args.measurementContext.assay_def_ref);
-  const contextId = token('CTX');
-  const claimId = token('CLM');
-  const assertionId = token('ASN');
-  const evidenceId = token('EVD');
-  const roleDisplay = roleLabel(args.roleType);
-  const sourceWellLabels = args.subjectRefs.map((ref) => ref.label ?? ref.id).join(', ');
-  const subjectLabel = args.readoutDefRef?.label ?? measurementContextName;
-  const claimObject = defaultClaimObject(args.roleType, args.targetRef, assayRef);
-  const generatedContextRef = toRef(contextId, 'context', `${roleDisplay} wells in ${measurementContextName}`);
-  const claimRef = toRef(claimId, 'claim');
-  const assertionRef = toRef(assertionId, 'assertion');
-  const evidenceRef = toRef(evidenceId, 'evidence');
-
-  const contextPayload: Record<string, unknown> = {
-    id: contextId,
-    subject_ref: args.measurementContextRef,
-    properties: {
-      role_family: args.roleFamily,
-      role_type: args.roleType,
-      well_ids: args.subjectRefs.map((ref) => ref.label ?? ref.id),
-      subject_refs: args.subjectRefs,
-      measurement_context_ref: args.measurementContextRef,
-      assignment_id: args.assignmentId,
-    },
-    ...(args.notes ? { notes: args.notes } : {}),
-    tags: ['measurement-role-assignment'],
-  };
-
-  const claimPayload: Record<string, unknown> = {
-    kind: 'claim',
-    id: claimId,
-    statement: `${subjectLabel} is used for ${roleDisplay}`,
-    subject: args.readoutDefRef ?? args.measurementContextRef,
-    predicate: ontologyRef('computable-lab:has-role', 'has role'),
-    object: claimObject,
-    title: `${subjectLabel} has role ${roleDisplay}`,
-  };
-
-  const directionMap: Record<string, string> = {
-    increase: 'increased',
-    decrease: 'decreased',
-    present: 'unknown',
-    absent: 'unknown',
-    stable: 'no_change',
-    range: 'mixed',
-    none: 'unknown',
-  };
-
-  const assertionPayload: Record<string, unknown> = {
-    kind: 'assertion',
-    id: assertionId,
-    claim_ref: claimRef,
-    statement: `${sourceWellLabels} are assigned as ${roleDisplay} in ${measurementContextName}`,
-    scope: 'single_context',
-    context_refs: [generatedContextRef],
-    roles: [
-      {
-        role_ref: contextRoleRefForAssignment(args.roleType, args.readoutDefRef),
-        context_ref: generatedContextRef,
-      },
-    ],
-    ...(args.targetRef || args.expectedBehavior ? {
-      outcome: {
-        ...(args.targetRef ? { target: args.targetRef } : {}),
-        ...(args.expectedBehavior ? { direction: directionMap[args.expectedBehavior] ?? 'unknown' } : {}),
-      },
-    } : {}),
-    evidence_refs: [evidenceRef],
-    confidence: 3,
-  };
-
-  const evidencePayload: Record<string, unknown> = {
-    kind: 'evidence',
-    id: evidenceId,
-    supports: [assertionRef],
-    sources: [
-      {
-        type: 'context',
-        ref: generatedContextRef,
-      },
-      {
-        type: 'measurement_context',
-        ref: args.measurementContextRef,
-      },
-    ],
-    quality: {
-      origin: 'measurement-role-assignment',
-      assignment_id: args.assignmentId,
-    },
-  };
-
-  const writes = [
-    await createRecord(store, contextId, SCHEMA_IDS.context, contextPayload, `Create generated context ${contextId}`),
-    await createRecord(store, claimId, SCHEMA_IDS.claim, claimPayload, `Create generated claim ${claimId}`),
-    await createRecord(store, assertionId, SCHEMA_IDS.assertion, assertionPayload, `Create generated assertion ${assertionId}`),
-    await createRecord(store, evidenceId, SCHEMA_IDS.evidence, evidencePayload, `Create generated evidence ${evidenceId}`),
-  ];
-  const failed = writes.find((result) => !result.success);
-  if (failed) {
-    throw new Error(failed.error ?? 'Failed to generate knowledge records');
+  const definitions = new Map(SEEDED_DEFINITIONS.filter(d => d.payload.kind === kind).map(d => [String(d.payload.id), d.payload]));
+  for (const envelope of await store.list({ kind })) {
+    const payload = payloadOf(envelope);
+    if (payload) definitions.set(envelope.recordId, payload);
   }
-
-  return {
-    contextRef: generatedContextRef,
-    claimRef,
-    assertionRef,
-    evidenceRef,
-    generatedIds: [contextId, claimId, assertionId, evidenceId],
-  };
+  return [...definitions.values()];
 }
 
 export function createSemanticsHandlers(ctx: AppContext) {
@@ -419,7 +219,6 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listInstruments(
       request: FastifyRequest<{ Querystring: { instrumentType?: string } }>,
     ): Promise<{ items: InstrumentDefinition[] }> {
-      await ensureSeedDefinitions(ctx.store);
       const items = (await listDefinitionPayloads(ctx.store, 'instrument-definition')) as InstrumentDefinition[];
       return { items: filterDefinitions(items, request.query.instrumentType) };
     },
@@ -427,7 +226,6 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listReadouts(
       request: FastifyRequest<{ Querystring: { instrumentType?: string } }>,
     ): Promise<{ items: ReadoutDefinition[] }> {
-      await ensureSeedDefinitions(ctx.store);
       const items = (await listDefinitionPayloads(ctx.store, 'readout-definition')) as ReadoutDefinition[];
       return { items: filterDefinitions(items, request.query.instrumentType) };
     },
@@ -435,7 +233,6 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listAssays(
       request: FastifyRequest<{ Querystring: { instrumentType?: string } }>,
     ): Promise<{ items: AssayDefinition[] }> {
-      await ensureSeedDefinitions(ctx.store);
       const items = (await listDefinitionPayloads(ctx.store, 'assay-definition')) as AssayDefinition[];
       return { items: filterDefinitions(items, request.query.instrumentType) };
     },
@@ -443,8 +240,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listMeasurementContexts(
       request: FastifyRequest<{ Querystring: { sourceRef?: string } }>,
       reply: FastifyReply,
-    ): Promise<{ items: Array<Record<string, unknown>> } | ApiError> {
-      await ensureSeedDefinitions(ctx.store);
+    ): Promise<{ items: Array<Record<string, unknown>>; versions?: Record<string, string> } | ApiError> {
       const sourceRef = stringValue(request.query.sourceRef);
       if (!sourceRef) {
         reply.status(400);
@@ -476,14 +272,19 @@ export function createSemanticsHandlers(ctx: AppContext) {
             linked_measurement_ids: linked?.measurementIds ?? [],
           };
         });
-      return { items };
+      const scopedContexts = contextEnvelopes.filter(envelope => refValue(payloadOf(envelope)?.source_ref)?.id === sourceRef);
+      const versions = Object.fromEntries(scopedContexts.map(envelope => [envelope.recordId, contentHash(envelope.payload)]));
+      const readoutIds = [...new Set(scopedContexts.flatMap(envelope => refList(payloadOf(envelope)?.readout_def_refs).map(ref => ref.id)))];
+      for (const envelope of await Promise.all(readoutIds.map(id => ctx.store.get(id)))) {
+        if (envelope) versions[envelope.recordId] = contentHash(envelope.payload);
+      }
+      return { items, versions };
     },
 
     async createMeasurementContext(
       request: FastifyRequest<{ Body: MeasurementContextBody }>,
       reply: FastifyReply,
     ): Promise<{ success: true; measurementContextId: string } | ApiError> {
-      await ensureSeedDefinitions(ctx.store);
       const sourceRef = refValue(request.body.sourceRef);
       const equipmentRef = refValue(request.body.equipmentRef);
       const readoutDefRefs = refList(request.body.readoutDefRefs);
@@ -522,7 +323,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listWellGroups(
       request: FastifyRequest<{ Querystring: { sourceRef?: string } }>,
       reply: FastifyReply,
-    ): Promise<{ items: Array<Record<string, unknown>> } | ApiError> {
+    ): Promise<{ items: Array<Record<string, unknown>>; versions?: Record<string, string> } | ApiError> {
       const sourceRef = stringValue(request.query.sourceRef);
       if (!sourceRef) {
         reply.status(400);
@@ -532,7 +333,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
         .map((envelope) => payloadOf(envelope))
         .filter((payload): payload is Record<string, unknown> => Boolean(payload))
         .filter((payload) => refValue(payload.source_ref)?.id === sourceRef);
-      return { items };
+      return { items, versions: Object.fromEntries(items.map(item => [String(item.id), contentHash(item)])) };
     },
 
     async createWellGroup(
@@ -568,7 +369,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listWellRoleAssignments(
       request: FastifyRequest<{ Querystring: { measurementContextRef?: string } }>,
       reply: FastifyReply,
-    ): Promise<{ items: Array<Record<string, unknown>> } | ApiError> {
+    ): Promise<{ items: Array<Record<string, unknown>>; versions?: Record<string, string> } | ApiError> {
       const measurementContextRef = stringValue(request.query.measurementContextRef);
       if (!measurementContextRef) {
         reply.status(400);
@@ -578,88 +379,250 @@ export function createSemanticsHandlers(ctx: AppContext) {
       const items = roleAssignmentsForContext(envelopes, measurementContextRef)
         .map((envelope) => payloadOf(envelope))
         .filter((payload): payload is Record<string, unknown> => Boolean(payload));
-      return { items };
+      return { items, versions: Object.fromEntries(items.map(item => [String(item.id), contentHash(item)])) };
+    },
+
+    /**
+     * Read-only preview of the deterministic well-context derivation for a
+     * measurement context's source + selected wells (or a non-plate subject).
+     * Zero writes: opens the popover without committing any record.
+     */
+    async previewWellContext(
+      request: FastifyRequest<{ Querystring: { measurementContextRef?: string; wells?: string; subjectId?: string; subjectType?: string } }>,
+      reply: FastifyReply,
+    ): Promise<{ derived: unknown; eventGraphRef?: unknown; versions: Record<string, string> } | ApiError> {
+      const measurementContextRef = stringValue(request.query.measurementContextRef);
+      if (!measurementContextRef) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'measurementContextRef is required' };
+      }
+      const record = await ctx.store.get(measurementContextRef);
+      const payload = payloadOf(record);
+      if (!record || !payload || payload.kind !== 'measurement-context') {
+        reply.status(404);
+        return { error: 'NOT_FOUND', message: `The measurement context is missing: ${measurementContextRef}.` };
+      }
+      const wells = (stringValue(request.query.wells) ?? '')
+        .split(',').map((entry) => entry.trim()).filter(Boolean);
+      const subjectId = stringValue(request.query.subjectId);
+      const subjectType = stringValue(request.query.subjectType);
+      if (wells.length === 0 && !subjectId) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'Select wells (wells) or a non-plate subject (subjectId) to preview.' };
+      }
+      const sourceRef = refValue(payload.source_ref);
+      const derived = await deriveWellContext(ctx.store, {
+        sourceRef: { id: sourceRef?.id ?? measurementContextRef },
+        wellIds: wells,
+        ...(subjectId ? { subjectRef: { id: subjectId, type: subjectType ?? 'sample' } } : {}),
+      });
+      return {
+        derived,
+        ...(derived.event_graph_ref ? { eventGraphRef: derived.event_graph_ref } : {}),
+        versions: { [measurementContextRef]: contentHash(payload) },
+      };
+    },
+
+    /**
+     * Controls Plan 3 (M1) — deterministic lab-memory pattern lookup.
+     * Read-only: computes the well-free context signature for the queried
+     * wells and returns prior accepted control patterns (ACL-filtered).
+     * Zero writes, same friction law as the well-context preview.
+     */
+    async listControlPatterns(
+      request: FastifyRequest<{ Querystring: { measurementContextRef?: string; wells?: string; subjectId?: string; subjectType?: string; readoutDefRef?: string } }>,
+      reply: FastifyReply,
+    ) {
+      const measurementContextRef = stringValue(request.query.measurementContextRef);
+      if (!measurementContextRef) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'measurementContextRef is required' };
+      }
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      const actor = user?.userId ?? 'USR-system';
+      const wells = (stringValue(request.query.wells) ?? '')
+        .split(',').map((entry) => entry.trim()).filter(Boolean);
+      const subjectId = stringValue(request.query.subjectId);
+      if (wells.length === 0 && !subjectId) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'Select wells (wells) or a non-plate subject (subjectId) to look up lab patterns.' };
+      }
+      try {
+        const memory = new ControlLabMemory(ctx, actor);
+        const subjectType = stringValue(request.query.subjectType);
+        const readoutDefRef = stringValue(request.query.readoutDefRef);
+        const result = await memory.matchingPatterns(actor, {
+          measurementContextRef,
+          wells,
+          ...(subjectId ? { subjectRef: { id: subjectId, ...(subjectType ? { type: subjectType } : {}) } } : {}),
+          ...(readoutDefRef ? { readoutDefRef } : {}),
+        });
+        return result;
+      } catch (error) {
+        reply.status(500);
+        return { error: 'PATTERN_LOOKUP_FAILED', message: error instanceof Error ? error.message : 'Unable to look up lab patterns.' };
+      }
+    },
+
+    /**
+     * Controls Plan 3 (M2) — AI control translation through the
+     * deterministic compiler. Compile-only: zero record writes; Accept goes
+     * through the ordinary well-role-assignments POST (no second writer).
+     */
+    async proposeControlTranslation(
+      request: FastifyRequest<{ Body: { measurementContextRef?: string; wells?: string[]; subjectRef?: { id: string; type?: string }; readoutDefRef?: string; description?: string } }>,
+      reply: FastifyReply,
+    ) {
+      const body = isObject(request.body) ? request.body : {};
+      const measurementContextRef = stringValue(body.measurementContextRef);
+      const description = stringValue(body.description);
+      if (!measurementContextRef || !description) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'measurementContextRef and description are required' };
+      }
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      const actor = user?.userId ?? 'USR-system';
+      const subject = isObject(body.subjectRef) ? body.subjectRef : undefined;
+      const subjectId = stringValue(subject?.id);
+      const subjectType = stringValue(subject?.type);
+      const readoutDefRef = stringValue(body.readoutDefRef);
+      try {
+        const translator = new ControlTranslator(ctx, actor);
+        const result = await translator.compile({
+          measurementContextRef,
+          description,
+          ...(Array.isArray(body.wells) ? { wells: body.wells.filter((well): well is string => typeof well === 'string') } : {}),
+          ...(subjectId ? { subjectRef: { id: subjectId, ...(subjectType ? { type: subjectType } : {}) } } : {}),
+          ...(readoutDefRef ? { readoutDefRef } : {}),
+        });
+        return result;
+      } catch (error) {
+        reply.status(500);
+        return { error: 'TRANSLATION_FAILED', message: error instanceof Error ? error.message : 'Unable to translate the control description.' };
+      }
     },
 
     async createWellRoleAssignment(
-      request: FastifyRequest<{ Body: WellRoleAssignmentBody }>,
-      reply: FastifyReply,
-    ): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[] } | ApiError> {
-      await ensureSeedDefinitions(ctx.store);
-      const measurementContextRef = refValue(request.body.measurementContextRef);
-      const subjectRefs = refList(request.body.subjectRefs);
-      const roleFamily = request.body.roleFamily;
-      const roleType = stringValue(request.body.roleType);
-      const readoutDefRef = refValue(request.body.readoutDefRef);
-      const targetRef = refValue(request.body.targetRef);
-      const expectedBehavior = stringValue(request.body.expectedBehavior);
-      if (!measurementContextRef || subjectRefs.length === 0 || !roleFamily || !roleType) {
-        reply.status(400);
-        return {
-          error: 'BAD_REQUEST',
-          message: 'measurementContextRef, subjectRefs, roleFamily, and roleType are required',
-        };
+      request: FastifyRequest<{ Body: WellRoleAssignmentBody }>, reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      if (ctx.localIdentityService && !user?.userId) {
+        reply.status(401);
+        return { error: 'UNAUTHENTICATED', message: 'Sign in to record scientific meaning.' };
       }
-      const measurementContextEnvelope = await ctx.store.get(measurementContextRef.id);
-      const measurementContext = payloadOf(measurementContextEnvelope);
-      if (!measurementContext) {
-        reply.status(404);
-        return { error: 'NOT_FOUND', message: `Measurement context not found: ${measurementContextRef.id}` };
-      }
-
-      const recordId = token('WRA');
-      let generated;
       try {
-        generated = await generateKnowledgeRecords(ctx.store, {
-          measurementContext,
-          measurementContextRef,
-          subjectRefs,
-          roleFamily,
-          roleType,
-          readoutDefRef,
-          targetRef,
-          expectedBehavior,
-          notes: stringValue(request.body.notes),
-          assignmentId: recordId,
+        const result = await new RoleAssignmentService(ctx, user?.userId ?? 'USR-system').accept(request.body);
+        reply.status(201);
+        return result;
+      } catch (error) {
+        const known = error instanceof DesignationError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'SAVE_FAILED', message: error instanceof Error ? error.message : 'Unable to record meaning.' };
+      }
+    },
+
+    /**
+     * Read-only preview of the control evaluation for one observable
+     * (Controls Plan 2, M2.1). Zero writes: renders the per-observable
+     * verdict without committing any record.
+     */
+    async previewControlEvaluation(
+      request: FastifyRequest<{ Body: ControlEvaluationRequest }>,
+      reply: FastifyReply,
+    ) {
+      try {
+        const service = new ControlEvidenceService(ctx, 'USR-system');
+        const result = await service.preview(request.body ?? { observable: undefined as never });
+        return result;
+      } catch (error) {
+        const known = error instanceof ControlEvaluationError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'EVALUATION_FAILED', message: error instanceof Error ? error.message : 'Unable to evaluate the control.' };
+      }
+    },
+
+    /**
+     * Explicit save/publish of the evaluated control as native EVD-*
+     * evidence (Controls Plan 2, M2.2). Idempotent by request hash;
+     * refuses stale sources with 409; enforces actor ACL.
+     */
+    async publishControlEvaluation(
+      request: FastifyRequest<{ Body: ControlEvaluationRequest }>,
+      reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      if (ctx.localIdentityService && !user?.userId) {
+        reply.status(401);
+        return { error: 'UNAUTHENTICATED', message: 'Sign in to publish control evidence.' };
+      }
+      try {
+        const service = new ControlEvidenceService(ctx, user?.userId ?? 'USR-system');
+        const result = await service.publish(request.body ?? { observable: undefined as never });
+        reply.status(result.created ? 201 : 200);
+        return { success: result.success, evidenceId: result.evidenceId, created: result.created, assessment: result.assessment };
+      } catch (error) {
+        const known = error instanceof ControlEvaluationError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'SAVE_FAILED', message: error instanceof Error ? error.message : 'Unable to publish control evidence.' };
+      }
+    },
+
+    /**
+     * Controls & QMS Plan 5 (M1): PURE preview of evidence-pinned deviation
+     * drafts from failed control evidence (EVD-* refutes) or expired
+     * calibration findings (CAL-*). Zero writes. The bundle-data gate
+     * (`deviationDrafting`) decides whether proposals are offered at all —
+     * POL-SANDBOX (deny) returns gated with zero proposals.
+     */
+    async previewDeviationDraft(
+      request: FastifyRequest<{ Body: DeviationDraftInput }>,
+      reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      try {
+        const service = new DeviationDrafter(ctx, user?.userId ?? 'USR-system', {
+          getPolicySettings: () => ctx.policyBundleService.resolveSettings(
+            ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'
+          ),
         });
-      } catch (err) {
-        reply.status(400);
-        return { error: 'CREATE_FAILED', message: err instanceof Error ? err.message : 'Failed to generate knowledge records' };
+        return await service.preview(request.body ?? {});
+      } catch (error) {
+        const known = error instanceof DeviationDrafterError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'DRAFT_PREVIEW_FAILED', message: error instanceof Error ? error.message : 'Unable to compile the deviation draft.' };
       }
+    },
 
-      const calibration = isObject(request.body.calibration)
-        ? {
-            ...(stringValue(request.body.calibration.standardLevel) ? { standard_level: stringValue(request.body.calibration.standardLevel) } : {}),
-            ...(numberValue(request.body.calibration.nominalValue) !== undefined ? { nominal_value: numberValue(request.body.calibration.nominalValue) } : {}),
-            ...(stringValue(request.body.calibration.nominalUnit) ? { nominal_unit: stringValue(request.body.calibration.nominalUnit) } : {}),
-          }
-        : undefined;
-
-      const payload: Record<string, unknown> = {
-        kind: 'well-role-assignment',
-        id: recordId,
-        title: `${roleLabel(roleType)} assignment`,
-        measurement_context_ref: measurementContextRef,
-        subject_refs: subjectRefs,
-        role_family: roleFamily,
-        role_type: roleType,
-        ...(readoutDefRef ? { readout_def_ref: readoutDefRef } : {}),
-        ...(targetRef ? { target_ref: targetRef } : {}),
-        ...(expectedBehavior ? { expected_behavior: expectedBehavior } : {}),
-        ...(calibration && Object.keys(calibration).length > 0 ? { calibration } : {}),
-        generated_context_ref: generated.contextRef,
-        generated_claim_ref: generated.claimRef,
-        generated_assertion_ref: generated.assertionRef,
-        generated_evidence_ref: generated.evidenceRef,
-        ...(stringValue(request.body.notes) ? { notes: stringValue(request.body.notes) } : {}),
-      };
-      const result = await createRecord(ctx.store, recordId, SCHEMA_IDS.wellRoleAssignment, payload, `Create well role assignment ${recordId}`);
-      if (!result.success) {
-        reply.status(400);
-        return { error: 'CREATE_FAILED', message: result.error ?? 'Unable to create well role assignment' };
+    /**
+     * Controls & QMS Plan 5 (M1): explicit human ACCEPT of a compiled
+     * deviation draft. Writes the DEV-* through the ordinary governed
+     * store/lifecycle path with exact REV- pins. Accept alone is never a
+     * regulated signature — closure stays signature-gated (deviation-control
+     * lifecycle). Reject has no endpoint by design: Reject writes nothing.
+     */
+    async acceptDeviationDraft(
+      request: FastifyRequest<{ Body: DeviationAcceptInput }>,
+      reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      if (ctx.localIdentityService && !user?.userId) {
+        reply.status(401);
+        return { error: 'UNAUTHENTICATED', message: 'Sign in to accept a deviation draft.' };
       }
-      reply.status(201);
-      return { success: true, assignmentId: recordId, generatedRecordIds: generated.generatedIds };
+      try {
+        const service = new DeviationDrafter(ctx, user?.userId ?? 'USR-system', {
+          getPolicySettings: () => ctx.policyBundleService.resolveSettings(
+            ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'
+          ),
+        });
+        const result = await service.accept(request.body ?? {} as DeviationAcceptInput);
+        reply.status(result.created ? 201 : 200);
+        return { success: result.success, deviationId: result.deviationId, created: result.created };
+      } catch (error) {
+        const known = error instanceof DeviationDrafterError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'SAVE_FAILED', message: error instanceof Error ? error.message : 'Unable to accept the deviation draft.' };
+      }
     },
   };
 }

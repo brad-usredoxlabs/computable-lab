@@ -49,8 +49,8 @@ describe('useAiChat — text/draft compatibility (unchanged arms)', () => {
       { type: 'done', result: { success: true, events: [], notes: ['done note'] } },
     )
     const { result } = renderHook(() => useAiChat({ aiContext }))
-    act(() => {
-      result.current.sendPrompt('hi')
+    await act(async () => {
+      await result.current.sendPrompt('hi')
     })
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
     const assistant = result.current.messages.find((m) => m.role === 'assistant')
@@ -65,8 +65,8 @@ describe('useAiChat — text/draft compatibility (unchanged arms)', () => {
       { type: 'done', result: { success: true, events: [event], notes: [] } },
     )
     const { result } = renderHook(() => useAiChat({ aiContext }))
-    act(() => {
-      result.current.sendPrompt('draft something')
+    await act(async () => {
+      await result.current.sendPrompt('draft something')
     })
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
     expect(result.current.previewEvents.length).toBe(1)
@@ -83,8 +83,8 @@ describe('useAiChat — text/draft compatibility (unchanged arms)', () => {
       { type: 'done', result: { success: true, events: [], notes: [] } },
     )
     const { result } = renderHook(() => useAiChat({ aiContext }))
-    act(() => {
-      result.current.sendPrompt('do it')
+    await act(async () => {
+      await result.current.sendPrompt('do it')
     })
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
     const bubble = result.current.messages.find((m) => m.role === 'system' && m.content.includes('Pipeline did not produce events'))
@@ -95,8 +95,8 @@ describe('useAiChat — text/draft compatibility (unchanged arms)', () => {
   it('empty-success system message unchanged', async () => {
     frames({ type: 'done', result: { success: true, events: [], notes: [] } })
     const { result } = renderHook(() => useAiChat({ aiContext }))
-    act(() => {
-      result.current.sendPrompt('anything')
+    await act(async () => {
+      await result.current.sendPrompt('anything')
     })
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
     const bubble = result.current.messages.find((m) => m.role === 'system' && m.content.includes('did not propose any changes'))
@@ -106,8 +106,8 @@ describe('useAiChat — text/draft compatibility (unchanged arms)', () => {
   it('error arm unchanged', async () => {
     frames({ type: 'error', message: 'boom' })
     const { result } = renderHook(() => useAiChat({ aiContext }))
-    act(() => {
-      result.current.sendPrompt('anything')
+    await act(async () => {
+      await result.current.sendPrompt('anything')
     })
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
     const assistant = result.current.messages.find((m) => m.role === 'assistant')

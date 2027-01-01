@@ -1,3 +1,4 @@
+import type { ReadView } from '../security/SourceReadService.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 
 type RefShape = {
@@ -61,6 +62,7 @@ type WellRoleAssignmentPayload = {
 };
 
 type MeasurementPayload = {
+  sourceRunRef?: RefShape;
   recordId?: string;
   title?: string;
   eventGraphRef?: RefShape;
@@ -71,6 +73,9 @@ type MeasurementPayload = {
 type EvidencePayload = {
   id?: string;
   supports?: RefShape[];
+  refutes?: RefShape[];
+  assesses?: RefShape[];
+  sources?: Array<{ type: string; ref: RefShape }>;
 };
 
 type AssertionPayload = {
@@ -78,6 +83,7 @@ type AssertionPayload = {
   claim_ref?: RefShape;
   evidence_refs?: RefShape[];
   statement?: string;
+  context_refs?: RefShape[];
 };
 
 type ClaimPayload = {
@@ -236,13 +242,15 @@ function wellGroupMatchesRun(
   return sourceRefId === runId || sourceRefId === eventGraphId || labwareIds.has(sourceRefId);
 }
 
-function measurementMatchesRun(payload: MeasurementPayload, eventGraphId: string | undefined): boolean {
+export function measurementMatchesRun(payload: MeasurementPayload, runId: string, eventGraphId: string | undefined): boolean {
+  if (payload.sourceRunRef) return payload.sourceRunRef.id === runId;
   const graphRefId = payload.eventGraphRef?.id;
   return Boolean(eventGraphId && graphRefId === eventGraphId);
 }
 
 function evidenceMatchesAssertions(payload: EvidencePayload, assertionIds: Set<string>): boolean {
-  return (payload.supports ?? []).some((ref) => Boolean(ref.id && assertionIds.has(ref.id)));
+  return [...payload.supports ?? [], ...payload.refutes ?? [], ...payload.assesses ?? []]
+    .some((ref) => Boolean(ref.id && assertionIds.has(ref.id)));
 }
 
 function asStringArray(value: unknown): string[] {
@@ -318,7 +326,23 @@ export interface RunWorkspaceResponse {
 }
 
 export class RunWorkspaceService {
-  constructor(private readonly store: RecordStore) {}
+  constructor(private readonly store: RecordStore, private readonly view?: ReadView) {}
+
+  private async listRecords(filter: {kind?: string; schemaId?: string; limit: number}) {
+    const view = this.view;
+    if (!view) return this.store.list(filter);
+    const ids = [...view.entries.values()]
+      .filter(entry => view.ids.has(entry.recordId)
+        && (!filter.kind || entry.kind === filter.kind)
+        && (!filter.schemaId || entry.schemaId === filter.schemaId))
+      .slice(0, filter.limit)
+      .map(entry => entry.recordId);
+    const records: RecordEnvelope[] = [];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      records.push(...await view.records(ids.slice(offset, offset + 100)));
+    }
+    return records;
+  }
 
   async getRunWorkspace(runId: string): Promise<RunWorkspaceResponse | null> {
     const runEnvelope = await this.store.get(runId);
@@ -339,14 +363,16 @@ export class RunWorkspaceService {
       claimEnvelopes,
       assertionEnvelopes,
       evidenceEnvelopes,
+      biologicalContextEnvelopes,
     ] = await Promise.all([
-      this.store.list({ kind: 'measurement-context', limit: 1000 }) as Promise<Array<RecordEnvelope<MeasurementContextPayload>>>,
-      this.store.list({ kind: 'well-group', limit: 1000 }) as Promise<Array<RecordEnvelope<WellGroupPayload>>>,
-      this.store.list({ kind: 'well-role-assignment', limit: 5000 }) as Promise<Array<RecordEnvelope<WellRoleAssignmentPayload>>>,
-      this.store.list({ kind: 'measurement', limit: 5000 }) as Promise<Array<RecordEnvelope<MeasurementPayload>>>,
-      this.store.list({ kind: 'claim', limit: 5000 }) as Promise<Array<RecordEnvelope<ClaimPayload>>>,
-      this.store.list({ kind: 'assertion', limit: 5000 }) as Promise<Array<RecordEnvelope<AssertionPayload>>>,
-      this.store.list({ kind: 'evidence', limit: 5000 }) as Promise<Array<RecordEnvelope<EvidencePayload>>>,
+      this.listRecords({ kind: 'measurement-context', limit: 1000 }) as Promise<Array<RecordEnvelope<MeasurementContextPayload>>>,
+      this.listRecords({ kind: 'well-group', limit: 1000 }) as Promise<Array<RecordEnvelope<WellGroupPayload>>>,
+      this.listRecords({ kind: 'well-role-assignment', limit: 5000 }) as Promise<Array<RecordEnvelope<WellRoleAssignmentPayload>>>,
+      this.listRecords({ kind: 'measurement', limit: 5000 }) as Promise<Array<RecordEnvelope<MeasurementPayload>>>,
+      this.listRecords({ kind: 'claim', limit: 5000 }) as Promise<Array<RecordEnvelope<ClaimPayload>>>,
+      this.listRecords({ kind: 'assertion', limit: 5000 }) as Promise<Array<RecordEnvelope<AssertionPayload>>>,
+      this.listRecords({ kind: 'evidence', limit: 5000 }) as Promise<Array<RecordEnvelope<EvidencePayload>>>,
+      this.listRecords({ schemaId: 'computable-lab/context', limit: 5000 }),
     ]);
 
     const measurementContexts = measurementContextEnvelopes.filter((envelope) =>
@@ -367,14 +393,42 @@ export class RunWorkspaceService {
       return acc;
     }, {});
 
-    const measurements = measurementEnvelopes.filter((envelope) => measurementMatchesRun(envelope.payload, eventGraphId));
+    const measurements = measurementEnvelopes.filter((envelope) => measurementMatchesRun(envelope.payload, runId, eventGraphId));
     const measurementContextRefIds = new Set(measurements.map((item) => item.payload.measurementContextRef?.id).filter((value): value is string => Boolean(value)));
 
-    const assertions = assertionEnvelopes.filter((envelope) =>
-      (envelope.payload.evidence_refs ?? []).some((ref) => typeof ref?.id === 'string')
-      || typeof envelope.payload.statement === 'string'
-      || Boolean(envelope.payload.claim_ref?.id),
-    );
+    const scopedAssignments = Object.values(wellRoleAssignmentsByContext).flat();
+    const publishedAssignments = new Set(roleAssignmentEnvelopes.map(a => a.recordId));
+    const subjectIds = new Set([runId, ...eventGraphId ? [eventGraphId] : [], ...labwareIds,
+      ...wellGroups.map(g => g.recordId), ...contextIdSet]);
+    const contextIds = new Set<string>(contextIdSet);
+    for (const envelope of biologicalContextEnvelopes) {
+      const context = asObject(envelope.payload) ?? {};
+      const properties = asObject(context.properties);
+      // A generated context from an interrupted designation is not published
+      // meaning. Only its completed assignment can make it visible.
+      if (typeof properties?.assignment_id === 'string' && !publishedAssignments.has(properties.assignment_id)) continue;
+      const subject = asRef(context.subject_ref)?.id;
+      if ((subject && (subjectIds.has(subject) || labwareIds.has(subject.split('#')[0]!)))
+        || asRef(context.event_graph_ref)?.id === eventGraphId && Boolean(eventGraphId)
+        || contextIdSet.has(asRef(properties?.measurement_context_ref)?.id ?? '')) contextIds.add(envelope.recordId);
+    }
+    const declaredAssertionIds = new Set(scopedAssignments.map(a => asRef(asObject(a.payload)?.generated_assertion_ref)?.id).filter((id): id is string => Boolean(id)));
+    const measurementIds = new Set(measurements.map(m => m.recordId));
+    const evidenceHasRunSource = (e: EvidencePayload) => (e.sources ?? []).some(s =>
+      s.type === 'context' ? contextIds.has(s.ref.id ?? '')
+        : s.type === 'measurement_context' ? contextIdSet.has(s.ref.id ?? '')
+          : s.type === 'event_graph' ? Boolean(eventGraphId && s.ref.id === eventGraphId)
+            : s.type === 'result' && measurementIds.has(s.ref.id ?? ''));
+    const runEvidenceAssertionIds = new Set<string>();
+    for (const evidence of evidenceEnvelopes) {
+      if (!evidenceHasRunSource(evidence.payload)) continue;
+      for (const target of [...evidence.payload.supports ?? [], ...evidence.payload.refutes ?? [], ...evidence.payload.assesses ?? []]) {
+        if (target.id) runEvidenceAssertionIds.add(target.id);
+      }
+    }
+    const assertions = assertionEnvelopes.filter(envelope => declaredAssertionIds.has(envelope.recordId)
+      || (envelope.payload.context_refs ?? []).some(r => contextIds.has(r.id ?? ''))
+      || runEvidenceAssertionIds.has(envelope.recordId));
     const claimIds = new Set(assertions.map((item) => item.payload.claim_ref?.id).filter((value): value is string => Boolean(value)));
     const claims = claimEnvelopes.filter((envelope) => claimIds.has(envelope.recordId));
     const assertionIds = new Set(assertions.map((item) => item.recordId));
@@ -414,7 +468,7 @@ export class RunWorkspaceService {
 
     const evidenceByAssertionId = new Map<string, Array<RecordEnvelope<EvidencePayload>>>();
     for (const evidence of workspace.evidence as Array<RecordEnvelope<EvidencePayload>>) {
-      for (const support of evidence.payload.supports ?? []) {
+      for (const support of [...evidence.payload.supports ?? [], ...evidence.payload.refutes ?? [], ...evidence.payload.assesses ?? []]) {
         if (!support.id) continue;
         const current = evidenceByAssertionId.get(support.id) ?? [];
         current.push(evidence);

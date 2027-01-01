@@ -1,0 +1,14 @@
+import type {AgentTaskView} from '../types/agentTask'
+import type {JourneyMapModel,JourneyStep} from './JourneyMap'
+export function primerJourneyMap(view:AgentTaskView):JourneyMapModel|null{
+ const task=view.state.tasks.find(t=>t.taskId===view.projection.taskId),actions=task?.actions.filter(a=>a.adapterId==='primer-design');if(!task||!actions?.length)return null
+ const steps:JourneyStep[]=[{id:'question',label:'Original question',description:task.prompt??'Design primers and probes',status:'completed'}],lanes:JourneyMapModel['lanes']=[];let currentStepId:string|undefined
+ for(const [i,a] of actions.entries()){
+  const done=a.status==='consumed'&&Boolean(a.boundResult),active=a.actionId===task.currentActionId,f=a.workingValues.fields as Record<string,any>??{},ex=a.workingValues.execution as Record<string,any>??{},prefix='primer:'+a.actionId,suffix=i?' · revision '+(i+1):'',selection=a.continuation?.nativeSelection,url=selection&&'url' in selection?selection.url:undefined,ready=Boolean(f.settings&&f.referenceId&&f.regionId&&f.endpoint),phase=a.status==='saving'&&ex.phase==='succeeded'?'save':!ready?'constraints':ex.phase!=='succeeded'?'run':typeof f.candidateIndex!=='number'?'candidates':'save'
+  const labels={constraints:'Reference and constraints',run:'Run design',candidates:'Review candidates',save:'Saved assay'}
+  for(const key of ['constraints','run','candidates','save'] as const){const id=prefix+':'+key,href=done&&url?url+'&journeyMap='+encodeURIComponent(task.taskId)+'&journeyStep='+encodeURIComponent(id):undefined;steps.push({id,label:labels[key]+suffix,description:key==='constraints'?'Pinned saved regions, explicit reference, reviewed solution and design limits.':key==='run'?'Qualified versioned Primer3 execution; a prepared or interrupted run is not a completed candidate search.':key==='candidates'?'Inspect generated or authored origin, actual criteria and exact binding maps.':'Save chosen oligos, chemistry and assay with native region-to-candidate lineage.',status:done?'completed':active&&key===phase?'current':key==='constraints'&&ready||key==='run'&&ex.phase==='succeeded'?'completed':'expected',canOpen:Boolean(href)||active,...(href?{href}:{})})}
+  if(active)currentStepId=prefix+':'+phase
+  const attempts=[...(a.workingValues.attemptHistory as any[]??[]).map(v=>v.execution),...(ex.runId?[ex]:[])];if(attempts.length)lanes.push({id:prefix+':attempts',label:'Design attempts',parentStepId:prefix+':run',steps:attempts.map((e:any,n:number)=>({id:prefix+':attempt:'+n,label:'Attempt '+(n+1),description:'Native run '+e.runId+' · '+e.phase,status:e.phase==='succeeded'?'completed':e.phase==='failed'?'attention':'waiting',sources:[{label:'Native design run',recordId:e.runId}]}))})
+ }
+ return {id:task.taskId,title:task.prompt??'Primer/probe design',currentStepId,status:task.status==='completed'?'completed':'active',lanes:[{id:'main',label:'Primer/probe design',steps},...lanes]}
+}

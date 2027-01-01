@@ -1,15 +1,26 @@
+import { journeyReference } from '../../journeys/JourneyReference'
+import { WorkspaceBell } from '../../workspace/WorkspaceBell'
+import { PlateWorkspace } from './PlateWorkspace'
+import {ProductJobNotice} from './ProductJobNotice'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { useTheme } from './useTheme'
 import { useViewport } from './useViewport'
 import { BrandMenu } from './BrandMenu'
 import { GlobalNavbar } from './GlobalNavbar'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
-import { SurfaceIndicator } from './SurfaceIndicator'
+import { WorkspaceContextHost } from './workspaceContext/WorkspaceContextHost'
+import { HarnessChatPane } from '../../agent/HarnessChatPane'
+import { useSurfaceChatSession } from '../../agent/SurfaceChatSessionContext'
+import { useAgentTask } from '../../agent/AgentTaskProvider'
+import { TaskJourneyMap } from '../../journeys/TaskJourneyMap'
 import './AppShell.css'
 
 /**
- * AppShell — the one shared chrome for every appliance endpoint.
+ * AppShell — shared chrome with an anchored conversation on every routed page.
+ * When the app session is present, tools share space with chat and legacy
+ * stacked pages receive the same workspace split.
  *
  * Phase 0 lifted this out of `EventEditorShell` so the four endpoints
  * (/browser, /event-editor, /protocols, /literature) all compose under
@@ -52,13 +63,18 @@ import './AppShell.css'
  * standalone routes like `/event-editor/fixit` that fill the viewport.
  */
 export interface AppShellProps {
+  journeyMap?:ReactNode|false
   brand: ReactNode
   topbarMiddle?: ReactNode
   topbarRight?: ReactNode
   topbarTabs?: ReactNode
   viewerToolbar?: ReactNode
+  /** Optional manual controls inside the existing global navigation menu. */
+  workspaceControls?: ReactNode
   leftPane?: ReactNode
   rightPane?: ReactNode
+  /** The supplied pane already contains the anchored conversation. */
+  rightPaneHasChat?: boolean
   /**
    * Optional third column in the workspace layout: a left navigation rail
    * (concepts/steps, provenance, cohorts). When supplied alongside leftPane +
@@ -66,11 +82,14 @@ export interface AppShellProps {
    * instead of the default two-pane (left | right). Absent/missing keeps the
    * two-pane path byte-identical for existing endpoints.
    */
+  plateWorkspaceId?: string
   navPane?: ReactNode
   dock?: ReactNode
   fixItLauncher?: ReactNode
   rootClassName?: string
   bare?: boolean
+  /** Keep the task return action visible alongside global navigation. */
+  focusMode?: boolean
   layout?: 'stacked' | 'workspace'
   /**
    * When set, react-resizable-panels persists the pane sizes to localStorage
@@ -93,20 +112,30 @@ export function AppShell({
   topbarRight,
   topbarTabs,
   viewerToolbar,
+  workspaceControls,
+  plateWorkspaceId,
   navPane,
   leftPane,
+  journeyMap,
   rightPane,
+  rightPaneHasChat,
   dock,
   fixItLauncher,
   rootClassName,
   bare,
+  focusMode,
   layout = 'stacked',
   panelAutoSaveId,
   mainPaneDefaultSize,
   children,
 }: AppShellProps) {
   const { resolvedTheme } = useTheme()
-  const isWorkspace = layout === 'workspace' && !bare
+  const session = useSurfaceChatSession()
+  const content = <>{journeyMap === false ? null : journeyMap ?? <TaskJourneyMap />}{leftPane ?? children}</>
+  const isWorkspace = (layout === 'workspace' || !!session) && !bare
+  const chatPane = session && rightPane && !rightPaneHasChat
+    ? <div className="cl-tools-and-chat"><div className="cl-tools-and-chat__tools">{rightPane}</div><HarnessChatPane /></div>
+    : rightPane ?? (session ? <HarnessChatPane /> : undefined)
   const cls = [
     'cl-app',
     bare ? 'cl-app--bare' : '',
@@ -133,12 +162,26 @@ export function AppShell({
         // The legacy stacked layout below keeps its multi-slot topbar
         // untouched for /protocols, /browser, /literature, /settings.
         <header className="topbar topbar--workspace">
-          <GlobalNavbar />
+          <GlobalNavbar {...(workspaceControls ? { controls: workspaceControls } : {})} />
           <div className="topbar__tabs">{topbarTabs ?? <WorkspaceTabStrip />}</div>
-          {/* Persistent "where am I" surface chip, visible on every workspace route. */}
+          {/* Persistent "where am I" strip (project/library › surface/analysis ›
+              identity) with the collapsible Project/Access panel, visible on
+              every workspace route. The strip REPLACES the legacy
+              SurfaceIndicator chip here: the chip derived its project from the
+              most-recently-VISITED tab fallback (activeProjectFromTabs), which
+              must never establish workspace context; the strip resolves from
+              the settled active tab + page-owned ids + the server's
+              authorized-parent answer. SurfaceIndicator remains available for
+              hosts that mount it directly outside the workspace header. */}
           <div className="topbar__surface">
-            <SurfaceIndicator />
+            <WorkspaceContextHost />
           </div>
+          {focusMode && <div className="cl-task-header">
+            <strong>{brand}</strong>
+            <a href="/settings" target="_blank" rel="noopener noreferrer">Settings (new tab)</a>
+            {topbarRight}
+          </div>}
+          <ProductJobNotice />
         </header>
       ) : (
         <AppShellTopBar
@@ -152,9 +195,10 @@ export function AppShell({
         <WorkspaceMain
           {...(mainPaneDefaultSize !== undefined ? { mainPaneDefaultSize } : {})}
           viewerToolbar={viewerToolbar}
+          {...(plateWorkspaceId ? {plateWorkspaceId} : {})}
           navPane={navPane}
-          leftPane={leftPane}
-          rightPane={rightPane}
+          leftPane={content}
+          rightPane={chatPane}
           panelAutoSaveId={panelAutoSaveId}
         />
       ) : (
@@ -170,6 +214,7 @@ interface WorkspaceMainProps {
   /** Default width (percent) of the main pane; defaults to 60. */
   mainPaneDefaultSize?: number
   viewerToolbar?: ReactNode
+  plateWorkspaceId?: string
   navPane?: ReactNode
   leftPane?: ReactNode
   rightPane?: ReactNode
@@ -188,6 +233,7 @@ interface WorkspaceMainProps {
  */
 function WorkspaceMain({
   viewerToolbar,
+  plateWorkspaceId,
   navPane,
   leftPane,
   rightPane,
@@ -197,7 +243,42 @@ function WorkspaceMain({
   const hasRight = rightPane !== undefined && rightPane !== null
   const hasNav = navPane !== undefined && navPane !== null
   const { isMobile } = useViewport()
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const location = useLocation()
+  const entryParams = new URLSearchParams(location.search)
+  const materialReturn = entryParams.get('materialReturn')
+  const task = useAgentTask()?.view
+  const currentTask = task?.state.tasks.find(item => item.taskId === task.projection.taskId)
+  const delivery = task?.projection.delivery?.payload ?? currentTask?.actions.at(-1)?.continuation ?? currentTask?.chatTurn?.delivery
+  const onOrigin = task && !currentTask?.currentActionId && location.pathname === new URL(task.projection.originRoute, window.location.origin).pathname
+  const reply = materialReturn ?? (onOrigin||task?.projection.delivery?.mode==='dialogue' ? delivery?.deliveryId : undefined)
+  const entryAction = !materialReturn && currentTask?.currentActionId === entryParams.get('agentAction')
+    ? currentTask?.currentActionId : undefined
+  const seenEntry = useRef<{ action: string; reply?: string } | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(() => isMobile && !entryAction && Boolean(reply))
+  useEffect(() => {
+    if (entryAction) {
+      const previous = seenEntry.current
+      seenEntry.current = { action: entryAction, reply }
+      // Opening a saved action should show its controls. The dialogue loaded
+      // with that action is history; a subsequent delivery can open chat.
+      if (previous?.action !== entryAction) { setDrawerOpen(false); return }
+      if (previous.reply === reply) return
+    } else {
+      seenEntry.current = null
+    }
+    if (isMobile && reply) setDrawerOpen(true)
+  }, [isMobile, reply, entryAction])
+
+  const reference = !hasNav && hasRight ? journeyReference(task, entryParams) : undefined
+  if (reference) {
+    return <PlateWorkspace key={reference.key} workspaceId={reference.key} mobile={isMobile}
+      reference={reference} navPane={reference.pane} leftPane={leftPane} rightPane={rightPane} viewerToolbar={viewerToolbar} />
+  }
+
+  if (plateWorkspaceId && hasNav && hasRight) {
+    return <PlateWorkspace key={plateWorkspaceId} workspaceId={plateWorkspaceId} mobile={isMobile}
+      navPane={navPane} leftPane={leftPane} rightPane={rightPane} viewerToolbar={viewerToolbar} />
+  }
 
   const topBar = viewerToolbar ? (
     <div className="cl-workspace__toolbar">{viewerToolbar}</div>
@@ -367,6 +448,7 @@ function DesktopTopBar({ brand, middle, right, tabs }: TopBarProps) {
         </>
       ) : null}
       <span className="topbar__spacer" />
+        <WorkspaceBell />
       {right}
     </>
   )
@@ -418,6 +500,7 @@ function MobileTopBar({ brand, middle, right, tabs }: TopBarProps) {
       <header className="topbar topbar--mobile">
         <BrandMenu brand={brand} />
         <span className="topbar__spacer" />
+        <WorkspaceBell />
         <button
           type="button"
           className="topbar__hamburger"

@@ -25,6 +25,7 @@ import {
   LabProfileSection,
   StorageDevicesSection,
 } from './settings'
+import { PaperOntologySection } from './settings/PaperOntologySection'
 import { Slot } from '../extensions'
 import type { SectionId } from './settings/EditableSection'
 import type { ConfigPatchResponse } from '../types/config'
@@ -112,11 +113,40 @@ export function SettingsPage() {
         {/* ---- Read-only: Server ---- */}
         <Section title="Server">
           <InfoRow label="Version" value={meta?.server.version || '—'} mono />
+          <InfoRow
+            label="Build"
+            value={
+              meta?.build?.sha && meta.build.sha !== 'unknown' ? (
+                <span
+                  title={meta.build.sha}
+                  style={{
+                    fontFamily: 'Monaco, Menlo, monospace',
+                    fontSize: '0.8rem',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    display: 'inline-block',
+                    maxWidth: '100%',
+                    verticalAlign: 'bottom',
+                  }}
+                >
+                  {meta.build.sha.slice(0, 12)}
+                </span>
+              ) : (
+                '—'
+              )
+            }
+          />
+          <InfoRow label="Built" value={meta?.build?.builtAt || '—'} />
           <InfoRow label="Uptime" value={meta?.server.uptime || '—'} />
           <InfoRow
             label="Status"
             value={loading ? 'Loading...' : error ? 'Error' : 'Connected'}
           />
+        </Section>
+
+        <Section title="Paper Intake ontology search">
+          <PaperOntologySection />
         </Section>
 
         {/* ---- Editable: the AI model every surface uses ---- */}
@@ -373,6 +403,15 @@ export function SettingsPage() {
           background: var(--cl-bg-elev-2);
         }
 
+        .paper-ontology-settings, .paper-ontology-settings label {
+          display: grid;
+          gap: .5rem;
+        }
+        .paper-ontology-settings .edit-row__input,
+        .paper-ontology-settings .edit-row__select {
+          width: 100%;
+          max-width: 30rem;
+        }
         /* --- Info rows --- */
 
         .info-row {

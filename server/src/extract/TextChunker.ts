@@ -13,23 +13,27 @@ export interface ChunkOptions {
 const DEFAULT_MAX = 8000;
 const DEFAULT_OVERLAP = 200;
 
-export function chunkText(text: string, opts?: ChunkOptions): TextChunk[] {
+/** Lazy chunk iteration. Chunking a long source must not require holding every
+ * chunk at once: callers that only stream or stage chunks can consume this
+ * generator with bounded allocation. `chunkText` is the collecting wrapper kept
+ * for existing callers and is exactly `[...chunkTextIterator(...)]`. */
+export function* chunkTextIterator(text: string, opts?: ChunkOptions): Generator<TextChunk> {
   const maxChars = opts?.maxCharsPerChunk ?? DEFAULT_MAX;
   const overlap = opts?.overlapChars ?? DEFAULT_OVERLAP;
-  
+
   // Handle empty input
   if (text.length === 0) {
-    return [];
+    return;
   }
-  
+
   if (text.length <= maxChars) {
-    return [{ index: 0, text, byte_start: 0, byte_end: text.length }];
+    yield { index: 0, text, byte_start: 0, byte_end: text.length };
+    return;
   }
-  
-  const chunks: TextChunk[] = [];
+
   let cursor = 0;
   let index = 0;
-  
+
   while (cursor < text.length) {
     const hardEnd = Math.min(cursor + maxChars, text.length);
     // Find the best split within [cursor, hardEnd]
@@ -37,22 +41,24 @@ export function chunkText(text: string, opts?: ChunkOptions): TextChunk[] {
     const end = splitAt ?? hardEnd;
     // For chunks after the first, include overlap from the previous chunk
     const start = index === 0 ? cursor : Math.max(0, cursor - overlap);
-    
+
     // Skip degenerate splits (empty chunk text)
     if (end > start) {
-      chunks.push({ index, text: text.slice(start, end), byte_start: start, byte_end: end });
+      yield { index, text: text.slice(start, end), byte_start: start, byte_end: end };
     }
-    
+
     cursor = end;
     index += 1;
-    
+
     // Prevent infinite loop if no progress was made
     if (end === cursor && cursor < text.length) {
       cursor = Math.min(cursor + 1, text.length);
     }
   }
-  
-  return chunks;
+}
+
+export function chunkText(text: string, opts?: ChunkOptions): TextChunk[] {
+  return [...chunkTextIterator(text, opts)];
 }
 
 function findBestSplit(text: string, start: number, end: number): number | null {

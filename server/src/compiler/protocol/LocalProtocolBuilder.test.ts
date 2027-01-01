@@ -12,7 +12,7 @@ describe('LocalProtocolBuilder', () => {
 
       expect(result.kind).toBe('local-protocol');
       expect(result.protocolLayer).toBe('lab');
-      expect(result.recordId).toBe('LPR-foo-v1');
+      expect(result.recordId).toMatch(/^LPR-[a-f0-9]{24}$/);
       expect(result.status).toBe('draft');
       expect(result.inherits_from).toEqual({
         kind: 'record',
@@ -185,7 +185,7 @@ describe('LocalProtocolBuilder', () => {
         compiledSteps: []
       });
 
-      expect(result.recordId).toBe('LPR-myprotocol-v1');
+      expect(result.recordId).toMatch(/^LPR-[a-f0-9]{24}$/);
     });
 
     it('should strip PRO- prefix and lowercase the suffix', () => {
@@ -195,7 +195,7 @@ describe('LocalProtocolBuilder', () => {
         compiledSteps: []
       });
 
-      expect(result.recordId).toBe('LPR-myprotocol-v1');
+      expect(result.recordId).toMatch(/^LPR-[a-f0-9]{24}$/);
     });
 
     it('should handle recordIds without PRT-/PRO- prefix', () => {
@@ -205,7 +205,7 @@ describe('LocalProtocolBuilder', () => {
         compiledSteps: []
       });
 
-      expect(result.recordId).toBe('LPR-my-protocol-id-v1');
+      expect(result.recordId).toMatch(/^LPR-[a-f0-9]{24}$/);
     });
 
     it('should match the expected regex pattern', () => {
@@ -325,4 +325,12 @@ describe('LocalProtocolBuilder', () => {
       expect('materials' in payload).toBe(false);
     });
   });
+});
+
+it('uses stable recipe identities and separates changed decisions and source versions',()=>{
+ const base={globalProtocolRecordId:'PRT-source',globalProtocolTitle:'Source',compiledSteps:[{stepId:'one'}],sourceContentHash:'source-one'};
+ const first=buildLocalProtocol(base);expect(buildLocalProtocol(base)).toEqual(first);
+ expect(buildLocalProtocol({...base,sourceContentHash:'source-two'}).recordId).not.toBe(first.recordId);
+ expect(buildLocalProtocol({...base,notes:'A reviewed local change'}).recordId).not.toBe(first.recordId);
+ expect(buildLocalProtocol({...base,globalProtocolRecordId:'PRT:source/other'}).recordId).toMatch(/^LPR-[a-f0-9]{24}$/);
 });

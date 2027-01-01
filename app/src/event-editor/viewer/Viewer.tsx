@@ -56,6 +56,16 @@ export function Viewer({ tab, onSendSelection }: ViewerProps) {
     case 'splash':
     case 'registry':
     case 'protocol-review':
+    case 'gc-analysis':
+    case 'gc-review':
+    case 'protocol-workbench':
+    case 'paper-intake':
+    case 'sequence-specificity':
+    case 'primer-design':
+    case 'sequence-regions':
+    case 'oligo-comparison':
+    case 'sequence-library':
+    case 'sequence-alignment':
       // ProjectWorkspacePage's LeftPane renders these kinds directly
       // (FindTabPanel / RecordCreatePanel / RecordEditPanel / ExecutionTabShell)
       // and doesn't call Viewer; these arms exist so a future caller can't crash by

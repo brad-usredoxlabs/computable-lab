@@ -1,3 +1,4 @@
+import type { Argument, Expression, Requirement } from '../../../server/src/cll/ast'
 /**
  * AI domain types for chat, streaming, and agent results.
  */
@@ -22,7 +23,9 @@ export interface AiActiveDeckScope {
   variantId: string
   allowedSurfaces: Array<'slot' | 'lawn'>
   allowedSlots: string[]
-  allowedLabwareIds: string[]
+  existingLabwareIds?: string[]
+  /** Legacy inventory snapshot, never a placement constraint. */
+  allowedLabwareIds?: string[]
   focusedLabwareId?: string
 }
 
@@ -33,6 +36,15 @@ export interface AiActiveDeckScope {
 export interface AiStatusEvent {
   type: 'status'
   message: string
+  /**
+   * L2-PROSE-SHORTHAND-SALVAGE-1 (browser-gate D2, surface half): the server
+   * names the driver that salvaged a draft from the model's text
+   * (server/src/ai/types.ts status frame). The CLIENT relays it OPAQUELY as
+   * a `string` — deliberately NOT a union of known drivers, so the next
+   * server driver needs no client edit. Absent on a clean turn (an absent
+   * key, never `undefined`).
+   */
+  recoveredFrom?: { driver: string }
 }
 
 export interface AiToolCallEvent {
@@ -46,6 +58,16 @@ export interface AiToolResultEvent {
   toolName: string
   result?: unknown
 }
+
+export type PromptCapture = {
+  accounting?: {version:string; digest:string; model:string; requestBytes:number; systemBytes:number; toolsBytes:number; messagesBytes:number}
+  id: string
+  stage: string
+  body: string
+  sections: {source:string; path:string; start:number; end:number}[]
+  promptTokens?: number
+}
+export type PromptFrame = PromptCapture | {id:string; promptTokens:number}
 
 export interface AiThinkingEvent {
   type: 'thinking'
@@ -113,6 +135,7 @@ export type AiAgentActionTargetEnvelope =
 
 export interface AiAgentActionEnvelope {
   action: 'focus' | 'open-surface'
+  view?: string
   target?: AiAgentActionTargetEnvelope
   surface?: string
   contextNote?: string
@@ -162,6 +185,7 @@ export interface AiAnalysisProposalEvent {
  */
 export interface AiRecordDraftProposalEvent {
   type: 'record_draft_proposal'
+  target?: {recordId:string;expectedSha:string}
   recordDraft: Record<string, unknown>
 }
 
@@ -184,9 +208,14 @@ export interface AiChainProposalEvent {
 }
 
 export type AiStreamEvent =
+  | {type:'run_execution_proposal';runExecution:Record<string,unknown>}
+  | {type:'gc_review_proposal';gcReview:Record<string,unknown>}
+  | {type:'protocol_method_proposal';protocolMethod:Record<string,unknown>}
+  | { type: 'agent_task'; view: import('./agentTask').AgentTaskView }
   | AiStatusEvent
   | AiToolCallEvent
   | AiToolResultEvent
+  | {type:'prompt_inspection'; frame:PromptFrame}
   | AiThinkingEvent
   | AiTextDeltaEvent
   | AiDraftEvent
@@ -267,7 +296,41 @@ export interface AiClarification {
   allowCreateLocal?: boolean
 }
 
+export interface MaterialJourneyReturn {
+  checkpoint: JourneyCheckpointRef
+  materialId: string
+  materialRevision: string
+  productId?: string
+  productRevision?: string
+  formulation?: {specId:string;specRevision:string;recipeId:string;recipeRevision:string}
+  preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
+}
+
+export interface JourneyCheckpointRef {
+  checkpointId: string
+  threadId: string
+  endpoint: string
+  scope?: string
+  originRecordRevisions?: Array<{ record_id: string; revision: string }>
+}
+
 export interface AiClarificationRequest {
+  protocolFormulationName?: string
+  inspectionChoice?: 'sourceMap' | 'plate'
+  cllDecision?: {
+    revision: string
+    field: string
+    role?: string
+    expected?: string
+    suggestions?: string[]
+    existingTarget?: { slot: string; expected: 'text' | 'labware' }
+    deckNames?: string[]
+    labwareLabel?: boolean
+    label?: string
+    group?: 'cells' | 'requirements'
+    error?: string
+  }
+  pendingCheckpoint?: JourneyCheckpointRef
   id: string
   kind: AiClarificationKind
   prompt: string
@@ -293,7 +356,7 @@ export interface AiClarificationRequest {
    * Absent when the server stamps none (no declaration).
    */
   clarifyControl?:
-    | { kind: 'quantity'; label: string; value: number; unit: string; source: string; question: string }
+    | { kind: 'quantity'; label: string; value?: number; unit: string; source: string; question: string; calculation?: { run: string; step: { protocolId: string; revisionId: string; stepId: string }; target: string; proposal?: import('../knowledge/FormulaPanel').FormulaProposal } }
     | { kind: 'wells'; question: string }
   /**
    * L2-CLARIFY-CARD-1 (defect 5, ruling l2t1951 Q1) — the VERBATIM
@@ -316,9 +379,49 @@ export interface AiClarificationRequest {
     candidates?: Array<{ label: string; confidence?: number; ref?: string }>
     actionLocation?: { actionIndex?: number; action?: string; argument?: string }
   }
+  /**
+   * L2-P1-CREATE-DOOR-1 (unit absdoor) — a DECLARED ABSENCE, mirrored from the
+   * server's AgentClarificationRequest.absence (clarificationRequestsFromAssurance):
+   * a binding blocker named a noun this lab's records do not hold, with no
+   * candidates — a NAMED unresolved slot (context §2.7), not an empty option
+   * list. The card renders `absence.reason` VERBATIM (the server owns the one
+   * sentence, shaped on resolvers.ts:568). Absent-or-value, never :undefined
+   * (exactOptionalPropertyTypes — the key rides a conditional spread server-side).
+   */
+  absence?: { mention: string; reason: string }
+  /**
+   * L2-NOUN-CREATION-JOURNEY-1 (unit u1journey) — the DECLARED creation journey
+   * an unbound MATERIAL noun is created through, mirrored verbatim from the
+   * server's AgentClarificationRequest.journey (projected from
+   * config/journey/declarations/noun-create.yaml). The card renders ONE door
+   * per `doors[]` entry; it holds no door list of its own. `candidateLabel` is
+   * the person's own noun — a CANDIDATE, never a minted identity.
+   */
+  journey?: {
+    journeyId: string
+    revision: number
+    checkpointRef: string
+    /**
+     * `steps[].human_task.output_port.record_type` — the record type a committed
+     * completion CREATES (server projection of the declaration). The ONLY source
+     * a door fills a surface's `:token` from; absent when the declaration names
+     * none, in which case a token surface gets NO door route (fail closed).
+     */
+    createdType?: string
+    candidateLabel: string
+    doors: Array<{
+      id: string
+      summary: string
+      surface: string
+      capabilityRef: string
+      candidateLabel: string
+    }>
+  }
 }
 
 export interface AiClarificationAnswer {
+  /** Source message ID of a confirmed value explicitly being replaced. */
+  supersedes?: string
   requestId: string
   optionId?: string
   label?: string
@@ -558,6 +661,34 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  workingLink?: {role:'protocol'|'formulation';runId:string;sourceId:string;sourceToken:string}
+  procedureDraft?: {runId:string; sourceId:string; sourceToken:string}
+  /** Diagnostic evidence only. Never a compiled proposal. */
+  derivations?: Array<{path:string; rule:string; input:string; value:number}>
+  shorthandRejections?: Array<{draft:string; diagnostics:string[]; model:string}>
+  requirementsReview?: {
+    graphDraft?:import('../../../server/src/ai/graphDraft').GraphDraft
+    operation:'project-preview'
+    containers?: import('../../../server/src/compiler/scientistIntent/draftLayout').DraftContainer[]
+    intendedUse:keyof typeof import('../../../server/src/agent-runtime/scientificUses.json')
+    requirements:Array<{
+      label:string
+      domain:'material'|'labware'|'other'
+      reason:string
+      location?:{actionIndex?:number;action?:string;argument?:string}
+      rule:'unresolved-inventory-identity'|'compiler'|'layout-only'
+      requiredFor:'inventory-binding'|'current-request'|'event-generation'
+    }>
+  }
+  inquiryProposal?: import('../knowledge/inquiry/history').Proposal & { studyId: string }
+  sourceCitations?: import('../../../server/src/retrieval/types').ChatCitation[]
+  componentTransition?:{transitionId:string}
+  workstateProposal?:Record<string,unknown>
+  savedEventEdit?: import('../../../server/src/ai/savedEventEdit').SavedEventEdit
+  protocolEdit?: {protocolId?:string;ops:unknown[]}
+  gcReviewProposal?:Record<string,unknown>
+  runExecutionProposal?:Record<string,unknown>
+  protocolMethodProposal?:Record<string,unknown>
   sequenceProposal?: Record<string, unknown>;
   success: boolean
   events: PlateEvent[]
@@ -607,6 +738,7 @@ export interface AiAgentResult {
    * the turn carried no shorthand, never `undefined`.
    */
   shorthand?: string
+  cllDesign?: CllDesign
 }
 
 export interface AiAssuranceFinding {
@@ -646,6 +778,9 @@ export interface ChatMessageAttachment {
 }
 
 export interface ChatMessage {
+  sourceCitations?: import('../../../server/src/retrieval/types').ChatCitation[]
+  /** Verified material choice attached to the answer, retained through thread reload. */
+  materialSelectionLabel?: string
   sequenceProposal?: Record<string, unknown>
   sequenceProposalRequest?: string
   id: string
@@ -712,6 +847,7 @@ export interface ChatMessage {
    * it through `metadata.shorthand` so the card survives a reload.
    */
   shorthand?: string
+  cllDesign?: CllDesign
   /**
    * L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2): the requestId-keyed
    * structured answers this USER message recorded — the SAME
@@ -742,6 +878,11 @@ export interface AiLabwareSummary {
   name: string
   rows?: number
   columns?: number
+  addressing?: {type:'grid'|'linear'|'single'}
+  wellIds?: string[]
+  definitionId?: string
+  maxVolumeUl?: number
+  layoutFamily?: string
 }
 
 export interface AiWellSelection {
@@ -902,6 +1043,7 @@ export interface AiRequestContext {
 // =============================================================================
 
 export interface AiHealthStatus {
+  chatThinkingBudgets?: Record<string, number>
   available: boolean
   inferenceUrl?: string
   model?: string
@@ -923,4 +1065,34 @@ export interface KnowledgeExtractionResult {
   error?: string
   clarificationNeeded?: string
   usage?: AiAgentResult['usage']
+}
+
+/** Read-only compiler snapshot. Revisions are based on the server's turn log. */
+export interface CllDesign {
+  inventory?: { resourceId: string; requestId: string; unavailable?: boolean; plates: Array<{ recordId: string; label: string }> }
+  review?: {
+    layoutProjection?: 'plate' | 'series' | null
+    layout?: import('../../../server/src/cll/resolve').DraftLayout | null
+    readiness?: { planning: boolean; layout?: boolean; simulation: boolean; execution: boolean }
+    stageBlockers?: { layout: string[]; simulation: string[]; execution: string[] }
+    resources?: import('../../../server/src/cll/resolve').DesignResource[]
+    derivations?: Array<{ field: string; formula: string; unit: string; result: { display: string } }>
+  }
+  form?: { title: string; details: string[] }
+  version: 1
+  applied: false
+  source: string
+  sourceDigest: string
+  statement: {
+    kind: 'design'
+    name: string
+    operation: { name: string; args?: Argument[] }
+    from?: Expression | null
+    on?: Expression | null
+    options?: Argument[]
+    requirements?: Requirement[]
+  }
+  bindings?: Array<{ slot: string; value?: Expression }>
+  decisions: Array<{ objective: string; field: string; reason: string }>
+  diagnostics: Array<{ code: string; slot: string; reason: string }>
 }

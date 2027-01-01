@@ -1,3 +1,8 @@
+import { RunNavPane } from '../../run/RunNavPane'
+import { PiWorkspaceSelection } from '../../agent/PiChatPane'
+import { HarnessChatPane } from '../../agent/HarnessChatPane'
+import { ProtocolTabPanel } from '../right-pane/protocol/ProtocolTabPanel'
+import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
 /**
  * ProjectWorkspacePage — route component for `/project/:studyId` and
  * `/project/:studyId/event-graph/:eventGraphId`.
@@ -23,6 +28,9 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { chatDeckPrefix, ProjectEditorNavigation } from './ProjectEditorNavigation'
+import { designTabId, useConversationDeck } from './DraftLayout'
+import { DesignDetails, DesignProtocol, DesignToolbar, DesignView, ObserveDesign, type Observation } from './DesignTools'
 import { useParams } from 'react-router-dom'
 import { AppShell } from '../../shared/shell'
 import {
@@ -37,6 +45,8 @@ import { DocumentStateProvider } from '../viewer/document/DocumentEditorContext'
 import { Viewer } from '../viewer/Viewer'
 import { ViewerToolbar } from '../viewer/ViewerToolbar'
 import { WorkspaceTabStrip } from '../../shared/shell/WorkspaceTabStrip'
+import { InquiryConversationProvider } from '../../knowledge/inquiry/InquiryConversationContext'
+import { ProjectInquiry } from '../../knowledge/inquiry/ProjectInquiry'
 import { FindTabPanel } from '../right-pane/find/FindTabPanel'
 import { RecordCreatePanel } from '../create/RecordCreatePanel'
 import { RecordEditPanel } from '../create/RecordEditPanel'
@@ -52,12 +62,13 @@ import { ProtocolSelectionProvider } from '../protocol/ProtocolSelectionContext'
 import { ProtocolPreviewBridge } from '../protocol/ProtocolPreviewBridge'
 import { apiClient } from '../../shared/api/client'
 import type { WorkspaceTab } from '../workspace/types'
-import { projectDetailsTabId, projectTabId } from '../workspace/types'
+import { projectDetailsTabId, projectTabId, recordEditTabId } from '../workspace/types'
 import '../viewer/viewer.css'
 import '../styles/eventEditor.css'
 import './ProjectWorkspacePage.css'
 
 export function ProjectWorkspacePage() {
+  const [observation, observe] = useState<Observation>()
   const { studyId, eventGraphId } = useParams<{
     studyId: string
     eventGraphId?: string
@@ -83,11 +94,13 @@ export function ProjectWorkspacePage() {
     >
       {/* L2-CHAT-UI-1 LEG C4 (CHATHOST-CONSOLIDATE-1): the ONE registrar
           (host="project-deck-tab"), page-level — renders nothing. */}
-      <ProjectWorkspaceDoor studyId={studyId} />
-      <WorkspaceShellHost
-        studyId={studyId}
-        autoOpenEventGraphId={eventGraphId ?? null}
-      />
+      <ProjectWorkspaceDoor studyId={studyId} observation={observation} />
+      <ObserveDesign.Provider value={observe}>
+      <InquiryConversationProvider key={studyId}>
+        <WorkspaceShellHost studyId={studyId} autoOpenEventGraphId={eventGraphId ?? null} />
+        <ProjectEditorNavigation studyId={studyId} />
+      </InquiryConversationProvider>
+      </ObserveDesign.Provider>
     </WorkspaceProvider>
   )
 }
@@ -105,7 +118,9 @@ export function ProjectWorkspacePage() {
  * slice in when it is published (a deck tab). Renders nothing; RightPane's
  * panelSlot?.chat arm shows HarnessChatPane.
  */
-function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
+function ProjectWorkspaceDoor({ studyId, observation }: { studyId: string; observation?: Observation }) {
+  const plan = useConversationDeck(studyId)
+  const draftDeck = plan && observation?.identity === plan.identity ? observation.draftDeck : undefined
   const ws = useWorkspace()
   // L2-THREADSCOPE-FLIP-1 §3a scopePending hint: the route param is read in
   // the parent (:61); re-read it here (same route) so this door can narrow
@@ -119,7 +134,11 @@ function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
     summary: `Project workspace — study ${studyId}${activeTab ? `, active tab: ${activeTab.kind}` : ' (no tab open)'}`,
     surfaceContext: {
       studyId,
+      recordId:activeTab?.kind==='record-edit'?activeTab.recordId:studyId,
+      recordDraftTarget: {recordId:activeTab?.kind==='record-edit'?activeTab.recordId:studyId},
+      ...(draftDeck ? { draftDeck } : {}),
       activeTabKind: activeTab?.kind ?? null,
+      ...(activeTab && 'runId' in activeTab && activeTab.runId ? { runId: activeTab.runId } : {}),
       ...(activeTab?.kind === 'pdf' || activeTab?.kind === 'document'
         ? { activeArtifactId: activeTab.artifactId }
         : {}),
@@ -127,7 +146,7 @@ function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
         ? { activeEventGraphId: activeTab.eventGraphId }
         : {}),
     },
-  }), [studyId, activeTab])
+  }), [studyId, activeTab, draftDeck])
   // CHATHOST-CONSOLIDATE-1: the door names itself (host="project-deck-tab")
   // and the page-local context + thread scope (the studyId) go on `base`.
   // The deck slice is OPTIONAL for this host — the page-level door registers
@@ -148,8 +167,8 @@ function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
   return (
     <SurfaceChatBridge
       host="project-deck-tab"
-      base={{ context: aiContext, scope: studyId }}
-      scopePending={!ws.ready || eventGraphId != null || (activeTab?.kind === 'deck' && activeTab.eventGraphId != null)}
+      base={{ context: aiContext, scope: studyId, keepBrowserThread: activeTab?.kind === 'deck' && activeTab.id.startsWith(chatDeckPrefix) }}
+      scopePending={!ws.ready || eventGraphId != null || (activeTab?.kind === 'deck' && !!activeTab.eventGraphId)}
     />
   )
 }
@@ -166,6 +185,7 @@ function WorkspaceShellHost({
   studyId,
   autoOpenEventGraphId,
 }: WorkspaceShellHostProps) {
+  const design = useConversationDeck(studyId)
   const ws = useWorkspace()
   const openTabs = useOptionalOpenTabs()
   const [studyTitle, setStudyTitle] = useState<string | null>(null)
@@ -234,51 +254,39 @@ function WorkspaceShellHost({
     if (!ws.ready || landedOnHomeRef.current) return
     if (autoOpenEventGraphId) return   // deep link opens its own deck tab
     landedOnHomeRef.current = true
+    if (ws.state.activeTabId === designTabId) return
     const id = projectDetailsTabId(studyId)
     if (ws.state.activeTabId === id) return // already landed on the homepage
     ws.openTab({ id, kind: 'project-details', title: 'Project' }, true)
   }, [studyId, ws.ready, autoOpenEventGraphId, ws.openTab])
 
-  // When the active tab becomes a deck tab with a runId, auto-switch the
-  // right pane to Protocol mode so the user immediately sees protocol steps
-  // alongside the event graph canvas. Only fire once per tab activation so
-  // that the user can still manually switch the right pane (AI / Find etc.)
-  // and their choice is respected.
-  const deckWithRunRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!ws.ready) return
-    const tab = findActiveTab(ws.state.tabs, ws.state.activeTabId)
-    if (tab?.kind === 'deck' && tab.runId) {
-      // Only auto-switch if this tab is newly active (not already handled).
-      // When the user manually switches away from Protocol and back to
-      // another tab, we still remember we auto-switched for this deck
-      // tab — their manual choice wins until they switch to a different
-      // left-pane tab.
-      if (deckWithRunRef.current !== tab.id) {
-        deckWithRunRef.current = tab.id
-        ws.setRightPaneMode('protocol')
-      }
-    } else {
-      // Reset when the active tab is no longer a deck+runId combo.
-      if (tab) {
-        deckWithRunRef.current = null
-      }
-    }
-  }, [ws.ready, ws.state.activeTabId, ws.state.tabs, ws.setRightPaneMode])
-
   const activeTab = findActiveTab(ws.state.tabs, ws.state.activeTabId)
 
+  const plan = activeTab?.id === designTabId ? design : null
+  const pane = <LeftPane activeTab={activeTab} studyId={studyId} />
   const shellContent = (
     <ProtocolSelectionProvider>
-      <AppShell
-        brand="Project"
-        topbarTabs={<WorkspaceTabStrip />}
-        layout="workspace"
-        panelAutoSaveId={`project:${studyId}`}
-        viewerToolbar={<ViewerToolbar tab={activeTab} />}
-        leftPane={<LeftPane activeTab={activeTab} studyId={studyId} />}
-        rightPane={<RightPane />}
-      />
+      <PiWorkspaceSelection.Provider value={{
+        materialId: activeTab?.kind === 'record-edit' && activeTab.recordKind === 'material' ? activeTab.recordId : undefined,
+        runId: activeTab?.kind === 'deck' ? activeTab.runId ?? undefined : undefined,
+      }}>
+        <AppShell
+          brand="Project"
+          topbarTabs={<WorkspaceTabStrip />}
+          layout="workspace"
+          panelAutoSaveId={`project:${studyId}`}
+          viewerToolbar={plan ? <DesignToolbar plan={plan} /> : <ViewerToolbar tab={activeTab} />}
+          leftPane={plan ? <DesignView plan={plan}>{pane}</DesignView> : pane}
+          {...(activeTab?.kind === 'deck' ? {
+            plateWorkspaceId: openTabs?.state.activeTabId ?? activeTab.id,
+            navPane: <RunNavPane studyId={studyId}
+              protocolPanel={plan ? <DesignProtocol plan={plan} /> : <ProtocolTabPanel runId={activeTab.runId ?? null} studyId={studyId} />}
+              detailsPanel={plan ? <DesignDetails plan={plan} /> : undefined} />,
+            rightPane: <HarnessChatPane />,
+          } : { rightPane: <RightPane /> })}
+          rightPaneHasChat
+        />
+      </PiWorkspaceSelection.Provider>
     </ProtocolSelectionProvider>
   )
 
@@ -290,7 +298,7 @@ function WorkspaceShellHost({
         // the first Accept persists the graph (bind-deck-tab), and a
         // key change at that moment would remount the provider and wipe
         // the just-accepted deck plus the right-pane conversation.
-        key={activeTab.id}
+        key={plan?.identity ?? activeTab.id}
         {...(activeTab.eventGraphId
           ? { eventGraphId: activeTab.eventGraphId }
           : {})}
@@ -307,9 +315,9 @@ function WorkspaceShellHost({
               a non-deck tab and the collector merges the deck slice in when the
               active tab is a deck (the LEG-F fix: the page-level door no longer
               stands down, it just gets the deck slice when there is one). */}
-          <DeckChatSlice />
+          {!plan && <DeckChatSlice />}
           {shellContent}
-          <ProtocolPreviewBridge />
+          {!plan && <ProtocolPreviewBridge />}
         </FocusModalsProvider>
       </EventEditorProvider>
     )
@@ -393,6 +401,13 @@ function LeftPane({ activeTab, studyId }: LeftPaneProps) {
   if (activeTab.kind === 'project-details') {
     return (
       <div className="project-home" data-testid="project-home">
+        <ProjectInquiry key={`inquiry-${studyId}`} studyId={studyId} openExperiment={(recordId, title) => {
+          ws.openTab({ id: recordEditTabId(recordId), kind: 'record-edit', recordId, recordKind: 'experiment', title }, true)
+        }} openChat={() => {
+          ws.setRightPaneMode('ai')
+          ws.setRightPaneCollapsed(false)
+        }} />
+        <ExperimentalNotesSection key={studyId} recordId={studyId}/><p><a href={"/sequences/library?project="+encodeURIComponent(studyId)}>Sequence Library</a></p>
         <FindTabPanel />
       </div>
     )
@@ -416,6 +431,9 @@ function LeftPane({ activeTab, studyId }: LeftPaneProps) {
         recordId={activeTab.recordId}
         title={activeTab.title}
         recordKind={activeTab.recordKind}
+        onOpenDesign={(recordId, title) => ws.openTab({
+          id: recordEditTabId(recordId), kind: 'record-edit', recordId, recordKind: 'local-protocol', title,
+        }, true)}
         onClose={() => ws.closeTab(activeTab.id)}
       />
     )

@@ -5,9 +5,26 @@
  * lowered to primitive event types. Each expander is kept under 20 lines.
  */
 
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
 import { registerVerbExpander, makeEventId, type BiologyVerbExpander, type PlateEventPrimitive, type VerbInput } from '../BiologyVerbExpander.js';
 import { getAssaySpecRegistry } from '../../../registry/AssaySpecRegistry.js';
 import { expandWellTokens } from '../../../ai/wellRange.js';
+
+registerVerbExpander({
+  verb: 'aspirate',
+  expand({params}) {
+    return [{
+      eventId: makeEventId('aspirate'), event_type: 'aspirate',
+      details: {
+        ...(Array.isArray(params.wells ?? params.source_wells) ? {wells: expandWellTokens((params.wells ?? params.source_wells) as string[])} : {}),
+        ...(params.volume_uL !== undefined ? {volume: {value: params.volume_uL, unit: 'uL'}} : {}),
+        ...(params.assumedDoublingTimeHours !== undefined ? {growth_assumption: {doublingTimeHours: params.assumedDoublingTimeHours, origin: 'assumed'}} : {}),
+      },
+      labwareId: (params.labware_id ?? params.labware ?? params.source_labware) as string | undefined,
+    }];
+  },
+});
 // MIXFRAC-1 (OQ-2 ruling): the declared fraction convention applied at
 // snapshot emission. The evaluator is generic (zero domain knowledge) and the
 // parse patterns + canonical rendering form are DATA in
@@ -98,7 +115,7 @@ export const seedExpander: BiologyVerbExpander = {
   verb: 'seed',
   expand(input) {
     const { params } = input;
-    const material = (params.cell_ref || params.material_ref || params.cells) as string;
+    const material = (params.cell_ref || params.material_ref || params.cells || params.material) as string;
     const volume = params.volume as string | undefined;
     const labwareId = params.labware_id as string | undefined;
     // SHORTHAND-COMP-4 Stage B (OQ2 ruling): the declared composition arg is
@@ -112,6 +129,9 @@ export const seedExpander: BiologyVerbExpander = {
       details: {
         material,
         ...(volume ? { volume } : {}),
+        ...plannedCountDetails(params),
+        ...((params.volumeUl ?? params.volume_uL) !== undefined ? {volume:{value:params.volumeUl ?? params.volume_uL,unit:'uL'}} : {}),
+        ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),
         ...(composition
           ? {
               composition_snapshot: composition.snapshot,
@@ -134,19 +154,23 @@ export const incubateExpander: BiologyVerbExpander = {
   verb: 'incubate',
   expand(input) {
     const { params } = input;
-    const duration = (params.duration || params.incubation_duration || 'PT1H') as string;
-    const temp = (params.temperature ?? 37) as number;
-    
+    const duration = params.duration ?? params.incubation_duration;
+    const temperature = params.temperature ?? params.temperatureC;
+    const policy = parse(readFileSync(new URL('../../../../../config/drafting/labware-operations.yaml', import.meta.url), 'utf8')) as {temperatureUnit:string};
+    const labware=params.labware_id ?? params.labware ?? params.source_labware;
     return [{
       eventId: makeEventId('incubate'),
       event_type: 'incubate',
       details: {
-        duration,
-        temperature: temp,
-        ...(params.atmosphere ? { atmosphere: params.atmosphere } : {}),
+        ...(duration !== undefined ? {duration} : {}),
+        ...(temperature !== undefined ? {temperature:typeof temperature==='number'?{value:temperature,unit:policy.temperatureUnit}:temperature} : {}),
+        ...(params.co2Percent !== undefined ? {co2Percent:params.co2Percent} : {}),
+        ...(typeof params.instrument === 'string' ? {instrument:params.instrument} : {}),
+        ...(params.rpm !== undefined ? {rpm:params.rpm} : {}),
+        ...(params.atmosphere ? {atmosphere:params.atmosphere} : {}),
+        ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),
       },
-      labwareId: params.labware_id as string | undefined,
-      t_offset: duration,
+      ...(typeof labware==='string'?{labwareId:labware}:{}),
     }];
   },
 };
@@ -160,13 +184,18 @@ export const mixExpander: BiologyVerbExpander = {
     const { params } = input;
     const volume = params.volume as string | undefined;
     const cycles = params.cycles as number | undefined;
+    const policy=parse(readFileSync(new URL('../../../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {temperatureUnit:string};
     
     return [{
       eventId: makeEventId('mix'),
       event_type: 'mix',
       details: {
         ...(volume ? { volume } : {}),
-        ...(cycles ? { cycles } : {}),
+        ...(cycles !== undefined ? { cycles } : {}),
+        ...(params.duration !== undefined ? {duration:params.duration} : {}),
+        ...(params.rpm !== undefined ? {rpm:params.rpm} : {}),
+        ...(params.temperature !== undefined ? {temperature:typeof params.temperature === 'number' ? {value:params.temperature,unit:policy.temperatureUnit} : params.temperature} : {}),
+        ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),
       },
       labwareId: params.labware_id as string | undefined,
     }];
@@ -618,6 +647,7 @@ export const addMaterialExpander: BiologyVerbExpander = {
             ...(typeof material === 'object' && material !== null ? material : {}),
             ...(materialKind ? { materialKind } : {}),
             ...volumeDetails,
+            ...plannedCountDetails(params),
             ...(composition
               ? {
                   composition_snapshot: composition.snapshot,
@@ -642,6 +672,7 @@ export const addMaterialExpander: BiologyVerbExpander = {
           ...(typeof material === 'string' ? { material } : {}),
           ...(materialKind ? { materialKind } : {}),
           ...volumeDetails,
+          ...plannedCountDetails(params),
           ...(composition
             ? {
                 composition_snapshot: composition.snapshot,
@@ -720,6 +751,7 @@ export const transferExpander: BiologyVerbExpander = {
         ...(targetLabware ? { destination_labware: targetLabware } : {}),
         ...(sourceWell ? { source_well: sourceWell } : {}),
         ...(sourceWells ? { source_wells: sourceWells } : {}),
+        ...(params.channels !== undefined ? {channels:params.channels} : {}),
         ...(targetWell ? { well: targetWell } : {}),
         ...(targetWells ? { wells: targetWells } : {}),
         ...(wellRole ? { role: wellRole } : {}),
@@ -778,6 +810,16 @@ export const beadBeatExpander: BiologyVerbExpander = {
 // Register all expanders at module import time
 registerVerbExpander(seedExpander);
 registerVerbExpander(incubateExpander);
+registerVerbExpander({
+  verb: 'move_labware',
+  expand({params}) {
+    const labwareId = params.labware_id ?? params.labware;
+    return [{eventId: makeEventId('move_labware'), event_type: 'move_labware',
+      details: {labwareId, from: params.from, to: params.to,
+        ...((params.from==='equipment'||params.to==='equipment') && typeof params.instrument==='string'
+          ? {instrument:params.instrument} : {})}}];
+  },
+});
 registerVerbExpander(mixExpander);
 registerVerbExpander(resuspendExpander);
 registerVerbExpander(diluteExpander);
@@ -795,3 +837,10 @@ registerVerbExpander(readExpander);
 registerVerbExpander(transferExpander);
 registerVerbExpander(shakeExpander);
 registerVerbExpander(beadBeatExpander);
+
+function plannedCountDetails(params:Record<string,unknown>):Record<string,unknown>{
+ return {...(typeof params.count==='number'?{count:params.count}:{}),
+  ...(params.counter_density && typeof params.counter_density==='object'?{counter_density:params.counter_density}:{}),
+  ...(typeof params.counter_density_origin==='string'?{counter_density_origin:params.counter_density_origin}:{}),
+  ...(typeof params.cell_growth_mode==='string'?{cell_growth_mode:params.cell_growth_mode}:{})};
+}

@@ -15,13 +15,21 @@
  * re-mint). NO question-asking here: the family's questions are shown as data
  * and asked at the realization entry (ProtocolLocalizationThread).
  */
-import { useCallback, useMemo, useState } from 'react'
+import { ReviewContinuation } from './ReviewContinuation'
+import { journey } from '../protocolJourney'
+import { ReviewLogin } from './ReviewLogin'
+import { ReviewWorkingState } from './ReviewWorkingState'
+import type { SemanticDraftEnvelope } from './semanticDraft'
+import { applyOps } from '../../event-editor/right-pane/protocol/protocolEditOps'
+import { primeContentLockedStates } from '../../shared/records/contentLockedStatesCache'
+import { useCallback, useContext, useLayoutEffect, useRef, useMemo, useState } from 'react'
 import { ProjectionTapTabEditor } from '../../editor/taptab/TapTabEditor'
 import type { EditorProjectionResponse } from '../../types/uiSpec'
 import { describeWriteRejection, saveSemanticDraftEdit } from './semanticDraft'
 
 export interface SemanticDraftPanelProps {
   /** The XDR-* record the save PUTs (M3: PUT /records/:XDR + expectedSha). */
+  envelope?: SemanticDraftEnvelope
   xdrRecordId: string
   candidateIndex: number
   /** candidates[candidateIndex].draft — the protocol-kind MEANT payload. */
@@ -59,6 +67,7 @@ function branchAxesOf(draft: Record<string, unknown>): Array<{ axisId?: string; 
 }
 
 export function SemanticDraftPanel({
+  envelope,
   xdrRecordId,
   candidateIndex,
   draft,
@@ -72,14 +81,56 @@ export function SemanticDraftPanel({
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const publish = useContext(ReviewWorkingState)?.publish
+  const [needsLogin, setNeedsLogin] = useState(false)
+  const [editorVersion, refreshEditor] = useState(0)
+  const [baseline, setBaseline] = useState(() => {
+    const sha = envelope?.meta?.contentSha ?? envelope?.meta?.commitSha
+    return { draft, ...(typeof sha === 'string' ? { sha } : {}) }
+  })
+  const latest = useRef(draftBody)
+  useLayoutEffect(() => {
+    latest.current = draftBody
+    if (!envelope || !publish) return
+    let active = true
+    publish({
+      view: { xdr: { ...envelope, meta: baseline.sha ? { contentSha: baseline.sha } : {} }, candidateIndex, draft: draftBody },
+      async stage(ops) {
+        if (typeof draftBody.lifecycleId === 'string') await primeContentLockedStates(draftBody.lifecycleId)
+        if (!active || saving) throw new Error('The draft changed. Review it and ask again.')
+        const updated = applyOps(draftBody, ops)
+        setDraftBody(updated)
+        setDirty(true)
+        setNote('Changes staged. Review the draft before saving.')
+        refreshEditor(n => n + 1)
+      },
+    })
+    return () => { active = false; publish(null) }
+  }, [publish, envelope, baseline, candidateIndex, draftBody, saving])
+
   // TapTab keeps the edited payload in local state ONLY until Save (the same
   // posture the route had before; W2-8 adds the persistence the edits deserve).
   const handleTapTabUpdate = useCallback((serialized: Record<string, unknown>, isDirty?: boolean) => {
     if (isDirty === false) return
+    setNote(null)
     setDraftBody((prev) => ({ ...prev, ...serialized }))
     setDirty(true)
   }, [])
 
+  const source = (envelope?.payload.source_artifact as {id?: string} | undefined)?.id
+  // Reorder the native editor projection without changing its editable values.
+  // Wildcard fields are per-step evidence, already shown by the source links.
+  const reviewBlocks = useMemo(() => {
+    if (!projection) return []
+    const fields = new Map(projection.slots.map(slot => [slot.id, slot.path]))
+    const primary = (id: string) => fields.get(id) === journey.review.primaryField
+    return projection.blocks.map(block => {
+      if (!block.slotIds) return block
+      const slotIds = block.slotIds.filter(id => !fields.get(id)?.includes('[*]'))
+        .sort((a, b) => Number(primary(b)) - Number(primary(a)))
+      return { ...block, slotIds }
+    }).filter(block => !block.slotIds || block.slotIds.length)
+  }, [projection])
   const steps = useMemo(() => stepsOf(draftBody), [draftBody])
   const axes = useMemo(() => branchAxesOf(draftBody), [draftBody])
 
@@ -88,29 +139,34 @@ export function SemanticDraftPanel({
     setError(null)
     setNote(null)
     try {
-      const outcome = await saveSemanticDraftEdit(xdrRecordId, candidateIndex, draftBody)
-      setNote(outcome.wrote ? 'Saved. Reload to re-read the draft from the server.' : 'Nothing to save — this draft already says that.')
+      const outcome = await saveSemanticDraftEdit(xdrRecordId, candidateIndex, draftBody, baseline)
+      setBaseline({ draft: draftBody, ...(outcome.sha ? {sha: outcome.sha} : {}) })
+      if (latest.current !== draftBody) return
+      setNote(outcome.wrote ? 'Saved. Your source document is unchanged.' : 'Nothing to save — this draft already says that.')
       setDirty(false)
     } catch (err) {
-      setError(describeWriteRejection(err))
+      const message = describeWriteRejection(err)
+      if (message.includes('IDENTITY_REQUIRED')) setNeedsLogin(true)
+      else setError(message)
     } finally {
       setSaving(false)
     }
-  }, [xdrRecordId, candidateIndex, draftBody])
+  }, [xdrRecordId, candidateIndex, draftBody, baseline])
 
   return (
     <section className="semantic-draft" data-testid="semantic-draft-panel" aria-label="MEANT — draft semantic protocol">
       <header className="semantic-draft__header">
-        <h3 className="semantic-draft__title">Draft semantic protocol (MEANT)</h3>
+        <h3 className="semantic-draft__title">{journey.review.title}</h3>
         <p className="semantic-draft__meta">
-          {xdrRecordId} · candidates[{candidateIndex}].draft · edits save to the draft record, never to the SAID
+          {journey.review.instruction}
         </p>
       </header>
 
       <div className="semantic-draft__taptab" data-testid="semantic-draft-taptab">
         {projection ? (
           <ProjectionTapTabEditor
-            blocks={projection.blocks}
+            key={editorVersion}
+            blocks={reviewBlocks}
             slots={projection.slots}
             data={draftBody}
             onUpdate={handleTapTabUpdate}
@@ -127,7 +183,7 @@ export function SemanticDraftPanel({
           realization entry — no radio inputs here). */}
       {axes.length > 0 ? (
         <div className="semantic-draft__branch-axes" data-testid="semantic-draft-branch-axes">
-          <h4 className="semantic-draft__axes-heading">Branches in this family (answered at localization)</h4>
+          <h4 className="semantic-draft__axes-heading">Choices for the lab method</h4>
           {axes.map((axis, ai) => (
             <div key={axis.axisId ?? ai} className="semantic-draft__axis">
               <span className="semantic-draft__axis-label">{axis.label ?? axis.axisId}</span>
@@ -143,7 +199,7 @@ export function SemanticDraftPanel({
 
       {/* Semantic evidence (A2): intent.provenance chips jump the SAID pane. */}
       <div className="semantic-draft__evidence" data-testid="semantic-draft-evidence">
-        <h4 className="semantic-draft__evidence-heading">Semantic evidence (jumps the SAID)</h4>
+        <h4 className="semantic-draft__evidence-heading">Source pages</h4>
         <ul className="semantic-draft__steps">
           {steps.map((step, si) => {
             const refs = Array.isArray(step.intent?.provenance) ? step.intent!.provenance! : []
@@ -186,7 +242,8 @@ export function SemanticDraftPanel({
       </div>
 
       <footer className="semantic-draft__footer">
-        <button
+        {source && !dirty && !saving && <ReviewContinuation source={source} draft={xdrRecordId} />}
+        {needsLogin ? <ReviewLogin onVerified={() => { setNeedsLogin(false); void handleSave() }} /> : <button
           type="button"
           className="semantic-draft__save"
           data-testid="semantic-draft-save"
@@ -194,7 +251,7 @@ export function SemanticDraftPanel({
           onClick={() => void handleSave()}
         >
           {saving ? 'Saving…' : 'Save draft'}
-        </button>
+        </button>}
         {note ? <span className="semantic-draft__note" data-testid="semantic-draft-note">{note}</span> : null}
         {error ? (
           <span className="semantic-draft__error" data-testid="semantic-draft-error" role="alert">

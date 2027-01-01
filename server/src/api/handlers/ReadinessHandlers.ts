@@ -19,7 +19,13 @@ export function createReadinessHandlers(ctx: AppContext) {
       }
 
       try {
-        const report = await buildReadinessReport(plannedRunId, ctx.store);
+        // Plan 4 (M2.3): mirror the run-start gate's regulated posture so the
+        // read report and the gate agree (data-driven from the active bundle).
+        const bundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
+        const policy = ctx.policyBundleService.resolveSettings(bundleId);
+        const report = await buildReadinessReport(plannedRunId, ctx.store, {
+          requireIndependentSignatures: policy.requireVerifiedSessionIdentity === 'deny',
+        });
         return report;
       } catch (err) {
         if (err instanceof Error && err.message === 'Planned run not found') {

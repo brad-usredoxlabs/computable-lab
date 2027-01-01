@@ -34,8 +34,10 @@ describe('agent_intent — compose_analysis intent (PB-CH-5)', () => {
       'event_graph',
       'deck_layout',
       'create_record',
+      'event_edit',
       'protocol_edit',
       'workspace_action',
+      'run_execution', 'gc_review', 'protocol_method',
       'compose_workstate',
       'compose_analysis',
       'query_workstate_history',
@@ -52,6 +54,7 @@ describe('agent_intent — compose_analysis intent (PB-CH-5)', () => {
       // on the SAME forced tool — the one-tool lock is about the tool, not a frozen
       // enum; POST /api/drafts/compile remains the trust boundary.
       'compose_execute_chain',
+      'answer',
     ]);
   });
 

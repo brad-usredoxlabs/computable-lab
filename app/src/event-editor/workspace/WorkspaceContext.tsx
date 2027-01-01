@@ -28,6 +28,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { designTabId, useConversationDeck } from '../projects/DraftLayout'
 import { apiClient, type WorkspaceStateApi } from '../../shared/api/client'
 import {
   defaultWorkspaceState,
@@ -125,11 +126,16 @@ export function WorkspaceProvider({
   // state changes (drag-resize).
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // StrictMode can start two loads for the same study. Only the newest
+  // request may publish state once the workspace is open for interaction.
+  const loadGeneration = useRef(0)
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current
     setError(null)
     try {
       const fn = loadFnRef.current ?? apiClient.loadWorkspace
       const result = await fn(studyId)
+      if (generation !== loadGeneration.current) return
       // The server may return WorkspaceStateApi (looser tab shape) — narrow
       // here. parseWorkspaceState on the server already validated, so we
       // trust the runtime shape.
@@ -146,6 +152,7 @@ export function WorkspaceProvider({
       dispatch({ type: 'replace', state: activated })
       setReady(true)
     } catch (err) {
+      if (generation !== loadGeneration.current) return
       const message = err instanceof Error ? err.message : String(err)
       setError(`Failed to load workspace: ${message}`)
       // Even on error, mark ready so the UI renders with the default state
@@ -159,6 +166,7 @@ export function WorkspaceProvider({
     setReady(false)
     dispatch({ type: 'replace', state: defaultWorkspaceState(studyId) })
     void load()
+    return () => { loadGeneration.current++ }
   }, [studyId, load])
 
   // Persist on every state change (after initial load), debounced.
@@ -221,8 +229,31 @@ export function WorkspaceProvider({
     [state, ready, error, load],
   )
 
+  // A conversation plan is a transient deck tab. Only the underlying workspace
+  // goes to the reducer and server, even when another tab is being saved.
+  const design = useConversationDeck(studyId)
+  const [tool, setTool] = useState<{identity:string; mode:WorkspaceRightPaneMode}>()
+  const identity = design?.identity
+  const dismiss = design?.dismiss
+  const visible = useMemo<WorkspaceContextValue>(() => {
+    if (!ready || !dismiss || !identity) return value
+    const tab: WorkspaceTab = {kind:'deck', id:designTabId, title:'Design · Draft', eventGraphId:'', derived:true}
+    return {
+      ...value,
+      state: {...state, tabs:[...state.tabs,tab], activeTabId:tab.id, rightPaneMode:tool?.identity === identity ? tool.mode : 'ai', rightPaneCollapsed:false},
+      openTab: (next, activate) => {
+        if (activate !== false) dismiss()
+        value.openTab(next, activate)
+      },
+      activateTab: id => {
+        if(id !== tab.id) { dismiss(); value.activateTab(id) }
+      },
+      closeTab: id => id===tab.id ? dismiss() : value.closeTab(id),
+      setRightPaneMode: mode => setTool({identity, mode}),
+    }
+  }, [dismiss, ready, value, state, identity, tool])
   return (
-    <WorkspaceContext.Provider value={value}>
+    <WorkspaceContext.Provider value={visible}>
       {children}
     </WorkspaceContext.Provider>
   )

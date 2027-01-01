@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "stage": "canary",
+  "startedAt": "2026-11-30T00:23:42.757Z",
+  "isolation": "Disposable real Git repositories and explicit fixture configs only; no live configuration, data, hardware or AI calls.",
+  "defaultPublicationMode": "enabled",
+  "tests": {
+    "passed": 12,
+    "failed": 0,
+    "pending": 0,
+    "suites": [
+      {
+        "file": "/home/brad/Projects/computable-lab-cc/server/src/transactions/rollout.test.ts",
+        "status": "passed",
+        "passed": 8,
+        "failed": 0,
+        "durationMs": 19387,
+        "failures": []
+      },
+      {
+        "file": "/home/brad/Projects/computable-lab-cc/server/src/transactions/workflowQualification.test.ts",
+        "status": "passed",
+        "passed": 4,
+        "failed": 0,
+        "durationMs": 11629,
+        "failures": []
+      }
+    ]
+  },
+  "performance": null,
+  "status": "passed",
+  "finishedAt": "2026-11-30T00:24:20.766Z"
+}

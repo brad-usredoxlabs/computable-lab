@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventEditorState } from '../EventEditorContext'
@@ -76,6 +77,7 @@ function renderTwoLawns() {
       <LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />
       <LawnSurface widthMm={600} heightMm={400} title="Labware lawn" surfaceId="side" />
     </div>,
+    { wrapper: MemoryRouter },
   )
 }
 

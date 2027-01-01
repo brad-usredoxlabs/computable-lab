@@ -1,0 +1,19 @@
+kind: derivation-model
+id: DM-share-fold-from-abundances
+name: Fold change of a share from matched abundance fold changes
+version: 1
+comparisonRequirements:
+  unit: fold
+  basis: molar
+  operandAggregation: ratio of group mean abundances
+  outputAggregation: ratio of two group summary fold changes
+assumptions:
+  - Both inputs are treated-to-control ratios of group mean molar abundances in the same measured pool.
+  - The numerator is a subset of the total in the denominator.
+  - Rounded source values give an approximate ratio of group summaries.
+inputs:
+  - {name: componentFold, type: number}
+  - {name: totalFold, type: number}
+output: {name: shareFold, type: number}
+steps:
+  - {op: divide, lhs: componentFold, rhs: totalFold, into: shareFold}

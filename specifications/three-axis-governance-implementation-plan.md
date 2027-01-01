@@ -2,7 +2,7 @@
 
 **Proposed implementation plan · 30 December 2026**
 
-Implements [principles 15 and 16](computable-lab-principles.md#15-governance-follows-use) across scientific objects and operations. Extends the [library pilot](../docs/library-governance.md) and its [release gates](library-use-governance-implementation-plan.md#7-delivery-order-and-release-gates). The commands below are proposed language extensions.
+Implements [principles 26 and 27](computable-lab-principles.md#26-governance-follows-use) across scientific objects and operations. Extends the [library pilot](../docs/library-governance.md) and its [release gates](library-use-governance-implementation-plan.md#7-delivery-order-and-release-gates). The commands below are proposed language extensions.
 
 ## First release test
 

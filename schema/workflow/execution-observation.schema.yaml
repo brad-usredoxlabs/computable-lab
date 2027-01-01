@@ -12,14 +12,23 @@ required:
 - kind
 - recordId
 - executionRunRef
-- plannedRunRef
-- robotPlanRef
 - observationType
 - observedOutcome
 - actor
 - recordedAt
 
+allOf:
+- if: {required: [runRef]}
+  then: {required: [planRef]}
+  else: {required: [plannedRunRef, robotPlanRef]}
+
 properties:
+  runRef:
+    $ref: ./datatypes/ref.schema.yaml
+  planRef:
+    $ref: ./datatypes/ref.schema.yaml
+  planOutcome:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/outcome
   kind:
     const: "execution-observation"
 

@@ -37,6 +37,24 @@ export interface WorkstateRulesPolicy {
 
 const defaultPolicyPath = new URL('../../../config/drafting/workstate-composition.yaml', import.meta.url);
 
+/** Bind native turn context as declared data. References still pass the
+ * ordinary workstate compiler, authorization and version checks. */
+export function bindWorkstateContext(surface: string | undefined, proposal: Record<string, unknown>, context: Record<string, unknown>, policyPath: string | URL = defaultPolicyPath) {
+  const policy = parse(readFileSync(policyPath, 'utf8')) as { intentBindings?: Record<string, { surfaces: string[]; sourcePath: string[] }> };
+  const bound = { ...proposal };
+  for (const [field, binding] of Object.entries(policy.intentBindings ?? {})) {
+    if (!surface || !binding.surfaces.includes(surface)) continue;
+    let value: unknown = context;
+    for (const key of binding.sourcePath) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined;
+    if (value && typeof value === 'object' && !Array.isArray(value)) bound[field] = structuredClone(value);
+  }
+  return bound;
+}
+export function workstateBindingTargets(field: string, surface: string) {
+  const policy = parse(readFileSync(defaultPolicyPath, 'utf8')) as { intentBindings?: Record<string, { targetSurfaces?: string[] }> };
+  return policy.intentBindings?.[field]?.targetSurfaces?.includes(surface) === true;
+}
+
 function nonEmptyStringList(value: unknown, context: string): string[] {
   if (!Array.isArray(value) || value.length === 0 || !value.every((v) => typeof v === 'string' && v.trim().length > 0)) {
     throw new Error(`workstate composition policy: ${context} must be a non-empty string list`);

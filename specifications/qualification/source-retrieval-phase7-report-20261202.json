@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "featureVersion": "sources-v1",
+  "status": "passed",
+  "scope": "Synthetic disposable repositories and browser fixtures; no scientific certification or live laboratory writes.",
+  "startedAt": "2026-12-03T01:47:20.659Z",
+  "sourceFingerprint": "c28b4821eb3cb438cfd7d59b91f68aba06850f1bd60baa39749290c0e8c84daa",
+  "cases": [
+    {
+      "id": "gc-history",
+      "suites": [
+        "GcActionProvenance",
+        "GcWorkingExclusions"
+      ]
+    },
+    {
+      "id": "corrections",
+      "suites": [
+        "ContextualHistory",
+        "ActionProvenance"
+      ]
+    },
+    {
+      "id": "failure-recovery",
+      "suites": [
+        "ActionProvenance",
+        "RecordDecisionCrashes",
+        "GcFinalization"
+      ]
+    },
+    {
+      "id": "durability",
+      "suites": [
+        "ActionProvenance",
+        "RecordDecisionProcess",
+        "FormDraftTransactions",
+        "MetadataRestart"
+      ]
+    },
+    {
+      "id": "private-request-shared-result",
+      "suites": [
+        "AuthorizedRetrieval",
+        "IncrementalRetrieval",
+        "SourceAgentTools",
+        "HistoricalRecovery"
+      ]
+    },
+    {
+      "id": "document-revisions",
+      "suites": [
+        "SourceRetrievalService",
+        "SourceBrowserRoutes"
+      ]
+    },
+    {
+      "id": "actual-tools",
+      "suites": [
+        "SourceNativeDiscussion",
+        "SourceAgentTools",
+        "SourceBrowserRoutes"
+      ]
+    },
+    {
+      "id": "meaning-authority",
+      "suites": [
+        "SourceNativeDiscussion",
+        "SourceAgentTools",
+        "HistoricalRecovery"
+      ]
+    },
+    {
+      "id": "performance",
+      "suites": [
+        "SourceReleaseQualification"
+      ]
+    },
+    {
+      "id": "ui",
+      "suites": [
+        "HistoryAndSources",
+        "sources-browser",
+        "gc-browser"
+      ]
+    },
+    {
+      "id": "historical-gaps",
+      "suites": [
+        "HistoricalRecovery",
+        "SourceRollout"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "id": "server",
+      "exit": 0,
+      "elapsedMs": 514526
+    },
+    {
+      "id": "app",
+      "exit": 0,
+      "elapsedMs": 34932
+    },
+    {
+      "id": "sources-browser",
+      "exit": 0,
+      "elapsedMs": 10709
+    },
+    {
+      "id": "gc-browser",
+      "exit": 0,
+      "elapsedMs": 138225
+    }
+  ],
+  "performance": {
+    "fixture": "synthetic-disposable-git",
+    "numericPoints": 500000,
+    "coldMs": 65.33634899999015,
+    "warmMs": 25.38729600002989,
+    "indexCatchupMs": 19.003673000028357,
+    "rssDeltaBytes": 1261568,
+    "heapDeltaBytes": 6303136,
+    "signalBodyReads": 0,
+    "canonicalCreates": 0,
+    "canonicalUpdates": 0,
+    "commitsChanged": false
+  },
+  "baseline": {
+    "metrics": {
+      "fixture": "synthetic-disposable-git",
+      "numericPoints": 500000,
+      "coldMs": 45.53401600004872,
+      "warmMs": 7.841660000034608,
+      "indexCatchupMs": 9.359779000049457,
+      "rssDeltaBytes": 14057472,
+      "heapDeltaBytes": 22914672,
+      "signalBodyReads": 0,
+      "canonicalCreates": 0,
+      "canonicalUpdates": 0,
+      "commitsChanged": false
+    },
+    "ratios": {
+      "coldMs": 1.4348909834775003,
+      "warmMs": 3.2374900212350255,
+      "indexCatchupMs": 2.0303548833714924
+    }
+  },
+  "finishedAt": "2026-12-03T01:58:59.191Z",
+  "sourceManifest": {
+    "path": "specifications/qualification/source-retrieval-phase7-fingerprints-20261202.json",
+    "sha256": "039999048755e0815812016b463a15496d65bbdefa732d9d21fa467536e02237",
+    "fileCount": 4926
+  },
+  "testCounts": {
+    "serverPassed": 167,
+    "appPassed": 69,
+    "standaloneProcessWorkerSkipped": 1,
+    "note": "The isolated process worker is executed by the four real process crash/recovery cases; its unconfigured standalone invocation skips."
+  },
+  "startup": {
+    "fixture": "isolated-embedded-git",
+    "initializeAppReader": true,
+    "httpHealth": 200,
+    "readerStatus": {
+      "featureVersion": "sources-v1",
+      "stage": "gc-read-only",
+      "readerEnabled": true,
+      "indexEnabled": true,
+      "historicalReaderEnabled": true,
+      "captureAffected": false
+    },
+    "inventoryStatus": 200,
+    "readOnlyCommitUnchanged": true
+  },
+  "sourceBrowser": {
+    "version": 1,
+    "status": "passed",
+    "scope": "Real source dialog and HTTP routes over synthetic disposable data",
+    "startedAt": "2026-12-03T01:56:33.744Z",
+    "widths": [
+      {
+        "width": 1440,
+        "keyboard": true,
+        "focusRestored": true,
+        "unsavedPreserved": true,
+        "scrollable": true,
+        "moved": true,
+        "withinViewport": true
+      },
+      {
+        "width": 390,
+        "keyboard": true,
+        "focusRestored": true,
+        "unsavedPreserved": true,
+        "scrollable": true,
+        "moved": true,
+        "withinViewport": true
+      },
+      {
+        "width": 320,
+        "keyboard": true,
+        "focusRestored": true,
+        "unsavedPreserved": true,
+        "scrollable": true,
+        "moved": true,
+        "withinViewport": true
+      }
+    ],
+    "errors": [],
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/sources/history"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/working-history"
+      },
+      {
+        "method": "GET",
+        "path": "/api/sources/presentation"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/history"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/working-history"
+      },
+      {
+        "method": "GET",
+        "path": "/api/sources/presentation"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/history"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/working-history"
+      },
+      {
+        "method": "GET",
+        "path": "/api/sources/presentation"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sources/read"
+      }
+    ],
+    "gitCommitsChanged": false,
+    "additionalConfirmations": 0,
+    "browserVersion": "148.0.7778.96",
+    "finishedAt": "2026-12-03T01:56:40.755Z"
+  },
+  "gcBrowser": {
+    "version": 1,
+    "status": "passed",
+    "scope": "Synthetic real-runner browser qualification, not chromatographic method validation",
+    "startedAt": "2026-12-03T01:56:56.126Z",
+    "policy": "ordinary",
+    "firstSampleTraceMs": 3491,
+    "firstUsefulTableMs": 11650,
+    "rawVisibleBeforeCompletion": true,
+    "analyticalCompletionMs": 25181,
+    "initialSampleRunIds": [
+      "ANR-GC-C02B15EDEDAE2694391C0B40",
+      "ANR-GC-DEE034F29DFAA2B18AE816FB",
+      "ANR-GC-4B62352334E841E171A9A53B"
+    ],
+    "additionalFileModificationDates": [
+      "2020-10-24T12:00:00.000Z",
+      "2020-10-24T12:00:00.000Z"
+    ],
+    "traceCount": 6,
+    "sampleColors": [
+      "hsl(96 68% 43%)",
+      "hsl(331 68% 43%)",
+      "hsl(238 68% 43%)",
+      "hsl(291 68% 43%)",
+      "hsl(179 68% 43%)"
+    ],
+    "bulkSelection": true,
+    "keyboardEscape": true,
+    "undo": true,
+    "reintegratedRunId": "ANR-GC-40118B8DA8A296D315A2E02A",
+    "saveMs": 22370,
+    "savePublications": [
+      1
+    ],
+    "retryUsedRetainedReceipt": false,
+    "initialSamples": 3,
+    "state": "unreleased",
+    "savedReports": 1,
+    "decisionHash": "142a6ad4181450d46a0dace8016c60e2919fb05c0fecf760cfcb5a21b3196cf4",
+    "reportId": "GCRPT-0B6E07CC46B2494B42FC0F12",
+    "exactReviewAfterReload": true,
+    "experience": {
+      "profile": "scientist-first-v1",
+      "component": "gc-analysis",
+      "contractVersion": "evidence-v2",
+      "firstEvidenceAtMs": 1796263022181,
+      "confirmations": 0,
+      "exactFinalValues": true,
+      "scientific": "not-certified"
+    },
+    "experienceEvidence": {
+      "version": 1,
+      "component": "gc-analysis",
+      "contractVersion": "evidence-v2",
+      "observations": [
+        {
+          "kind": "evidence-visible",
+          "atMs": 1796263022181
+        },
+        {
+          "kind": "evidence-visible",
+          "atMs": 1796263132830
+        },
+        {
+          "kind": "committed",
+          "atMs": 1796263138706,
+          "valuesHash": "0560190879cdea2823ad9be5e280b85fbb3b70ae7da8fcf4528dc6f2ae37ca80"
+        },
+        {
+          "kind": "exported",
+          "atMs": 1796263138706,
+          "valuesHash": "0560190879cdea2823ad9be5e280b85fbb3b70ae7da8fcf4528dc6f2ae37ca80"
+        }
+      ]
+    },
+    "browserVersion": "148.0.7778.96",
+    "checks": [
+      "real-decoder-and-runner",
+      "incremental-reuse",
+      "overlay",
+      "bulk-selection-and-undo",
+      "keyboard-Escape",
+      "390px-and-320px",
+      "frozen-save-exact-export",
+      "cached-reload-no-run",
+      "one-publication"
+    ],
+    "phase": 6,
+    "errors": [],
+    "journey": "gc-evidence-first",
+    "contractHash": "ca331abaf7ae2f108dc6216e11aefe797b8faa8fa92e7acd35d350c95bdeb5fe",
+    "caseIds": [
+      "desktop",
+      "phone-390",
+      "phone-320",
+      "keyboard",
+      "bulk-undo",
+      "reload-restart",
+      "ordinary"
+    ],
+    "finishedAt": "2026-12-03T01:58:58.920Z"
+  },
+  "liveLaneReadChecks": {
+    "checkedAt": "2026-12-03T02:00:12.439432+00:00",
+    "scope": "Read-only live lane smoke; no scientific Save, rerun or historical import",
+    "lanes": [
+      {
+        "lane": "5174",
+        "sourceCheckout": "/home/brad/Projects/computable-lab-integration",
+        "sourceHead": "0277c4d8478094a34a5f7230c31d45c2ed79d393",
+        "scientificRepository": "/home/brad/.computable-lab/repos/main.git",
+        "headBefore": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+        "checks": [
+          {
+            "path": "/api/health",
+            "status": 200
+          },
+          {
+            "path": "/api/sources/status",
+            "status": 404,
+            "errorType": "HTTPError"
+          },
+          {
+            "path": "/api/sources/historical-inventory",
+            "status": 404,
+            "errorType": "HTTPError"
+          }
+        ],
+        "headAfter": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+        "readOnlyHeadUnchanged": true
+      },
+      {
+        "lane": "5192",
+        "sourceCheckout": "/home/brad/Projects/computable-lab-cc",
+        "sourceHead": "bfca35fa160d8d406741bae7f497c157fa36a8f0",
+        "scientificRepository": "/home/brad/.local/state/computable-cc-5192/data/repos/main.git",
+        "headBefore": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+        "checks": [
+          {
+            "path": "/api/health",
+            "status": 200
+          },
+          {
+            "path": "/api/sources/status",
+            "status": 200,
+            "admission": {
+              "featureVersion": "sources-v1",
+              "stage": "workflow-read-only",
+              "readerEnabled": true,
+              "indexEnabled": true,
+              "historicalReaderEnabled": true,
+              "captureAffected": false
+            }
+          },
+          {
+            "path": "/api/sources/historical-inventory",
+            "status": 200,
+            "coverage": "partial",
+            "itemCount": 1,
+            "hasMore": true
+          }
+        ],
+        "headAfter": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+        "readOnlyHeadUnchanged": true
+      },
+      {
+        "lane": "5193",
+        "sourceCheckout": "/home/brad/Projects/computable-lab-lane-2",
+        "sourceHead": "0277c4d8478094a34a5f7230c31d45c2ed79d393",
+        "scientificRepository": "/home/brad/.local/state/computable-5193/preview-data/repos/main.git",
+        "headBefore": "810a8a33817c3417dffce72af0aab7622024e725",
+        "checks": [
+          {
+            "path": "/api/health",
+            "status": 200
+          },
+          {
+            "path": "/api/sources/status",
+            "status": 404,
+            "errorType": "HTTPError"
+          },
+          {
+            "path": "/api/sources/historical-inventory",
+            "status": 404,
+            "errorType": "HTTPError"
+          }
+        ],
+        "headAfter": "810a8a33817c3417dffce72af0aab7622024e725",
+        "readOnlyHeadUnchanged": true
+      }
+    ]
+  },
+  "baselineTypecheckErrors": {
+    "server": 6,
+    "app": 10,
+    "phase7Errors": 0,
+    "limits": "Existing Fastify multipart and frontend RJSF/RefCombobox/Ajv declaration failures; see Phase 6 implementation record."
+  },
+  "artifactHashes": {
+    "server.log": "36aa75acdf0c08d277e716664f252d3b4eae45cb11a287da595cb34e71c66dbe",
+    "app.log": "0d0e0e89b94d6b5875d987a8e159d44528d2bda49d51ee2ed95fa7614ecd414e",
+    "sources-browser.log": "f1e922656ca375a61bbb9c0c2adca572f9abf34fc1b68509bd01936183050c8b",
+    "gc-browser.log": "f46f571c91d3cd7db96f14f648ce946b28b3b78a7f8655293a1403ec48be7343",
+    "sources-browser/sources-1440.png": "3e6f20e4d0f95909e0ff369b5814092afc1625dd5ebba5266ada1fdd5c0172f4",
+    "sources-browser/sources-390.png": "c6291dfa754f2a6b8555caa7c7957e54bcb2bdb01ff3f05d4be9c0643bc1cd84",
+    "sources-browser/sources-320.png": "a84206cccaa46e2a2c7aabc58d16be0808acfaf34cc7fb9316e10df20141bf3b"
+  }
+}

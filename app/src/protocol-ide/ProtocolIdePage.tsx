@@ -9,8 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../shared/api/client'
-import { useRegisterAiChat } from '../shared/context/AiPanelContext'
-import { useAiChat } from '../shared/hooks/useAiChat'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
 import { ProtocolIdeShell } from './ProtocolIdeShell'
 import { FoundryReviewInbox } from './FoundryReviewInbox'
 import type { ProtocolIdeSession } from './types'
@@ -181,8 +180,7 @@ export function ProtocolIdePage(): JSX.Element {
       },
     },
   }), [effectiveSession, foundryContext])
-  const aiChat = useAiChat({ aiContext })
-  useRegisterAiChat(aiChat)
+  useSurfaceChat({ aiContext, endpoint: 'protocols' })
 
   useEffect(() => {
     let cancelled = false

@@ -1,3 +1,5 @@
+import { publishItems } from './publishChunks.js';
+import { recordDecision } from '../../transactions/recordOperation.js';
 import type { RecordEnvelope, RecordStore } from '../../store/types.js';
 import { createRecordRef } from '../records.js';
 import type { IngestionBundlePayload, IngestionCandidatePayload, IngestionPublishResult } from '../types.js';
@@ -50,7 +52,7 @@ export async function publishCaymanLibraryBundle(args: {
   const createdMaterialIds: string[] = [];
   const createdVendorProductIds: string[] = [];
   const createdPlateLayoutTemplateIds: string[] = [];
-  const createdLabwareIds = await ensureStandardLabware(store);
+  const createdLabwareIds = await recordDecision(store,{operationId:'ingestion/labware/'+bundle.recordId,input:{bundleId:bundle.recordId},message:'Prepare import labware'},()=>ensureStandardLabware(store));
   createdRecordIds.push(...createdLabwareIds);
 
   const materialCandidate = candidates.find((candidate) => candidate.payload.candidate_type === 'material');
@@ -74,7 +76,8 @@ export async function publishCaymanLibraryBundle(args: {
         }>;
       }>(materialCandidate).items ?? []
     : [];
-  for (const item of materialItems) {
+  await publishItems(store,[bundle,...candidates],'materials',materialItems,[createdRecordIds,createdMaterialIds,createdVendorProductIds,createdPlateLayoutTemplateIds],async chunk=>{
+  for (const item of chunk) {
     const existing = await store.get(item.id);
     if (existing) continue;
     const preferredOntologyMatch = Array.isArray((item as Record<string, unknown>).ontology_matches)
@@ -119,10 +122,12 @@ export async function publishCaymanLibraryBundle(args: {
     if (!result.success) throw new Error(result.error ?? `Failed to create material ${item.id}`);
     createdRecordIds.push(item.id);
     createdMaterialIds.push(item.id);
-  }
+    }
+  });
 
   const vendorItems = vendorCandidate ? candidateData<{ items?: Array<{ id: string; name: string; vendor: string; catalog_number: string; material_id: string; solvent?: string; package_sizes?: string[] }> }>(vendorCandidate).items ?? [] : [];
-  for (const item of vendorItems) {
+  await publishItems(store,[bundle,...candidates],'vendor-products',vendorItems,[createdRecordIds,createdMaterialIds,createdVendorProductIds,createdPlateLayoutTemplateIds],async chunk=>{
+  for (const item of chunk) {
     const existing = await store.get(item.id);
     if (existing) continue;
     const result = await store.create({
@@ -146,9 +151,11 @@ export async function publishCaymanLibraryBundle(args: {
     if (!result.success) throw new Error(result.error ?? `Failed to create vendor product ${item.id}`);
     createdRecordIds.push(item.id);
     createdVendorProductIds.push(item.id);
-  }
+    }
+  });
 
-  for (const candidate of plateLayoutCandidates) {
+  await publishItems(store,[bundle,...candidates],'plate-layouts',plateLayoutCandidates,[createdRecordIds,createdMaterialIds,createdVendorProductIds,createdPlateLayoutTemplateIds],async chunk=>{
+  for (const candidate of chunk) {
     const payload = candidateData<{
       recordId: string;
       title: string;
@@ -186,7 +193,8 @@ export async function publishCaymanLibraryBundle(args: {
     if (!result.success) throw new Error(result.error ?? `Failed to create plate layout ${payload.recordId}`);
     createdRecordIds.push(payload.recordId);
     createdPlateLayoutTemplateIds.push(payload.recordId);
-  }
+    }
+  });
 
   return {
     bundleId: bundle.recordId,

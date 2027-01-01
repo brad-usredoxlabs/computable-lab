@@ -1,0 +1,38 @@
+capability_id: journey.paper-intake
+version: 1.0.0
+display_name: Review and save claims from a paper
+justification: Download a scientific paper, summarize its scoped findings, review
+  ontology bindings and publish the selected findings with their evidence.
+ports:
+  input:
+  - version: 1.0.0
+    draft_id: DRAFT-PAPER-SOURCE
+  output:
+  - version: 1.0.0
+    record_id: PCD-REVIEW
+    record_type: paper-claim-draft
+    receipt_id: RCPT-PAPER-DRAFT
+  - version: 1.0.0
+    record_id: PPR-REVIEW
+    record_type: paper-publication
+    receipt_id: RCPT-PAPER-PUBLICATION
+implementation:
+  handler_kind: governed_write
+  handler_ref: records.create
+effects:
+- domain_mutation
+permissions:
+- records.write
+availability: {}
+surfaces:
+- paper-intake
+idempotency: idempotent
+retry: manual
+reconciliation: receipt_required
+evidence:
+- governed_write_receipt
+status:
+  declared: true
+  implemented: true
+  available_now: true
+  browser_certified: false

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import {
   parseSubmitSuggestionArgs,
@@ -21,13 +21,6 @@ function asJson(value: unknown): Json {
   return value as Json;
 }
 
-function eventItemProps(): Json {
-  const params = asJson(SUBMIT_SUGGESTION_TOOL_DEF.function.parameters);
-  const events = asJson(asJson(params.properties).events);
-  const items = asJson(events.items);
-  return asJson(items.properties);
-}
-
 const USAGE = { promptTokens: 0, completionTokens: 0 };
 
 describe('submit_suggestion place_tube schema (event-contract shape)', () => {
@@ -35,19 +28,19 @@ describe('submit_suggestion place_tube schema (event-contract shape)', () => {
     expect(SUBMIT_SUGGESTION_TOOL_NAME).toBe('submit_suggestion');
   });
 
-  it('details.properties.tube declares the event-contract tube descriptor', () => {
-    const details = asJson(asJson(eventItemProps()).details);
-    const tube = asJson(asJson(details.properties).tube);
+  it('keeps tube descriptors in the event contract and selection fields separate', () => {
+    const schema = parse(
+      readFileSync(
+        new URL('../../../schema/workflow/events/plate-event.place-tube.schema.yaml', import.meta.url),
+        'utf8',
+      ),
+    );
+    const tube = schema.properties.tube;
+    expect(tube.properties).not.toHaveProperty('tubeVolumeClass');
     expect(tube.type).toBe('object');
     expect(tube.required).toEqual(['sizeLabel', 'maxVolume_uL']);
     const wellShape = asJson(asJson(tube.properties).wellShape);
     expect(wellShape.enum).toEqual(['round', 'square', 'v-bottom', 'conical']);
-  });
-
-  it('details.description explicitly forbids tubeVolumeClass drift', () => {
-    const details = asJson(asJson(eventItemProps()).details);
-    expect(typeof details.description).toBe('string');
-    expect(details.description as string).toContain('tubeVolumeClass');
   });
 
   it('labwareRequirements.tubeVolumeClass remains (labware selection is untouched)', () => {
@@ -79,15 +72,6 @@ describe('submit_suggestion place_tube schema (event-contract shape)', () => {
     expect(r.events).toHaveLength(1);
     const details = asJson(r.events[0].details);
     const tube = asJson(details.tube);
-    expect(tube.maxVolume_uL).toBe(1500);
-  });
-
-  it('the event-graph-agent prompt names details.tube and the forbidden tubeVolumeClass', () => {
-    const promptPath = fileURLToPath(new URL('../../prompts/event-graph-agent.md', import.meta.url));
-    const prompt = readFileSync(promptPath, 'utf8');
-    const section = prompt.slice(prompt.indexOf('### place_tube'));
-    const bounded = section.includes('### remove_tube') ? section.slice(0, section.indexOf('### remove_tube')) : section;
-    expect(bounded).toContain('details.tube');
-    expect(bounded).toContain('tubeVolumeClass');
+    expect(tube).toEqual({ sizeLabel: '1.5 mL', maxVolume_uL: 1500 });
   });
 });

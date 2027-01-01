@@ -1,8 +1,264 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  paper-intake:
+    domain: records
+    operations: [save-paper-selection, save-target-set]
+    reviewedSelection: true
+  sequence-library:
+    domain: sequences
+    operations: [import_sequences, save_collection, finish-sequence-library]
+    humanReviewedCreate: true
+    projection: {}
+  sequence-specificity:
+    domain: sequences
+    operations: [prepare_specificity, save_specificity_findings]
+    projection: {}
+    humanReviewedCreate: true
+  primer-design:
+    domain: sequences
+    operations: [prepare_primer_design, save_primer_design_assay]
+    humanReviewedCreate: true
+    sourceListingLimit: 10001
+    projection: {}
+  conservation-regions:
+    domain: sequences
+    operations: [save_conservation_intervals]
+    humanReviewedCreate: true
+    sourceListingLimit: 10001
+    projection: {}
+  sequence-search:
+    domain: sequences
+    operations: [retain_sequence_search]
+    humanReviewedCreate: true
+    projection: {}
+  run-execution:
+    domain: execution
+    operations: [start-execution, record-outcome, complete-execution, pause-execution, resume-execution, fail-execution, prepare-improvement]
+    projection: {}
+    humanReviewedCreate: true
+    allowUpdates: true
+    chatTask:
+      proposalField: runExecutionProposal
+      matchFields: [operation, runId]
+  protocol-publication:
+    domain: protocols
+    operations: [publish-method]
+    projection: {}
+    humanReviewedCreate: true
+    chatTask:
+      proposalField: protocolMethodProposal
+      matchFields: [operation, runId, sourceId]
+  protocol-instantiation:
+    domain: protocols
+    operations: [instantiate-method]
+    projection: {}
+    humanReviewedCreate: true
+    allowUpdates: true
+    chatTask:
+      proposalField: protocolMethodProposal
+      matchFields: [operation, runId, methodId]
+  cll-record-change:
+    domain: registry-records
+    operations: [INSERT, UPDATE, RETIRE]
+    # Public catalogue type -> reviewed record contract. No implicit write
+    # access from a readable schema. Parent fields are creation-only.
+    records:
+      study:
+        prefix: STU-
+        fields: [title, description, license]
+        slug: title
+        defaults: {state: draft}
+        editableStates: [draft, in_progress]
+      experiment:
+        prefix: EXP-
+        fields: [title, scientificQuestion, description]
+        parents: {studyId: study}
+        slug: title
+        defaults: {state: draft}
+        editableStates: [draft, in_progress]
+      run:
+        prefix: RUN-
+        fields: [title, label, notes]
+        parents: {studyId: study, experimentId: experiment}
+        required: [title]
+        slug: title
+        defaults: {status: planned}
+        editableStatuses: [planned]
+      assertion:
+        prefix: ASN-
+        fields: [statement, scope, comparisonDescription]
+        references: {claim_ref: claim}
+        json: [context_refs, qualifiers, outcome, evidence_refs]
+        insertOnly: [scope, comparisonDescription, context_refs, qualifiers, outcome, evidence_refs]
+      evidence:
+        prefix: EVD-
+        citation: true
+        fields: [assessment]
+        required: [assessment, target, contextId, resultId]
+      claim:
+        prefix: CLM-
+        fields: [statement]
+        json: [subject, predicate, object, ontologySource, paperStatement]
+        insertOnly: [subject, predicate, object, ontologySource, paperStatement]
+      measurement:
+        prefix: MSR-
+        fields: [title, assayType, notes]
+      labware:
+        prefix: LBW-
+        fields: [name, labwareType, notes]
+        physical: true
+      protocol:
+        prefix: PRT-
+        fields: [title, description, overview, purpose, notes]
+        json: [steps]
+        defaults: {state: draft, version: "0.1.1"}
+        editableStates: [draft]
+      material_spec:
+        prefix: MSP-
+        fields: [name, formulation_kind]
+        references: {material_ref: material, vendor_product_ref: vendor_product}
+        json: [formulation, handling]
+        defaults: {status: proposed}
+        appendOnly: true
+      material_derivation:
+        prefix: MDER-
+        fields: [name, derivation_type, notes]
+        references: {protocol_ref: protocol, source_event_graph_ref: event_graph}
+        json: [inputs, outputs, conditions]
+        appendOnly: true
+        physical: true
+      material_instance:
+        prefix: MINST-
+        fields: [name]
+        references: {material_ref: material, material_spec_ref: material_spec, vendor_product_ref: vendor_product}
+        required: [material_ref]
+        physical: true
+      vendor_offer:
+        prefix: VOF-
+        pricing: true
+        appendOnly: true
+        fields: [vendor, catalog_number, currency, price_type, captured_at, expires_at, account, quote_number, source_ref, url, availability, notes]
+        json: [price, package, minimum_order_quantity, tiers, lead_time_days]
+        references: {vendorProductRef: vendor_product}
+        required: [catalog_number, price_type, package]
+      procurement_manifest:
+        prefix: PMF-
+        pricing: true
+        appendOnly: true
+        fields: [title, notes]
+        json: [lines]
+        references: {sourceRef: run}
+        defaults: {state: draft, sourceType: manual}
+        required: [lines]
+      budget:
+        prefix: BUD-
+        pricing: true
+        appendOnly: true
+        fields: [title, currency, asOf, account, inventory, notes]
+        references: {sourceRef: procurement_manifest}
+        defaults: {state: draft, sourceType: procurement-manifest}
+        required: [currency, asOf, inventory]
+      vendor_product:
+        prefix: VPR-
+        fields: [name, vendor, catalog_number, grade, product_url, formulation]
+        json: [declared_composition]
+        insertOnly: [declared_composition]
+        references: {material_ref: material}
+        required: [material_ref]
+      material_lot:
+        prefix: LOT-
+        fields: [lot_number, batch_id]
+        references: {material_ref: material}
+        physical: true
+      aliquot:
+        prefix: ALQ-
+        fields: [name]
+        references: {parent_material_instance_ref: material_instance}
+        required: [name, parent_material_instance_ref]
+        physical: true
+    kinds:
+      equipment: { lifecycle: registry-ops, retireTo: archived }
+      material: { lifecycle: lab-vocabulary-control, retireTo: deprecated, updateJson: [activities] }
+    projection: {}
+    allowUpdates: true
+    captureRevisionsOnUpdate: true
+    humanReviewedCreate: true
+  local-record-creation:
+    domain: materials
+    operations: [create-local-record]
+    projection: {}
+    humanReviewedCreate: true
+  labware-creation:
+    domain: labware
+    operations: [create-labware-record]
+    projection: {}
+    humanReviewedCreate: true
+  gc-review:
+    domain: analysis
+    operations: [save-working-analysis, save-working-standard, finish-gc-comparison, save-gc-comparison, save-gc-sample-collection, attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, approve-gc-calibration, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
+    projection: {}
+    humanReviewedCreate: true
+    allowUpdates: true
+  vendor-product-ingestion:
+    domain: materials
+    operations: [ingest-vendor-product]
+    projection: {}
+    humanReviewedCreate: true
+    allowUpdates: true
+  oligo-placement:
+    domain: sequences
+    operations: [prepare_oligo_placement]
+    projection:
+      label: label
+      alignmentRef: alignmentRef
+      endpointRef: endpointRef
+      oligos: oligos
+    humanReviewedCreate: true
+  dna-alignment:
+    domain: sequences
+    operations: [import_sequences, save_collection, review_alignment_settings, use_saved_alignment]
+    projection:
+      operation: operation
+      sequences: sequences
+      studyId: studyId
+      members: members
+      links: links
+      label: label
+    humanReviewedCreate: true
+  sequence-ingestion:
+    domain: sequences
+    operations: [import_sequences]
+    projection:
+      sequences: sequences
+      studyId: studyId
+    humanReviewedCreate: true
+  sequence-collection:
+    domain: sequences
+    operations: [save_collection]
+    projection:
+      label: label
+      members: members
+      links: links
+    humanReviewedCreate: true
+  local-method:
+    domain: protocols
+    operations: [save-local-method]
+    projection: {}
+    humanReviewedCreate: true
+  protocol-workbench:
+    domain: protocols
+    operations: [save-protocol-workbench]
+    projection: {}
+    humanReviewedCreate: true
+  formulation-preparation:
+    domain: materials
+    operations: [compose-formulation-preparation]
+    projection: {}
+    humanReviewedCreate: true
   sequence-authoring:
     domain: sequences
     operations: [save_sequence, create_oligo]
+    humanReviewedCreate: true
     projection:
       sequence: sequence
       modifications: modifications
@@ -11,9 +267,13 @@ adapters:
   # the intent echo (empty here); the compiled session document rides in the
   # compile/accept `result`. Kind→tab policy lives in workstate-tab-kinds.yaml.
   workstate:
+    chatTask:
+      proposalField: workstateProposal
+      matchFields: [operation, tabs, activeTab]
     domain: workstate
     operations: [compose-workstate]
     projection: {}
+    allowUpdates: true
   # PB-CH-5: analysis proposals compiled onto the EXISTING analysis-revision →
   # analysis-run → analysis-output-artifact → view-spec chain. At most ONE
   # staged `analysis-run` create (status `queued`, initiator = the actor); the
@@ -40,9 +300,12 @@ adapters:
     # gains the edit-record operation — a proposal that EDITs an existing
     # record (append ONE governed entry to a declared path, DATA-guarded by
     # config/drafting/record-edit-guards.yaml) instead of composing a new one.
-    # The create arm (compose-record) is byte-identical; the edit arm stages
-    # ZERO writes (the onAccept hook applies the single governed edit).
-    operations: [compose-record, edit-record]
+    # compose-record creates a reviewed record. edit-record stages no writes
+    # until its assignment-append hook. edit-record-fields stages a validated
+    # update limited by the target schema’s object-edit guard.
+    operations: [compose-record, edit-record, edit-record-fields]
+    allowUpdates: true
+    captureRevisionsOnUpdate: true
     projection: {}
     # QMS7-7 FIX1 (adv-review D2): the landing tab kind is DATA, not a TS
     # literal. The compiled landing document (the surface the accepted record

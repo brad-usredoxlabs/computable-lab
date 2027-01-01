@@ -1,0 +1,26 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+title: Optional scientific project filing
+description: Filing is independent of source authorization, scientific identity and physical custody.
+type: object
+properties:
+  projectIds:
+    $ref: '#/$defs/projectIds'
+  originProjectIds:
+    $ref: '#/$defs/projectIds'
+    readOnly: true
+$defs:
+  projectIds:
+    type: array
+    uniqueItems: true
+    items:
+      type: string
+      minLength: 1
+    description: Explicit project filing. An empty array means unfiled; absence reads legacy studyId or links.studyId.
+  links:
+    type: object
+    additionalProperties: false
+    properties:
+      studyId:
+        type: string
+        minLength: 1

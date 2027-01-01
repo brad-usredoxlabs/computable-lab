@@ -52,6 +52,39 @@ function renderTooltip(build: (labwareId: string) => PlateEvent) {
 }
 
 describe('WellTooltip (event-editor focus)', () => {
+  it('retains earlier declared contents after a stock addition, including after reloading the saved graph', () => {
+    const labware = createLabware('plate_96', 'journey-plate')
+    const events = [
+      { eventId: 'medium', event_type: 'add_material', details: {
+        labwareId: labware.labwareId, wells: ['A1', 'E2'],
+        mint: { label: 'DMEM', domain: 'reagent' }, volume: { value: 100, unit: 'uL' },
+      } },
+      { eventId: 'stock', event_type: 'add_material', details: {
+        labwareId: labware.labwareId, wells: ['E2'], material: 'bezafibrate',
+        volume: { value: 1, unit: 'uL' },
+        composition_snapshot: [
+          { component_ref: { kind: 'record', id: 'MAT-bezafibrate', type: 'material', label: 'Bezafibrate' }, role: 'solute', concentration: { value: 1, unit: 'mM', basis: 'molar' } },
+          { component_ref: { kind: 'record', id: 'MAT-ethanol', type: 'material', label: 'Ethanol' }, role: 'solvent' },
+        ],
+      } },
+    ] as unknown as PlateEvent[]
+    const before = JSON.stringify(events)
+    const states = computeLabwareStates(JSON.parse(before), new Map([[labware.labwareId, labware]]))
+    const untreated = states.get(labware.labwareId)!.get('A1')!
+    expect(untreated.materials.map(material => material.materialRef)).toEqual(['DMEM'])
+    expect(untreated.components[0]!.componentIdentity).toBeUndefined()
+    const state = states.get(labware.labwareId)!.get('E2')!
+    expect(state.volume_uL).toBe(101)
+    expect(state.eventHistory).toEqual(['medium', 'stock'])
+    expect(state.materials.find(material => material.materialRef === 'Bezafibrate')!.concentration!.value).toBeCloseTo(1 / 101, 6)
+    const { container } = render(<WellTooltip wellId="E2" state={state} clientX={10} clientY={10} />)
+    expect(container.querySelector('.well-tooltip__volume')).toHaveTextContent('101.0 µL')
+    expect(Array.from(container.querySelectorAll('.well-tooltip__material-name')).map(row => row.textContent).sort()).toEqual(['Bezafibrate · solute', 'DMEM', 'Ethanol · solvent'])
+    const solute = Array.from(container.querySelectorAll('.well-tooltip__material')).find(row => row.textContent?.includes('Bezafibrate'))
+    expect(solute?.querySelector('.well-tooltip__material-vol')?.textContent).toBe('≈0.0 µL')
+    expect(JSON.stringify(events)).toBe(before)
+  })
+
   // SH-QA-4 T4 (RED): the mixture's 100.0 µL is asserted ONCE (the header).
   // No composition row may repeat it; the cells row shows count + density and
   // the fraction instead of a volume.
@@ -191,6 +224,7 @@ describe('WellTooltip (event-editor focus)', () => {
     const concCell = clofibrateRow?.querySelector('.well-tooltip__material-conc')?.textContent
     // LADDERED value from convention: 0.003268 mM -> 3.268 uM
     expect(concCell).toBe('3.268 uM')
+    expect(clofibrateRow?.querySelector('.well-tooltip__material-vol')?.textContent).toBe('1.0 µL')
     // Raw declared-unit literal must NOT appear
     expect(concCell).not.toContain('0.003268 mM')
   })
@@ -223,4 +257,36 @@ describe('WellTooltip (event-editor focus)', () => {
     expect(volBody).toContain('white-space: normal')
     expect(volBody).toContain('overflow-wrap: anywhere')
   })
+})
+
+it('escapes the focus backdrop so fixed coordinates remain relative to the viewport',()=>{
+ const state={volume_uL:0,materials:[],components:[],eventHistory:[],harvested:false,lastEventId:null,incubations:[]};
+ const {container}=render(<div className="event-editor"><div className="focus"><WellTooltip wellId="A1" state={state} clientX={10} clientY={10}/></div></div>);
+ const tooltip=container.querySelector('[role="tooltip"]')!;
+ expect(tooltip.closest('.event-editor')).not.toBeNull();
+ expect(tooltip.closest('.focus')).toBeNull();
+});
+
+it('shows the earlier product alongside the rounded shares of the later mixture',()=>{
+  const plate=createLabware('plate_96','test')
+  const details={labwareId:plate.labwareId,wells:['A1'],volume:{value:2000,unit:'uL'}}
+  const events=[
+    {eventId:'first',event_type:'add_material',details:{...details,vendor_product_ref:{kind:'record',id:'VPR-first'},composition_snapshot:[
+      {component_ref:{kind:'record',id:'VPR-first',label:'Earlier product (0.25%)'},role:'other'},
+    ]}},
+    {eventId:'second',event_type:'add_material',details:{...details,composition_snapshot:[90.909091,9.090909].map((value,index)=>({
+      component_ref:{kind:'record',id:'part-'+index,label:'Part '+index},role:'other',concentration:{value,unit:'% v/v',basis:'volume_fraction'},
+    }))}},
+  ] as unknown as PlateEvent[]
+  const state=computeLabwareStates(events,new Map([[plate.labwareId,plate]])).get(plate.labwareId)!.get('A1')!
+  const before=JSON.stringify(state)
+  const {container}=render(<WellTooltip wellId="A1" state={state} clientX={10} clientY={10}/>)
+  const rows=Array.from(container.querySelectorAll('.well-tooltip__material'))
+  expect(rows).toHaveLength(3)
+  for(const [name,share,volume] of [['Earlier product','50 % v/v','2.00 mL'],['Part 0','45.45 % v/v','1.82 mL'],['Part 1','4.55 % v/v','0.18 mL']] as const){
+    const row=rows.find(row=>row.textContent?.includes(name))
+    expect(row?.querySelector('.well-tooltip__material-conc')?.textContent).toBe(share)
+    expect(row?.querySelector('.well-tooltip__material-vol')?.textContent).toBe(volume)
+  }
+  expect(JSON.stringify(state)).toBe(before)
 })

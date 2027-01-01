@@ -245,13 +245,13 @@ describe('editorHistory (via eventEditorReducer)', () => {
   it('rejects renaming to a duplicate name (case-insensitive) but allows self case-change', () => {
     const s = run([place(createLabware('plate_96')), place(createLabware('plate_96'))])
     const [a, b] = Object.values(s.labwares)
-    expect(a!.name).toBe('plate1')
-    expect(b!.name).toBe('plate2')
+    expect(a!.name).toBe('96-Well Plate')
+    expect(b!.name).toBe('96-Well Plate 2')
 
-    const rejected = reduce(s, { type: 'rename_labware', labwareId: b!.labwareId, name: 'PLATE1' })
+    const rejected = reduce(s, { type: 'rename_labware', labwareId: b!.labwareId, name: '96-WELL PLATE' })
     expect(rejected).toBe(s) // rejected rename is a no-op — and pushes no history
 
-    const selfCase = reduce(s, { type: 'rename_labware', labwareId: a!.labwareId, name: 'Plate1' })
-    expect(selfCase.labwares[a!.labwareId]!.name).toBe('Plate1')
+    const selfCase = reduce(s, { type: 'rename_labware', labwareId: a!.labwareId, name: '96-well plate' })
+    expect(selfCase.labwares[a!.labwareId]!.name).toBe('96-well plate')
   })
 })

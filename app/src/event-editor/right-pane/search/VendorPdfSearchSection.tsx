@@ -22,11 +22,15 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
-import { apiClient } from '../../../shared/api/client'
-import type { GraphLemurPdfSearchResult } from '../../../shared/api/client'
+import { apiClient, request } from '../../../shared/api/client'
+import {DraftExamples} from '../../../agent/DraftExamples'
+import {draftPatterns} from '../../../../../server/src/corpus/DraftPatterns'
+import { discovery, linkInSearch, matches, SourceChat, SavedMatches, SearchDetails, type SearchInfo, type SearchContext, type SavedSource } from '../../../ingestion/sourceDiscovery'
+import { ContextSearch, type DocumentHit } from '../../../ingestion/ContextSearch'
+import { DocumentUpload } from '../../../ingestion/DocumentUpload'
 import './search.css'
 
-type VendorPdfResult = GraphLemurPdfSearchResult
+type VendorPdfResult = DocumentHit
 
 /**
  * The ONE accept list for every document picker in this section (upload +
@@ -39,6 +43,7 @@ const DOCUMENT_ACCEPT =
   '.pdf,.docx,.doc,.rtf,.md,.markdown,.txt,.html,.htm,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.tif,.tiff,.webp,application/pdf'
 
 export interface VendorPdfSearchSectionProps {
+  context?: SearchContext
   /**
    * Optional parent study. When provided, the ingest call supplies it and the
    * server records `links.studyId` on the first-class vendor-pdf (in-study
@@ -68,11 +73,21 @@ export interface VendorPdfSearchSectionProps {
 }
 
 export function VendorPdfSearchSection({
+  context,
   studyId,
   onIngested,
   onBuildProtocol,
 }: VendorPdfSearchSectionProps) {
-  const [query, setQuery] = useState('')
+  const [guided,setGuided] = useState(!!context?.studyId)
+  const [query, setQuery] = useState(context?.query ?? '')
+  const [purpose,setPurpose] = useState(context?.purpose && Object.hasOwn(discovery.purposes,context.purpose) ? context.purpose : 'general')
+  const [saved,setSaved] = useState<SavedSource[]>([])
+  const [unavailable,setUnavailable] = useState(false)
+  const [info,setInfo] = useState<SearchInfo>()
+  const [searched,setSearched] = useState(false)
+  function resetSearch() {
+    setUnavailable(false); setSaved([]); setInfo(undefined); setResults([]); setSearchError(null); setSearched(false)
+  }
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<VendorPdfResult[]>([])
   const [searchError, setSearchError] = useState<string | null>(null)
@@ -92,27 +107,46 @@ export function VendorPdfSearchSection({
   const [uploadError, setUploadError] = useState<string | null>(null)
   const uploadInputRef = useRef<HTMLInputElement>(null)
 
-  const runSearch = useCallback(async () => {
+  const runSearch = useCallback(async (web = false) => {
     const trimmed = query.trim()
-    if (!trimmed) return
+    if (trimmed.length < 2 || searching || context?.loading) return
+    resetSearch()
+    if (linkInSearch(trimmed)) {
+      setSearchError('Use public search words here. To add a linked document, download it and upload the file.')
+      return
+    }
+    if (!web && context?.unavailable) { setUnavailable(true); return }
+    const local = context && !web ? matches(trimmed,context.recent) : []
+    if (local.length || (context && !web && draftPatterns(trimmed).length)) { setSaved(local); return }
     setSearching(true)
     setSearchError(null)
     setResults([])
     try {
       const response = await apiClient.searchGraphLemurVendorPdfs({
         q: trimmed,
+        ...(context ? { purpose } : {}),
         limit: 12,
       })
       setResults(response.items ?? [])
+      setInfo(response.discovery)
+      setSearched(true)
     } catch (err) {
-      setSearchError(err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      if (/\b(EXA_NOT_CONFIGURED|NO_EXA_KEY)\b/.test(message)) {
+        setSearchError('In Settings → Web Search, enter your API key, check “Enable Exa Web Search”, and save.')
+      } else if (/Exa search failed: HTTP 401/i.test(message)) {
+        setSearchError('Exa rejected the API key. Replace it in Settings → Web Search and save.')
+      } else {
+        setSearchError(message)
+      }
     } finally {
       setSearching(false)
     }
-  }, [query])
+  }, [query, context, purpose, searching])
 
   const runIngest = useCallback(
     async (result: VendorPdfResult, buildProtocol: boolean = false) => {
+      setLastIngested(null)
       setIngestingUrl(result.url)
       setIngestError(null)
       setIngestNotice(null)
@@ -122,7 +156,7 @@ export function VendorPdfSearchSection({
           ...(result.title ? { title: result.title } : {}),
           ...(result.vendor ? { vendor: result.vendor } : {}),
           ...(studyId ? { studyId } : {}),
-          query,
+          query: result.publicQuery ?? query,
         })
         // The vendor blocked the binary download and the server fell back to
         // saving the document text via Exa. The artifact is durable but has no
@@ -137,6 +171,10 @@ export function VendorPdfSearchSection({
           )
         } else {
           setBlockedUrl(null)
+          if (context && response.recordedArtifact) {
+            const warning = response.extraction?.diagnostics?.find(d => d.severity !== 'info')
+            setIngestNotice(warning?.message ?? (response.recordedArtifact.extractedTextPageCount === 0 ? 'Saved without readable text. Review the original document.' : null))
+          }
         }
         const info = {
           ...(result.title ? { title: result.title } : {}),
@@ -156,7 +194,7 @@ export function VendorPdfSearchSection({
           // isn't configured (no store). Surface so the user knows the PDF
           // wasn't persisted as a durable first-class record.
           setIngestError(
-            'Ingested but no durable record was written — check that the server workspace is configured.',
+            response.recordWriteError || 'Ingested but no durable record was written — check that the server workspace is configured.',
           )
         }
       } catch (err) {
@@ -165,7 +203,7 @@ export function VendorPdfSearchSection({
         setIngestingUrl(null)
       }
     },
-    [studyId, query, onIngested, onBuildProtocol],
+    [studyId, query, onIngested, onBuildProtocol, context],
   )
 
   // "Bring the file back": the user downloaded the PDF themselves (the vendor
@@ -181,12 +219,13 @@ export function VendorPdfSearchSection({
           ...(result.title ? { title: result.title } : {}),
           ...(result.vendor ? { vendor: result.vendor } : {}),
           ...(studyId ? { studyId } : {}),
-          query,
+          query: result.publicQuery ?? query,
           fileName: file.name,
           contentBase64,
         })
         if (response.recordedArtifact) {
           setBlockedUrl(null)
+          setIngestNotice(null)
           setLastIngested(response.recordedArtifact.recordId)
           onIngested(response.recordedArtifact.recordId, {
             ...(result.title ? { title: result.title } : {}),
@@ -254,9 +293,20 @@ export function VendorPdfSearchSection({
 
   return (
     <section className="vendor-pdf-search" data-testid="vendor-pdf-search">
-      <h4 className="right-panel__heading">Vendor PDF search (Exa)</h4>
+      {context && <SourceChat purpose={purpose} query={searched || saved.length ? query : ''} info={info} titles={results.map(r=>r.title)}/>}
+      {context && !studyId && <DocumentUpload accept={DOCUMENT_ACCEPT}/>}
+      <h4 className="right-panel__heading">{context ? 'Find a document' : 'Vendor PDF search (Exa)'}</h4>
+      {context && <div className="source-modes">
+        {['Quick search','Contextual AI search'].map((label,i)=><button type="button" key={label} aria-pressed={guided===!!i}
+          disabled={searching || !!ingestingUrl || bringingBack} onClick={()=>{
+            if (guided===!!i) return
+            resetSearch(); setGuided(!!i); setLastIngested(null); setBlockedUrl(null); setIngestNotice(null); setIngestError(null)
+          }}>{label}</button>)}
+      </div>}
+      {context && guided ? <ContextSearch context={context} initialPurpose={purpose} locked={!!ingestingUrl || bringingBack}
+        publish={hits=>{setResults(hits);setLastIngested(null);setBlockedUrl(null);setIngestNotice(null);setIngestError(null)}}/> : <>
       <p className="vendor-pdf-search__doc-hint" data-testid="vendor-pdf-search-doc-hint">
-        Add a protocol document (PDF, Word, Markdown, text, or spreadsheet).
+        {context ? 'Search saved titles and built-in examples first. If none match, Exa receives your search words and a document type.' : 'Add a protocol document (PDF, Word, Markdown, text, or spreadsheet).'}
       </p>
       <form
         className="vendor-pdf-search__form"
@@ -267,26 +317,45 @@ export function VendorPdfSearchSection({
       >
         <input
           type="search"
+          aria-label="Find a source"
+          maxLength={500}
+          disabled={searching}
           className="vendor-pdf-search__input"
-          placeholder="e.g. NEBNext Ultra II workflow"
+          placeholder={context ? 'What document are you looking for?' : 'e.g. NEBNext Ultra II workflow'}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { resetSearch(); setQuery(e.target.value) }}
           data-testid="vendor-pdf-search-input"
         />
+        {context && <select aria-label="Document type" disabled={searching} value={purpose} onChange={event=>{resetSearch();setPurpose(event.target.value)}}>
+          {Object.entries(discovery.purposes).map(([id,spec])=><option key={id} value={id}>{spec.label}</option>)}
+        </select>}
         <button
           type="submit"
           className="vendor-pdf-search__submit"
-          disabled={!query.trim() || searching}
+          disabled={query.trim().length < 2 || searching || context?.loading}
           data-testid="vendor-pdf-search-submit"
         >
-          {searching ? '…' : 'Search'}
+          {searching ? 'Searching…' : 'Search'}
         </button>
       </form>
-      {studyId ? null : (
+      {context && !linkInSearch(query) && draftPatterns(query).length>0 && <div className="source-matches">
+        <DraftExamples query={query}/>
+        {!saved.length && !unavailable && !searched && <button type="button" disabled={searching} onClick={()=>void runSearch(true)}>Search the web instead</button>}
+      </div>}
+      {context && <SavedMatches unavailable={unavailable} items={saved} open={context.open} web={()=>void runSearch(true)} disabled={searching}/>}
+      <SearchDetails info={info}/>
+      </>}
+      {studyId || context ? null : (
         // STANDALONE ingestion surface: upload is a PEER of search, not a
         // buried fallback. The button opens the file picker; the picker is
         // the control of record (same accept const as bring-back).
-        <div className="vendor-pdf-search__upload" data-testid="vendor-pdf-upload">
+        <div className="vendor-pdf-search__upload" data-testid="vendor-pdf-upload"
+          onDragOver={event=>event.preventDefault()} onDrop={event=>{
+            event.preventDefault()
+            const file=event.dataTransfer.files[0]
+            if (file && !uploading && !ingestingUrl) void runUpload(file)
+          }}>
+          {context && <span>Drop a document here or </span>}
           <button
             type="button"
             className="vendor-pdf-search__submit"
@@ -338,17 +407,20 @@ export function VendorPdfSearchSection({
           className="vendor-pdf-search__success"
           data-testid="vendor-pdf-ingest-success"
         >
-          Wrote artifact {lastIngested}
+          {context ? <button type="button" onClick={()=>context.open(lastIngested)}>Open saved document</button> : <>Wrote artifact {lastIngested}</>}
         </p>
       ) : null}
-      {!searching && results.length === 0 && query.trim() && !searchError ? (
+      {searched && !searching && results.length === 0 && query.trim() && !searchError ? (
         <p className="right-panel__hint">No results.</p>
       ) : null}
       {results.length > 0 ? (
         <div className="vendor-pdf-search__results">
-          {results.map((r) => (
+          {results.map((r,i) => (
             <div key={r.url} className="vendor-pdf-search__result-wrap">
-              <div className="vendor-pdf-search__result-row">
+              {r.relevance && <div className="source-preview"><strong>AI suggestion · </strong>{r.relevance}</div>}
+              {r.publicQuery && <details className="source-preview"><summary>Search terms</summary>{r.publicQuery}</details>}
+              {context && <div className="source-preview">{i===0 && info?.ranked && <strong>AI suggestion · </strong>}<a href={r.url} target="_blank" rel="noreferrer">Preview original</a></div>}
+              {context ? <LibrarySearchHit hit={r} context={context}/> : <div className="vendor-pdf-search__result-row">
                 <button
                   type="button"
                   className="vendor-pdf-search__result"
@@ -383,7 +455,7 @@ export function VendorPdfSearchSection({
                 >
                   Build Protocol
                 </button>
-              </div>
+              </div>}
               {blockedUrl === r.url ? (
                 <div className="vendor-pdf-search__blocked" data-testid={`blocked-${hashKey(r.url)}`}>
                   <p className="vendor-pdf-search__blocked-text">
@@ -465,4 +537,37 @@ async function fileToBase64(file: File): Promise<string> {
     binary += String.fromCharCode(...bytes.slice(i, i + 0x8000))
   }
   return btoa(binary)
+}
+
+
+// Library results never start the study artifact or protocol intake workflow.
+function LibrarySearchHit({hit,context}:{hit:DocumentHit;context:SearchContext}) {
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const [reference,setReference]=useState(false)
+  const job=context.jobs.find(item=>item.id===hit.libraryKey)
+  const saved=job?.state==='saved' ? job.recordId : undefined
+  async function save() {
+    if (saved) return context.open(saved)
+    if (!hit.libraryKey) return setError('Run the search again to refresh this result.')
+    setBusy(true)
+    setError('')
+    try {
+      await request('/documents/search-results/'+encodeURIComponent(hit.libraryKey),{method:'POST',...(reference?{headers:{'x-mining-policy':'reference'}}:{})})
+      await context.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not queue this document. Please try again.')
+    } finally { setBusy(false) }
+  }
+  return <>
+    <button type="button" className="vendor-pdf-search__result" onClick={()=>void save()}
+      data-testid={`vendor-pdf-result-${hashKey(hit.url)}`} disabled={busy || (!!job && !saved)}>
+      <span className="vendor-pdf-search__result-title">{hit.title || hit.url}</span>
+      <span className="vendor-pdf-search__result-meta">{[hit.vendor,baseUrlOf(hit.url),hit.documentType].filter(Boolean).join(' · ')}</span>
+      {hit.snippet && <span className="vendor-pdf-search__result-snippet">{hit.snippet}</span>}
+      <span className="vendor-pdf-search__result-cta">{saved?'Open saved document':job?.state==='failed'?'Download failed · See queue':busy||job?'Saving in background…':'Save document'}</span>
+    </button>
+    {!job&&<label><input type="checkbox" checked={reference} onChange={e=>setReference(e.target.checked)}/> Reference only</label>}
+    {error&&<p role="alert">{error}</p>}
+  </>
 }

@@ -1,0 +1,28 @@
+$schema: https://computable-lab.com/schema/computable-lab/analysis-engine.schema.yaml
+kind: analysis-engine
+id: ENG-GCCALIBRATION-1
+title: Reviewed vial facts and GC analytical calibration
+description: Derives vial component concentrations from reviewed stock concentration, original component fractions
+  and actual dilution, then uses the existing calibration_fit module.
+implementation:
+  adapter: python-entry-script
+  entry: run(ctx)
+  module: computable_lab_analysis
+version_constraints:
+  python: '>=3.13'
+  packages: []
+capabilities:
+  declared:
+  - capability: curve_fitting
+    support: supported
+  - capability: weighted_regression
+    support: supported
+availability:
+  available: true
+  note: 'Probed 2026-11-14 (lane worktree): last-resort interpreter /usr/bin/python3 (Python 3.14.7) imports computable_lab_analysis
+    from server/python-executor-service/src; stdlib-only module.'
+runtime_requirements:
+  interpreter: system
+lifecycleId: registry-ops
+state: draft
+engine_version: 1.0.0

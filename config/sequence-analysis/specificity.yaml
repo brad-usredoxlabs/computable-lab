@@ -1,0 +1,46 @@
+version: 1
+adapter: sequence-specificity-v1
+surface: sequence-specificity
+schema: https://computable-lab.com/schema/computable-lab/workflow/specificity-task.schema.yaml
+catalogLimit: 1000
+sourceKind: primer-design-decision
+methods:
+  blastn:
+    operation: specificity-blastn
+    engine: blastn
+    artifact: hits
+    qualifiedVersion: 2.17.0
+    example:
+      task: blastn-short
+      evalue: 10
+      maxHits: 100
+      dust: false
+  pcr:
+    operation: specificity-pcr
+    engine: virtual-pcr
+    artifact: amplicons
+    qualifiedVersion: 1.0.0
+    example:
+      minLength: 50
+      maxLength: 1000
+      maxMismatches: 0
+      exactThreePrime: 3
+      maxProducts: 100
+editableFields:
+- label
+- collectionId
+- scopeDescription
+- exclusions
+- checks
+- notes
+limitations:
+- Only the explicitly included sequence revisions are searched; external databases and excluded/missing members
+  remain unsearched.
+- BLAST reports heuristic local alignments under the recorded task, masking, e-value and subject-reporting limit;
+  it does not establish absence of all binding.
+- A reached BLAST subject limit leaves unreported subjects unresolved.
+- Ambiguous comparator bases remain visible and limit negative interpretation.
+- Virtual PCR is a sequence-model prediction; probe sites are exact and internal. Product-limit overflow refuses
+  the run.
+- Oligo chemistry and readouts are preserved as authored metadata; these computations do not model labels or establish
+  experimental performance.

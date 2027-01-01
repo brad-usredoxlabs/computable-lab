@@ -24,8 +24,14 @@ import {
 import type { BreadcrumbItem, WorkspaceRightPaneMode, WorkspaceTab } from '../../event-editor/workspace/types'
 import { getCurrentUserId } from '../api/base'
 import { decodeWorkspaceParams } from '../session/urlSession'
+import { mintThreadId } from '../api/threadTabIds'
+import type {ConversationBinding} from '../session/conversationBinding'
+import {SESSION_URL_STATE} from '../session/sessionNavigation'
 
 export interface OpenTabState {
+  /** User-created slot, until its first editor takes ownership. */
+  initialThreadId?: string
+  conversation?: ConversationBinding
   tab: WorkspaceTab
   activeRightPaneMode: WorkspaceRightPaneMode
   /** Each tab's origin trail ("how I got here"), oldest → most recent. */
@@ -51,7 +57,7 @@ export interface OpenTabsState {
 }
 
 export type OpenTabsAction =
-  | { type: 'open'; tab: WorkspaceTab; activate?: boolean; seedBreadcrumb?: BreadcrumbItem[] }
+  | { type: 'open'; initialThreadId?: string; tab: WorkspaceTab; activate?: boolean; seedBreadcrumb?: BreadcrumbItem[] }
   | { type: 'navigate'; tabId: string; tab: WorkspaceTab; crumb?: BreadcrumbItem }
   /**
    * Browser-model in-place navigation: replace the ACTIVE tab's content with
@@ -64,6 +70,10 @@ export type OpenTabsAction =
   | { type: 'activate'; tabId: string }
   | { type: 'rename'; tabId: string; title: string }
   | { type: 'set-right-pane-mode'; tabId: string; mode: WorkspaceRightPaneMode }
+  | {type:'set-protocol-inspection';tabId:string;value:import('../../types/protocolInspection').ProtocolInspectionCursor|null}
+  | {type:'set-run-execution';tabId:string;value:import('../../types/runExecution').RunExecutionSurfaceState}
+  | {type:'set-protocol-library';tabId:string;value:import('../../types/protocolLibrary').ProtocolLibraryState}
+  | { type: 'set-conversation'; tabId: string; conversation: ConversationBinding }
   | { type: 'replace'; state: OpenTabsState }
   | { type: 'back' }
   | { type: 'forward' }
@@ -134,17 +144,40 @@ function newOpenTabState(tab: WorkspaceTab, seedBreadcrumb?: BreadcrumbItem[]): 
 
 export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): OpenTabsState {
   switch (action.type) {
+    case 'set-run-execution': return {...state,tabs:state.tabs.map(entry=>entry.tab.id===action.tabId&&entry.tab.kind==='run'?{...entry,tab:{...entry.tab,runExecution:action.value}}:entry)}
+    case 'set-protocol-library': return {...state,tabs:state.tabs.map(entry=>entry.tab.id===action.tabId&&entry.tab.kind==='run'?{...entry,tab:{...entry.tab,protocolLibrary:action.value}}:entry)}
+    case 'set-protocol-inspection': {
+      return {...state,tabs:state.tabs.map(entry=>{if(entry.tab.id!==action.tabId||entry.tab.kind!=='run')return entry;const {protocolInspection:_old,...tab}=entry.tab;return {...entry,tab:{...tab,...(action.value?{protocolInspection:action.value}:{})}}})}
+    }
+    case 'set-conversation': {
+      const entry = state.tabs.find(t => t.tab.id === action.tabId)
+      const before = entry?.conversation, next = action.conversation
+      if (!entry || before?.endpoint === next.endpoint && before.scope === next.scope && before.threadId === next.threadId) return state
+      const { initialThreadId: _initial, ...bound } = entry
+      return {...state, tabs: state.tabs.map(t => t === entry ? {...bound, conversation: next} : t)}
+    }
     case 'open': {
       const existingIndex = state.tabs.findIndex((t) => t.tab.id === action.tab.id)
       const shouldActivate = action.activate ?? true
       let nextTabs: OpenTabState[]
       if (existingIndex >= 0) {
         // Replace the existing tab (updates refs) and optionally activate.
-        nextTabs = state.tabs.map((t, i) =>
-          i === existingIndex ? { ...t, tab: action.tab } : t,
-        )
+        nextTabs = state.tabs.map((entry, i) => {
+          if (i !== existingIndex) return entry
+          const before = entry.tab, after = action.tab
+          if (before.kind === 'gc-analysis' && after.kind === 'gc-analysis' && before.conversationId && after.conversationId &&
+              before.conversationId !== after.conversationId) {
+            const {conversation, ...rest} = entry
+            return {...rest, tab: after}
+          }
+          return {...entry, tab: after}
+        })
       } else {
         const newEntry = newOpenTabState(action.tab, action.seedBreadcrumb)
+        if (action.initialThreadId) {
+          newEntry.initialThreadId = action.initialThreadId
+          newEntry.conversation = { endpoint: 'browser', threadId: action.initialThreadId }
+        }
         nextTabs = [...state.tabs, newEntry]
       }
       if (!shouldActivate) {
@@ -193,8 +226,19 @@ export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): O
         // The active slot already holds this entity. Preserve the slot's OWN
         // id (which may be a freshly-minted one) so we never collide with an
         // already-open tab carrying the base id. Keep content + crumb + trail.
-        const keptTab = { ...tab, id: activeTabId as string }
         const entry = state.tabs[idx]!
+        // A run host re-registers its identity/title on mount. Its durable
+        // inspection cursor belongs to the session, not that registration.
+        // Keep it for this same run; scope validation happens in the loader.
+        const keptTab = {
+          ...(entry.tab.kind==='run'&&tab.kind==='run'&&entry.tab.runId===tab.runId&&entry.tab.runExecution?{runExecution:entry.tab.runExecution}:{}),
+          ...(entry.tab.kind === 'run' && tab.kind === 'run' && entry.tab.runId === tab.runId && entry.tab.protocolLibrary
+            ? {protocolLibrary:entry.tab.protocolLibrary} : {}),
+          ...(entry.tab.kind === 'run' && tab.kind === 'run' && entry.tab.runId === tab.runId && entry.tab.protocolInspection
+            ? {protocolInspection: entry.tab.protocolInspection} : {}),
+          ...tab,
+          id: activeTabId as string,
+        }
         // NO-OP GUARD. Host pages re-register their tab on mount (and whenever
         // their context object changes identity), so this action is dispatched
         // repeatedly with the same payload. Returning a brand-new state object
@@ -361,6 +405,15 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
     case 'pdf':
       return 'ai'
     case 'protocol-review':
+    case 'gc-analysis':
+    case 'gc-review':
+    case 'protocol-workbench':
+    case 'sequence-library':
+    case 'sequence-alignment':
+    case 'sequence-specificity':
+    case 'primer-design':
+    case 'sequence-regions':
+    case 'oligo-comparison':
       return 'ai'
     case 'document':
       return 'ai'
@@ -371,6 +424,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
     case 'collection':
     case 'splash':
     case 'registry':
+    case 'paper-intake':
       return 'ai'
     default: {
       const _exhaustive: never = tab
@@ -385,6 +439,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
 const STORAGE_KEY = 'cl-open-tabs'
 
 interface StoredTabEntry {
+  conversation?: ConversationBinding
   tab: WorkspaceTab
   activeRightPaneMode: WorkspaceRightPaneMode
   breadcrumb?: BreadcrumbItem[]
@@ -448,6 +503,7 @@ export function loadFromStorage(userId?: string): OpenTabsState {
     for (const t of parsed.tabs) {
       const entry = {
         tab: t.tab,
+        ...(t.conversation ? {conversation: t.conversation} : {}),
         activeRightPaneMode: t.activeRightPaneMode ?? 'ai',
         breadcrumb: t.breadcrumb ?? [],
       }
@@ -477,6 +533,7 @@ export function saveToStorage(state: OpenTabsState, userId?: string): void {
     const toStore: StoredState = {
       tabs: state.tabs.map((t) => ({
         tab: t.tab,
+        ...(t.conversation ? {conversation: t.conversation} : {}),
         activeRightPaneMode: t.activeRightPaneMode,
         breadcrumb: t.breadcrumb,
         contentHistory: t.contentHistory,
@@ -496,8 +553,12 @@ export function saveToStorage(state: OpenTabsState, userId?: string): void {
 // ── Context ──────────────────────────────────────────────────────────
 
 export interface OpenTabsContextValue {
+  setProtocolInspection:(tabId:string,value:import('../../types/protocolInspection').ProtocolInspectionCursor|null)=>void
+  setRunExecution:(tabId:string,value:import('../../types/runExecution').RunExecutionSurfaceState)=>void
+  setProtocolLibrary:(tabId:string,value:import('../../types/protocolLibrary').ProtocolLibraryState)=>void
+  setConversation: (tabId: string, conversation: ConversationBinding) => void
   state: OpenTabsState
-  openTab: (tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[]) => void
+  openTab: (tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[], conversation?: 'fresh') => void
   /** Browser-model in-place navigation: replace the ACTIVE tab's content. */
   navigateActiveTab: (tab: WorkspaceTab, crumb?: BreadcrumbItem) => void
   navigateTab: (tabId: string, tab: WorkspaceTab, crumb?: BreadcrumbItem) => void
@@ -544,8 +605,21 @@ export interface OpenTabsProviderProps {
 export function initialTabsState(userId?: string): OpenTabsState {
   const stored = loadFromStorage(userId)
   if (typeof window === 'undefined') return stored
+  if (window.history.state?.usr?.[SESSION_URL_STATE] && stored.tabs.length) return stored
   const decoded = decodeWorkspaceParams(window.location.search)
-  return decoded.state ?? stored
+  const strip = decoded.state
+  if (!strip) return stored
+  // The strip names the run, but cannot encode the analysis or selected chat.
+  // Restore that metadata only for the same user's matching GC bookmark.
+  const active = strip.tabs.find(entry => entry.tab.id === strip.activeTabId)
+  const local = stored.tabs.find(entry => entry.tab.id === strip.activeTabId)
+  if (active?.tab.kind !== 'gc-analysis' || local?.tab.kind !== 'gc-analysis' ||
+      active.tab.runId !== local.tab.runId || !local.tab.conversationId ||
+      window.location.pathname !== `/runs/${encodeURIComponent(active.tab.runId)}/analysis`) return strip
+  const owner = new URLSearchParams(window.location.search).get('agentConversation')
+  if (owner && owner !== local.tab.conversationId) return strip
+  const restored = {...active, tab: local.tab, conversation: local.conversation}
+  return {...strip, tabs: strip.tabs.map(entry => entry === active ? restored : entry)}
 }
 
 export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
@@ -582,8 +656,8 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
   }, [state, resolvedUserId])
 
   // Stable dispatch callbacks (memoized once, independent of `state`).
-  const openTab = useCallback((tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[]) => {
-    dispatch({ type: 'open', tab, ...(activate !== undefined ? { activate } : {}), ...(seedBreadcrumb ? { seedBreadcrumb } : {}) })
+  const openTab = useCallback((tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[], conversation?: 'fresh') => {
+    dispatch({ type: 'open', tab, ...(conversation === 'fresh' ? {initialThreadId: mintThreadId()} : {}), ...(activate !== undefined ? { activate } : {}), ...(seedBreadcrumb ? { seedBreadcrumb } : {}) })
   }, [])
   const navigateTab = useCallback((tabId: string, tab: WorkspaceTab, crumb?: BreadcrumbItem) => {
     dispatch({ type: 'navigate', tabId, tab, ...(crumb ? { crumb } : {}) })
@@ -603,6 +677,12 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
   const setRightPaneMode = useCallback((tabId: string, mode: WorkspaceRightPaneMode) => {
     dispatch({ type: 'set-right-pane-mode', tabId, mode })
   }, [])
+  const setProtocolInspection=useCallback((tabId:string,value:import('../../types/protocolInspection').ProtocolInspectionCursor|null)=>dispatch({type:'set-protocol-inspection',tabId,value}),[])
+  const setRunExecution=useCallback((tabId:string,value:import('../../types/runExecution').RunExecutionSurfaceState)=>dispatch({type:'set-run-execution',tabId,value}),[])
+  const setProtocolLibrary=useCallback((tabId:string,value:import('../../types/protocolLibrary').ProtocolLibraryState)=>dispatch({type:'set-protocol-library',tabId,value}),[])
+  const setConversation = useCallback((tabId: string, conversation: ConversationBinding) => {
+    dispatch({type: 'set-conversation', tabId, conversation})
+  }, [])
   const back = useCallback(() => dispatch({ type: 'back' }), [])
   const forward = useCallback(() => dispatch({ type: 'forward' }), [])
   const withinBack = useCallback(() => dispatch({ type: 'within-back' }), [])
@@ -619,10 +699,13 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     openTab,
     navigateTab,
     navigateActiveTab,
+    setProtocolLibrary,
+    setRunExecution,
     closeTab,
     activateTab,
     renameTab,
     setRightPaneMode,
+    setConversation,setProtocolInspection,
     canGoBack: backTargetId(state) !== null,
     canGoForward: forwardTargetId(state) !== null,
     back,
@@ -638,7 +721,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     withinBack,
     withinForward,
     replaceState,
-  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, back, forward, withinBack, withinForward, replaceState])
+  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, setConversation,setProtocolInspection,setProtocolLibrary,setRunExecution, back, forward, withinBack, withinForward, replaceState])
 
   return <OpenTabsContext.Provider value={value}>{children}</OpenTabsContext.Provider>
 }

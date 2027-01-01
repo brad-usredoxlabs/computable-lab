@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { AdapterHealthService } from './AdapterHealthService.js';
 
@@ -61,6 +62,7 @@ export class ExecutionIncidentService {
     dedupeKey: string;
     details?: Record<string, unknown>;
   }): Promise<{ created: boolean; recordId?: string }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ExecutionIncidentService.createIncident'},async()=>{
     if (await this.hasOpenIncidentByKey(input.dedupeKey)) {
       return { created: false };
     }
@@ -88,6 +90,8 @@ export class ExecutionIncidentService {
       skipLint: true,
     });
     return { created: true, recordId };
+
+    });
   }
 
   async listIncidents(filter?: { status?: 'open' | 'acked' | 'resolved'; limit?: number }): Promise<Array<{ recordId: string; payload: unknown }>> {
@@ -102,6 +106,7 @@ export class ExecutionIncidentService {
   }
 
   async acknowledgeIncident(incidentId: string, notes?: string): Promise<{ incidentId: string; status: 'acked' }> {
+    return recordDecision(this.ctx.store,{input:{incidentId,notes},message:'ExecutionIncidentService.acknowledgeIncident'},async()=>{
     const envelope = await this.ctx.store.get(incidentId);
     if (!envelope) {
       throw new Error(`Incident not found: ${incidentId}`);
@@ -126,9 +131,12 @@ export class ExecutionIncidentService {
       skipLint: true,
     });
     return { incidentId, status: 'acked' };
+
+    });
   }
 
   async resolveIncident(incidentId: string, notes?: string): Promise<{ incidentId: string; status: 'resolved' }> {
+    return recordDecision(this.ctx.store,{input:{incidentId,notes},message:'ExecutionIncidentService.resolveIncident'},async()=>{
     const envelope = await this.ctx.store.get(incidentId);
     if (!envelope) {
       throw new Error(`Incident not found: ${incidentId}`);
@@ -153,6 +161,8 @@ export class ExecutionIncidentService {
       skipLint: true,
     });
     return { incidentId, status: 'resolved' };
+
+    });
   }
 
   async summary(): Promise<Record<string, unknown>> {

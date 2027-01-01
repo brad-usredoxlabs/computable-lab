@@ -69,6 +69,9 @@ import { expandWellAddressLiteral, rectangularRangeFromWells } from '../event-ed
 export interface ClarifyWellTargetSlotProps {
   requestId: string
   onAnswer: (answer: AiClarificationAnswer) => void
+  /** Grouped cards stage edits until the shared Submit answers action. */
+  onDraft?: (answer?: AiClarificationAnswer) => void
+  fieldLabel?: string
   /** Disabled while the turn is busy (the card's `disabled`). */
   disabled?: boolean
   /**
@@ -87,7 +90,14 @@ export interface ClarifyWellTargetSlotProps {
   selectedWells?: readonly string[]
 }
 
-export function ClarifyWellTargetSlot({ requestId, onAnswer, disabled, selectedWells }: ClarifyWellTargetSlotProps) {
+export function ClarifyWellTargetSlot({
+  requestId,
+  onAnswer,
+  onDraft,
+  fieldLabel,
+  disabled,
+  selectedWells,
+}: ClarifyWellTargetSlotProps) {
   const [text, setText] = useState('')
   const optionalSelection = useOptionalWellSelection()
   const contextWells =
@@ -99,8 +109,7 @@ export function ClarifyWellTargetSlot({ requestId, onAnswer, disabled, selectedW
   // actually publishes (EventEditorContext.state.selection), which the
   // context fallback never sees on the live deck. Empty/absent host data falls
   // back to the context (and to nothing, as before).
-  const selected =
-    selectedWells && selectedWells.length > 0 ? [...selectedWells].sort() : contextWells
+  const selected = selectedWells && selectedWells.length > 0 ? [...selectedWells].sort() : contextWells
   // L2-CLARIFY-TARGET-1 fix run 4 / D2 CONFORM (ruling l2t0937 Q2 option (a)):
   // the affordance FILLS ONLY a value the ONE grammar accepts. The selection
   // earns an ENABLED button when it is exactly ONE full rectangular range —
@@ -119,22 +128,21 @@ export function ClarifyWellTargetSlot({ requestId, onAnswer, disabled, selectedW
   // O(1) for any input the grammar rejects.
   const shaped = expandWellAddressLiteral(text) !== null
 
+  const edit = (raw: string) => {
+    setText(raw)
+    if (!onDraft) return
+    const value = raw.trim()
+    onDraft(expandWellAddressLiteral(raw) !== null ? { requestId, label: value, value } : undefined)
+  }
+
   const approve = () => {
     if (!shaped || disabled) return
-    const scalar = text.trim()
-    onAnswer({
-      requestId,
-      label: scalar,
-      value: scalar,
-    })
+    const value = text.trim()
+    onAnswer({ requestId, label: value, value })
   }
 
   const useSelected = () => {
-    // FILL the input with the canonical range scalar (do NOT answer —
-    // onAnswer is never called here). The fill is the ONE grammar's own form
-    // (a rectangular range scalar), so it is exactly what the slot's gate
-    // accepts: the scientist's own approve finishes the answer.
-    if (selectedRange) setText(selectedRange)
+    if (selectedRange) edit(selectedRange)
   }
 
   return (
@@ -144,19 +152,21 @@ export function ClarifyWellTargetSlot({ requestId, onAnswer, disabled, selectedW
         data-testid="clarify-well-target"
         value={text}
         placeholder="A2:B3"
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => edit(e.target.value)}
         disabled={disabled}
-        aria-label="Target wells (a well address or rectangular range, e.g. A2:B3)"
+        aria-label={fieldLabel ?? 'Target wells (a well address or rectangular range, e.g. A2:B3)'}
       />
-      <button
-        type="button"
-        className="clarify-well-target-slot__approve"
-        data-testid="clarify-well-target-approve"
-        disabled={disabled || !shaped}
-        onClick={approve}
-      >
-        Use wells
-      </button>
+      {!onDraft && (
+        <button
+          type="button"
+          className="clarify-well-target-slot__approve"
+          data-testid="clarify-well-target-approve"
+          disabled={disabled || !shaped}
+          onClick={approve}
+        >
+          Use wells
+        </button>
+      )}
       {selected.length > 0 ? (
         <>
           {/* L2-CLARIFY-TARGET-1 fix run 4 / D2 CONFORM (ruling l2t0937 Q2):
@@ -182,8 +192,7 @@ export function ClarifyWellTargetSlot({ requestId, onAnswer, disabled, selectedW
               className="clarify-well-target-slot__reason"
               data-testid="clarify-well-target-use-selected-reason"
             >
-              Selection isn&apos;t a rectangular range — type it as a well
-              address or range (e.g. A2:B3).
+              Selection isn&apos;t a rectangular range — type it as a well address or range (e.g. A2:B3).
             </p>
           ) : null}
         </>

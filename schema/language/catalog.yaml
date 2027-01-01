@@ -1,0 +1,138 @@
+# Installed, public definition metadata only. No grant to read records or execute.
+# Keys are CLL aliases. Values resolve relative to the schema root.
+version: 1
+provisionalConcepts: [material]
+creation:
+  material:
+    version: 1
+    owner: local-record-creation
+    adapter: local-record-creation
+    lint: lab/material.lint.yaml
+    fields: [name, domain]
+    generated: [id, kind]
+    returning: [id, name, domain]
+    duplicateKeys: [name, domain]
+    physical: false
+    review: biologist
+  equipment:
+    version: 1
+    owner: local-equipment-creation
+    adapter: local-record-creation
+    lint: lab/equipment.lint.yaml
+    fields: [name, manufacturer, model, serialNumber]
+    generated: [id, kind]
+    returning: [id, name, manufacturer, model, serialNumber]
+    duplicateKeys: [manufacturer, model, serialNumber]
+    physical: true
+    review: biologist
+types:
+  material: lab/material.schema.yaml
+  vendor_product: lab/vendor-product.schema.yaml
+  vendor_offer: lab/vendor-offer.schema.yaml
+  procurement_manifest: workflow/procurement-manifest.schema.yaml
+  budget: workflow/budget.schema.yaml
+  material_spec: lab/material-spec.schema.yaml
+  material_instance: lab/material-instance.schema.yaml
+  material_lot: lab/material-lot.schema.yaml
+  material_derivation: lab/material-derivation.schema.yaml
+  aliquot: lab/aliquot.schema.yaml
+  equipment: lab/equipment.schema.yaml
+  labware: lab/labware.schema.yaml
+  measurement: lab/measurement.schema.yaml
+  assay_definition: lab/assay-definition.schema.yaml
+  deviation: lab/deviation.schema.yaml
+  sample: services/sample.schema.yaml
+  sample_receipt: services/sample-receipt.schema.yaml
+  report: services/report.schema.yaml
+  study: studies/study.schema.yaml
+  experiment: studies/experiment.schema.yaml
+  run: studies/run.schema.yaml
+  protocol: workflow/protocol.schema.yaml
+  local_protocol: workflow/local-protocol.schema.yaml
+  planned_run: workflow/planned-run.schema.yaml
+  execution_run: workflow/execution-run.schema.yaml
+  event_graph: workflow/event-graph.schema.yaml
+  analysis_run: knowledge/analysis-run.schema.yaml
+  assertion: knowledge/assertion.schema.yaml
+  claim: knowledge/claim.schema.yaml
+  evidence: knowledge/evidence.schema.yaml
+  paper_observation: knowledge/paper-observation.schema.yaml
+  derivation_model: knowledge/derivation-model.schema.yaml
+  calculation: knowledge/calculation.schema.yaml
+  measurement_definition: knowledge/measurement-definition.schema.yaml
+  semantic_object: knowledge/semantic-object.schema.yaml
+  quantity: core/datatypes/quantity.schema.yaml
+  quantity_ratio: core/datatypes/quantity-ratio.schema.yaml
+  ref: core/datatypes/ref.schema.yaml
+  revision_ref: core/datatypes/revision-ref.schema.yaml
+relations: [measurement_run, run_experiment, used_protocol, observed_by_definition, measures_concept, defined_object]
+# Publication allowlists only. Signatures and implementation references remain upstream.
+operations:
+  verbs:
+    - seed
+    - incubate
+    - mix
+    - resuspend
+    - dilute
+    - shake
+    - count
+    - read
+    - add_material
+    - create_container
+    - transfer
+    - stain
+    - fix
+    - permeabilize
+    - block
+    - quench
+    - label
+    - transfect
+    - aliquot
+    - wash
+    - elute
+    - harvest
+    - passage
+    - freeze
+    - thaw
+    - spin
+    - pellet
+    - serial_dilution
+    - media_swap_duplicate_columns
+    - source_wells_to_duplicate_target_columns
+    - repeat_rows
+    - bead_beat
+    - aspirate
+  registry:
+    - create_container
+    - add_material
+    - transfer
+    - incubate
+    - mix
+    - read
+    - centrifuge
+    - load_plate
+    - set_well_contents
+    - wash
+    - seed
+    - harvest
+    - elute
+    - resuspend
+    - dilute
+    - stain
+    - fix
+    - permeabilize
+    - block
+    - quench
+    - count
+    - label
+    - transfect
+    - passage
+    - freeze
+    - thaw
+    - aliquot
+# Candidate graph comparisons by projected type. The graph service still gates each read.
+comparisons:
+  text: [eq, ne, contains, in, notIn]
+  number: [eq, ne, gt, gte, lt, lte, in, notIn]
+  boolean: [eq, ne]
+  identity: [eq, ne, in, notIn]

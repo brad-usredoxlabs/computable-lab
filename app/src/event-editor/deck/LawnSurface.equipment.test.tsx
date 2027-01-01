@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventEditorState } from '../EventEditorContext'
@@ -109,7 +110,7 @@ describe('LawnSurface renders first-class equipment placements', () => {
       }],
     })
 
-    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />)
+    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />, { wrapper: MemoryRouter })
 
     // The equipment's name renders as a tile — Phase-2 acceptance.
     expect(screen.getByText(/Water bath 1/)).toBeTruthy()
@@ -131,7 +132,7 @@ describe('LawnSurface renders first-class equipment placements', () => {
       }],
     })
 
-    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />)
+    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />, { wrapper: MemoryRouter })
 
     expect(screen.getByText(/Water bath 1/)).toBeTruthy()
     expect(screen.getByText(/70 °C/)).toBeTruthy()
@@ -156,7 +157,7 @@ describe('LawnSurface renders first-class equipment placements', () => {
       },
     })
 
-    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />)
+    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />, { wrapper: MemoryRouter })
 
     expect(screen.getByText(/Water bath 2/)).toBeTruthy()
     expect(screen.getByText(/55 °C/)).toBeTruthy()
@@ -184,7 +185,7 @@ describe('LawnSurface renders first-class equipment placements', () => {
       }],
     })
 
-    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />)
+    render(<LawnSurface widthMm={1200} heightMm={800} title="Manual Bench (freeform)" primary surfaceId="primary" />, { wrapper: MemoryRouter })
 
     // The committed equipment tile is draggable (not a ghost).
     const surface = Array.from(document.querySelectorAll('.lawn__surface'))[0] as HTMLDivElement

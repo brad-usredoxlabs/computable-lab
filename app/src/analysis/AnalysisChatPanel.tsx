@@ -21,8 +21,9 @@
  *   - canAccept:false ⇒ the card's blocked phase (existing, unchanged).
  */
 import { useCallback, useMemo, useState } from 'react'
-import { useAiChat } from '../shared/hooks/useAiChat'
-import { useWorkstateProposalFlow } from '../shared/ai/useWorkstateProposalFlow'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
+import { useSurfaceChatSession } from '../agent/SurfaceChatSessionContext'
+import { AiPanelProvider } from '../shared/context/AiPanelContext'
 import { WorkstateProposalCard } from '../event-editor/right-pane/ai/WorkstateProposalCard'
 import type { AiContext } from '../types/aiContext'
 
@@ -44,6 +45,12 @@ export interface AnalysisChatPanelActiveRun {
 }
 
 export function AnalysisChatPanel({ activeRun }: { activeRun?: AnalysisChatPanelActiveRun } = {}) {
+  const shared = useSurfaceChatSession()
+  const props = activeRun ? { activeRun } : {}
+  return shared ? <AnalysisChatInner {...props} /> : <AiPanelProvider><AnalysisChatInner {...props} /></AiPanelProvider>
+}
+
+function AnalysisChatInner({ activeRun }: { activeRun?: AnalysisChatPanelActiveRun }) {
   // The `analysis` surface carries no params (surfaces.yaml:57-62 — an
   // AI-context surface, not deep-linkable), so the context payload is the
   // surface identity + a stable summary + the ACTIVE RUN identity (W5:
@@ -62,8 +69,9 @@ export function AnalysisChatPanel({ activeRun }: { activeRun?: AnalysisChatPanel
     [activeRun],
   )
 
-  const flow = useWorkstateProposalFlow()
-  const aiChat = useAiChat({
+  const shared = useSurfaceChatSession()
+  const { chat: aiChat, flow } = useSurfaceChat({
+    endpoint: 'browser',
     aiContext,
     onWorkstateProposal: (intent) => {
       void flow.proposeWorkstate('workstate', intent)
@@ -88,7 +96,7 @@ export function AnalysisChatPanel({ activeRun }: { activeRun?: AnalysisChatPanel
     onRecordDraftProposal: (intent) => {
       void flow.proposeWorkstate('record-drafting', intent, activeRun?.methodRecordId ? { recordId: activeRun.methodRecordId } : undefined)
     },
-    onAgentAction: flow.handleAgentAction,
+
   })
 
   const [draft, setDraft] = useState('')
@@ -104,6 +112,7 @@ export function AnalysisChatPanel({ activeRun }: { activeRun?: AnalysisChatPanel
     setDraft('')
   }, [draft, unavailable, aiChat])
 
+  if (shared) return null
   return (
     <div className="analysis-chat" data-testid="analysis-chat-panel">
       <div className="analysis-chat__header">

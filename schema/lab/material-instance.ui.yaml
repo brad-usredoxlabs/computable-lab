@@ -1,0 +1,54 @@
+# The physical layer has its own schema form. Existence is attested by the
+# Conversation Controller's native Save, never inferred from the concept.
+uiVersion: 1
+schemaId: https://computable-lab.com/schema/computable-lab/material-instance.schema.yaml
+display:
+  titleField: $.name
+  icon: material
+form:
+  layout: sections
+  sections:
+  - title: Identity
+    fields:
+    - {path: $.id, widget: text, label: ID, readonly: true}
+    - {path: $.kind, widget: text, label: Kind, readonly: true, hidden: true}
+    - {path: $.name, widget: text, label: Name, required: true}
+    - path: $.material_ref
+      widget: ref
+      label: Material concept
+      refKind: material
+      props: {sources: [local], valueShape: record-ref, ontologyBinding: local-material-required}
+    - path: $.material_spec_ref
+      widget: ref
+      label: Formulation specification
+      refKind: material-spec
+      props: {sources: [local], valueShape: record-ref, ontologyBinding: local-record-required}
+    - path: $.vendor_product_ref
+      widget: ref
+      label: Vendor product
+      refKind: vendor-product
+      props: {sources: [local], valueShape: record-ref, ontologyBinding: local-record-required}
+    - path: $.parent_material_instance_ref
+      widget: ref
+      label: Parent material instance
+      refKind: material-instance
+      props: {sources: [local], valueShape: record-ref, ontologyBinding: local-record-required}
+  - title: Actual sample
+    fields:
+    - {path: $.volume, widget: object, label: Volume}
+    - {path: $.concentration, widget: object, label: Concentration}
+    - {path: $.biological_state, widget: object, label: Biological source state}
+    - {path: $.prepared_on, widget: text, label: Prepared on}
+    - {path: $.lot, widget: object, label: Lot identity}
+    - {path: $.storage, widget: object, label: Storage}
+    - {path: $.status, widget: select, label: Inventory status}
+    - {path: $.tags, widget: chips, label: Tags}
+  - title: Provenance and evidence
+    fields:
+    - {path: $.derivation_ref, widget: ref, label: Derivation, refKind: material-derivation, readonly: true}
+    - {path: $.documents, widget: vendor-documents, label: Lot documents, readonly: true}
+    - {path: $.field_evidence, widget: vendor-evidence, label: Lot evidence, readonly: true}
+list:
+  columns:
+  - {path: $.name, label: Name}
+  - {path: $.status, label: Inventory status}

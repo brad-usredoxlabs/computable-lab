@@ -1,5 +1,5 @@
 import { checkCalibration, type CalibrationReadiness } from './CalibrationReadinessService.js';
-import { checkAuthorization, type AuthorizationReadiness } from './AuthorizationReadinessService.js';
+import { checkAuthorization, type AuthorizationReadiness, type AuthorizationReadinessOptions } from './AuthorizationReadinessService.js';
 
 export interface ReadinessReport {
   plannedRunId: string
@@ -11,7 +11,10 @@ export interface ReadinessReport {
 
 export async function buildReadinessReport(
   plannedRunId: string,
-  store: { get: (id: string) => Promise<any>; list: (opts: { kind: string }) => Promise<any[]> }
+  store: { get: (id: string) => Promise<any>; list: (opts: { kind: string }) => Promise<any[]> },
+  /** Plan 4 (M2.3): regulated-posture options forwarded to checkAuthorization.
+   *  Absent => zero-friction behaviour (POL-SANDBOX) is unchanged. */
+  options: AuthorizationReadinessOptions = {},
 ): Promise<ReadinessReport> {
   const plannedRun = await store.get(plannedRunId)
   if (!plannedRun) throw new Error('Planned run not found')
@@ -42,7 +45,7 @@ export async function buildReadinessReport(
   let operatorAuth: AuthorizationReadiness | null = null
   if (payload.operatorRef?.id) {
     operatorPersonId = payload.operatorRef.id
-    operatorAuth = await checkAuthorization(payload.operatorRef.id, { equipmentIds }, store)
+    operatorAuth = await checkAuthorization(payload.operatorRef.id, { equipmentIds }, store, options)
   }
 
   // Compute overall status and summary

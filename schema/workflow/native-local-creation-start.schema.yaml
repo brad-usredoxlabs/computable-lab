@@ -1,0 +1,10 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/native-local-creation-start.schema.yaml
+title: Native local creation start ports
+type: object
+additionalProperties: false
+required:
+- origin
+properties:
+  origin:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml

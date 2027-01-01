@@ -94,7 +94,7 @@ async function setup() {
       recordId: ref,
       kind: 'signature',
       signedBy: actor,
-      action: 'approved',
+      action: targetState === 'effective' ? 'released_effective' : 'approved',
       subject: {
         recordId: id,
         targetState,
@@ -156,7 +156,7 @@ it('quarantines a manual merge, rejects its push, verifies independent evidence 
   expect((await create()).error).toBeUndefined()
   const path = ledger.head(id)!.event.evidence.path
   const file = join(repo.worktreePath, path),
-    draft = readFileSync(file)
+    draft = (await repo.getFile(path))!.content
   expect((await move('USR-A', 'in_review')).error).toBeUndefined()
   const review = await sign('USR-B', 'approved')
   expect((await move('USR-B', 'approved', [review])).error).toBeUndefined()
@@ -175,6 +175,10 @@ it('quarantines a manual merge, rejects its push, verifies independent evidence 
   expect(verify).toThrow()
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: repo.worktreePath, stdio: 'pipe', encoding: 'utf8' })
+  git('config','user.name','Test')
+  git('config','user.email','test@example.invalid')
+  git('fetch','origin','main')
+  git('checkout','-B','main','origin/main')
   git('checkout', '-b', 'manual')
   writeFileSync(file, readFileSync(file, 'utf8').replace('Spec', 'Rewritten'))
   git('commit', '-am', 'manual change')
@@ -183,6 +187,11 @@ it('quarantines a manual merge, rejects its push, verifies independent evidence 
   git('merge', '--no-ff', 'manual', '-m', 'merge')
   expect(await repo.getVerifiedCommit(path)).toBeTruthy()
   expect(() => git('push', 'origin', 'main')).toThrow(/single linear commit/)
+  // The compatibility worktree is no longer authoritative. Simulate a
+  // privileged out-of-band replacement of the bare reference as well.
+  expect(await store.get(id)).toBeTruthy()
+  git('--git-dir='+repo.bareRepoPath,'fetch',repo.worktreePath,'main')
+  git('--git-dir='+repo.bareRepoPath,'update-ref','refs/heads/main',git('rev-parse','HEAD').trim())
   expect(await store.get(id)).toBeNull()
   expect(await store.getByPath(path)).toBeNull()
   expect(await store.list({ kind: 'controlled-document' })).toHaveLength(0)

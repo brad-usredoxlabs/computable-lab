@@ -22,7 +22,7 @@
  *      merges published slices into the base, resolves the posted surface);
  *   4. wires the ghost/adoption/deck-layout handlers from the published `deck`
  *      slice ONLY when the host's `ghost_mount` is true;
- *   5. calls useSurfaceChat exactly once.
+ *   5. publishes these live options to the app conversation via useSurfaceChat.
  *
  * NO HOST-NAME COMPARISON (bait #8 / V-8): the `host` id only indexes the YAML
  * entry; endpoint/scope/ghost-wiring/surface all key off the entry's DATA and
@@ -47,6 +47,10 @@ import {
 } from '../lib/collectSurfaceContext'
 import { useSetChatFocus } from '../../agent/ChatFocusContext'
 import { useProtocolSelection } from '../../event-editor/protocol/ProtocolSelectionContext'
+import { protocolChatContext } from '../../event-editor/protocol/protocolChatContext'
+import { useWorkspaceContext } from './workspaceContext/WorkspaceContextResolver'
+import { workspaceParentResolver } from './workspaceContext/workspaceParentResolver'
+import { workspaceChatIdentifiers, type WorkspaceChatIdentifiers } from './workspaceContext/workspaceChatContext'
 import { parse as parseYaml } from 'yaml'
 import chatHostsRaw from '../../../../config/chat/chat-hosts.yaml?raw'
 
@@ -65,6 +69,7 @@ interface RegistryHost {
   required_providers?: string[]
   optional_providers?: string[]
   ghost_mount?: boolean
+  thread_scope?: 'base' | 'deck'
 }
 
 function loadDoorRegistry(): { byId: Map<string, DoorEntry> } {
@@ -88,6 +93,7 @@ function loadDoorRegistry(): { byId: Map<string, DoorEntry> } {
       required_providers: h.required_providers ?? [],
       optional_providers: h.optional_providers ?? [],
       ghost_mount: h.ghost_mount ?? false,
+      ...(h.thread_scope ? { thread_scope: h.thread_scope } : {}),
     })
   }
   return { byId }
@@ -272,7 +278,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
     entry.required_providers.includes('deck') ||
     entry.optional_providers.includes('deck')
   const expectsScope = declaresDeck && (scopePending ?? true)
-  const deckScope = deckSlice?.scope
+  const deckScope = entry.thread_scope === 'base' && deckSlice ? scope : deckSlice?.scope
   // Provisional only while the slice's SCOPE VALUE is absent. A published-but-scope-less
   // slice is STILL provisional (DeckChatSlice publishes the bundle before
   // state.eventGraphId resolves — the slice's PRESENCE is never the signal).
@@ -286,7 +292,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   const hostReportsPending = declaresDeck && scopePending === true
   const settleWindowElapsed = useScopeSettleDeadline(scopeUndecided && !hostReportsPending)
   const scopeStatus: 'settled' | 'provisional' =
-    scopeUndecided && (hostReportsPending || !settleWindowElapsed) ? 'provisional' : 'settled'
+    entry.required_providers.includes('deck')&&deckSlice?.ready===false||scopeUndecided && (hostReportsPending || !settleWindowElapsed) ? 'provisional' : 'settled'
   // §2.5 step 3: the ghost handlers wire ONLY when the host declares ghost_mount
   // (the collector only returns handlers in that case — belt and braces).
   const handlers = entry.ghost_mount ? collected.handlers : undefined
@@ -294,8 +300,32 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   // Thread-scope segment guard (the server mirror — the dots-only refusal the
   // host-page pins assert on isThreadSegmentSafe). Exported (kept from the old
   // bridge) so the refusal stays unit-pinnable.
+  const selection = useProtocolSelection()
+  const attachedProtocol = protocolChatContext(selection)
+
+  // M5 — chat alignment: the SAME resolved workspace context the strip reads
+  // (settled active tab + page-owned ids + the server's authorized-parent
+  // answer) rides the chat payload as `workspace` identifiers, so a captured
+  // request and the strip can never disagree. ABSENT when there is no
+  // workspace resolution to mirror (no open-tabs provider / unscoped) — the
+  // legacy payload shape is untouched for those hosts.
+  const { context: workspaceContext } = useWorkspaceContext({ resolveParent: workspaceParentResolver })
+  const workspaceIdentifiers = workspaceChatIdentifiers(workspaceContext)
+  const workspaceRidesChat =
+    workspaceContext.state === 'resolved' ||
+    workspaceContext.state === 'inaccessible' ||
+    workspaceContext.state === 'unknown-relationship' ||
+    hasWorkspaceIdentifiers(workspaceIdentifiers)
+  const aiContext = selection
+    ? { ...collected.aiContext, surfaceContext: { ...collected.aiContext.surfaceContext, attachedProtocol,
+        ...(selection.focusedStep ? {focusedProtocolStepId: selection.focusedStep.stepId} : {}) } }
+    : collected.aiContext
+  const chatAiContext = workspaceRidesChat
+    ? { ...aiContext, surfaceContext: { ...aiContext.surfaceContext, workspace: workspaceIdentifiers } }
+    : aiContext
+
   useSurfaceChat({
-    aiContext: collected.aiContext,
+    aiContext: chatAiContext,
     endpoint,
     ...(scope !== undefined && isThreadSegmentSafe(scope) ? { scope } : {}),
     // The settle state travels WITH the value (the unit-2 gate holds the
@@ -304,7 +334,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
     // same idiom as the scope line above).
     ...(scopeStatus === 'provisional' ? { scopeStatus } : {}),
     ...(handlers ? handlers : {}),
-  })
+  }, 0)
 
   // Working-focus publish (the pane's SurfaceFocusHeader carrier). Data-driven,
   // no host-name comparison (V-8): the collector's `deckSurfaceWins` signal (the
@@ -323,7 +353,6 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   // slice store cannot reach a provider mounted ABOVE the registrar (the run
   // page's ProtocolSelectionProvider is above its AiPanelProvider).
   const setFocus = useSetChatFocus()
-  const selection = useProtocolSelection()
   const deckFocus = collected.deckSurfaceWins ? deckSlice?.focus : undefined
   const focusSurface = collected.aiContext.surface
   const focusLabel = deckFocus?.label ?? collected.aiContext.summary
@@ -356,4 +385,12 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   }
 
   return null
+}
+
+/** True when the resolved context carries at least one working identifier
+ *  (scopeKind/state alone are never enough to warrant a workspace block). */
+function hasWorkspaceIdentifiers(ids: WorkspaceChatIdentifiers): boolean {
+  return Boolean(
+    ids.studyId || ids.runId || ids.paperId || ids.recordId || ids.innerAssetId || ids.pinnedRevision || ids.analysisOwner,
+  )
 }

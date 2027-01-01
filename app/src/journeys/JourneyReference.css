@@ -1,0 +1,16 @@
+.journey-reference {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  min-height: 0;
+}
+.journey-reference strong, .journey-reference details { padding: 0 4px; }
+.journey-reference summary { color: var(--cl-accent); cursor: pointer; }
+.journey-reference .protocol-nav__source div {
+  margin-top: 6px;
+  max-height: 36vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+}

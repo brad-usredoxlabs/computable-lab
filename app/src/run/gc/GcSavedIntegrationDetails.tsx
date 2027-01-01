@@ -1,0 +1,7 @@
+import {useEffect,useState} from 'react'
+import {apiClient} from '../../shared/api/client'
+export function GcSavedIntegrationDetails({reference}:{reference?:{id:string;revisionRef?:{id:string}}}){
+ const [snapshot,setSnapshot]=useState<Record<string,any>|null>(null),[error,setError]=useState('')
+ useEffect(()=>{let current=true;setSnapshot(null);setError('');if(reference?.revisionRef?.id)void apiClient.getRecord(reference.revisionRef.id).then(record=>{const saved=(record.payload as any).snapshot;if(saved?.kind!=='analysis-run'||saved.id!==reference.id)throw new Error('The pinned integration revision is unavailable.');if(current)setSnapshot(saved)}).catch(cause=>{if(current)setError((cause as Error).message)});return()=>{current=false}},[reference?.id,reference?.revisionRef?.id])
+ return <>{error&&<p role="alert">{error}</p>}{!reference?<p>No successful integration was selected for this sample. Missing evidence remains unresolved.</p>:<><p>Selected integration: {reference.id} · {reference.revisionRef?.id}</p>{snapshot?<><p>Saved status: {snapshot.status} · engine: {snapshot.engineProvenance?.engineRecordId}</p><details><summary>Saved integration settings</summary><pre>{JSON.stringify(snapshot.parameters,null,2)}</pre></details><details><summary>Saved output artifacts</summary><pre>{JSON.stringify(snapshot.outputManifest,null,2)}</pre></details></>:!error&&<p role="status">Reading the pinned integration…</p>}</>}</>
+}

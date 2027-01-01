@@ -1,0 +1,105 @@
+# UI specification for Evidence-backed Set records.
+#
+# The set is authored through the Paper Intake target-set review surface
+# (app/src/literature/paper/TargetSetReview.tsx) and saved by the native
+# Paper Intake owner; this spec renders readback in the record browser. The
+# identity field is `$.id` (the payload declares `id`; recordId is the
+# envelope's canonical identity). Members and prevalence meaning are the
+# scientist-facing substance: every member shows its pinned evidence refs.
+uiVersion: 1
+schemaId: "https://computable-lab.com/schema/computable-lab/evidence-backed-set.schema.yaml"
+
+display:
+  titleField: "$.title"
+  icon: "claim"
+
+form:
+  layout: "sections"
+  sections:
+  - title: "Identity"
+    fields:
+    - path: "$.id"
+      widget: "text"
+      label: "ID"
+    - path: "$.kind"
+      widget: "text"
+      label: "Kind"
+      readonly: true
+      hidden: true
+    - path: "$.title"
+      widget: "text"
+      label: "Title"
+      required: true
+    - path: "$.domainProfile"
+      widget: "text"
+      label: "Domain profile"
+      help: "Data-declared domain profile (e.g., taxon) naming the member constraints that apply."
+  - title: "Set meaning"
+    fields:
+    - path: "$.cohort"
+      widget: "textarea"
+      label: "Cohort / population"
+      required: true
+      help: "The biological context this set describes."
+    - path: "$.prevalence.meaning"
+      widget: "textarea"
+      label: "Prevalence meaning"
+      required: true
+      help: "What the prevalence statement means. Required — a figure without a meaning is meaningless."
+    - path: "$.prevalence.basis"
+      widget: "textarea"
+      label: "Prevalence basis"
+    - path: "$.prevalence.value"
+      widget: "text"
+      label: "Prevalence value"
+    - path: "$.method"
+      widget: "textarea"
+      label: "Method"
+    - path: "$.limitations"
+      widget: "array"
+      label: "Limitations"
+  - title: "Members"
+    fields:
+    - path: "$.members"
+      widget: "array"
+      label: "Members"
+      required: true
+      help: "Each member carries its identity, label and pinned evidence references."
+      items:
+        path: "$.members[]"
+        widget: "object"
+        label: "Member"
+        fields:
+        - path: "$.identity.id"
+          widget: "text"
+          label: "Member identity"
+          help: "Ontology CURIE or CURIE-style local term when one resolves."
+        - path: "$.label"
+          widget: "text"
+          label: "Member label"
+          required: true
+        - path: "$.evidenceRefs"
+          widget: "array"
+          label: "Evidence references"
+          required: true
+          help: "Record id + pinned revision id of every supporting record."
+  - title: "Source pins"
+    fields:
+    - path: "$.sourceRevisions"
+      widget: "array"
+      label: "Source revisions"
+      required: true
+      help: "The paper/claim/evidence revisions this set was derived from."
+
+list:
+  columns:
+  - path: "$.id"
+    label: "ID"
+    width: "140px"
+  - path: "$.title"
+    label: "Title"
+  - path: "$.cohort"
+    label: "Cohort"
+  - path: "$.members"
+    label: "Members"
+    width: "100px"

@@ -25,6 +25,10 @@ properties:
     - 'null'
   updatedAt:
     type: string
+  route:
+    type: string
+    pattern: '^/(?!/)'
+    description: Active same-origin application route, including its view parameters.
   tabs:
     type: array
     description: >-
@@ -52,10 +56,30 @@ properties:
           - document
           - registry
           - protocol-review
+          - protocol-workbench
+          - gc-review
+          - gc-analysis
+          - paper-intake
+          - sequence-library
+          - sequence-alignment
+          - oligo-comparison
+          - primer-design
+          - sequence-specificity
+          - sequence-regions
           - collection
           - splash
         title:
           type: string
+        activeProtocolId:
+          type: string
+          minLength: 1
+          description: Server-verified attached protocol selected in this run tab; independent of lead/order.
+        protocolInspection:
+          $ref: https://computable-lab.com/schema/computable-lab/workflow/protocol-inspection.schema.yaml#/$defs/cursor
+        runExecution:
+          $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/surfaceState
+        protocolLibrary:
+          $ref: https://computable-lab.com/schema/computable-lab/workflow/protocol-library.schema.yaml#/$defs/surfaceState
         activeRightPaneMode:
           type: string
           enum:
@@ -64,3 +88,13 @@ properties:
           - find
           - details
           - protocol
+        conversation:
+          type: object
+          additionalProperties: false
+          required: [endpoint, threadId]
+          properties:
+            endpoint:
+              type: string
+              enum: [browser, event-editor, protocols, literature, sequences]
+            scope: {type: string}
+            threadId: {type: string, minLength: 1}

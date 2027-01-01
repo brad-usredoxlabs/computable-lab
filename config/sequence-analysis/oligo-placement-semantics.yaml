@@ -1,0 +1,69 @@
+# Engine-semantics contract for fixed-backbone oligo placement. Plain data read
+# into the native AI context and the review surface; it is never executed and
+# never substitutes for the frozen parameters, endpoint identity or saved
+# artifact evidence of a comparison run.
+version: 1
+operation: oligo-placement
+engine:
+  id: mafft
+  role: fixed-backbone fragment placement
+  arguments: [--auto, --keeplength, --mapout]
+semantics:
+  placement: >-
+    Primer and probe placement is a fixed-backbone fragment operation, not a
+    de novo multiple sequence alignment. The saved reference alignment is the
+    immutable backbone: MAFFT runs with --addfragments against that backbone
+    and --keeplength keeps every backbone column exactly as saved. Each oligo
+    is placed as a fragment at those columns; the reference bytes are never
+    recomputed, realigned or edited by a comparison.
+  mapout: >-
+    --mapout retains one entry per original query base, including bases that
+    MAFFT deleted from the fragment alignment. A null column means that base
+    lies outside the fixed alignment columns; it is never silently dropped.
+  orientations: >-
+    Every oligo is compared in both orientations: as supplied and as the
+    reverse complement of the supplied bases. Both orientations are scored
+    against the same fixed backbone; the preferred orientation is chosen by
+    score, and a tie or an unplaced result is reported as such.
+  ambiguity: >-
+    ambiguity template-subset-of-query: an ambiguous oligo base is compatible
+    with a reference base only when every possibility the oligo allows is
+    covered by the reference. Compatibility is never reported as an exact
+    match.
+  scores:
+    exact: A supplied base equals the reference base at the mapped column.
+    compatible: An ambiguous base whose allowed possibilities are covered by the reference base.
+    mismatch: A supplied base that matches no possibility of the reference base.
+    referenceGap: The mapped fixed alignment column is a gap in that reference row.
+    queryGap: A fixed alignment column between the fragment's first and last mapped column carries a reference base but none of the fragment's bases.
+    unmapped: An original query base with no fixed alignment column (null in the map).
+  hardConstraints:
+    forbidInternalQueryGaps: >-
+      When active, a placement that leaves a reference-bearing fixed alignment
+      column unused between the fragment's first and last mapped columns
+      violates this constraint. The violating columns are reported concretely;
+      the constraint is verified against the saved base maps after execution,
+      never assumed from engine flags.
+    forbidUnmappedQueryBases: >-
+      When active, any original query base without a fixed alignment column
+      violates this constraint. The violating oligo positions and bases are
+      reported concretely.
+    default: >-
+      Both constraints default to true for primer and probe placement. A
+      frozen policy that omits a field inherits the default; a field explicitly
+      set to false relaxes only that constraint for that frozen comparison.
+    verification: >-
+      Constraint status is evaluated per oligo and per orientation from the
+      saved comparison artifact after the run succeeds. A violation of an
+      active constraint marks the oligo placement inadmissible; it is never
+      silently relaxed and never reported as scientific completion.
+inspection:
+  tool: inspect_oligo_placement
+  sections: [settings, sources, placements]
+  effect: read-only
+nonClaims:
+  - Computational placement and scores do not establish experimental binding, amplification or assay suitability.
+  - A placement against the fixed backbone says nothing about how the oligo behaves in a new experiment or against a different template.
+  - Ambiguity compatibility is a scoring relation, not a declaration of experimental tolerance.
+  - Constraint verification reads the saved artifact; it does not rerun the engine and cannot repair a placement.
+  - The semantics contract describes the fixed fragment-placement operation; it does not describe de novo alignment quality.

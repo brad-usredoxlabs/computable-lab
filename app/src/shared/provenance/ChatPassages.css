@@ -1,0 +1,33 @@
+.chat-passages {
+  margin-block: .5rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: .5rem;
+  white-space: normal;
+  font-size: .875rem;
+}
+.chat-passages summary {
+  padding: .5rem .7rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.chat-passages__list {
+  max-height: min(50dvh, 32rem);
+  overflow: auto;
+  padding-inline: .7rem;
+  overflow-wrap: anywhere;
+}
+.chat-passages__list article {
+  padding-block: .7rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.chat-passages__title { font-weight: 600; }
+.chat-passages__list small { opacity: .85; }
+.chat-passages__list blockquote {
+  margin: .55rem 0 0;
+  padding: .6rem .75rem;
+  border-inline-start: 3px solid #6096ba;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  white-space: pre-wrap;
+  line-height: 1.5;
+  user-select: text;
+}

@@ -8,6 +8,7 @@
 
 | # | Invariant | Citation |
 |---|-----------|----------|
+| A0 | **Conversation ownership** — one active conversation per tab directs the workspace. Navigation preserves task state and authorized capabilities. Test a page change between question and answer. | [Navigation test](../../compiler-specs/12-conversation-ownership.md) |
 | A1 | **Schema-driven**: if expressible as data, must be data. Business logic lives in YAML, not TS. | `CLAUDE.md:70-73` |
 | A2 | **Schema triplet**: every record type has `*.schema.yaml` (JSON Schema 2020-12), `*.lint.yaml` (declarative predicate DSL), `*.ui.yaml` (rendering hints). | `CLAUDE.md:75-77`, e.g. `schema/lab/material.{schema,lint,ui}.yaml` |
 | A3 | **Declarative > imperative**: code reads data files; code never makes policy decisions. | `CLAUDE.md:137-145` |

@@ -1,0 +1,9 @@
+version: 1
+adapter: oligo-comparison
+childAdapter: oligo-intake
+schema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml
+editableFields: [selection, label, endpoint]
+childEditableFields: [sequence, modifications, vendor]
+completion:
+  artifact: oligo-comparison
+  resultType: OligoComparisonReference

@@ -154,7 +154,7 @@ describe('AgentOrchestrator forwards maxTokens to InferenceClient', () => {
     expect(capturedRequests[0]!.max_tokens).toBe(31337);
   });
 
-  it('falls back to 4096 when maxTokens is undefined', async () => {
+  it('leaves the output budget unset when the profile and provider have no limit', async () => {
     const { client, capturedRequests } = makeMockClient({
       id: 'resp-1',
       choices: [
@@ -200,6 +200,6 @@ describe('AgentOrchestrator forwards maxTokens to InferenceClient', () => {
     });
 
     expect(capturedRequests).toHaveLength(1);
-    expect(capturedRequests[0]!.max_tokens).toBe(4096);
+    expect(capturedRequests[0]).not.toHaveProperty('max_tokens');
   });
 });

@@ -1,0 +1,8 @@
+.form-proposal__field {border-inline-start:3px solid var(--color-accent,#6281d8);background:var(--color-surface-raised,rgba(98,129,216,.08));padding:6px 8px;min-width:0}
+.form-proposal__badge {display:block;font-size:.75rem;font-weight:600;margin-top:3px}
+.form-proposal__difference {font-size:.8rem;max-width:100%}
+.form-proposal__difference dl {margin:4px 0}
+.form-proposal__difference dd {margin:0 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.form-proposal__actions {border:1px solid var(--color-accent,#6281d8);padding:10px;margin-block:10px}
+.form-proposal__actions p {margin:0 0 8px}
+.form-proposal__actions>div {display:flex;flex-wrap:wrap;gap:8px}

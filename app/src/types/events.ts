@@ -12,11 +12,13 @@ import type { CompositionEntryValue, ConcentrationValue, FormulationKind, Materi
  * Event type discriminator - matches kernel schema enum
  */
 export type EventType =
+  | 'create_container'
   | 'add_material'
   | 'transfer'
   | 'multi_dispense'
   | 'mix'
   | 'wash'
+  | 'aspirate'
   | 'incubate'
   | 'read'
   | 'centrifuge'
@@ -24,6 +26,7 @@ export type EventType =
   | 'macro_program'
   | 'serial_dilution'
   | 'place_tube'
+  | 'move_labware'
   | 'move_tube'
   | 'remove_tube'
   | 'deviation'
@@ -33,11 +36,13 @@ export type EventType =
  * Event type display names
  */
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
+  create_container: 'Place Labware',
   add_material: 'Add Material',
   transfer: 'Transfer',
   multi_dispense: 'Multi-Dispense',
   mix: 'Mix',
   wash: 'Wash',
+  aspirate: 'Aspirate',
   incubate: 'Incubate',
   read: 'Read',
   centrifuge: 'Centrifuge',
@@ -45,6 +50,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   macro_program: '⚙ Macro Program',
   serial_dilution: '⚙ Serial Dilution',
   place_tube: 'Place Tube',
+  move_labware: 'Move labware',
   move_tube: 'Move Tube',
   remove_tube: 'Remove Tube',
   deviation: 'Deviation',
@@ -55,11 +61,13 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
  * Event type icons (emoji for now, could be SVG later)
  */
 export const EVENT_TYPE_ICONS: Record<EventType, string> = {
+  create_container: '🧫',
   add_material: '💧',
   transfer: '↔️',
   multi_dispense: '⬇️⬇️',
   mix: '🔄',
   wash: '🚿',
+  aspirate: '↥',
   incubate: '🌡️',
   read: '📊',
   centrifuge: '🔄',
@@ -67,6 +75,7 @@ export const EVENT_TYPE_ICONS: Record<EventType, string> = {
   macro_program: '🧩',
   serial_dilution: '⚙️',
   place_tube: '🧪',
+  move_labware: '↪',
   move_tube: '↪️',
   remove_tube: '🗑️',
   deviation: '⚠️',
@@ -77,11 +86,13 @@ export const EVENT_TYPE_ICONS: Record<EventType, string> = {
  * Event type colors
  */
 export const EVENT_TYPE_COLORS: Record<EventType, string> = {
+  create_container: '#fd7e14',
   add_material: '#339af0',
   transfer: '#be4bdb',
   multi_dispense: '#7950f2',
   mix: '#20c997',
   wash: '#74c0fc',
+  aspirate: '#74c0fc',
   incubate: '#f59f00',
   read: '#ff6b6b',
   centrifuge: '#15aabf',
@@ -89,6 +100,7 @@ export const EVENT_TYPE_COLORS: Record<EventType, string> = {
   macro_program: '#5f3dc4',
   serial_dilution: '#845ef7',
   place_tube: '#fd7e14',
+  move_labware: '#367db2',
   move_tube: '#fd7e14',
   remove_tube: '#fd7e14',
   deviation: '#e03131',
@@ -129,6 +141,9 @@ export interface AddMaterialDetails extends BaseEventDetails {
    * LAST fallback of getAddMaterialRef (the five *_ref precedences are
    * unchanged), so tooltip/ribbon/summary name the material. */
   material?: string
+  /** Declared local material label retained by older compiler drafts. This
+   * names the contents for display; it is not a saved material reference. */
+  mint?: { label: string; domain?: string }
   formulation_kind?: FormulationKind
   material_source_requirement?: {
     status: 'unresolved' | 'provided' | 'linked'
@@ -163,6 +178,8 @@ export interface AddMaterialDetails extends BaseEventDetails {
   /** Culture-system/condition term refs (term.kind: condition) — anoxic, organ-on-a-chip, ... */
   condition_refs?: Ref[]
   /** Optional source/counter density (count_per_volume, e.g. cells/uL). */
+  counter_density_origin?: 'assumed' | 'reported' | 'measured'
+  cell_growth_mode?: 'adherent' | 'suspension' | 'unknown'
   counter_density?: ConcentrationValue
   note?: string
   instance_lot?: {
@@ -176,6 +193,8 @@ export interface AddMaterialDetails extends BaseEventDetails {
  * Transfer event details
  */
 export interface TransferDetails extends BaseEventDetails {
+  /** Explicitly requested pipette channel count; volume remains per well. */
+  channels?: number
   /** Source labware for cross-labware transfers */
   source_labwareId?: string
   source_wells?: WellId[]
@@ -248,7 +267,13 @@ export interface MixDetails extends BaseEventDetails {
 /**
  * Wash event details
  */
+export interface AspirationDetails extends BaseEventDetails {
+  volume?: {value: number; unit: string}
+  growth_assumption?: {doublingTimeHours: number; origin: 'assumed'}
+}
 export interface WashDetails extends BaseEventDetails {
+  buffer_label?: string
+  remove_after?: boolean
   buffer_ref?: string
   volume?: { value: number; unit: string }
   cycles?: number
@@ -258,8 +283,13 @@ export interface WashDetails extends BaseEventDetails {
  * Incubate event details
  */
 export interface IncubateDetails extends BaseEventDetails {
-  duration?: string // ISO duration
+  instrument?: string
+  instrument_label?: string
+  duration?: string // Declared duration
   temperature?: { value: number; unit: string }
+  co2Percent?: number
+  rpm?: number
+  atmosphere?: string
 }
 
 /**
@@ -338,12 +368,14 @@ export type EventDetails =
   | TransferDetails
   | MixDetails
   | WashDetails
+  | AspirationDetails
   | IncubateDetails
   | ReadDetails
   | HarvestDetails
   | MacroProgramDetails
   | PlaceTubeDetails
   | RemoveTubeDetails
+  | (BaseEventDetails & import('../../../server/src/workspace/locations').Move)
   | MoveTubeDetails
   | OtherDetails
 
@@ -409,12 +441,31 @@ export interface DeviationData {
   actualValue?: unknown
 }
 
+export interface PlanOrigin {
+  protocolId: string
+  revisionId: string
+  stepId: string
+  occurrenceId: string
+  childStepIds?: string[]
+  parentEventId?: string
+  output?: {
+    kind: 'measurement'
+    name: string
+    unit?: string
+    sample?: { labwareId: string; wellId: string }
+    instrumentId?: string
+    instrumentRoleId?: string
+    consumerStepIds: string[]
+  }
+}
+
 /**
  * PlateEvent - A single event in the event graph
  */
 export interface PlateEvent {
   eventId: string
   event_type: EventType
+  planOrigin?: PlanOrigin
   stepId?: string       // Optional reference to the originating protocol step
   at?: string           // ISO datetime - actual execution time
   t_offset?: string     // ISO duration - planned offset from run start
@@ -726,7 +777,7 @@ export function getEventSummary(event: PlateEvent): string {
     }
     case 'transfer': {
       const d = event.details as TransferDetails
-      return `Transfer ${d.volume ? `${d.volume.value} ${d.volume.unit}` : ''} ${wellStr}`.trim()
+      return `Transfer ${d.volume ? `${d.volume.value} ${d.volume.unit}` : ''} ${wellStr}${d.channels ? ` · ${d.channels}-channel` : ''}`.trim()
     }
     case 'mix': {
       const d = event.details as MixDetails
@@ -769,6 +820,10 @@ export function getEventSummary(event: PlateEvent): string {
     case 'place_tube': {
       const d = event.details as PlaceTubeDetails
       return `Place ${d.tube?.sizeLabel || ''} tube ${wellStr}`.trim()
+    }
+    case 'move_labware': {
+      const d = event.details as Record<string, unknown>
+      return `Move ${d.labwareId} · ${d.from} → ${d.to}`
     }
     case 'move_tube': {
       const d = event.details as MoveTubeDetails

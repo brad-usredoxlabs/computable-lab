@@ -1,4 +1,5 @@
 import { authorizeStart, runGate } from '../../governance/use/Gate.js';
+import { transactionRoutes } from '../../transactions/httpDecisions.js';
 /**
  * Run Execution API Routes
  *
@@ -10,6 +11,7 @@ import { authorizeStart, runGate } from '../../governance/use/Gate.js';
  * Status enum: [ planned, in_progress, completed, aborted, failed, superseded ]
  */
 
+import {readRunExecution,runExecutionPolicy} from '../../execution/RunExecution.js';
 import { pinRunProtocol } from '../../revisions/ProtocolUseService.js';
 import { token, RevisionError } from '../../revisions/RecordRevisionService.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -194,6 +196,13 @@ export function registerRunExecutionRoutes(
   fastify: FastifyInstance,
   ctx: AppContext,
 ) {
+  const decisions = transactionRoutes(fastify,ctx,'run-execution');
+  fastify.get<{Params:{runId:string};Querystring:{attemptId?:string}}>('/runs/:runId/execution-view',async(request,reply)=>{
+    const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});
+    const valid=ctx.validator.validate(request.query,runExecutionPolicy().schema+'#/$defs/query');if(!valid.valid)return reply.code(400).send({error:'INVALID_EXECUTION_VIEW',message:valid.errors});
+    try{return await readRunExecution(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(409).send({error:'EXECUTION_UNAVAILABLE',message:(error as Error).message})}
+  });
+
   // ========================================================================
   // POST /api/runs/:runId/start
   // ========================================================================
@@ -208,7 +217,7 @@ export function registerRunExecutionRoutes(
    * DEPRECATED — the session identity is authoritative).
    * Returns: { success: true, run: { recordId, status, executedBy, startedAt, plannedEventGraphId } }
    */
-  fastify.post<
+  decisions.post<
     { Params: { runId: string }; Body: StartRunRequest },
     { success: true; run: Record<string, unknown> } | ErrorResponse
   >(
@@ -227,7 +236,14 @@ export function registerRunExecutionRoutes(
         // Resolved BEFORE any mutation and before the controlled-use gate —
         // an anonymous caller must not even get a gate evaluation.
         // -------------------------------------------------------------------
-        const identity = await ctx.localIdentityService.resolveRequestUser(request);
+        // Plan 4 (M1.1): under a bundle that denies header-spoofed identity
+        // (POL-REGULATED), a run start requires a verified x-cl-session; a
+        // bare x-user-id fails closed with IDENTITY_REQUIRED.
+        const startBundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
+        const startPolicy = ctx.policyBundleService.resolveSettings(startBundleId);
+        const identity = await ctx.localIdentityService.resolveRequestUser(request, {
+          ...(startPolicy.requireVerifiedSessionIdentity === 'deny' ? { requireSessionIdentity: true } : {}),
+        });
         if (!identity.userId) {
           reply.status(401);
           return {
@@ -413,7 +429,7 @@ export function registerRunExecutionRoutes(
    * Body: { startedAt?: string, completedAt?: string, settings?: object, deviations?: array }
    * Returns: { success: true, stepId: string }
    */
-  fastify.patch<
+  decisions.patch<
     { Params: { runId: string; stepId: string }; Body: ExecuteStepRequest },
     { success: true; stepId: string } | ErrorResponse
   >(
@@ -525,7 +541,7 @@ export function registerRunExecutionRoutes(
    * Body: { completedAt?: string, executedEventGraphId?: string }
    * Returns: { success: true, run: { recordId, status, completedAt, executedEventGraphId } }
    */
-  fastify.post<
+  decisions.post<
     { Params: { runId: string }; Body: CompleteRunRequest },
     { success: true; run: Record<string, unknown> } | ErrorResponse
   >(
@@ -540,7 +556,12 @@ export function registerRunExecutionRoutes(
 
         // Session identity binding: the run_completed audit actor must be the
         // authenticated session user, never a payload/client-supplied value.
-        const identity = await ctx.localIdentityService.resolveRequestUser(request);
+        // Plan 4 (M1.1): same verified-session rule as run start.
+        const completeBundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
+        const completePolicy = ctx.policyBundleService.resolveSettings(completeBundleId);
+        const identity = await ctx.localIdentityService.resolveRequestUser(request, {
+          ...(completePolicy.requireVerifiedSessionIdentity === 'deny' ? { requireSessionIdentity: true } : {}),
+        });
         if (!identity.userId) {
           reply.status(401);
           return {
@@ -653,7 +674,7 @@ export function registerRunExecutionRoutes(
    * Body: { startedAt?: string, executedBy?: string }
    * Returns: { success: true, stepId: string, startedAt: string }
    */
-  fastify.post<
+  decisions.post<
     { Params: { runId: string; stepId: string }; Body: StartStepRequest },
     { success: true; stepId: string; startedAt: string } | ErrorResponse
   >(
@@ -741,7 +762,7 @@ export function registerRunExecutionRoutes(
    * Body: { completedAt?: string, executedBy?: string, deviations?: array }
    * Returns: { success: true, stepId: string, completedAt: string, deviations: number }
    */
-  fastify.post<
+  decisions.post<
     { Params: { runId: string; stepId: string }; Body: CompleteStepRequest },
     { success: true; stepId: string; completedAt: string; deviations: number } | ErrorResponse
   >(
@@ -847,7 +868,7 @@ export function registerRunExecutionRoutes(
    * Body: { startedAt?: string, completedAt?: string }
    * Returns: { success: true, eventId: string, startedAt?: string, completedAt?: string }
    */
-  fastify.patch<
+  decisions.patch<
     { Params: { runId: string; eventId: string }; Body: UpdateEventTimestampRequest },
     { success: true; eventId: string; startedAt?: string; completedAt?: string } | ErrorResponse
   >(
@@ -957,7 +978,7 @@ export function registerRunExecutionRoutes(
    * Body: { stepId: string, settingId: string, value: unknown }
    * Returns: { success: true, stepId: string, settingId: string, value: unknown }
    */
-  fastify.post<
+  decisions.post<
     { Params: { runId: string }; Body: { stepId: string; settingId: string; value: unknown } },
     { success: true; stepId: string; settingId: string; value: unknown } | ErrorResponse
   >(
@@ -1094,7 +1115,7 @@ export function registerRunExecutionRoutes(
    * Body: { deviationId, description, severity, ... }
    * Returns: { success: true, deviation: DeviationRecord }
    */
-  fastify.post<
+  decisions.post<
     { Params: { runId: string }; Body: CreateDeviationRequest },
     { success: true; deviation: DeviationRecord } | ErrorResponse
   >(
@@ -1200,7 +1221,7 @@ export function registerRunExecutionRoutes(
    * Body: { resolved?: boolean, resolutionNotes?: string, description?: string }
    * Returns: { success: true, deviation: DeviationRecord }
    */
-  fastify.patch<
+  decisions.patch<
     { Params: { runId: string; deviationId: string }; Body: UpdateDeviationRequest },
     { success: true; deviation: DeviationRecord } | ErrorResponse
   >(

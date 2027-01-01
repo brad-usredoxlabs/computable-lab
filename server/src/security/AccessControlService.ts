@@ -4,6 +4,9 @@ export type Visibility = 'private' | 'shared' | 'public';
 export type AccessPrincipalType = 'user' | 'group' | 'project';
 
 export interface AccessGrant {
+  paperShare?: string;
+  requiresRead?: string[];
+  originalPdf?: string;
   principalType: AccessPrincipalType;
   principalId: string;
   role: AccessRole;

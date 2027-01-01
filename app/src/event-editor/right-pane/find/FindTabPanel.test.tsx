@@ -8,7 +8,7 @@
  *  - artifacts: empty + error states
  *  - tree: renders experiments / runs scoped to the active study
  *  - tree: hint when no experiments
- *  - tree: clicking a run resolves the method event graph
+ *  - tree: clicking an experiment run opens its workspace
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +20,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { WorkspaceProvider, useWorkspace } from '../../workspace/WorkspaceContext'
+import { WorkspaceProvider } from '../../workspace/WorkspaceContext'
 import { defaultWorkspaceState } from '../../workspace/types'
 
 const listRecordsByKind = vi.fn()
@@ -132,17 +132,6 @@ const sampleTree = {
   ],
 }
 
-// Surfaces the open workspace tabs so a test can assert a record-edit tab opened.
-function TabsProbe() {
-  const ws = useWorkspace()
-  return (
-    <div data-testid="tabs">
-      {ws.state.tabs.map((t) => `${t.kind}:${t.id}`).join(' ')}
-    </div>
-  )
-}
-
-// Surfaces the current route so a test can assert navigation happened.
 function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>
 }
@@ -157,7 +146,6 @@ function renderFind() {
         saveFn={async (_id, s) => ({ state: s })}
       >
         <FindTabPanel />
-        <TabsProbe />
         <LocationProbe />
       </WorkspaceProvider>
     </MemoryRouter>,
@@ -221,6 +209,17 @@ describe('FindTabPanel', () => {
     await waitFor(() =>
       expect(screen.getByText('records endpoint is down')).toBeTruthy(),
     )
+  })
+
+  it('opens an experiment in the current project and a run under the selected experiment', async () => {
+    listRecordsByKind.mockResolvedValue({ records: [], total: 0 })
+    getStudyTree.mockResolvedValue(sampleTree)
+    renderFind()
+    fireEvent.click(await screen.findByTestId('find-tab-new-experiment'))
+    expect(screen.getByTestId('location').textContent).toBe('/record/new/experiment/STU-000001')
+    fireEvent.click(await screen.findByTestId('find-tab-new-run-EXP-001'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Run' }))
+    expect(screen.getByTestId('location').textContent).toBe('/record/new/run/EXP-001')
   })
 
   it('renders the tree with experiments and runs for the active study', async () => {
@@ -325,7 +324,7 @@ describe('FindTabPanel', () => {
     )
   })
 
-  it('clicking a run resolves the method event graph', async () => {
+  it('clicking an experiment run opens its workspace', async () => {
     listRecordsByKind.mockResolvedValue({ records: [], total: 0 })
     getStudyTree.mockResolvedValue(sampleTree)
     getRunMethod.mockResolvedValue({
@@ -338,9 +337,7 @@ describe('FindTabPanel', () => {
     renderFind()
     const runRow = await screen.findByTestId('find-tab-run-RUN-001')
     fireEvent.click(runRow)
-    await waitFor(() =>
-      expect(getRunMethod).toHaveBeenCalledWith('RUN-001'),
-    )
+    expect(screen.getByTestId('location').textContent).toBe('/runs/RUN-001')
   })
 
   it('clicking the experiment title opens its record (not just expand/collapse)', async () => {
@@ -349,9 +346,7 @@ describe('FindTabPanel', () => {
     renderFind()
     const expRow = await screen.findByTestId('find-tab-experiment-EXP-001')
     fireEvent.click(expRow)
-    expect(screen.getByTestId('tabs').textContent).toContain(
-      'record-edit:record:EXP-001',
-    )
+    expect(screen.getByTestId('location').textContent).toBe('/record/EXP-001')
   })
 
   it('the chevron toggle expands/collapses without opening a record', async () => {
@@ -364,7 +359,7 @@ describe('FindTabPanel', () => {
     fireEvent.click(toggle)
     // Collapsed: the run is gone and no record-edit tab was opened.
     expect(screen.queryByTestId('find-tab-run-RUN-001')).toBeNull()
-    expect(screen.getByTestId('tabs').textContent).not.toContain('record-edit')
+    expect(screen.getByTestId('location').textContent).toBe('/')
   })
 
   it('clicking the study heading opens the study record', async () => {
@@ -373,12 +368,10 @@ describe('FindTabPanel', () => {
     renderFind()
     const studyBtn = await screen.findByTestId('find-tab-open-study')
     fireEvent.click(studyBtn)
-    expect(screen.getByTestId('tabs').textContent).toContain(
-      'record-edit:record:STU-000001',
-    )
+    expect(screen.getByTestId('location').textContent).toBe('/record/STU-000001')
   })
 
-  it('shows "no method" when the run has no method event graph', async () => {
+  it('allows a run without a method to open for planning', async () => {
     listRecordsByKind.mockResolvedValue({ records: [], total: 0 })
     getStudyTree.mockResolvedValue(sampleTree)
     getRunMethod.mockResolvedValue({
@@ -390,6 +383,7 @@ describe('FindTabPanel', () => {
     renderFind()
     const runRow = await screen.findByTestId('find-tab-run-RUN-001')
     fireEvent.click(runRow)
-    expect(await screen.findByText('no method')).toBeTruthy()
+    expect(screen.getByTestId('location').textContent).toBe('/runs/RUN-001')
+    expect(getRunMethod).not.toHaveBeenCalled()
   })
 })

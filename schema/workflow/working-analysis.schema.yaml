@@ -1,0 +1,233 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml
+title: Recoverable working analysis operations
+$defs:
+  tag:
+    $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/workingAnalysisTag
+  pin:
+    type: object
+    additionalProperties: false
+    required: [recordId, revision, fingerprint]
+    properties:
+      recordId: {type: string, minLength: 1}
+      revision: {type: string, minLength: 1}
+      fingerprint: {type: string, minLength: 1}
+  sample:
+    type: object
+    additionalProperties: false
+    required: [id, label, source]
+    properties:
+      id: {type: string, minLength: 1}
+      label: {type: string, minLength: 1}
+      source:
+        type: object
+        additionalProperties: false
+        oneOf: [{required: [folder]}, {required: [measurementId]}]
+        properties:
+          folder:
+            type: object
+            additionalProperties: false
+            required: [deviceId, directoryKey]
+            properties:
+              deviceId: {type: string, minLength: 1}
+              directoryKey: {type: string, minLength: 1}
+          measurementId: {type: string, minLength: 1}
+          analysisRunId: {type: string, minLength: 1}
+      parameters:
+        $ref: gc-review.schema.yaml#/$defs/parameters
+      excludedPeaks:
+        type: array
+        uniqueItems: true
+        items: {type: integer, minimum: 1}
+      provisionalMatches:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [standardPeak, samplePeak]
+          properties:
+            standardPeak: {type: integer, minimum: 1}
+            samplePeak: {type: [integer, 'null'], minimum: 1}
+            reason: {type: string}
+      # Reversible two-anchor retention alignment applied by an explicit
+      # scientist step. Measured peak tables are never rewritten; the alignment
+      # is a projection used for display and provisional matching only.
+      alignment:
+        type: object
+        additionalProperties: false
+        required: [algorithm, transform, anchors, appliedAt]
+        properties:
+          algorithm:
+            type: object
+            additionalProperties: false
+            required: [id, version]
+            properties:
+              id: {type: string, minLength: 1}
+              version: {type: integer, minimum: 1}
+          transform:
+            type: object
+            additionalProperties: false
+            required: [slope, intercept]
+            properties:
+              slope: {type: number, exclusiveMinimum: 0}
+              intercept: {type: number}
+          anchors:
+            description: Scientific application requires two reviewed peak
+              pairs. One-pair translation is a preview-only capability and is
+              never retained as a record.
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: object
+              additionalProperties: false
+              required: [standardPeak, samplePeak, standardRtMin, sampleRtMin]
+              properties:
+                standardPeak: {type: integer, minimum: 1}
+                samplePeak: {type: integer, minimum: 1}
+                standardRtMin: {type: number}
+                sampleRtMin: {type: number}
+          bracketPolicy:
+            description: Bracket policy stored with the alignment. Targets
+              inside the anchor bracket are matched against the alignment
+              expectation; targets outside the bracket keep the ordinary
+              native-RT matching rule and their matched cells carry the
+              standard-rt basis.
+            type: object
+            additionalProperties: false
+            required: [minStandardRtMin, maxStandardRtMin, outsideBracket]
+            properties:
+              minStandardRtMin: {type: number}
+              maxStandardRtMin: {type: number}
+              outsideBracket:
+                type: string
+                enum: [native-standard-rt]
+          appliedAt: {type: string, minLength: 1}
+          standardRef:
+            $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+          sourcePins:
+            description: Peak tables the scientist's anchors were drawn from.
+              Provenance only — drift checks revalidate the anchors against the
+              current measured tables on every read, and a moved table disables
+              the projection without deleting the record.
+            type: object
+            additionalProperties: false
+            required: [standardPeakTable, samplePeakTable]
+            properties:
+              standardPeakTable:
+                type: object
+                additionalProperties: false
+                required: [id]
+                properties:
+                  id: {type: string, minLength: 1}
+                  revision: {type: string, minLength: 1}
+              samplePeakTable:
+                type: object
+                additionalProperties: false
+                required: [id]
+                properties:
+                  id: {type: string, minLength: 1}
+                  revision: {type: string, minLength: 1}
+  configuration:
+    type: object
+    additionalProperties: false
+    required: [samples]
+    oneOf: [{required: [standardRef]}, {required: [standardSource]}]
+    properties:
+      review:
+        type: object
+        additionalProperties: false
+        properties:
+          libraryId: {type: string, minLength: 1}
+          referenceRevision: {type: string, minLength: 1}
+          baseStandardRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference'}
+      reporting:
+        type: object
+        additionalProperties: false
+        properties:
+          notes: {type: string}
+          includeStandard: {type: boolean}
+      title: {type: string}
+      excludedStandardPeaks: {type: array, uniqueItems: true, items: {type: integer, minimum: 1}}
+      display:
+        type: object
+        additionalProperties: false
+        properties:
+          hiddenSamples: {type: array, uniqueItems: true, items: {type: string}}
+          normalization: {enum: [raw, normalized]}
+          metric: {enum: [area_pa_min, selected_area_percent, matched_area_percent, area_percent, rt_min, height_pa]}
+          shifts: {type: object, additionalProperties: {type: number, minimum: -60, maximum: 60}}
+      standardSource:
+        type: object
+        additionalProperties: false
+        required: [source]
+        properties:
+          source: {$ref: '#/$defs/sample/properties/source'}
+          methodId: {type: string, minLength: 1}
+          parameters: {$ref: 'gc-review.schema.yaml#/$defs/parameters'}
+      standardRef:
+        $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+      samples:
+        type: array
+        maxItems: 100
+        items: {$ref: '#/$defs/sample'}
+  operation:
+    type: object
+    additionalProperties: false
+    required: [operation, expectedVersion]
+    properties:
+      operation: {enum: [update-working-analysis, analyze-working-samples, cancel-working-analysis, resume-working-analysis, save-working-view]}
+      expectedVersion: {type: integer, minimum: 0}
+      configuration: {$ref: '#/$defs/configuration'}
+      sampleIds:
+        type: array
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+      evidenceHash: {type: string, minLength: 1}
+      rerun: {type: boolean}
+      jobIds:
+        type: array
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+  request:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision, requestId, intent]
+    properties:
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedRevision: {type: integer, minimum: 0}
+      requestId: {type: string, minLength: 1, maxLength: 160}
+      intent: {type: object}
+type: object
+additionalProperties: false
+required: [version, concurrency, prepareAttempts, untaggedKinds, recordSchema, operations, components, inputSchema]
+properties:
+  components:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [minSamples, standardOnly]
+      properties:
+        minSamples: {type: integer, minimum: 0}
+        standardOnly: {type: boolean}
+  version: {const: 1}
+  concurrency: {type: integer, minimum: 1, maximum: 8}
+  prepareAttempts: {type: integer, minimum: 1, maximum: 16}
+  untaggedKinds:
+    type: array
+    uniqueItems: true
+    items: {enum: [access-policy, record-revision]}
+  inputSchema: {type: string, minLength: 1}
+  recordSchema: {type: string, minLength: 1}
+  operations:
+    type: object
+    additionalProperties: false
+    required: [update, analyze, cancel, resume, save]
+    properties:
+      update: {const: update-working-analysis}
+      analyze: {const: analyze-working-samples}
+      cancel: {const: cancel-working-analysis}
+      resume: {const: resume-working-analysis}
+      save: {const: save-working-view}

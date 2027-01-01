@@ -106,7 +106,7 @@ rules:
       assert:
         op: in
         path: target_kind
-        values: [protocol, material-spec, equipment-spec, labware-spec]
+        values: [protocol, material-spec, equipment-spec, labware-spec, vendor-product]
     message:
-      template: "extraction-draft '{{recordId}}': a candidate target_kind is not a promotable kind (protocol, material-spec, equipment-spec, labware-spec)"
+      template: "extraction-draft '{{recordId}}': a candidate target_kind is not a promotable kind (protocol, material-spec, equipment-spec, labware-spec, vendor-product)"
       paths: [recordId]

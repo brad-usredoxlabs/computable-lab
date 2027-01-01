@@ -27,7 +27,7 @@ export function GraphSearchTable({ nodes, selectedIds, onToggle }: GraphSearchTa
     <table className="graph-search__table" data-testid="graph-search-table">
       <thead>
         <tr>
-          <th></th>
+          <th><input type="checkbox" aria-label="Select all displayed legacy objects" checked={nodes.length>0&&nodes.every(n=>selectedIds.has(n.id))} onChange={()=>{const all=nodes.every(n=>selectedIds.has(n.id));for(const node of nodes)if(selectedIds.has(node.id)===all)onToggle(node.id)}}/></th>
           <th>Type</th>
           <th>Label</th>
           <th>ID</th>
@@ -49,7 +49,7 @@ export function GraphSearchTable({ nodes, selectedIds, onToggle }: GraphSearchTa
             <td className="graph-search__type">{node.type}</td>
             <td>{node.label}</td>
             <td className="graph-search__id" title={node.id}>{node.id}</td>
-            <td className="graph-search__props">{displayProps(node)}</td>
+            <td className="graph-search__props"><details><summary aria-label={`Actions for ${node.label}`}>⋯</summary><button type="button" onClick={()=>onToggle(node.id)}>{selectedIds.has(node.id)?'Deselect':'Select'}</button><details><summary>Recorded properties</summary><pre>{displayProps(node)}</pre></details></details></td>
           </tr>
         ))}
       </tbody>

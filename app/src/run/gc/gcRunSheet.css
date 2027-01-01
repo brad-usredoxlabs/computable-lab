@@ -8,7 +8,10 @@
   padding: 1rem 1.25rem;
   border: 1px solid var(--cl-border, #d0d7de);
   border-radius: 8px;
-  background: var(--cl-surface-subtle, #f6f8fa);
+  background: var(--cl-bg-elev, #f6f8fa);
+  color: var(--cl-text, #1f2328);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .gc-run-sheet h2 {
@@ -38,7 +41,7 @@
 }
 
 .gc-run-table thead th {
-  background: var(--cl-surface, #fff);
+  background: var(--cl-bg-elev-2, #eaeef2);
   position: sticky;
   top: 0;
 }
@@ -83,6 +86,21 @@
   gap: 0.4rem;
   align-items: center;
   margin-top: 0.25rem;
+}
+
+.gc-attach select,
+.gc-attach input {
+  background: var(--cl-bg, #0e1116);
+  color: var(--cl-text, #e6edf3);
+  border: 1px solid var(--cl-border, #2b3340);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.gc-attach select option,
+.gc-attach select optgroup {
+  background: var(--cl-bg-elev, #161b22);
+  color: var(--cl-text, #e6edf3);
 }
 
 .gc-attach__error {

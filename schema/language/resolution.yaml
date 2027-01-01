@@ -1,0 +1,98 @@
+# Read-only semantic signatures. These do not authorize an implementation.
+version: 1
+# Optional arguments stay optional. A resource input alone never provisions stock.
+parameterDefaults:
+  value: { responsibility: scientist-decision }
+  reference: { responsibility: resource-requirement }
+  fields:
+    volumeUl: { responsibility: scientist-decision, unit: uL }
+operations:
+  transfer: &plateDestination
+    constraints: {targetFormat: text}
+    parameters:
+      targetFormat: &plateFormat { responsibility: resource-requirement, suggestions: [96-well, 384-well] }
+      target: &plateIdentity { responsibility: provision-or-select, dependsOn: [targetFormat] }
+  aliquot: *plateDestination
+  dilute: *plateDestination
+  harvest: *plateDestination
+  repeat_rows: *plateDestination
+  media_swap_duplicate_columns: *plateDestination
+  source_wells_to_duplicate_target_columns: *plateDestination
+  seed:
+    constraints: {targetFormat: text}
+    parameters:
+      targetFormat: *plateFormat
+      labware: *plateIdentity
+  serial_dilution:
+    layout: series
+    types: {source: source, target: labware, factor: factor, points: positive_integer, replicates: positive_integer}
+    constraints: {direction: direction, environment: environment, operator: operator, instrument: instrument, medium: material, finalWellVolumeUl: quantity, targetFormat: text}
+    # Design constraints do not expand the verified preview contract.
+    parameters:
+      instrument: { responsibility: resource-requirement }
+      medium: { responsibility: resource-requirement }
+      factor: { responsibility: scientist-decision }
+      points: { responsibility: scientist-decision }
+      finalWellVolumeUl: { responsibility: scientist-decision, unit: uL }
+      volumeUl: { responsibility: derived, calculation: retained-volume-transfer, unit: uL, dependsOn: [finalWellVolumeUl, factor] }
+      targetFormat: *plateFormat
+      target: *plateIdentity
+      replicates: { responsibility: deferred-decision }
+functions:
+  labware: {args: {label: text}, result: labware}
+  milestone: {args: {label: text}, result: milestone}
+  library: {args: {label: text}, result: library}
+  column_of: {args: {library: library, column: positive_integer}, result: source}
+  pipette: {args: {channels: positive_integer}, result: instrument}
+  material: {args: {label: text}, result: material}
+  wells: {args: {target: labware}, result: well_set}
+  cell_count: {args: {position: well, material: text}, result: decimal}
+elements: {well_set: well}
+symbols:
+  left_to_right: direction
+  right_to_left: direction
+  manual_bench: environment
+  biologist: operator
+
+# Approved projections into the existing scientist-intent pipeline. Every other
+# field remains an explicit blocker until it has a downstream verification rule.
+previews:
+  read:
+    revision: 1
+    verifier: read
+    required: [labware]
+    fields: {labware: reference, mode: text}
+  serial_dilution:
+    revision: 2
+    verifier: serial-pattern
+    required: [target, factor, points, replicates, volumeUl]
+    fields: {direction: horizontal, target: reference, factor: number, points: integer, replicates: integer, volumeUl: microliters}
+    limits: {points: 8, replicates: 12}
+    horizontalLimits: {points: 12, replicates: 8}
+    unsupported:
+      source: A library selection has no verified mapping to a physical source and its events.
+      medium: The pattern has no verified formulation or medium binding.
+      instrument: The pattern cannot enforce a channel count.
+      environment: The pattern cannot enforce a bench assignment.
+      operator: The pattern cannot enforce an operator assignment.
+
+# A label alone stays symbolic. Only these relationships justify a working concept.
+dependencies:
+  labware:
+    argument: label
+    reason: A labware label does not identify a verified physical container.
+  milestone:
+    argument: label
+    reason: A named milestone does not establish that the required state was observed.
+  library:
+    argument: label
+    reason: A library label describes the source without identifying a physical plate.
+  material:
+    argument: label
+    relationship: medium
+    domain: media
+    reason: The design links its medium to the assay. The formulation remains unverified.
+  cell_count:
+    argument: material
+    domain: cell_line
+    reason: The per-well count constraint needs a shared cell identity across wells.

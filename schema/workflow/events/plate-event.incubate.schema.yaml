@@ -22,6 +22,9 @@ properties:
     type: number
     description: "Optional temperature."
 
+  co2Percent:
+    $ref: 'https://computable-lab.com/schema/computable-lab/incubation-conditions.schema.yaml#/properties/co2Percent'
+
   notes:
     type: string
 

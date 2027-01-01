@@ -1,0 +1,117 @@
+{
+  "recorded_at_utc": "2026-11-17T03:27:57.106616+00:00",
+  "method": "static source inspection and file hashing; no runtime or deployment verification",
+  "source_checkout": "/mnt/vast/home/brad/git/cl-integration-2",
+  "source_head": "c08b93cfe2f3a1a57627559e8089d7118dca28dd",
+  "main_head": "0776eb94bbd3012b5bbd3194c08ff001d48086b8",
+  "capabilities": [
+    {
+      "file": "config/journey/capabilities/labware-definition-create.yaml",
+      "id": "journey.labware-definition-create",
+      "implemented": false,
+      "available_now": false,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/labware-instance-place.yaml",
+      "id": "journey.labware-instance-place",
+      "implemented": false,
+      "available_now": false,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/material-create.yaml",
+      "id": "journey.material-create",
+      "implemented": false,
+      "available_now": false,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/material-library-search.yaml",
+      "id": "journey.material-library-search",
+      "implemented": true,
+      "available_now": true,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/ncbi-gene-search.yaml",
+      "id": "journey.ncbi-gene-search",
+      "implemented": true,
+      "available_now": true,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/ncbi-nucleotide-search.yaml",
+      "id": "journey.ncbi-nucleotide-search",
+      "implemented": true,
+      "available_now": true,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/noun-create-from-document.yaml",
+      "id": "journey.noun-create-from-document",
+      "implemented": true,
+      "available_now": false,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/ontology-lookup.yaml",
+      "id": "journey.ontology-lookup",
+      "implemented": true,
+      "available_now": true,
+      "browser_certified": false
+    },
+    {
+      "file": "config/journey/capabilities/vendor-web-search.yaml",
+      "id": "journey.vendor-web-search",
+      "implemented": true,
+      "available_now": true,
+      "browser_certified": false
+    }
+  ],
+  "source_sha256": {
+    "app/src/graph/hooks/useResultsMode.ts": "b02871eab8938cbafafcfa93729a71d4e0fa92beee1c33efa17d0b7f506b8b56",
+    "config/journey/capabilities/labware-definition-create.yaml": "006adb9d3398d1751a29325c552774dcc4bcff2ad2b7747deb0817cd806eb198",
+    "config/journey/capabilities/labware-instance-place.yaml": "47ef1a833dd7e62c44100a120bdf82764985cb68696b148950f46c0309d1d3f7",
+    "config/journey/capabilities/material-create.yaml": "918b050302395bfa48468af07375aff306566b2b9b37ed1448ef0c0ac9383259",
+    "config/journey/capabilities/material-library-search.yaml": "261f5004dbb7046f8db773038c0fc1127a535341792f7f7f0506477bc1bf3d93",
+    "config/journey/capabilities/ncbi-gene-search.yaml": "4edea85e64d9cf79b04dc2be393e25b39e99d360e9b46f0d031ec8691c1b27a0",
+    "config/journey/capabilities/ncbi-nucleotide-search.yaml": "20b5182fcdfdfdd6cb6dd09600cd87e50c8fe254d64fc6d8aa6c9917acb9423e",
+    "config/journey/capabilities/noun-create-from-document.yaml": "b73a9f5ed465e18c568b66c4f6d25bc9a2f1ce4d9675dc4ab10c70c64bd94b5b",
+    "config/journey/capabilities/ontology-lookup.yaml": "98c315afe85e8157942c4ce07861f33dcffceefa8aa9a0ecb10d64115cca6654",
+    "config/journey/capabilities/vendor-web-search.yaml": "ef599e4c923fb427f217b4601d79b192d29896b9156f493860d993873a5a7999",
+    "config/journey/declarations/journey-genomics-min.yaml": "d7c8544cdfcb5ba63ff87bfcaf585868d4a903b3d1212fc09e6b3632c24a3b86",
+    "config/journey/declarations/labware-definition.yaml": "da38cc0d8d2bdda92094ccf71f38efec4a8a43b63f1d953c1014a3e795c239ed",
+    "config/journey/declarations/noun-create.yaml": "525aa63683e77c90b7e470a5813177ac2f22e01bb2768d472ff5ed93d6a2807f",
+    "config/journey/governed-writes.yaml": "828118ed8a9ef2516bc5cd9022206bbbb94d427ce16361ea73ed39fcee3f7d57",
+    "config/ui/surfaces.yaml": "3c985c25de4cd63aadd84e76d886aa2ff98d50344534186cd021847835ac4731",
+    "schema/knowledge/context-role.schema.yaml": "eebeb3eafad2da269816a4a471234b167342734cecfad6a978f6dd6c4a0a3bce",
+    "schema/lab/measurement-context.schema.yaml": "4129bc918e55c494b5b69d969f8b6cd0c834abb9d0be30f2ddd8d09ed3247e58",
+    "schema/lab/readout-definition.schema.yaml": "1c4146e63178c4b23077a499cf5d3d6442c933108ec9fd6654369813ab9508ff",
+    "schema/lab/well-role-assignment.schema.yaml": "501af72e7ebcba01b66bef784a81244c2a833b2b194e4087db4098f66ee46bdf",
+    "schema/registry/surfaces/surfaces.yaml": "b4eb03045cce9db832909a1ae46bc0e231d25295744d922468f8f1b4ceb4283d",
+    "server/src/ai-threads/PendingIntentStore.ts": "7065ce69460759eecb6fd45eaac117e588155278cdfc82d8bf8694aa0a804d39",
+    "server/src/api/handlers/PendingIntentHandlers.ts": "8dcf1cff11bd76a88f7a4475141f498e695c6ad671f5a35ba50eb60fb2ae67e0",
+    "server/src/api/handlers/SemanticsHandlers.ts": "f1f627f9f598e962d828af35dc0c9974c9421c427c1ae036882eb06113c6cc3d",
+    "server/src/api/routes.ts": "33a4817ed01a034f17cb921ff1b73ac0b2f81f749096ddbe5d3ee192957d8fbb",
+    "server/src/compiler/journey/capabilityCatalogue.ts": "571caf9044caf7b87f9f129bb1f67454a22954952922837bcc39bb618c5e2a9c",
+    "server/src/compiler/journey/checkpointContract.ts": "3bb6e77088dfa2a2acf774d97c3d89e75a7fb3274943d4b4e27355d875bb97d7",
+    "server/src/compiler/journey/checkpointRestoreCheck.ts": "39912f2e394f08bf8fccd843dcd481752dc3375074f36a577cf8c9fc4e848227",
+    "server/src/compiler/journey/humanTaskCompletion.ts": "b3c04196640677fd9fb9c348c82f6119bc092f3d19635cf86dcc71e5ea0658bb",
+    "server/src/compiler/journey/humanTaskContract.ts": "731b534ccaefa19e80f37eb7fab8d3d1fa6a683a441a0fc8b1c280d8822aee30",
+    "server/src/compiler/journey/humanTaskDisposition.ts": "7284794dcc23187c512fb28d6c9a0311cfa4b76c9599ba0dad0eb3cf6b7266c2",
+    "server/src/compiler/journey/journeyCompiler.ts": "ccdd05767183b7c9447bb5462a7aca32445be74e34dccb57463fd11c7be1931b",
+    "server/src/compiler/journey/journeyDispatch.ts": "927fd94eda845dbf6ca37db9c423bbb63dcba6de2b1dca18f96665d4726fa8db",
+    "server/src/compiler/journey/journeyDocumentLint.ts": "d3ff3c38f59388b0d6cec961d3a51e8cd9679ff19bc24e418c827589e7c6f508",
+    "server/src/compiler/journey/journeyEnvelope.ts": "dcd4faef894848a8872562ea12a30be47d72d654f8d59092183aa4a86836a3a2",
+    "server/src/compiler/journey/journeyEvidenceBundle.ts": "603939eb581b65a4628e4ef366778e7c83371bc173e46c94ce5a65422ec95b4a",
+    "server/src/compiler/journey/journeyEvidenceCitation.ts": "7f86ee2fb01191cd5112d224a5b66039f3e42d473c0eef51042e364b08a92d18",
+    "server/src/compiler/journey/journeyEvidenceStore.ts": "95b6aa4587ee657ba15a06db821f914a45648101aec42b7db7e0e5bdbab924bb",
+    "server/src/compiler/journey/ports.ts": "3765e7624d45461abe8bfa83819bbf9ffb49a2cd40cdbede04b6da2690991dad",
+    "server/src/compiler/journey/returnPayloadClassification.ts": "e5037a9d106f53706efbaa4cab4e7ae32082325b8a86f18b01816e5328f9197e",
+    "server/src/sequences/SequenceService.ts": "6960a3414be9636bb65b8793936c53219cf6c1d43f16f37a44d58a1a796e2f3d",
+    "server/src/sequences/conservationCompute.ts": "6df668121539b55a7165e5f72aabb71d3524d01ea72b1114d16a81437c00d146",
+    "server/src/sequences/conservationPersist.ts": "2c1936b6634713cb14d067f5fcb0ae75e3fa9fb6d43401b64b76a8ecb3729646",
+    "server/src/server.ts": "2b05560b0ead13a4381c6c5c6d04dba5fb2365ebbea13d31963197e80874068b"
+  }
+}

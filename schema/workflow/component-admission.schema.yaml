@@ -1,0 +1,25 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/component-admission.schema.yaml
+title: Native component admission policy
+type: object
+additionalProperties: false
+required: [version, requiredProfile, legacyComponents, legacyConsentComponents]
+properties:
+  version: {const: 1}
+  requiredProfile: {const: native-ai-v1}
+  legacyComponents:
+    type: array
+    uniqueItems: true
+    items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+  legacyConsentComponents:
+    type: array
+    uniqueItems: true
+    items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+  legacyProvenanceComponents:
+    type: array
+    uniqueItems: true
+    items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+
+  legacyConsentOperations:
+    type: object
+    additionalProperties: {type: array, uniqueItems: true, items: {type: string, minLength: 1}}

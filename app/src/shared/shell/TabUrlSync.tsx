@@ -40,6 +40,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useOpenTabs } from './OpenTabsContext'
 import { tabPath } from './WorkspaceTabStrip'
+import {SESSION_URL_STATE} from '../session/sessionNavigation'
 import {
   WS_PARAM,
   WSA_PARAM,
@@ -166,7 +167,7 @@ export function TabUrlSync() {
     // the SAME bad link would hit the :109 dismissed branch and never re-arm
     // the banner.
     dismissedFragmentRef.current = null
-    navigate(`${location.pathname}${desiredSearch}`, { replace: true })
+    navigate(`${location.pathname}${desiredSearch}`, { replace: true, state: {...location.state, [SESSION_URL_STATE]:true} })
   }, [eligible, desired, location.pathname, location.search, navigate])
 
   if (diagnostic === null) return null

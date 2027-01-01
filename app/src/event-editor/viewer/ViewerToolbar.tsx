@@ -42,6 +42,16 @@ export function ViewerToolbar({ tab }: ViewerToolbarProps) {
     case 'splash':
     case 'registry':
     case 'protocol-review':
+    case 'gc-analysis':
+    case 'gc-review':
+    case 'protocol-workbench':
+    case 'paper-intake':
+    case 'sequence-specificity':
+    case 'primer-design':
+    case 'sequence-regions':
+    case 'oligo-comparison':
+    case 'sequence-library':
+    case 'sequence-alignment':
       // These surfaces carry their own headers inside the viewer body —
       // no per-surface toolbar. (protocol-review is hosted by its own route,
       // ProtocolReviewHostPage; the tab kind exists so links/URLs round-trip.)

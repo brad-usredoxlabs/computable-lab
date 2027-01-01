@@ -1,0 +1,7 @@
+domains:
+  material:
+    journey: journey-noun-create
+    reasonsFile: material-clarification.yaml
+  labware:
+    journey: journey-labware-definition
+    reasons: [unknown-noun]

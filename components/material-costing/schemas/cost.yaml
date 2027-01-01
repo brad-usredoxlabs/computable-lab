@@ -1,0 +1,2 @@
+unit_price: {type: number, label: Price per unit}
+consumption_cost: {type: number, label: Consumption cost before currency rounding}

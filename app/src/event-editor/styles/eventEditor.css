@@ -447,6 +447,7 @@
    column); harmless in the legacy stacked AppShell where it lives in a
    grid 1fr row and align-self: stretch already does the same job. */
 .event-editor__stage-host {
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -829,14 +830,24 @@
   display: block;
 }
 
-.event-editor .tile__name {
-  font-size: 10px;
+.event-editor .tile:has(> .tile__name) {
+  box-sizing: border-box;
+}
+
+.event-editor .tile > .tile__name {
+  flex: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  font-weight: 600;
   text-align: center;
   line-height: 1.2;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   color: var(--cl-text);
 }
 
@@ -3011,6 +3022,37 @@
   cursor: not-allowed;
 }
 
+/* pickerdoor: this dialog's inert primary must not read as an active accent.
+   Scoped to THIS dialog's footer (no other surface uses .ee-dialog__footer),
+   so the shared rule above stays intact for every other dialog. */
+.event-editor .ee-dialog__footer .ee-dialog__btn--primary:disabled {
+  background: var(--cl-bg-elev-2);
+  color: var(--cl-text-faint);
+  border-color: var(--cl-border);
+  opacity: 1;
+}
+
+/* pickerdoor: the empty-state create door — a real next step ("Create …")
+   that names the user's own words, distinct from a selectable vendor row:
+   dashed accent border, no filled source badge. */
+.event-editor .ee-dialog__create-door {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: var(--cl-bg-elev-2);
+  color: var(--cl-text);
+  border: 1px dashed var(--cl-accent);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.event-editor .ee-dialog__create-door:hover {
+  background: var(--cl-accent-soft);
+}
+
 .event-editor .ee-dialog__vendor-label {
   display: flex;
   align-items: center;
@@ -3244,6 +3286,22 @@
 
 /* ---- Labware focus (zoomed-in view) ---- */
 
+.event-editor .focus:has(.focus__stage) {
+  --cl-stage-padding: 4px;
+  background: var(--cl-bg);
+  backdrop-filter: none;
+}
+.event-editor .focus .focus__canvas:has(.focus__stage) {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.event-editor .focus .focus__header { padding: 6px 10px; }
+.event-editor .focus .focus__stage { width: 100%; min-height: 0; box-sizing: border-box; }
 .event-editor .focus {
   position: absolute;
   inset: 0;
@@ -3624,6 +3682,47 @@
   gap: 18px;
 }
 
+.plate-meaning,
+.plate-meaning__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--cl-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.plate-meaning {
+  padding-bottom: 16px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--cl-border);
+}
+
+.plate-meaning p { margin: 0; }
+.plate-meaning__membership { overflow-wrap: anywhere; }
+.plate-meaning__summary { padding: 10px; border: 1px solid var(--cl-border); border-radius: 6px; }
+.plate-meaning__summary a { color: var(--cl-accent); }
+.plate-meaning [role="alert"] { color: var(--cl-error, #b91c1c); }
+.focus__meaning { padding: 12px 16px; border-top: 1px solid var(--cl-border); max-height: 45vh; overflow: auto; }
+.focus__meaning > summary { cursor: pointer; color: var(--cl-text); font-size: 13px; }
+.focus__meaning .plate-meaning { padding-top: 12px; }
+
+.event-editor .focus__canvas--meaning {
+  width: 100%;
+  height: min(760px, 100%);
+}
+.event-editor .focus__body--meaning {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+}
+.event-editor .focus__body--meaning .focus__stage { width: 100%; min-height: 240px; }
+.event-editor .focus__body--meaning .focus__meaning { max-height: none; border-top: 0; border-left: 1px solid var(--cl-border); }
+@media (max-width: 768px) {
+  .event-editor .focus__body--meaning { display: flex; flex-direction: column; }
+  .event-editor .focus__body--meaning .focus__stage { flex: 0 0 220px; min-height: 220px; }
+  .event-editor .focus__body--meaning .focus__meaning { border-left: 0; border-top: 1px solid var(--cl-border); }
+}
+
 .plate-rail__section {
   display: flex;
   flex-direction: column;
@@ -3856,11 +3955,8 @@
 /* ---- Well tooltip ---- */
 
 .event-editor .well-tooltip {
-  /* Resolve panel width so fixed-layout table columns don't collapse
-     (content-box budget = 260 - 2×10px padding - 2×1px border = 238px). */
-  width: 260px;
-  min-width: 120px;
-  max-width: 260px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
   /* Fixed (viewport-relative) + flipped in JS so the scrollable focus stage's
      overflow can't clip it at the right/bottom edges (column 12 / row H). */
   position: fixed;
@@ -3933,9 +4029,8 @@
   color: var(--cl-text);
   max-width: 130px;
   padding-right: 6px; /* D-2: gutter before concentration cell */
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .event-editor .well-tooltip__material-role {
@@ -3943,8 +4038,15 @@
   color: var(--cl-text-faint);
 }
 
+.event-editor .well-tooltip__growth-note td {
+  padding: 3px 0;
+  color: var(--cl-text);
+  line-height: 1.4;
+  white-space: normal;
+}
+
 .event-editor .well-tooltip__material-conc {
-  width: 60px;
+  width: 78px;
   padding-left: 6px;
   text-align: right;
   white-space: normal;
@@ -6339,3 +6441,102 @@
   background: var(--cl-bg-elev);
   color: var(--cl-text);
 }
+
+/* Manual overview. Keep the dedicated plate slot accessible underneath the
+   free bench, including its drag target and tile controls. */
+.event-editor .stage.stage--overview {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 6px 10px;
+}
+
+.event-editor .stage--overview .lawn {
+  order: -1;
+  width: 100%;
+  min-height: 210px;
+  z-index: 1;
+  flex: 0 1 auto;
+}
+
+.event-editor .stage--overview .lawn__title {
+  margin-bottom: 4px;
+}
+
+.event-editor .bench-frame {
+  width: 100%;
+  flex: 0 1 auto;
+  aspect-ratio: var(--bench-aspect);
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.event-editor .bench-frame .lawn__surface {
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+}
+
+.event-editor .stage--overview .deck {
+  flex: none;
+  width: min(100%, 156px);
+  margin-top: -14px;
+}
+
+.event-editor .stage--overview .deck__title {
+  display: none;
+}
+
+.event-editor .stage--overview .deck__grid {
+  width: 100%;
+  padding: 18px 4px 4px;
+}
+
+.event-editor .stage--overview .deck .slot {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  aspect-ratio: 127.76 / 85.48;
+  border-radius: 10px;
+}
+
+.event-editor .stage--overview .slot__add {
+  font-size: 13px;
+}
+
+.event-editor .stage--overview .deck .slot[data-occupied='true'] .tile {
+  position: absolute;
+  inset: -2px;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 8px;
+}
+
+.event-editor .workspace-nav {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 12px;
+  max-height: 105px;
+  overflow: auto;
+  background: var(--cl-bg-elev);
+  border-bottom: 1px solid var(--cl-border);
+  font-size: 12px;
+}
+.event-editor .workspace-nav :is(button, select) {
+  padding: 4px 7px;
+  max-width: 100%;
+  color: var(--cl-text);
+  background: var(--cl-bg);
+  border: 1px solid var(--cl-border);
+  border-radius: 5px;
+}
+.event-editor .workspace-nav input { flex: 1 1 70px; max-width: 260px; min-width: 60px; }
+.event-editor .lawn__title .bench-layout-toggle {
+  margin-left:10px; font:12px system-ui; letter-spacing:normal;
+  text-transform:none; color:var(--cl-accent); border:0; background:transparent; cursor:pointer;
+}
+.event-editor .bench-frame .tile > .tile__name { -webkit-line-clamp:3; font-size:10.5px; }

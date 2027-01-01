@@ -148,20 +148,20 @@ describe('RightPane', () => {
     expect(screen.queryByTestId('panel-search')).toBeNull()
   })
 
-  it('clicking Search switches the active panel', async () => {
+  it('clicking Search opens tools while keeping the conversation anchored', async () => {
     renderRightPane()
     await screen.findByTestId('panel-harness')
     fireEvent.click(screen.getByTestId('right-pane-tab-search'))
     expect(screen.getByTestId('panel-search')).toBeTruthy()
-    expect(screen.queryByTestId('panel-harness')).toBeNull()
+    expect(screen.getAllByTestId('panel-harness')).toHaveLength(1)
   })
 
-  it('clicking Details switches the active panel', async () => {
+  it('clicking Details opens tools while keeping the conversation anchored', async () => {
     renderRightPane()
     await screen.findByTestId('panel-harness')
     fireEvent.click(screen.getByTestId('right-pane-tab-details'))
     expect(screen.getByTestId('panel-details')).toBeTruthy()
-    expect(screen.queryByTestId('panel-harness')).toBeNull()
+    expect(screen.getAllByTestId('panel-harness')).toHaveLength(1)
   })
 
   it('renders four tab buttons in order: AI · Search · Details · Protocol', async () => {

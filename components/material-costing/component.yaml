@@ -1,0 +1,12 @@
+format: 1
+id: material-costing
+version: 1.0.0
+owner: Computable Lab
+title: Material consumption cost
+description: Estimate consumption at a supplied package price in one currency and unit. For inventory, price selection and purchasing use SHOW COSTS in connected CLL.
+terms: [consumption cost, package price, normalized price, budget, pricing]
+operations:
+  - name: bundle_material_consumption_cost
+    inputs: schemas/package.yaml
+    outputs: schemas/cost.yaml
+    rules: compiler/cost.yaml

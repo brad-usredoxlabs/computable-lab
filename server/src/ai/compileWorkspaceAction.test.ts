@@ -95,6 +95,41 @@ const hepG2Record = {
 };
 
 describe('compileWorkspaceAction — term resolution', () => {
+  it('keeps source intake separate from protocol attachment', async () => {
+    const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Original run' } } });
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'ingestion' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
+    expect(result).toMatchObject({ ok: true, action: { surface: 'ingestion' } });
+    const blocked = await compileWorkspaceAction({ action: 'open-surface', surface: 'protocol-workbench' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
+    expect(blocked).toMatchObject({ ok: false, diagnostics: [{ code: 'UNSUPPORTED_SURFACE' }] });
+  });
+
+  it('keeps an unscoped generic door unchanged outside a run', async () => {
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'ingestion' }, deps());
+    expect(result).toMatchObject({ ok: true, action: { surface: 'ingestion' } });
+    if (result.ok) expect(result.action.target).toBeUndefined();
+  });
+
+  it('binds a declared implicit scope to the current real run, without writes', async () => {
+    const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Original run' } } });
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'gc-review' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
+    expect(result).toMatchObject({ ok: true, action: { target: { kind: 'record', id: 'RUN-ONE', label: 'Original run' } } });
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses implicit review navigation when there is no current run', async () => {
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'gc-review' }, deps());
+    expect(result).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'MISSING_TARGET' })] });
+  });
+
+  it('refuses a missing or unreadable implicit run through the normal resolution door', async () => {
+    const proposal = { action: 'open-surface', surface: 'gc-review' };
+    const missing = await compileWorkspaceAction(proposal, deps({ scopeValues: { runId: 'RUN-MISSING' } }));
+    expect(missing).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'UNKNOWN_RECORD' })] });
+    const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Private run' } } });
+    const denied = await compileWorkspaceAction(proposal, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' }, visibility: async () => false }));
+    expect(denied).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'TARGET_NOT_VISIBLE' })] });
+  });
+
   it('a resolvable term compiles to ok:true with a REAL REF, not the term', async () => {
     const store = stubStore({ 'MAT-000001': hepG2Record });
     const spine = fakeSpine([
@@ -566,3 +601,20 @@ describe('compileWorkspaceAction — sequences target arms', () => {
     expect(out.valid).toBe(true);
   });
 });
+
+it('compiles a navigation intent against the current run and rejects unknown views and inaccessible targets', async () => {
+  const { parseAgentIntentArgs, buildAgentIntentToolDef, interactiveIntentTool } = await import('./submitSuggestionTool.js')
+  const store = stubStore({ 'RUN-ONE': { kind:'run', payload:{kind:'run',title:'Original run'} } })
+  const options = deps({store:store as never,scopeValues:{runId:'RUN-ONE'}})
+  const surfaces = options.surfaces.list()
+  const tool = interactiveIntentTool(buildAgentIntentToolDef(surfaces.map(s=>s.id),surfaces))
+  expect(JSON.stringify(tool)).toContain('plate view')
+  const args = {intent:'navigate',surface:'run-design',view:'plate',target:'current-run'}
+  const proposal = parseAgentIntentArgs(args).action
+  expect(await compileWorkspaceAction(proposal,options)).toMatchObject({
+    ok:true,action:{action:'open-surface',surface:'run-design',view:'plate',target:{id:'RUN-ONE'}}
+  })
+  expect(await compileWorkspaceAction({...proposal,view:'made-up'},options)).toMatchObject({ok:false})
+  expect(await compileWorkspaceAction(proposal,{...options,visibility:async()=>false})).toMatchObject({ok:false})
+  expect(parseAgentIntentArgs({...args,path:'/arbitrary'}).intent).toBe('unknown')
+})

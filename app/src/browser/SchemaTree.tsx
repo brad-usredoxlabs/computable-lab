@@ -28,7 +28,7 @@ export interface SchemaTreeProps {
 const DOMAIN_ORDER = ['core', 'studies', 'lab', 'workflow', 'knowledge', 'bio', 'ingestion']
 const DOMAIN_LABELS: Record<string, string> = {
   core: 'Core',
-  studies: 'Studies',
+  studies: 'Projects',
   lab: 'Lab',
   workflow: 'Workflow',
   knowledge: 'Knowledge',

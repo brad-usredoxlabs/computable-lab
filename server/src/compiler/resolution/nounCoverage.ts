@@ -37,6 +37,7 @@ import type {
   ScientistIntentActionKind,
 } from '../scientistIntent/types.js';
 import type { ScientistIntentVocabulary } from '../scientistIntent/vocabulary.js';
+import {declaredArgumentValue} from '../scientistIntent/vocabulary.js';
 import type { ResolveNounsOutput } from './resolveNounsPass.js';
 
 /** The `not-stated` sentinel (declaredOptionalHedgeFold.ts:34) — a slot value
@@ -119,7 +120,7 @@ export function unboundDeclaredSlots(
       // carry a resolve_nouns binding). Zero verb/argument NAME literals — the
       // declared `kind` field decides eligibility (data), never a per-verb table.
       if (contract.kind !== 'resolvable') continue;
-      const raw = fields[contract.name];
+      const raw = declaredArgumentValue(fields,contract);
       if (!unboundSlotValuePresent(raw)) continue; // absent / declared-absence
       if (bound.has(slotKey(index, contract.name))) continue; // bound — proof exists
       leftovers.push({

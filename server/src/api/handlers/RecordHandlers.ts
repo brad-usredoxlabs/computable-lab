@@ -1,4 +1,8 @@
 import { controlled, governed } from '../../integrity/Boundary.js';
+import { validateMoves } from '../../workspace/validateMoves.js'
+import {retrievalPolicy,ReadAccessError} from '../../security/SourceReadService.js';
+import type {SourceReadService,ReadView} from '../../security/SourceReadService.js';
+import { RecordAuthoringBoundary } from './RecordAuthoringBoundary.js';
 /**
  * RecordHandlers — HTTP handlers for record CRUD operations.
  * 
@@ -23,6 +27,12 @@ import type {
 import type { ResolvedIdentity } from '../../identity/GitHubIdentity.js';
 import type { MaterialTrackingConfig } from '../../config/types.js';
 import { MaterialUsagePolicyError, normalizeEventGraphMaterialUsage } from '../../materials/AddMaterialSupport.js';
+import { withPlacementInputs } from '../../run-workspace/placementInputs.js';
+import { askInquiry, projectLinks, type InquiryModel } from '../../knowledge/InquiryRead.js';
+import { LOCAL_SCHEMA, ProtocolDesign } from '../../knowledge/ProtocolDesign.js';
+import { proposalsFor } from '../../knowledge/InquiryProposal.js';
+import { findOutcomes } from '../../knowledge/InquiryOutcome.js';
+import { checkExperimentIntent, prepareInquiry } from '../../knowledge/ProjectInquiry.js';
 import { randomUUID } from 'node:crypto';
 import { RecordRevisionService, RevisionError, contentHash, controlledContent, object, revisionRef, token } from '../../revisions/RecordRevisionService.js';
 import { acceptProtocolGraph } from '../../revisions/ProtocolUseService.js';
@@ -40,15 +50,30 @@ import { authoringGateActive, authoringGuardFiresOnUpdate, authoringPolicyPasses
 import type { PolicyDisposition } from '../../policy/types.js';
 import type { AuditEventService } from '../../governance/AuditEventService.js';
 import type { KindLifecycleRegistry } from '../../registry/KindLifecycleRegistry.js';
+import { findDanglingReferences } from '../../store/referenceCascade.js';
+import { validateEmpiricalCompetency } from '../../validation/EmpiricalCompetency.js';
+import { getLabwareDefinitionRegistry } from '../../registry/LabwareDefinitionRegistry.js';
+
+/** Schema-driven provenance check: describes which fields the target schema accepts */
+interface SchemaProvenanceCheck {
+  hasCreatedAt: boolean;
+  hasUpdatedAt: boolean;
+  hasCreatedBy: boolean;
+  allowsAny: boolean;
+}
 
 interface RecordHandlerSecurityOptions {
-  identityService?: LocalIdentityService;
+  platformRegistry?: import('../../platform-registry/PlatformRegistry.js').PlatformRegistry;
+  actionProvenance?:()=>import('../../provenance/ActionProvenanceService.js').ActionProvenanceService|undefined;
+  sourceReads?:SourceReadService|undefined;
+  identityService?: Pick<LocalIdentityService,'resolveRequestUser'>;
+  inquiryModel?: () => InquiryModel | undefined;
   authorizationService?: AuthorizationService;
   verifyDocumentSession?: (request: FastifyRequest, id: string) => Promise<boolean>;
   ownershipPolicyService?: OwnershipPolicyService;
   roleResolver?: RoleResolver;
-  getPolicySettings?: () => { enforceTransitionRoles: PolicyDisposition; authoringGate?: PolicyDisposition };
-  /** Best-effort audit trail; appends never fail the business operation. */
+  getPolicySettings?: () => { enforceTransitionRoles: PolicyDisposition; authoringGate?: PolicyDisposition; requireVerifiedSessionIdentity?: PolicyDisposition };
+  /** Appends join Git authoring transactions; legacy filesystem appends remain best-effort. */
   auditService?: AuditEventService;
   /**
    * Kinds that can never be updated or deleted (append-only governance
@@ -58,12 +83,20 @@ interface RecordHandlerSecurityOptions {
   getAppendOnlyKinds?: () => string[];
   /** W2-5 OQ1: kinds whose ordinary review edits capture a revision + audit event. */
   getRevisionOnEditKinds?: () => string[];
+  /** Kinds whose new snapshot is also preserved with the acting author. */
+  getRevisionAfterEditKinds?: () => string[];
   /**
    * Declarative actor-side authoring gates, keyed by schema id. Sourced from
    * *.lint.yaml `authoring:` blocks via the LintEngine; absent accessor →
    * no authoring gates (system works with the wiring ripped out).
    */
   getAuthoringPolicy?: (schemaId: string) => AuthoringPolicy | undefined;
+  /**
+   * Schema-driven provenance check: which fields the target schema accepts.
+   * Absent accessor → kind-based fallback (backward compat; system works with
+   * the wiring ripped out). NO kind names in TS — the schema shape decides.
+   */
+  getSchemaProperties?: (schemaId: string) => SchemaProvenanceCheck | undefined;
   /**
    * QMS7-3: registry-kind lifecycle coverage, loaded from
    * schema/registry/registry-kinds.registry.yaml via KindLifecycleRegistry.
@@ -76,6 +109,7 @@ interface RecordHandlerSecurityOptions {
 
 /** Body of an update request extended with optional presented signature refs. */
 type UpdateRecordBodyWithSignatures = UpdateRecordRequest & {
+  inquiryProposalId?: string;
   signatureRefs?: string[];
 };
 
@@ -305,6 +339,7 @@ function unauthenticatedError(message: string): ApiError {
 /**
  * Create record handlers bound to a RecordStore and optional IndexManager.
  */
+const verified = new WeakSet<object>();
 export function createRecordHandlers(
   store: RecordStore,
   indexManager?: IndexManager,
@@ -318,11 +353,36 @@ export function createRecordHandlers(
    */
   onEventGraphMutated?: (runId: string) => void,
   security?: RecordHandlerSecurityOptions,
+  createClock: () => string = () => new Date().toISOString(),
 ) {
-  const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply): Promise<ResolvedRequestUser | null> => {
+  const inquiryProposals = proposalsFor(store);
+  const protocolDesign = new ProtocolDesign(store);
+  const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply, readOnly = false): Promise<ResolvedRequestUser | null> => {
     if (!security?.identityService) return { userId: null, isSystem: true };
-    const user = await security.identityService.resolveRequestUser(request);
+    // Plan 4 (M1.1): under a bundle that denies header-spoofed identity
+    // (POL-REGULATED), governed writes/transitions/signatures require a
+    // verified x-cl-session; a bare x-user-id fails closed with 401
+    // IDENTITY_REQUIRED. Data-driven — the policy bundle decides, never TS.
+    // Reads stay open (plan: "do not enforce on read routes") — the method
+    // check is transport semantics, not domain policy.
+    const isRead = readOnly || request.method === 'GET' || request.method === 'HEAD';
+    const requireSessionIdentity =
+      !isRead && security.getPolicySettings?.().requireVerifiedSessionIdentity === 'deny';
+    const user = await security.identityService.resolveRequestUser(request, {
+      // Reads resolve exactly like GET /api/me (session -> explicit header ->
+      // active local fallback) so a fresh browser is never told "authenticated
+      // session" while every record read 401s. Non-GET calls keep requiring an
+      // explicit identity: governed writes never act as an anonymous caller.
+      requireExplicitIdentity: !isRead,
+      ...(requireSessionIdentity ? { requireSessionIdentity: true } : {}),
+    });
     if (!user.userId) {
+      if (requireSessionIdentity && user.reason === 'IDENTITY_REQUIRED') {
+        // Fail closed with the stable code (precedent: ProtocolHandlers, run-execution).
+        // The marker is read by identityRefusal() so handlers return the
+        // IDENTITY_REQUIRED body exactly once (never a double send).
+        (reply as FastifyReply & { __identityRequired?: boolean }).__identityRequired = true;
+      }
       reply.status(401);
       return null;
     }
@@ -330,6 +390,14 @@ export function createRecordHandlers(
     return user;
   };
 
+  /** Error body for an unresolved identity: IDENTITY_REQUIRED when the active
+   * bundle demanded a verified session, otherwise the legacy UNAUTHENTICATED. */
+  const identityRefusal = (reply: FastifyReply): ApiError =>
+    (reply as FastifyReply & { __identityRequired?: boolean }).__identityRequired
+      ? { error: 'IDENTITY_REQUIRED', message: 'A verified session is required under the active policy bundle.' }
+      : unauthenticatedError('A valid local user is required');
+
+  const readViews=new WeakMap<AclSnapshot,Promise<ReadView>>();
   const canAccess = async (
     user: ResolvedRequestUser,
     action: AccessAction,
@@ -343,6 +411,12 @@ export function createRecordHandlers(
         : payload.kind === 'record-revision' ? await store.get(String(payload.sourceRecordId)) : record;
       return !!source && !!await security.authorizationService.resolveEffectivePolicy(source,new Set(),snapshot)
         && security.authorizationService.canAccess(user.userId,action,source,snapshot);
+    }
+    if(action==='read'&&record&&security?.sourceReads){
+      if(!user.userId)return false;
+      let view=snapshot?readViews.get(snapshot):undefined;
+      if(!view){view=security.sourceReads.view({userId:user.userId});if(snapshot)readViews.set(snapshot,view);}
+      return (await view).canRead(record.recordId);
     }
     if (record && payloadKind(record.payload) === 'record-revision') {
       const source = await store.get(String(payloadObject(record.payload).sourceRecordId));
@@ -385,10 +459,70 @@ export function createRecordHandlers(
     return policy.denyCode ?? 'AUTHORING_FORBIDDEN';
   };
 
-  return {
+  const boundary = new RecordAuthoringBoundary(store,security?.actionProvenance);
+  const handlers = {
+    async readInquiry(request: FastifyRequest<{ Params: { id: string }; Body: unknown }>, reply: FastifyReply) {
+      reply.header('Cache-Control', 'private, no-store');
+      const user = await resolveRequestUser(request, reply);
+      if (!user) return identityRefusal(reply);
+      if (!user.userId) {
+        reply.status(401);
+        return unauthenticatedError('Choose a local user to read project evidence.');
+      }
+      const snapshot = await security?.authorizationService?.buildAclSnapshot();
+      const cache = new Map<string, RecordEnvelope | null>();
+      async function read(id: string) {
+        if (cache.has(id)) return cache.get(id) ?? null;
+        const record = id ? await store.get(id) : null;
+        const allowed = record && await canAccess(user!, 'read', record, snapshot) ? record : null;
+        cache.set(id, allowed);
+        return allowed;
+      }
+      try {
+        const study = await read(request.params.id);
+        if (!study || payloadKind(study.payload) !== 'study') throw new RevisionError('NOT_FOUND', 'Project unavailable.', 404);
+        const body = object(request.body);
+        if (!body.expectedSha || token(study) !== body.expectedSha) {
+          throw new RevisionError('STALE_RECORD', 'Reload the project to review its latest revision.');
+        }
+        if (body.action === 'outcomes') return await findOutcomes(store, study, body, read);
+        if (body.action === 'design') {
+          return await protocolDesign.review(study, body, user.userId, read, security?.inquiryModel?.());
+        }
+        if (body.action === 'experiments') {
+          const history = payloadObject(study.payload).inquiry;
+          const entry = Array.isArray(history) && history.map(payloadObject).find(e => e.id === body.entryId);
+          if (!entry || (entry.type !== 'gap' && entry.type !== 'intent')) {
+            throw new RevisionError('INVALID_SCOPE', 'Choose a recorded gap or investigation.', 422);
+          }
+          const experiments = [];
+          for (const experiment of await store.list({ kind: 'experiment' })) {
+            const payload = payloadObject(experiment.payload);
+            const link = payloadObject(payload.inquiryIntent);
+            if (payload.studyId !== study.recordId || link.questionId !== entry.questionId ||
+                (entry.type === 'gap' ? link.gapId : link.intentId) !== entry.id) continue;
+            if (await canAccess(user, 'read', experiment, snapshot)) {
+              experiments.push({ id: experiment.recordId, title: payload.title, state: payload.state });
+            }
+          }
+          return { experiments };
+        }
+        if (body.action === 'links') return await projectLinks(study, store, read);
+        if (body.action === 'reject') return inquiryProposals.reject(String(body.proposalId), study, user.userId);
+        if (body.action === 'propose') {
+          return await inquiryProposals.propose(study, body, user.userId, read, security?.inquiryModel?.());
+        }
+        if (body.action === 'ask') return await askInquiry(study, body, read, security?.inquiryModel?.());
+        throw new RevisionError('INVALID_ACTION', 'Choose a project read action.', 422);
+      } catch (err) {
+        if (!(err instanceof RevisionError)) throw err;
+        reply.status(err.status);
+        return { error: err.code, message: err.message };
+      }
+    },
     async listRevisions(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
       const user = await resolveRequestUser(request, reply);
-      if (!user) return unauthenticatedError('A valid local user is required');
+      if (!user) return identityRefusal(reply);
       const source = await store.get(request.params.id);
       if (!source || !(await canAccess(user, 'read', source))) return reply.code(404).send({ error: 'NOT_FOUND' });
       return { records: await new RecordRevisionService(store).list(source.recordId) };
@@ -397,7 +531,7 @@ export function createRecordHandlers(
       try {
         const draftMintRefusals: MintPrincipalRefusal[] = [];
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const source = await store.get(request.params.id);
         if (!source || !(await canAccess(user, 'write', source))) return reply.code(404).send({ error: 'NOT_FOUND' });
         if (!['protocol', 'controlled-document'].includes(String(payloadKind(source.payload)))) return reply.code(422).send({ error: 'DRAFT_COPY_UNSUPPORTED' });
@@ -416,6 +550,7 @@ export function createRecordHandlers(
         }
         const result = await governed(request, user.userId, recordId, 'copy', undefined, [], () => store.create({ envelope: { recordId, schemaId: source.schemaId, payload }, message: `Draft from ${source.recordId}` }));
         if (!result.success) return reply.code(422).send({ error: result.error, validation: result.validation });
+        draftMintRefusals.push(...(result.mintRefusals ?? []));
         if (result.envelope && user.userId) {
           // OWN-15 FIX-2: mint refusals surface response-level here too (this
           // call site previously dropped them).
@@ -431,7 +566,7 @@ export function createRecordHandlers(
     async acceptGraph(request: FastifyRequest<{ Params: { id: string }; Body: { expectedSha: string } }>, reply: FastifyReply) {
       try {
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const graph = await store.get(request.params.id);
         if (!graph || !(await canAccess(user, 'write', graph))) return reply.code(404).send({ error: 'NOT_FOUND' });
         const sourceId = object(object(graph.payload).protocolSource).recordId;
@@ -452,14 +587,22 @@ export function createRecordHandlers(
         const { kind, schemaId, idPrefix, limit, offset, studyId, experimentId, runId } = request.query;
         
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
+        if(security?.sourceReads&&user.userId){
+          const view=await security.sourceReads.view({userId:user.userId});
+          const matching=[...view.entries.values()].filter(entry=>view.ids.has(entry.recordId)
+            &&(!kind||entry.kind===kind)&&(!schemaId||entry.schemaId===schemaId)&&(!idPrefix||entry.recordId.startsWith(idPrefix))
+            &&(!studyId||entry.links?.studyId===studyId)&&(!experimentId||entry.links?.experimentId===experimentId)&&(!runId||entry.links?.runId===runId));
+          const page=matching.slice(Number(offset??0),Number(offset??0)+Math.min(Number(limit??retrievalPolicy.query.maxRecordReads),retrievalPolicy.query.maxRecordReads));
+          const records=await view.records(page.map(entry=>entry.recordId));
+          return {records,total:matching.length,...(limit!==undefined?{limit:Number(limit)}:{}),...(offset!==undefined?{offset:Number(offset)}:{})};
+        }
         const records = await store.list({
           ...(kind !== undefined ? { kind } : {}),
           ...(schemaId !== undefined ? { schemaId } : {}),
           ...(idPrefix !== undefined ? { idPrefix } : {}),
-          ...(limit !== undefined && !studyId && !experimentId && !runId ? { limit: Number(limit) } : {}),
-          ...(offset !== undefined && !studyId && !experimentId && !runId ? { offset: Number(offset) } : {}),
+
         });
 
         const linkMatches = (record: RecordEnvelope): boolean => {
@@ -476,10 +619,6 @@ export function createRecordHandlers(
         const scopedRecords = (studyId || experimentId || runId)
           ? records.filter(linkMatches)
           : records;
-        const pagedRecords = (studyId || experimentId || runId)
-          ? scopedRecords.slice(Number(offset ?? 0), Number(offset ?? 0) + Number(limit ?? scopedRecords.length))
-          : scopedRecords;
-
         // IB-L1-PERF-1: build the request-scoped ACL snapshot ONCE for this
         // list request so the visibility loop never re-scans the access-policy
         // / group collections per record. Request lifetime only — the next
@@ -489,12 +628,12 @@ export function createRecordHandlers(
           : undefined;
 
         const visibleRecords = [];
-        for (const record of pagedRecords) {
+        for (const record of scopedRecords) {
           if (await canAccess(user, 'read', record, aclSnapshot)) visibleRecords.push(record);
         }
         
         return {
-          records: visibleRecords,
+          records: visibleRecords.slice(Number(offset??0),Number(offset??0)+Number(limit??visibleRecords.length)),
           total: visibleRecords.length, // Note: This is the returned count, not total available
           ...(limit !== undefined ? { limit: Number(limit) } : {}),
           ...(offset !== undefined ? { offset: Number(offset) } : {}),
@@ -517,6 +656,29 @@ export function createRecordHandlers(
       }
     },
     
+    async previewMoves(request: FastifyRequest<{Body: Record<string, unknown>}>, reply: FastifyReply) {
+      // Read-only query with a JSON body. Apply still requires write identity.
+      const user = await resolveRequestUser(request, reply, true);
+      if (!user) return identityRefusal(reply);
+      const view = security?.sourceReads && user.userId
+        ? await security.sourceReads.view({userId: user.userId}) : undefined;
+      const reader = view?.store ?? store;
+      const graph = request.body;
+      const layout = graph?.editorLayout as { placements?: unknown; equipments?: unknown } | undefined;
+      const objects = (value: unknown) => Array.isArray(value) && value.every(item => item && typeof item === 'object');
+      if (!objects(layout?.placements) || !objects(layout?.equipments) ||
+          !Array.isArray(graph?.events) || !Array.isArray(graph.labwares) ||
+          graph.events.some(e => !e || typeof e !== 'object') ||
+          graph.labwares.some(l => !l || typeof l !== 'object')) {
+        return reply.code(400).send({error:'INVALID_GRAPH', message:'Expected events and labwares.'});
+      }
+      if (graph.runId && (typeof graph.runId !== 'string' || !(await reader.get(graph.runId)))) {
+        return reply.code(404).send({error:'NOT_FOUND', message:'Run unavailable.'});
+      }
+      const conflict = await validateMoves(graph, reader, security?.platformRegistry);
+      return { conflict: conflict ?? null };
+    },
+
     /**
      * GET /records/:id
      * Get a single record by ID.
@@ -532,6 +694,12 @@ export function createRecordHandlers(
         const { id } = request.params;
         const validate = request.query.validate === 'true';
         const lint = request.query.lint === 'true';
+        const user = await resolveRequestUser(request, reply);
+        if(!user)return identityRefusal(reply);
+        const view=security?.sourceReads&&user.userId?await security.sourceReads.view({userId:user.userId}):undefined;
+        const reader=view?.store??store;
+        if((validate||lint)&&view&&!view.ids.has(id)){reply.status(404);return {error:'NOT_FOUND',message:`Record not found: ${id}`};}
+
         
         if (validate || lint) {
           const result = await store.getWithValidation({
@@ -548,8 +716,7 @@ export function createRecordHandlers(
             };
           }
 
-          const user = await resolveRequestUser(request, reply);
-          if (!user) return unauthenticatedError('A valid local user is required');
+          if (!user) return identityRefusal(reply);
           if (!(await canAccess(user, 'read', result.envelope))) {
             reply.status(404);
             return { error: 'NOT_FOUND', message: `Record not found: ${id}` };
@@ -562,8 +729,48 @@ export function createRecordHandlers(
           };
         }
         
-        const record = await store.get(id);
-        
+        // The source-read projection is a committed metadata snapshot: a fork
+        // commit landing mid-request makes verify() refuse the stale snapshot
+        // with the named 503 "Source metadata is stale; refresh the projection
+        // before establishing a result." (SourceReadService.ts). Refresh the
+        // projection and retry once instead of surfacing that transient as a
+        // failure; a still-stale read propagates as its typed refusal below,
+        // never a 500 that misreports the failure class (attempt 08: two page
+        // reads landing in the fork window surfaced as 500 INTERNAL_ERROR).
+        let record: RecordEnvelope | null;
+        try {
+          record = await reader.get(id);
+        } catch (err) {
+          if (!(err instanceof ReadAccessError) || err.status !== 503) throw err;
+          // The projection's committed metadata cache lags the repo head when
+          // an external commit lands without going through this process's
+          // write path; re-minting the view alone re-reads the stale cache.
+          // A rebuild rescans the repo snapshot and republishes the cache
+          // (IndexManager.rebuild), which is what lets the retry catch up
+          // (attempt 11: the honest 503 followed a refresh that never moved).
+          await indexManager?.rebuild();
+          await new Promise(resolve => setTimeout(resolve, 100));
+          const refreshed = security?.sourceReads && user.userId ? await security.sourceReads.view({ userId: user.userId }) : undefined;
+          record = await (refreshed?.store ?? store).get(id);
+        }
+
+        // Answer channel (L2-P1-ANSWERCHANNEL-1, narrowed by L2-P1-STOCK-IS-A-RECORD-1):
+        // the store is the record layer; the vendored labware-definition registry is
+        // vocabulary. On a store MISS a registry entry only PRE-SELECTS a candidate
+        // recordId — by exact recordId, then the bare definition id, then a declared
+        // alias — and the STORE is re-read for it. A registry entry with no store
+        // record is a 404, never a synthesized record-shaped 200. A store ERROR is
+        // not a miss: it still surfaces as 500 below. The shape `record:<recordId>`
+        // is NOT accepted — no double identity. Nothing is written, seeded or mutated.
+        if (!record) {
+          const registry = getLabwareDefinitionRegistry();
+          const byRecordId = registry.list().find((entry) => entry.recordId === id);
+          const hit = byRecordId ?? registry.get(id) ?? registry.getByAlias(id);
+          if (hit) {
+            record = await reader.get(hit.recordId);
+          }
+        }
+
         if (!record) {
           reply.status(404);
           return {
@@ -572,8 +779,7 @@ export function createRecordHandlers(
           };
         }
 
-        const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         if (!(await canAccess(user, 'read', record))) {
           reply.status(404);
           return { error: 'NOT_FOUND', message: `Record not found: ${id}` };
@@ -582,6 +788,13 @@ export function createRecordHandlers(
         return { record };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        // A typed read refusal (stale projection, read budget) keeps its own
+        // status and message verbatim: relabelling it INTERNAL_ERROR would lie
+        // about the failure class and hide the refresh-and-retry contract.
+        if (err instanceof ReadAccessError) {
+          reply.status(err.status);
+          return { error: 'READ_REFUSED', message };
+        }
         reply.status(500);
         return {
           error: 'INTERNAL_ERROR',
@@ -595,7 +808,7 @@ export function createRecordHandlers(
      * Create a new record.
      */
     async createRecord(
-      request: FastifyRequest<{ Body: CreateRecordRequest }>,
+      request: FastifyRequest<{ Body: CreateRecordRequest & { protocolDesign?: unknown } }>,
       reply: FastifyReply
     ): Promise<RecordMutationResponse | ApiError> {
       try {
@@ -622,7 +835,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
         // Declarative authoring gate (from *.lint.yaml `authoring:`): the
         // actor must satisfy the declared policy before the record is
@@ -648,6 +861,34 @@ export function createRecordHandlers(
           if (deny) return { error: deny, message: `Authoring a ${schemaId} record is forbidden for this actor` };
         }
 
+        const proposed = payloadObject(request.body.payload);
+        if (proposed.designBasis !== undefined) {
+          throw new RevisionError('SYSTEM_OWNED_DESIGN', 'Design provenance is assigned during review.', 422);
+        }
+        if (request.body.protocolDesign !== undefined) {
+          const design = object(request.body.protocolDesign);
+          const id = proposed.recordId;
+          if (schemaId !== LOCAL_SCHEMA || proposed.kind !== 'local-protocol' || typeof id !== 'string' ||
+              !/^LPR-[A-Za-z0-9_-]+$/.test(id) || typeof design.studyId !== 'string' ||
+              Object.keys(proposed).some(k => !['kind', 'recordId'].includes(k))) {
+            throw new RevisionError('INVALID_DESIGN', 'Only a new local protocol can be created from this review.', 422);
+          }
+          const snapshot = await security?.authorizationService?.buildAclSnapshot();
+          const read = async (key: string) => {
+            const record = key ? await store.get(key) : null;
+            return record && await canAccess(user, 'read', record, snapshot) ? record : null;
+          };
+          const study = await read(design.studyId);
+          const experiment = typeof design.experimentId === 'string' && await read(design.experimentId);
+          if (!user.userId || !study || payloadKind(study.payload) !== 'study' || !experiment ||
+              !await canAccess(user, 'write', study, snapshot) || !await canAccess(user, 'write', experiment, snapshot)) {
+            throw new RevisionError('DESIGN_FORBIDDEN', 'Project and experiment write access are required.', 403);
+          }
+          if (await store.exists(id)) throw new RevisionError('DUPLICATE_DESIGN', 'This draft already exists. Reload the experiment.');
+          request.body.payload = { kind: 'local-protocol', recordId: id,
+            ...await protocolDesign.build(study, design, user.userId, read) };
+        }
+
         const currentMaterialTracking = getMaterialTracking?.();
         const payload = await normalizeEventGraphMaterialUsage(
           store,
@@ -667,6 +908,17 @@ export function createRecordHandlers(
         }
 
         const kind = payloadKind(payload);
+        if (kind === 'experiment' && payloadObject(payload).inquiryIntent !== undefined) {
+          await checkExperimentIntent(payloadObject(payload), null, async studyId => {
+            const project = await store.get(studyId);
+            return user.userId && project && await canAccess(user, 'read', project) && await canAccess(user, 'write', project)
+              ? project : null;
+          });
+        }
+        if (kind === 'study' && payloadObject(payload).inquiry !== undefined) {
+          reply.status(422);
+          return { error: 'INVALID_INQUIRY', message: 'Create the project first, then append its history.' };
+        }
         if (['record-revision', 'signature', 'audit-event'].includes(String(kind))) {
           reply.status(403);
           return { error: 'SYSTEM_OWNED', message: 'Use the revision/signing service to create immutable evidence.' };
@@ -758,28 +1010,63 @@ export function createRecordHandlers(
             }
           }
         }
+
+        // Plan 4 (M2): cross-record evidence-backed competency check — a
+        // training record claiming observed-execution/method-validation must
+        // reference EXISTING evidence records with assessment: supports.
+        // Cross-record checks cannot live in per-record lint YAML (the DSL
+        // has no store access), so this is the service-level enforcement.
+        {
+          const competencyError = await validateEmpiricalCompetency(
+            { recordId: String(extractRecordId(payload) ?? ''), payload: payloadObject(payload) },
+            store,
+          );
+          if (competencyError) {
+            reply.status(422);
+            return { error: competencyError.code, message: competencyError.message };
+          }
+        }
         
         // Inject payload provenance fields only where the target schema accepts them.
         // Actor provenance always exists in envelope meta; some FAIRCommon payloads
         // also carry createdBy for durable file-level provenance.
-        const now = new Date().toISOString();
+        const now = createClock();
         const creator = user.userId ?? identity?.username ?? 'system';
-        // NOTE: material-instance and aliquot schemas use unevaluatedProperties:false
-        // at root level and do NOT include FAIRCommon via allOf. Ajv rejects
-        // createdAt/createdBy/updatedAt for these types, so we skip injecting them
-        // into the payload and rely on envelope meta instead. Event graphs accept
-        // createdAt/updatedAt but not createdBy, so actor provenance stays in meta.
+        // Schema-driven: inject createdAt/updatedAt/createdBy only when the target
+        // schema accepts them. When the caller provides getSchemaProperties, we
+        // consult it; otherwise we fall back to kind-based checks for backward
+        // compatibility. Schemas with additionalProperties:false and no
+        // createdAt/updatedAt/createdBy will reject injection — rely on envelope
+        // meta for provenance instead.
         const payloadObj = payload as Record<string, unknown>;
-        const isInventoryRecord = payloadObj.kind === 'material-instance' || payloadObj.kind === 'aliquot';
-        const supportsPayloadCreatedBy = payloadObj.kind !== 'event-graph';
-        const payloadWithProvenance = isInventoryRecord
-          ? payloadObj
-          : {
-              ...payloadObj,
-              createdAt: now,
-              updatedAt: now,
-              ...(supportsPayloadCreatedBy ? { createdBy: creator } : {}),
-            };
+        if (schemaId.includes('event-graph')) {
+          const conflict = await validateMoves(payloadObj, store, security?.platformRegistry);
+          if (conflict) {
+            reply.status(422);
+            return {error:'INVALID_WORKSPACE_MOVE', message:conflict};
+          }
+        }
+        const schemaProps = security?.getSchemaProperties?.(schemaId);
+        let acceptsCreatedAt: boolean, acceptsUpdatedAt: boolean, acceptsCreatedBy: boolean;
+        if (schemaProps) {
+          acceptsCreatedAt = schemaProps.hasCreatedAt || schemaProps.allowsAny;
+          acceptsUpdatedAt = schemaProps.hasUpdatedAt || schemaProps.allowsAny;
+          acceptsCreatedBy = schemaProps.hasCreatedBy || schemaProps.allowsAny;
+        } else {
+          // Backward-compat fallback when getSchemaProperties is unavailable:
+          // material-instance and aliquot schemas reject extra fields, event-graph
+          // declares createdAt/updatedAt but not createdBy.
+          const kind = payloadObj.kind as string;
+          acceptsCreatedAt = kind !== 'material-instance' && kind !== 'aliquot';
+          acceptsUpdatedAt = kind !== 'material-instance' && kind !== 'aliquot';
+          acceptsCreatedBy = kind !== 'material-instance' && kind !== 'aliquot' && kind !== 'event-graph';
+        }
+        const payloadWithProvenance = {
+          ...payloadObj,
+          ...(acceptsCreatedAt ? { createdAt: now } : {}),
+          ...(acceptsUpdatedAt ? { updatedAt: now } : {}),
+          ...(acceptsCreatedBy ? { createdBy: creator } : {}),
+        };
 
         // Inherit FAIR fields from parent record
         const typedPayload = payloadWithProvenance as Record<string, unknown>;
@@ -846,10 +1133,10 @@ export function createRecordHandlers(
         }
         
         // Create record
-        const result = await governed(request, user.userId, envelope.recordId, 'save', undefined, [], () => store.create({
+        const result = await governed(request, user.userId, envelope.recordId, 'save', undefined, [], () => withPlacementInputs(store, envelope.payload, undefined, record => canAccess(user, 'read', record), () => store.create({
           envelope,
           ...(message !== undefined ? { message } : {}),
-        }));
+        })));
         
         if (!result.success) {
           if (result.error?.startsWith('QMS_INTEGRITY:')) {
@@ -917,6 +1204,7 @@ export function createRecordHandlers(
               });
             }
           } catch (attachErr) {
+            if (boundary.active()) throw attachErr;
             console.warn(`Failed to attach event graph to run ${linkedRunId}:`, attachErr);
           }
         }
@@ -925,11 +1213,12 @@ export function createRecordHandlers(
           // OWN-15 FIX-2: honest mint refusals (unresolvable declared principals
           // stripped at mint) surface response-level via `mintRefusals`, never
           // on the record and never as a silent drop.
+          mintRefusals.push(...(result.mintRefusals ?? []));
           await security?.authorizationService?.ensureOwnerPolicy(result.envelope, user.userId, mintRefusals);
         }
 
         // Update index after successful create
-        if (indexManager && result.envelope) {
+        if (indexManager && !boundary.active() && result.envelope) {
           try {
             // Path is available in result.envelope.meta?.path if needed
             await indexManager.rebuild(); // For now, rebuild to ensure consistency
@@ -985,7 +1274,8 @@ export function createRecordHandlers(
     ): Promise<RecordMutationResponse | ApiError> {
       try {
         const { id } = request.params;
-        const { expectedSha, message } = request.body;
+        const { message } = request.body;
+        let { expectedSha } = request.body;
         
         // Validate request
         if (!request.body.payload) {
@@ -1007,7 +1297,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const requiredAction: AccessAction = payloadKind(existing.payload) === 'access-policy' ? 'admin' : 'write';
         if (!(await canAccess(user, requiredAction, existing))) {
           reply.status(403);
@@ -1017,7 +1307,7 @@ export function createRecordHandlers(
         // Append-only governance kinds (audit events, signatures) can never
         // be mutated through the record API.
         {
-          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', ...(security?.getAppendOnlyKinds?.() ?? [])];
+          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(security?.getAppendOnlyKinds?.() ?? [])];
           const existingKind = payloadKind(existing.payload);
           if (existingKind && appendOnlyKinds.includes(existingKind)) {
             reply.status(405);
@@ -1054,11 +1344,50 @@ export function createRecordHandlers(
           }
         }
 
+        if (payloadKind(existing.payload) === 'experiment' || payloadKind(request.body.payload) === 'experiment') {
+          await checkExperimentIntent(payloadObject(request.body.payload), existing, async () => null);
+        }
+        if (payloadKind(existing.payload) === 'study') {
+          const readSource = async (sourceId: string) => {
+            const source = await store.get(sourceId);
+            return source && await canAccess(user, 'read', source) ? source : null;
+          };
+          const proposed = payloadObject(request.body.payload);
+          const review = request.body.inquiryProposalId
+            ? await inquiryProposals.review(request.body.inquiryProposalId, existing, proposed, user.userId, readSource)
+            : undefined;
+          await prepareInquiry(existing, proposed, expectedSha, user.userId, readSource, review, store);
+          // A concurrent title or filing edit must not erase a newly appended entry.
+          expectedSha ??= token(existing);
+        }
         const previousPinned = payloadObject(existing.payload);
         const nextPinned = payloadObject(request.body.payload);
         if (previousPinned.kind === 'run' && previousPinned.status !== 'planned'
           && previousPinned.intendedUse !== nextPinned.intendedUse) {
           return reply.code(409).send({error:'USE_LOCKED',message:'Intended use cannot change after run start.'})
+        }
+
+        // Plan 4 (M2): cross-record evidence-backed competency check on the
+        // UPDATE leg too — an edit cannot drop evidenceRefs from a
+        // method-validation/observed-execution training record or point them
+        // at non-supporting evidence.
+        {
+          const competencyError = await validateEmpiricalCompetency(
+            { recordId: existing.recordId, payload: nextPinned },
+            store,
+          );
+          if (competencyError) {
+            reply.status(422);
+            return { error: competencyError.code, message: competencyError.message };
+          }
+        }
+
+        if (previousPinned.designBasis !== undefined || nextPinned.designBasis !== undefined) {
+          for (const field of ['kind', 'recordId', 'designBasis', 'links', 'inherits_from']) {
+            if (contentHash(previousPinned[field] ?? null) !== contentHash(nextPinned[field] ?? null)) {
+              throw new RevisionError('DESIGN_IMMUTABLE', 'Create another draft to change the design sources or experiment.');
+            }
+          }
         }
         if (!previousPinned.protocolRevisionRef && nextPinned.protocolRevisionRef) return reply.code(422).send({ error: 'SYSTEM_OWNED_REVISION', message: 'Revision pins are assigned when a graph is accepted or a run starts.' });
         if (previousPinned.protocolRevisionRef && nextPinned.protocolRevisionRef && contentHash(previousPinned.protocolRevisionRef) !== contentHash(nextPinned.protocolRevisionRef)) {
@@ -1236,6 +1565,13 @@ export function createRecordHandlers(
         // createdAt/createdBy/updatedAt for these types, so we skip injecting them
         // into the payload and rely on envelope meta instead.
         const payloadObj = normalizedPayload as Record<string, unknown>;
+        if (existing.schemaId.includes('event-graph')) {
+          const conflict = await validateMoves(payloadObj, store, security?.platformRegistry);
+          if (conflict) {
+            reply.status(422);
+            return {error:'INVALID_WORKSPACE_MOVE', message:conflict};
+          }
+        }
         const isInventoryRecord = payloadObj.kind === 'material-instance' || payloadObj.kind === 'aliquot';
         const supportsPayloadCreatedBy = payloadObj.kind !== 'event-graph' && !existing.schemaId.includes('event-graph');
         const payloadWithProvenance = isInventoryRecord
@@ -1259,6 +1595,14 @@ export function createRecordHandlers(
           delete (payloadWithProvenance as Record<string, unknown>).createdBy;
         }
 
+        // Origin filing is provenance, separate from editable projectIds.
+        const existingOrigin = (existing.payload as Record<string, unknown>).originProjectIds;
+        if (Object.hasOwn(payloadObj, 'originProjectIds') && JSON.stringify(payloadObj.originProjectIds) !== JSON.stringify(existingOrigin)) {
+          reply.status(409);
+          return { error: 'IMMUTABLE_ORIGIN', message: 'Project origin is recorded at creation. Change current project filing instead.' };
+        }
+        if (existingOrigin !== undefined) (payloadWithProvenance as Record<string, unknown>).originProjectIds = structuredClone(existingOrigin);
+
         // Create updated envelope (handle meta per exactOptionalPropertyTypes)
         const envelope = {
           recordId: id,
@@ -1268,15 +1612,15 @@ export function createRecordHandlers(
         };
         
         // Update record
-        const result = await governed(request, user.userId, id, 'save', existing.payload, presentedSignatures?.map(s => s.id) ?? [], () => store.update({
-          envelope,
+        const result = await governed(request, user.userId, id, 'save', existing.payload, presentedSignatures?.map(s => s.id) ?? [], () => withPlacementInputs(store, envelope.payload, existing.payload, record => canAccess(user, 'read', record), () => store.update({
+          envelope, actor: user.userId ?? 'service:record-api',
           ...((expectedSha ?? (presentedSignatures?.length ? token(existing) : undefined)) ? { expectedSha: expectedSha ?? token(existing)! } : {}),
           ...(message !== undefined ? { message } : {}),
           // lifecycleTransition is only set when checkLifecycleTransition ran,
           // allowed, AND the state value actually changed — exactly when the
           // store's bypass detector must stand down.
           ...(lifecycleTransition !== undefined ? { viaLifecycleApi: true } : {}),
-        }));
+        })));
         
         if (!result.success) {
           if (result.error?.startsWith('QMS_INTEGRITY:')) {
@@ -1322,7 +1666,7 @@ export function createRecordHandlers(
         // explicit no-op (AM-3, fix cycle 1 / D1): a no-op wrote nothing, so
         // a full index rebuild would be wasted work for zero benefit;
         // real writes keep the existing rebuild behaviour unchanged.
-        if (indexManager && result.envelope && result.unchanged !== true) {
+        if (indexManager && !boundary.active() && result.envelope && result.unchanged !== true) {
           try {
             await indexManager.rebuild(); // For now, rebuild to ensure consistency
           } catch (indexErr) {
@@ -1335,8 +1679,8 @@ export function createRecordHandlers(
         // ['extraction-draft'] default) capture the SUPERSEDED snapshot
         // (previous-envelope capture, mirroring freezeProtocol's draft-
         // preservation pattern, RecordRevisionService.ts:93-94) and append a
-        // record_revised audit event. purpose 'edit' per OQ2. Best-effort: a
-        // revision/audit failure never fails the edit itself.
+        // record_revised audit event. Git saves commit them with the edit;
+        // legacy filesystem saves retain best-effort handling.
         // L1-RECORD-LOCK-GUARD-1 (AM-3, fix cycle 2 / F2): gate the whole
         // revision/audit block on the store's explicit no-op marker — a no-op
         // PUT wrote nothing, so it must mint NO revision and NO audit event
@@ -1349,6 +1693,9 @@ export function createRecordHandlers(
           if (result.unchanged !== true && editedKind && revisionOnEditKinds.includes(editedKind) && security?.auditService) {
             try {
               const revision = await new RecordRevisionService(store).capture(existing, user.userId ?? 'anonymous', 'edit');
+              if (result.envelope && security.getRevisionAfterEditKinds?.().includes(editedKind)) {
+                await new RecordRevisionService(store).capture(result.envelope, user.userId ?? 'anonymous', 'edit');
+              }
               await security.auditService.append({
                 actor: user.userId ?? 'anonymous',
                 action: 'record_revised',
@@ -1361,17 +1708,16 @@ export function createRecordHandlers(
                 },
               });
             } catch (revisionErr) {
+              if (boundary.active()) throw revisionErr;
               console.error(`Failed to record revision/audit for ${id}:`, revisionErr);
             }
           }
         }
 
         // QMS7-2 (OQ2 ruling): a promoted seed write records its provenance.
-        // Handler-side so the actor is the REAL acting user (store.update is
-        // called without an actor on this path). Same discipline as the
-        // lifecycle_transition audit below and the record_revised audit
-        // above: AFTER durability, best-effort, never fails the business
-        // write. 'seed_record_promoted' is DATA flowing into the free-form
+        // Handler-side so the actor is the authenticated acting user. Git
+        // saves stage this provenance with the primary write; legacy filesystem
+        // saves retain best-effort handling. 'seed_record_promoted' is DATA flowing into the free-form
         // audit-event `action` string (schema/governance/audit-event.schema
         // .yaml enforces only ^[a-z][a-z0-9_]*$ — no enum), so this rides
         // existing machinery rather than adding vocabulary.
@@ -1390,13 +1736,14 @@ export function createRecordHandlers(
               },
             });
           } catch (promotionAuditErr) {
+            if (boundary.active()) throw promotionAuditErr;
             console.error(`Failed to append promotion audit event for ${id}:`, promotionAuditErr);
           }
         }
 
         // Record what the transition MEANT (append-only audit trail).
-        // AuditEventService.append swallows its own failures — this never
-        // fails the business operation.
+        // Failed scoped store writes abort the Git unit even when the legacy
+        // AuditEventService swallows the exception.
         if (lifecycleTransition && security?.auditService) {
           await security.auditService.append({
             actor: user.userId ?? 'anonymous',
@@ -1421,7 +1768,7 @@ export function createRecordHandlers(
           const linkedRunId = typeof links.runId === 'string' ? links.runId : undefined;
           if (linkedRunId) {
             try {
-              onEventGraphMutated(linkedRunId);
+              boundary.afterCommit(() => onEventGraphMutated(linkedRunId));
             } catch {
               // Warming is best-effort; never fail the update for it.
             }
@@ -1435,6 +1782,7 @@ export function createRecordHandlers(
           ...(result.validation !== undefined ? { validation: result.validation } : {}),
           ...(result.lint !== undefined ? { lint: result.lint } : {}),
           ...(result.commit !== undefined ? { commit: result.commit } : {}),
+          ...(result.mintRefusals?.length ? { mintRefusals: result.mintRefusals } : {}),
         };
         return response;
       } catch (err) {
@@ -1468,7 +1816,7 @@ export function createRecordHandlers(
         const { status, limit, offset } = request.query;
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
         const allClaims = await store.list({ kind: 'claim' });
 
@@ -1524,7 +1872,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
         const existing = await store.list({ kind: 'claim' });
         // Build lookup: "subjectId|predicateId|objectId" → record ID
@@ -1585,7 +1933,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const requiredAction: AccessAction = payloadKind(existing.payload) === 'access-policy' ? 'admin' : 'write';
         if (!(await canAccess(user, requiredAction, existing))) {
           reply.status(403);
@@ -1595,7 +1943,7 @@ export function createRecordHandlers(
         // Append-only governance kinds (audit events, signatures) can never
         // be deleted through the record API.
         {
-          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', ...(security?.getAppendOnlyKinds?.() ?? [])];
+          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(security?.getAppendOnlyKinds?.() ?? [])];
           const existingKind = payloadKind(existing.payload);
           if (existingKind && appendOnlyKinds.includes(existingKind)) {
             reply.status(405);
@@ -1612,10 +1960,10 @@ export function createRecordHandlers(
           return {error:'RETENTION',message:'Archive this document to preserve its history.'};
         }
         const result = await store.delete({
-          recordId: id,
+          recordId: id, actor: user.userId ?? 'service:record-api',
           ...(expectedSha !== undefined ? { expectedSha } : {}),
         });
-        
+
         if (!result.success) {
           // Check for SHA mismatch
           if (result.error?.includes('SHA mismatch')) {
@@ -1625,26 +1973,39 @@ export function createRecordHandlers(
               error: result.error,
             };
           }
-          
+
+          // L2-RECORD-DELETE-DEPENDENTS-1: HAS_DEPENDENTS refusal (409)
+          if (result.error?.includes('HAS_DEPENDENTS')) {
+            reply.status(409);
+            return {
+              success: false,
+              error: 'HAS_DEPENDENTS',
+              message: result.error,
+              ...(result.referrers !== undefined ? { referrers: result.referrers } : {}),
+            };
+          }
+
           reply.status(400);
           return {
             success: false,
             error: result.error || 'Failed to delete record',
           };
         }
-        
+
         // Update index after successful delete
-        if (indexManager) {
+        if (indexManager && !boundary.active()) {
           try {
             await indexManager.rebuild(); // For now, rebuild to ensure consistency
           } catch (indexErr) {
             console.error('Failed to update index after delete:', indexErr);
           }
         }
-        
+
+        // L2-RECORD-DELETE-DEPENDENTS-1: pass through cascaded array when present
         return {
           success: true,
           ...(result.commit !== undefined ? { commit: result.commit } : {}),
+          ...(result.cascaded !== undefined ? { cascaded: result.cascaded } : {}),
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -1655,6 +2016,42 @@ export function createRecordHandlers(
         };
       }
     },
+
+    /**
+     * GET /records/dangling-references
+     * L2-RECORD-DELETE-DEPENDENTS-1 criterion (d) — read-only dangling-reference sweep.
+     */
+    async listDanglingReferences(
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ): Promise<{ dangling: Array<{ recordId: string; kind: string; pointer: string; targetId: string }>; count: number } | ApiError> {
+      const user = await resolveRequestUser(request, reply);
+      if (!user) return identityRefusal(reply);
+
+      const records = await store.list();
+      const dangling = findDanglingReferences(records);
+
+      // Filter through the same request-scoped ACL snapshot as listRecords
+      const aclSnapshot = security?.authorizationService
+        ? await security.authorizationService.buildAclSnapshot()
+        : undefined;
+
+      const byId = new Map(records.map((r) => [r.recordId, r]));
+      const visible: typeof dangling = [];
+      for (const ref of dangling) {
+        const owner = byId.get(ref.recordId) ?? null;
+        if (await canAccess(user, 'read', owner, aclSnapshot)) visible.push(ref);
+      }
+      return { dangling: visible, count: visible.length };
+    },
+  };
+  return {
+    ...handlers,
+    createRecord: boundary.wrap('create',handlers.createRecord,resolveRequestUser),
+    updateRecord: boundary.wrap('update',handlers.updateRecord,resolveRequestUser),
+    deleteRecord: boundary.wrap('delete',handlers.deleteRecord,resolveRequestUser),
+    draftCopy: boundary.wrap('draft-copy',handlers.draftCopy,resolveRequestUser),
+    acceptGraph: boundary.wrap('accept-graph',handlers.acceptGraph,resolveRequestUser),
   };
 }
 

@@ -28,9 +28,10 @@ function stubRouteOptions(aiThreadHandlers: AiThreadHandlers) {
   const noop = async () => ({})
   return {
     recordHandlers: {
-      listRecords: noop, listRevisions: noop, draftCopy: noop, acceptGraph: noop,
+      listRecords: noop, readInquiry: noop, listRevisions: noop, draftCopy: noop, acceptGraph: noop,
       getRecord: noop, createRecord: noop, updateRecord: noop, deleteRecord: noop,
       listClaims: noop, checkClaimDuplicates: noop,
+      listDanglingReferences: noop,
     } as never,
     schemaHandlers: { listSchemas: noop, getSchema: noop, getSchemaByPath: noop } as never,
     validationHandlers: { validate: noop, lint: noop, validateFull: noop } as never,
@@ -58,13 +59,15 @@ function fakeRecordStore(): { records: RecordStore; created: FakeRecord[] } {
 
 async function withApp<T>(
   fn: (app: FastifyInstance, store: AiThreadStore, storeRoot: string, created: FakeRecord[]) => Promise<T>,
+  identity?: {resolveRequestUser: () => Promise<{userId:string;isSystem:boolean}>},
+  planning?: (actor:string,scope:string)=>Promise<boolean>,
 ): Promise<T> {
   const root = await mkdtemp(join(tmpdir(), 'ai-thread-hdlr-'))
   try {
     const store = new AiThreadStore({ rootDir: root })
     const { records, created } = fakeRecordStore()
     const app = Fastify()
-    registerRoutes(app, stubRouteOptions(createAiThreadHandlers(store, records)))
+    registerRoutes(app, stubRouteOptions(createAiThreadHandlers(store, records, identity, planning)))
     return await fn(app, store, root, created)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -79,6 +82,14 @@ const POST_MSG = (content: string) => ({
 })
 
 describe('AiThreadHandlers — thread-scoped routes (L2-THREAD-SCOPED-1)', () => {
+  it('shares the same person’s conversation between implicit and explicitly selected devices',async()=>{
+    await withApp(async(app)=>{
+      await app.inject({...POST_MSG('Device handoff message'),headers:{'x-cl-thread-id':'shared-thread'}})
+      const other=await app.inject({method:'GET',url:'/ai/threads/browser',headers:{'x-user-id':'USR-BRAD','x-cl-thread-id':'shared-thread'}})
+      expect(other.json().userId).toBe('USR-BRAD')
+      expect(other.json().messages.map((m:{content:string})=>m.content)).toContain('Device handoff message')
+    },{resolveRequestUser:async()=>({userId:'USR-BRAD',isSystem:false})})
+  })
   it('(1) two x-cl-thread-id headers for the same user+endpoint yield isolated transcripts', async () => {
     await withApp(async (app) => {
       const rA = await app.inject(POST_MSG('tab-A turn'))
@@ -227,7 +238,7 @@ describe('AiThreadHandlers — thread-scoped routes (L2-THREAD-SCOPED-1)', () =>
       expect((JSON.parse(legacyRaw) as { messages: Array<{ content: string }> }).messages).toHaveLength(1)
       expect(JSON.parse(legacyRaw).messages[0].content).toBe('LEGACY CONTAMINATION')
       const { readdir } = await import('node:fs/promises')
-      expect(await readdir(join(root, 'alice', 'browser', '_'))).toEqual(['tid-x.json'])
+      expect((await readdir(join(root, 'alice', 'browser', '_'))).filter(name=>name.endsWith('.json'))).toEqual(['tid-x.json'])
       await app.close()
     })
   })
@@ -423,4 +434,15 @@ describe('AiThreadHandlers — thread-scoped routes (L2-THREAD-SCOPED-1)', () =>
       await app.close()
     })
   })
+})
+
+it('returns the planning capability for the authenticated study without persisting it',async()=>{
+  await withApp(async(app, store)=>{
+    const headers={'x-user-id':'other','x-cl-thread-id':'tid-a','x-cl-thread-scope':'STU-example'}
+    const result=await app.inject({method:'GET',url:'/ai/threads/browser',headers})
+    expect(result.json().capabilities).toEqual({projectPlanning:true})
+    expect(await store.getThread('alice','browser','STU-example','tid-a')).not.toHaveProperty('capabilities')
+    const unbound=await app.inject({method:'GET',url:'/ai/threads/browser',headers:{...headers,'x-cl-thread-scope':'other'}})
+    expect(unbound.json()).not.toHaveProperty('capabilities')
+  },{resolveRequestUser:async()=>({userId:'alice',isSystem:false})},async(actor,scope)=>actor==='alice'&&scope==='STU-example')
 })

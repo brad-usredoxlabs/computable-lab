@@ -1,0 +1,18 @@
+.chat-notice {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: .5rem;
+  padding: .6rem .75rem;
+  border: 1px solid var(--cl-border, #2b3340);
+  border-left: 4px solid var(--cl-warning, #b3541e);
+  border-radius: .3rem;
+  background: var(--cl-bg-elev, #1c232c);
+  color: var(--cl-text, #e6edf3);
+  font-size: .85rem;
+  line-height: 1.35;
+}
+.chat-notice__message { max-height: min(12rem, 30dvh); overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-notice__actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+.chat-notice__actions button { min-height: 36px; padding: .35rem .6rem; }
+.agent-task-notice-fallback { position: fixed; bottom: 5rem; right: 1rem; max-width: min(28rem, 90vw); z-index: 10000; }
+.harness-chat-pane__task-notices { min-width: 0; }

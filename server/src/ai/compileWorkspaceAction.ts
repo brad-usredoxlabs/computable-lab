@@ -159,6 +159,9 @@ export interface WorkspaceActionCompilerDeps {
   /** SEQ-ANSWER-CONTRACT-1 u2r2 ruling: the requesting turn's surface.
    *  ABSENT means "caller has no turn surface" → no MISSING_TARGET diagnostic. */
   requestingSurface?: string;
+  /** Current turn values. An omitted navigation target may be supplied by
+   * a registry-declared scope field, then resolved and authorized normally. */
+  scopeValues?: Record<string, unknown>;
   /** Existence checks for record targets + protocol steps. Read-only use. */
   store: RecordStore;
   /**
@@ -250,6 +253,7 @@ export interface ResolvedAgentAction {
   action: 'focus' | 'open-surface';
   target?: ResolvedActionTarget;
   surface?: string;
+  view?: string;
   contextNote?: string;
   supportedBy?: ResolvedActionTarget[];
 }
@@ -633,14 +637,21 @@ export async function compileWorkspaceAction(
   // 2. Surface check (open-surface): registry membership only, never a TS
   //    allow-list (surfaces.ts:64). A surface on a focus action must also be
   //    registered — the registry is the only surface authority either way.
-  const surface = trimmedString(proposalObj.surface);
+  let surface = trimmedString(proposalObj.surface);
+  // Generic doors can declare a scoped workbench. This is a registry join,
+  // never a prose/keyword router; explicit targets retain their meaning.
+  if (verb === 'open-surface' && surface && proposalObj.target === undefined) {
+    const scoped = deps.surfaces.get(surface)?.scopedSurface;
+    if (scoped && trimmedString(deps.scopeValues?.[scoped.scopeField])) surface = scoped.surface;
+  }
   if (surface !== undefined) {
-    if (!deps.surfaces.get(surface)) {
+    const spec = deps.surfaces.get(surface);
+    if (!spec || (verb === 'open-surface' && !spec.chatNavigation)) {
       return {
         ok: false,
         diagnostics: [{
           code: 'UNSUPPORTED_SURFACE',
-          message: `Surface "${surface}" is not in the registered surfaces registry (schema/registry/surfaces/surfaces.yaml). Only declared surfaces can be opened.`,
+          message: `Surface "${surface}" is unavailable for chat navigation.`,
           term: surface,
         }],
       };
@@ -655,11 +666,17 @@ export async function compileWorkspaceAction(
     };
   }
 
+  const nav = surface ? deps.surfaces.get(surface)?.chatNavigation : undefined;
+  const view = trimmedString(proposalObj.view);
+  if ((view && (verb !== 'open-surface' || !nav?.views || !Object.hasOwn(nav.views, view))) ||
+      (proposalObj.scope && (verb !== 'open-surface' || !surface || deps.surfaces.get(surface)?.params?.runId !== 'run' || proposalObj.target))) {
+    return {ok:false,diagnostics:[{code:'UNSUPPORTED_SURFACE',message:'Choose a registered view and scope for this surface.'}]};
+  }
   // SEQ-ANSWER-CONTRACT-1 u2r2: same-surface target-less open-surface is
   // MISSING_TARGET — the user is already there, so a target is required.
   // Only fires when NO target is supplied; a target makes it a valid nav.
   if (verb === 'open-surface'
-      && proposalObj.target === undefined
+      && !view && proposalObj.target === undefined
       && deps.requestingSurface !== undefined
       && surface === deps.requestingSurface) {
     const entry = deps.surfaces.get(surface);
@@ -676,8 +693,15 @@ export async function compileWorkspaceAction(
 
   // 3. Target resolution.
   let target: ResolvedActionTarget | undefined;
-  if (proposalObj.target !== undefined) {
-    const resolved = await resolveTarget(proposalObj.target, deps, surface);
+  let proposedTarget = proposalObj.target;
+  const implicitScope = surface ? deps.surfaces.get(surface)?.navigationReview?.scopeField ?? nav?.scopeField ?? (proposalObj.scope ? 'runId' : undefined) : undefined;
+  if (verb === 'open-surface' && proposedTarget === undefined && implicitScope) {
+    const id = trimmedString(deps.scopeValues?.[implicitScope]);
+    if (!id) return { ok: false, diagnostics: [{ code: 'MISSING_TARGET', message: `This surface requires a saved target or current ${implicitScope}.` }] };
+    proposedTarget = { kind: 'record', id };
+  }
+  if (proposedTarget !== undefined) {
+    const resolved = await resolveTarget(proposedTarget, deps, surface);
     if ('code' in resolved) {
       return { ok: false, diagnostics: [resolved] };
     }
@@ -705,6 +729,7 @@ export async function compileWorkspaceAction(
     action: verb,
     ...(target !== undefined ? { target } : {}),
     ...(surface !== undefined ? { surface } : {}),
+    ...(view ? {view} : {}),
     ...(trimmedString(proposalObj.contextNote) !== undefined ? { contextNote: trimmedString(proposalObj.contextNote)! } : {}),
     ...(supportedBy !== undefined ? { supportedBy } : {}),
   };

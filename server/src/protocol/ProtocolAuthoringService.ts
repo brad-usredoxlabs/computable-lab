@@ -1,3 +1,5 @@
+import { jobMessages } from '../ai/universalPrompt.js';
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { RecordStore } from '../store/types.js';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 import type { InferenceClient } from '../ai/types.js';
@@ -72,6 +74,7 @@ export class ProtocolAuthoringService {
   ) {}
 
   async createAuthoringSession(protocolId: string): Promise<ProtocolAuthoringSessionResponse> {
+    return recordDecision(this.store,{input:{protocolId},message:'ProtocolAuthoringService.createAuthoringSession'},async()=>{
     const protocol = await this.getProtocol(protocolId);
     const payload = asRecord(protocol.payload);
     const existingSessionId = getRecordRefId(asRecord(payload.authoring)?.sessionRef);
@@ -123,6 +126,8 @@ export class ProtocolAuthoringService {
     await this.updateProtocol(protocol, updatedPayload, `Link protocol ${protocolId} to authoring session ${sessionId}`);
 
     return { success: true, protocolId, sessionId, status: 'ready' };
+
+    });
   }
 
   async suggestStructure(protocolId: string): Promise<ProtocolSuggestionResponse> {
@@ -145,6 +150,7 @@ export class ProtocolAuthoringService {
     protocolId: string,
     suggestions: ProtocolStructureSuggestion[],
   ): Promise<ProtocolApplySuggestionsResponse> {
+    return recordDecision(this.store,{input:{protocolId,suggestions},message:'ProtocolAuthoringService.applySuggestions'},async()=>{
     const protocol = await this.getProtocol(protocolId);
     const payload = asRecord(protocol.payload);
     const roles = { ...asRecord(payload.roles) };
@@ -207,6 +213,8 @@ export class ProtocolAuthoringService {
       },
       protocol: updated,
     };
+
+    });
   }
 
   private async getProtocol(protocolId: string): Promise<RecordEnvelope> {
@@ -247,15 +255,8 @@ export class ProtocolAuthoringService {
     if (!client || !model) return [];
     const response = await client.complete({
       model,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Extract advisory structure suggestions from a lab protocol. Return only JSON with a suggestions array. ' +
-            'Each suggestion has kind material, equipment, step, unresolved_reference, or variant; label; optional roleId; description; sourceText; confidence. Do not invent facts.',
-        },
-        { role: 'user', content: prose.slice(0, 12000) },
-      ],
+      messages: jobMessages('Extract advisory structure suggestions from a lab protocol. Return only JSON with a suggestions array. ' +
+            'Each suggestion has kind material, equipment, step, unresolved_reference, or variant; label; optional roleId; description; sourceText; confidence. Do not invent facts.', prose.slice(0, 12000)),
       temperature: this.options.inferenceConfig?.temperature ?? 0,
       max_tokens: Math.min(this.options.inferenceConfig?.maxTokens ?? 2048, 4096),
     });

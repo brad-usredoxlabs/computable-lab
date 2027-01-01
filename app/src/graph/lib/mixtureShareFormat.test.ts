@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   loadConcentrationDisplayConvention,
+  wellVolumePercentFormatter,
   formatLadderedConcentration,
 } from './mixtureShareFormat'
 
@@ -162,4 +163,16 @@ describe('formatLadderedConcentration', () => {
     )
     expect(result).toBe('3.268 ug/mL')
   })
+})
+
+it('keeps small shares visible and skips unmeasured carrier rows and unknown concentrations',()=>{
+  const base={materialRef:'Product',volume_uL:1,sourceEventId:'first'}
+  const fraction={...base,concentration:{value:0.0001,unit:'% v/v'}}
+  const label=wellVolumePercentFormatter({volume_uL:100,materials:[fraction,base]})
+  expect(label(fraction)).toBe('<0.01 % v/v')
+  expect(label({...base,volumeIsCarrier:true})).toBeUndefined()
+  expect(label({...base,concentrationUnknown:true})).toBeUndefined()
+  expect(label({...base,count:2})).toBeUndefined()
+  expect(label({...base,concentration:{value:1,unit:'mM'}})).toBeUndefined()
+  expect(wellVolumePercentFormatter({volume_uL:0,materials:[fraction]})(base)).toBeUndefined()
 })

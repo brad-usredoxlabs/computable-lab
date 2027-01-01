@@ -168,7 +168,7 @@ describe('D3b: the grouped card passes `disabled` to the TARGET-WELL slot arm', 
     options: [{ id: 'opt-1', label: '50 uL' }],
   }
 
-  it('when disabled, the slot input + approve are disabled (matching the chip/picker/options/Submit arms)', () => {
+  it('when disabled, the slot input is disabled (matching the chip/picker/options/Submit arms)', () => {
     const submit = vi.fn()
     const { container } = render(
       <ChatClarificationCard
@@ -183,9 +183,8 @@ describe('D3b: the grouped card passes `disabled` to the TARGET-WELL slot arm', 
     expect(screen.getByTestId('chat-clarification-card')).toBeTruthy()
     const slot = screen.getByTestId('clarify-well-target-slot')
     const input = slot.querySelector<HTMLInputElement>('[data-testid="clarify-well-target"]')!
-    const approve = slot.querySelector<HTMLButtonElement>('[data-testid="clarify-well-target-approve"]')!
+    expect(screen.queryByTestId('clarify-well-target-approve')).toBeNull()
     expect(input.disabled).toBe(true)
-    expect(approve.disabled).toBe(true)
     // the OTHER per-slot surfaces also get disabled (the D3b consistency):
     const optionBtn = screen.getByTestId('chat-clarification-option-req-p1') as HTMLButtonElement
     expect(optionBtn.disabled).toBe(true)
@@ -195,7 +194,7 @@ describe('D3b: the grouped card passes `disabled` to the TARGET-WELL slot arm', 
     expect(container.querySelector('.chat-clarification-card')).toBeTruthy()
   })
 
-  it('when NOT disabled, the slot input is enabled and a real address enables approve', () => {
+  it('when NOT disabled, a valid address counts toward the batch and an invalid edit clears it', () => {
     const submit = vi.fn()
     render(
       <ChatClarificationCard
@@ -207,12 +206,16 @@ describe('D3b: the grouped card passes `disabled` to the TARGET-WELL slot arm', 
     )
     const slot = screen.getByTestId('clarify-well-target-slot')
     const input = slot.querySelector<HTMLInputElement>('[data-testid="clarify-well-target"]')!
-    const approve = slot.querySelector<HTMLButtonElement>('[data-testid="clarify-well-target-approve"]')!
+    expect(screen.queryByTestId('clarify-well-target-approve')).toBeNull()
     expect(input.disabled).toBe(false)
-    // empty text -> approve disabled (never a silent default), input still editable
-    expect(approve.disabled).toBe(true)
-    fireEvent.change(input, { target: { value: 'A1:B3' }})
-    expect(approve.disabled).toBe(false)
+    fireEvent.click(screen.getByTestId('chat-clarification-option-req-p1'))
+    const button = screen.getByTestId('chat-clarification-submit') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.change(input, { target: { value: 'A1:B3' } })
+    expect(button.disabled).toBe(false)
+    fireEvent.change(input, { target: { value: 'invalid' } })
+    expect(button.disabled).toBe(true)
+    expect(submit).not.toHaveBeenCalled()
   })
 })
 

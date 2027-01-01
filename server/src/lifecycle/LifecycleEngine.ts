@@ -8,6 +8,9 @@ export interface TransitionRequirements {
   signatureRequired: boolean
   /** The YAML `signatureAction` for that guard. Absent => the engine fails closed today. */
   signatureAction?: string
+  /** The YAML `meaningStatement` for the signature guard (21 CFR 11.50 human-readable
+   *  meaning). Pure pass-through — the wording lives in the lifecycle YAML, never in TS. */
+  meaningStatement?: string
   /** requires_different_person guard: the role whose assignee must differ from the actor. */
   differentPersonThan?: string
   /** YAML denialMessage of the guard; keyed so the middleware can map guard -> message without policy. */
@@ -55,6 +58,9 @@ function describeGuardFacts(
     signatureRequired: signatureGuard !== undefined,
     ...(signatureGuard?.signatureAction !== undefined
       ? { signatureAction: signatureGuard.signatureAction }
+      : {}),
+    ...(signatureGuard?.meaningStatement !== undefined
+      ? { meaningStatement: signatureGuard.meaningStatement }
       : {}),
     ...(differentPersonGuard?.than !== undefined
       ? { differentPersonThan: differentPersonGuard.than }

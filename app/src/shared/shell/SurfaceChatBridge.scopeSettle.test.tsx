@@ -71,6 +71,23 @@ function Door({ host, base, scopePending, children }: { host: string; base: { co
 }
 
 describe('SurfaceChatBridge — scope-settle pin matrix (unit 3: P2/P3/P5/P6)', () => {
+  it('waits for the run deck publisher before opening its stable run conversation', async () => {
+    vi.useFakeTimers()
+    function Publisher() { usePublishSurfaceSlice('deck', bundle()); return null }
+    function DelayedDeck() {
+      const [ready, setReady] = useState(false)
+      useEffect(() => { const timer = setTimeout(() => setReady(true), 50); return () => clearTimeout(timer) }, [])
+      return ready ? <Publisher /> : null
+    }
+    render(<Door host="run-workspace" base={{ context: { surface: 'run-workspace', summary: 'Run', surfaceContext: {} }, scope: 'RUN-stable' }}><DelayedDeck /></Door>)
+    await flush()
+    expect(io()).toHaveLength(0)
+    await act(async () => { vi.advanceTimersByTime(50) }); await flush()
+    expect(gets()).toHaveLength(1)
+    expect(gets()[0]!.u).toContain('/event-editor')
+    expect(gets()[0]!.h['x-cl-thread-scope']).toBe('RUN-stable')
+  })
+
   afterEach(() => { cleanup(); cap.length = 0; sessionStorage.clear(); sink.chat = null; vi.useRealTimers() })
 
   it('P2 (C-3): cold-mount === live — the late EVG scope => first IO carries it, ONE map key; a cold remount reuses the same (scope, threadId)', async () => {
@@ -109,7 +126,7 @@ describe('SurfaceChatBridge — scope-settle pin matrix (unit 3: P2/P3/P5/P6)', 
     expect(Object.keys(map())).toEqual([''])
   })
 
-  it('P5 (C-4): a provisional send writes nothing; on release the held turn POSTs under the settled scope only', async () => {
+  it('P5: a provisional request waits for restoration and then posts under the settled scope only', async () => {
     vi.useFakeTimers()
     render(<Door host="event-editor" base={{ context: base }}><LateDeck /></Door>)
     await flush()
@@ -129,6 +146,8 @@ describe('SurfaceChatBridge — scope-settle pin matrix (unit 3: P2/P3/P5/P6)', 
     const g = gets(); expect(g).toHaveLength(1)
     expect(g[0]!.h['x-cl-thread-scope']).toBe('EVG-1')
     expect(Object.keys(map())).toEqual(['EVG-1'])
+    await act(async () => { void sink.chat!.sendPrompt('hold me') })
+    await act(async () => { vi.advanceTimersByTime(50) }); await flush()
     const p = posts(); expect(p.length).toBeGreaterThanOrEqual(1)
     for (const x of p) expect(x.h['x-cl-thread-scope']).toBe('EVG-1')  // no scope-less write
   })

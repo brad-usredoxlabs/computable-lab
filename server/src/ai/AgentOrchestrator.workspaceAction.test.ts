@@ -195,6 +195,20 @@ describe('AgentOrchestrator — workspace_action intent (EMIT IS GATED BY COMPIL
     vi.restoreAllMocks();
   });
 
+  it('asks for a missing run in an answerable card without a trailing pipeline error', async () => {
+    const { result, events } = await runIntentTurn({
+      intent: 'workspace_action',
+      action: { action: 'open-surface', surface: 'gc-review', contextNote: 'Review a standard' },
+    }, { store: mutationTripwire(), spine: fakeSpine([]) });
+    expect(result.clarificationNeeded).toMatch(/^Which run/);
+    expect(result.clarificationRequests).toEqual([expect.objectContaining({
+      id: 'navigation-gc-review-runId', kind: 'general', origin: 'harness',
+      entityType: 'run', prompt: result.clarificationNeeded, options: [],
+    })]);
+    expect(events.map(e => e.type)).not.toContain('pipeline_diagnostics');
+    expect(events.map(e => e.type)).not.toContain('agent_action');
+  });
+
   it('a resolvable term turn emits EXACTLY ONE agent_action with a resolved, Ajv-valid ref', async () => {
     const store = mutationTripwire({ 'MAT-000001': hepG2 });
     const spine = fakeSpine([
@@ -291,7 +305,7 @@ describe('AgentOrchestrator — workspace_action intent (EMIT IS GATED BY COMPIL
   it('a registered surface compiles: open-surface agent_action with the surface id', async () => {
     const store = mutationTripwire();
     const spine = fakeSpine([]);
-    const { events } = await runIntentTurn(
+    const { result, events } = await runIntentTurn(
       { intent: 'workspace_action', action: { action: 'open-surface', surface: 'analysis' } },
       { store, spine },
     );
@@ -299,6 +313,7 @@ describe('AgentOrchestrator — workspace_action intent (EMIT IS GATED BY COMPIL
     expect(actionEvents).toHaveLength(1);
     const payload = (actionEvents[0] as Extract<AgentEvent, { type: 'agent_action' }>).action;
     expect(payload).toMatchObject({ action: 'open-surface', surface: 'analysis' });
+    expect(result.notes).toEqual(['Navigation requested for analysis.']);
     const validator = await agentActionValidator();
     expect(validator.validate(payload, AGENT_ACTION_SCHEMA_ID).valid).toBe(true);
   });

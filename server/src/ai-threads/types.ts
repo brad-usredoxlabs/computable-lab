@@ -49,6 +49,7 @@ export interface AiThread {
   userId: string;
   /** Stable identity independent of endpoint/route/mount (agent harness). */
   conversationId?: string;
+  deliveryKeys?: string[];
   messages: ThreadMessage[];
   mentions: ThreadMention[];
   updatedAt: string;
@@ -68,6 +69,7 @@ export interface ThreadSummary {
 }
 
 export interface AppendMessageInput {
+  idempotencyKey?: string;
   message: Omit<ThreadMessage, 'createdAt'> & { createdAt?: string };
   mentions?: ThreadMention[];
   /** When set, the append is addressed to this stable conversation regardless

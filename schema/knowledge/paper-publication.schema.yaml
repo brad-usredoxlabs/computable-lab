@@ -1,0 +1,33 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/paper-publication.schema.yaml
+title: Reviewed paper publication receipt
+type: object
+additionalProperties: false
+required: [kind, id, ownerUserId, operationId, reviewHash, draftId, draftVersion, source, items, findings, records]
+properties:
+  kind: {const: paper-publication}
+  id: &id {type: string, minLength: 1}
+  ownerUserId: *id
+  operationId: *id
+  reviewHash: *id
+  draftId: *id
+  draftVersion: {type: integer, minimum: 1}
+  source: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperPin'}
+  projectId: *id
+  items: {type: array, uniqueItems: true, minItems: 1, items: *id}
+  records: {type: array, minItems: 1, items: &pin {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}}
+  findings:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [candidateId, claim, assertion, evidence]
+      properties:
+        candidateId: *id
+        claim: *pin
+        assertion: *pin
+        evidence: *pin
+        broaderClaim: *pin
+        broaderRelation: *pin
+        observation: *pin

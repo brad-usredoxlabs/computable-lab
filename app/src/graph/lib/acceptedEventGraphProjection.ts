@@ -1,3 +1,4 @@
+import { inspectionPlates } from './plateInspection'
 import type {
   AiActiveDeckScope,
   AiLabwareSummary,
@@ -8,8 +9,9 @@ import type {
 import type { PlateEvent } from '../../types/events'
 import { getEventSummary } from '../../types/events'
 import type { Labware } from '../../types/labware'
+import {getLabwareWellIds} from '../../types/labware'
 import type { WellId } from '../../types/plate'
-import { computeLabwareStates, getWellState } from './eventGraph'
+import { computeLabwareStates, getWellState, materialVolumeUl } from './eventGraph'
 
 export interface AcceptedEventGraphSelection {
   labware?: Labware | null
@@ -17,6 +19,7 @@ export interface AcceptedEventGraphSelection {
 }
 
 export interface AcceptedEventGraphProjectionInput {
+  includeInspection?: boolean
   labwares: Map<string, Labware>
   events: PlateEvent[]
   vocabPackId: string
@@ -53,6 +56,7 @@ export type AcceptedEventGraphProjection = Pick<
   | 'manualPipettingMode'
   | 'materialTracking'
 > & {
+  deckInspection?: { plates: ReturnType<typeof inspectionPlates> }
   runId?: string
   eventGraphId?: string
 }
@@ -108,6 +112,11 @@ function summarizeLabwares(labwares: Map<string, Labware>): AiLabwareSummary[] {
     labwareId: lw.labwareId,
     labwareType: lw.labwareType,
     name: lw.name,
+    addressing:{type:lw.addressing.type},
+    ...(lw.addressing.type==='single'?{wellIds:getLabwareWellIds(lw)}:{}),
+    ...(lw.definitionId?{definitionId:lw.definitionId}:{}),
+    ...(lw.geometry?.maxVolume_uL?{maxVolumeUl:lw.geometry.maxVolume_uL}:{}),
+    ...(lw.layoutFamily?{layoutFamily:lw.layoutFamily}:{}),
     ...(lw.addressing.type === 'grid' ? { rows: lw.addressing.rows ?? 0, columns: lw.addressing.columns ?? 0 } : {}),
   }))
 }
@@ -120,11 +129,6 @@ function buildActiveDeckScope(input: AcceptedEventGraphProjectionInput): AiActiv
   const allowedSlots = input.deckAllowedSlots
     ? Array.from(new Set(input.deckAllowedSlots))
     : []
-  const allowedLabwareIds = Array.from(new Set(
-    (input.deckPlacements ?? [])
-      .map((placement) => placement.labwareId)
-      .filter((id): id is string => Boolean(id)),
-  ))
   return {
     locked: true,
     runId: input.runId,
@@ -132,18 +136,19 @@ function buildActiveDeckScope(input: AcceptedEventGraphProjectionInput): AiActiv
     variantId: input.deckVariant,
     allowedSurfaces,
     allowedSlots,
-    allowedLabwareIds,
+    existingLabwareIds: [...input.labwares.keys()],
     ...(input.focusedLabwareId ? { focusedLabwareId: input.focusedLabwareId } : {}),
   }
 }
 
 function buildWellStateSnapshot(args: {
   labwares: Map<string, Labware>
+  computedStates: ReturnType<typeof computeLabwareStates>
   events: PlateEvent[]
   sourceSelectionSummary?: AiWellSelection
   targetSelectionSummary?: AiWellSelection
 }): AiWellStateSummary[] {
-  const computedStates = computeLabwareStates(args.events, args.labwares)
+  const { computedStates } = args
   const recentEvents = args.events.slice(-20)
   const snapshotRefs = new Map<string, { labwareId: string; wellId: string }>()
 
@@ -166,17 +171,20 @@ function buildWellStateSnapshot(args: {
       labwareName: labware?.name || labwareId,
       wellId,
       totalVolume_uL: Number(stateForWell.volume_uL.toFixed(3)),
-      materials: stateForWell.materials.map((material) => ({
-        label: material.materialRef,
-        ...(typeof material.volume_uL === 'number' ? { volume_uL: Number(material.volume_uL.toFixed(3)) } : {}),
-        ...(material.concentration ? { concentration: material.concentration } : {}),
-        ...(material.concentrationUnknown ? { concentrationUnknown: true } : {}),
-        ...(typeof material.count === 'number' ? { count: Number(material.count.toFixed(3)) } : {}),
-        ...(material.materialSpecRef ? { materialSpecRefId: material.materialSpecRef } : {}),
-        ...(material.aliquotRef ? { aliquotRefId: material.aliquotRef } : {}),
-        ...(material.materialInstanceRef ? { materialInstanceRefId: material.materialInstanceRef } : {}),
-        ...(material.vendorProductRef ? { vendorProductRefId: material.vendorProductRef } : {}),
-      })),
+      materials: stateForWell.materials.map((material) => {
+        const volume = materialVolumeUl(material)
+        return {
+          label: material.materialRef,
+          ...(volume !== undefined ? { volume_uL: volume } : {}),
+          ...(material.concentration ? { concentration: material.concentration } : {}),
+          ...(material.concentrationUnknown ? { concentrationUnknown: true } : {}),
+          ...(typeof material.count === 'number' ? { count: Number(material.count.toFixed(3)) } : {}),
+          ...(material.materialSpecRef ? { materialSpecRefId: material.materialSpecRef } : {}),
+          ...(material.aliquotRef ? { aliquotRefId: material.aliquotRef } : {}),
+          ...(material.materialInstanceRef ? { materialInstanceRefId: material.materialInstanceRef } : {}),
+          ...(material.vendorProductRef ? { vendorProductRefId: material.vendorProductRef } : {}),
+        }
+      }),
       ...(stateForWell.lastEventId ? { lastEventId: stateForWell.lastEventId } : {}),
       eventCount: stateForWell.eventHistory.length,
       harvested: stateForWell.harvested,
@@ -190,7 +198,17 @@ export function buildAcceptedEventGraphProjection(
   const labwares = summarizeLabwares(input.labwares)
   const recentEvents = input.events.slice(-20)
   const eventSummary = recentEvents.length
-    ? recentEvents.map((event) => getEventSummary(event)).join('; ')
+    ? recentEvents.map((event) => {
+      const origin = event.planOrigin
+      if (!origin) return getEventSummary(event)
+      const output = origin.output
+      const planned = output ? ' · expected ' + output.name + (output.unit ? ' (' + output.unit + ')' : '') +
+        ' · awaiting measurement' + (output.consumerStepIds.length ? ' · needed by ' + output.consumerStepIds.join(', ') : '') : ''
+      const sample = output?.sample
+      const source = sample ? ' · source ' + (input.labwares.get(sample.labwareId)?.name || sample.labwareId) + ' / ' + sample.wellId : ''
+      const instrument = output?.instrumentId ?? output?.instrumentRoleId
+      return origin.stepId + ' · ' + getEventSummary(event) + planned + source + (instrument ? ' · instrument ' + instrument : '')
+    }).join('; ')
     : 'No events yet.'
   const sourceSelectionSummary = summarizeSelection(input.sourceSelection)
   const targetSelectionSummary = summarizeSelection(input.targetSelection)
@@ -198,7 +216,9 @@ export function buildAcceptedEventGraphProjection(
   const targetSelectedWells = selectedWellsArray(input.targetSelection)
   const selectedWells = input.selectedWells
     ?? (sourceSelectedWells.length > 0 ? sourceSelectedWells : targetSelectedWells)
+  const computedStates = computeLabwareStates(input.events, input.labwares)
   const wellStateSnapshot = buildWellStateSnapshot({
+    computedStates,
     labwares: input.labwares,
     events: input.events,
     sourceSelectionSummary,
@@ -208,6 +228,7 @@ export function buildAcceptedEventGraphProjection(
 
   return {
     labwares,
+    ...(input.includeInspection ? { deckInspection: { plates: inspectionPlates(input.labwares.values(), id => computedStates.get(id)) } } : {}),
     eventSummary,
     vocabPackId: input.vocabPackId,
     availableVerbs: input.availableVerbs,

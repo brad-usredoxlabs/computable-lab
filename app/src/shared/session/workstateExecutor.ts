@@ -46,6 +46,7 @@ export interface AcceptedWorkstateBody {
   sessionDocument: SessionDocumentLike
   summary?: string
   resolvedTerms?: unknown[]
+  preserveTabs?: boolean
 }
 
 /** The accept identity the duplicate guard keys on — never the document bytes. */
@@ -147,13 +148,19 @@ export function planTier1Action(action: Tier1ActionLike, registry: SurfaceSpec[]
   }
   const spec = registry.find((s) => s.id === action.surface)
   if (!spec) return { diagnostic: diag('UNKNOWN_SURFACE', `surface '${action.surface}' is not in the registry`, 'surface') }
+  if (spec.navigationReview) return { diagnostic: diag('UNROUTABLE_SURFACE', 'This surface requires a compiled proposal and explicit Accept.', 'surface') }
   const ref = action.target
   if (!ref || typeof ref.id !== 'string' || ref.id.length === 0) {
     return { diagnostic: diag('UNROUTABLE_SURFACE', `open-surface '${action.surface}' needs a target id to route`, 'target') }
   }
+  // Compiled actions carry the verified record kind in type. The workspace
+  // calls a study a project. The registry still verifies the route parameter.
+  const objectType = ref.kind === 'record' && ref.type
+    ? (ref.type === 'study' ? 'project' : ref.type)
+    : ref.kind
   const target: SurfaceTarget & { title?: string } = {
     surface: action.surface,
-    active: { objectType: ref.kind, objectId: ref.id },
+    active: { objectType, objectId: ref.id },
     ...(ref.label ? { title: ref.label } : {}),
   }
   const route = surfaceRoute(target, registry)
@@ -161,13 +168,13 @@ export function planTier1Action(action: Tier1ActionLike, registry: SurfaceSpec[]
     return {
       diagnostic: diag(
         'UNROUTABLE_SURFACE',
-        `surface '${action.surface}' is not deep-linkable for objectType '${ref.kind}'`,
+        `surface '${action.surface}' is not deep-linkable for objectType '${objectType}'`,
         'target',
       ),
     }
   }
   const tab = tabForSurface(target)
-  if (!tab) return { diagnostic: diag('UNMAPPABLE_TARGET', `objectType '${ref.kind}' does not fill any tab kind`, 'target') }
+  if (!tab) return { diagnostic: diag('UNMAPPABLE_TARGET', `objectType '${objectType}' does not fill any tab kind`, 'target') }
   return { target, tab, route }
 }
 
@@ -260,7 +267,7 @@ function acceptGuardKey(identity: AcceptedWorkstateIdentity): AcceptGuardKey {
  */
 export function validateAcceptedWorkstate(
   body: unknown,
-): { ok: true; doc: SessionDocument } | { ok: false; diagnostic: ExecutorDiagnostic } {
+): { ok: true; doc: SessionDocument; preserveTabs?: true } | { ok: false; diagnostic: ExecutorDiagnostic } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { ok: false, diagnostic: diag('MALFORMED_ACCEPTED_DOCUMENT', 'accept body must be an object', 'body') }
   }
@@ -269,7 +276,7 @@ export function validateAcceptedWorkstate(
     return { ok: false, diagnostic: diag('MALFORMED_ACCEPTED_DOCUMENT', 'accept body carries no sessionDocument', 'body.sessionDocument') }
   }
   try {
-    return { ok: true, doc: sessionDocumentFromValue(sessionDocument) }
+    return { ok: true, doc: sessionDocumentFromValue(sessionDocument), ...((body as { preserveTabs?: unknown }).preserveTabs === true ? { preserveTabs: true as const } : {}) }
   } catch (err) {
     return {
       ok: false,

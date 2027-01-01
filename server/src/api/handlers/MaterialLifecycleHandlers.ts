@@ -47,6 +47,14 @@ type MaterialSearchItem = {
   domain?: string;
   /** ontology CURIE of the term (NCBITaxon:10090, CLO:0020273) — picks the rule. */
   curie?: string;
+  /**
+   * A record's own `material_ref` discriminator (vendor products and other
+   * records link to their material concept through the schema-required ref).
+   * ABSENT when the record carries no ref — never `undefined` (eOPT).
+   */
+  materialRefKind?: 'record' | 'ontology';
+  /** The ref's `id`: a CURIE for `ontology`, a recordId for `record`. */
+  materialRefId?: string;
 };
 
 type MaterialLineageResponse = {
@@ -265,12 +273,22 @@ export function classifyMaterialRecord(envelope: RecordEnvelope): MaterialSearch
     const vendor = stringValue(payload.vendor);
     const catalog = stringValue(payload.catalog_number);
     const concentration = extractPrimaryDeclaredConcentration(payload.declared_composition);
+    // D1: the concept link is the record's OWN schema-required `material_ref`.
+    // Guard the shape (the schema requires it, but envelopes can be legacy);
+    // OMIT the fields when absent — never emit `undefined` (eOPT).
+    const materialRef = isObject(payload.material_ref) ? payload.material_ref : null;
+    const refKindRaw = stringValue(materialRef?.kind);
+    const materialRefKind: 'record' | 'ontology' | undefined =
+      refKindRaw === 'record' || refKindRaw === 'ontology' ? refKindRaw : undefined;
+    const materialRefId = stringValue(materialRef?.id);
     return {
       recordId: envelope.recordId,
       kind,
       title,
       category: 'vendor-reagent',
       subtitle: [vendor, catalog, concentration ? `${concentration.value} ${concentration.unit}` : undefined].filter(Boolean).join(' · ') || 'Commercial reagent',
+      ...(materialRefKind ? { materialRefKind } : {}),
+      ...(materialRefId ? { materialRefId } : {}),
     };
   }
   if (kind === 'material-instance') {
@@ -305,7 +323,7 @@ export function classifyMaterialRecord(envelope: RecordEnvelope): MaterialSearch
       kind,
       title,
       category: 'concept-only',
-      subtitle: 'Bare concept record',
+      subtitle: Array.isArray(payload.ontology_links)&&payload.ontology_links.some(l=>isObject(l)&&l.role==='identity')?'Ontology-linked concept':'Bare concept record',
     };
   }
   return null;
@@ -355,6 +373,7 @@ function payloadMatchesSearch(payload: Record<string, unknown>, query: string): 
       biological_state: payload.biological_state,
       derived_state: payload.derived_state,
       class: payload.class,
+      ontology_links: payload.ontology_links,
     },
     searchable,
   );
@@ -491,61 +510,7 @@ export function createMaterialLifecycleHandlers(
       request: FastifyRequest<{ Querystring: { q?: string; limit?: string; category?: string; status?: string; vendor?: string; derivationType?: string } }>,
       _reply: FastifyReply,
     ): Promise<{ items: MaterialSearchItem[] }> {
-      const query = stringValue(request.query.q) ?? '';
-      const category = stringValue(request.query.category);
-      const statusFilter = stringValue(request.query.status)?.toLowerCase();
-      const vendorFilter = stringValue(request.query.vendor)?.toLowerCase();
-      const derivationTypeFilter = stringValue(request.query.derivationType)?.toLowerCase();
-      const limit = Math.min(Math.max(Number(request.query.limit) || 25, 1), 100);
-
-      let rawEnvelopes: RecordEnvelope[];
-      if (indexManager) {
-        // Fast path: use the in-memory index to find matching paths by
-        // schemaId, then load envelopes by path. Avoids store.get's
-        // recordId→path lookup which does a full recursive directory scan.
-        const indexHits = (await Promise.all(
-          MATERIAL_SEARCH_SCHEMA_IDS.map((schemaId) => indexManager.query({ schemaId })),
-        )).flat();
-        const loaded = await Promise.all(
-          indexHits.map((entry) => store.getByPath(entry.path)),
-        );
-        rawEnvelopes = loaded.filter((env): env is RecordEnvelope => env !== null);
-      } else {
-        // Fallback: scan via store.list. Slower because each call walks the
-        // full records tree and parses every YAML file before filtering.
-        rawEnvelopes = (await Promise.all(
-          MATERIAL_SEARCH_SCHEMA_IDS.map((schemaId) => store.list({ schemaId, limit: 1000 })),
-        )).flat();
-      }
-
-      const envelopes = rawEnvelopes
-        .map((envelope) => ({ envelope, payload: asPayload(envelope) }))
-        .filter((entry) => entry.payload);
-      const items = envelopes
-        .map((entry) => ({ item: classifyMaterialRecord(entry.envelope), payload: entry.payload! }))
-        .filter((entry): entry is { item: MaterialSearchItem; payload: Record<string, unknown> } => Boolean(entry.item))
-        .filter(({ item, payload }) => {
-          if (category && item.category !== category) return false;
-          if (statusFilter && stringValue(payload.status)?.toLowerCase() !== statusFilter) return false;
-          if (vendorFilter) {
-            const lot = isObject(payload.lot) ? payload.lot : null;
-            const vendor = stringValue(payload.vendor) ?? stringValue(lot?.vendor);
-            if (!lowerIncludes(vendor, vendorFilter)) return false;
-          }
-          if (derivationTypeFilter) {
-            const derived = isObject(payload.derived_state) ? payload.derived_state : null;
-            if (!lowerIncludes(stringValue(derived?.derivation_type), derivationTypeFilter)) return false;
-          }
-          return matchesSearch(item, query)
-            || payloadMatchesSearch(payload, query)
-            || lowerIncludes(stringValue(payload.status), query)
-            || lowerIncludes(stringValue(isObject(payload.lot) ? payload.lot.lot_number : undefined), query)
-            || lowerIncludes(stringValue(isObject(payload.lot) ? payload.lot.catalog_number : undefined), query);
-        })
-        .map(({ item }) => item)
-        .sort((a, b) => a.title.localeCompare(b.title))
-        .slice(0, limit);
-      return { items };
+      return searchMaterialRecords(store, request.query, indexManager);
     },
 
     async getMaterial(
@@ -687,6 +652,13 @@ export function createMaterialLifecycleHandlers(
       reply: FastifyReply,
     ): Promise<{ success: true; materialInstanceId: string } | ApiError> {
       const body = request.body ?? {};
+      if (isObject(body.lot)) {
+        const sourceRef = refValue(body.vendorProductRef) ?? refValue(body.materialSpecRef) ?? refValue(body.materialRef);
+        if (!sourceRef) {
+          reply.status(400);
+          return { error: 'LOT_WITHOUT_SOURCE', message: 'A lot requires a source material ref (vendorProductRef, materialSpecRef, or materialRef)' };
+        }
+      }
       const recordId = token('MINST');
       const fallbackName = refValue(body.materialSpecRef)?.label
         ?? refValue(body.vendorProductRef)?.label
@@ -823,3 +795,71 @@ export function createMaterialLifecycleHandlers(
 }
 
 export type MaterialLifecycleHandlers = ReturnType<typeof createMaterialLifecycleHandlers>;
+
+export async function searchMaterialRecords(store:RecordStore, queryParams:{q?:string;limit?:string;category?:string;status?:string;vendor?:string;derivationType?:string},indexManager?:IndexManager) {
+  const query = stringValue(queryParams.q) ?? '';
+  const category = stringValue(queryParams.category);
+  const statusFilter = stringValue(queryParams.status)?.toLowerCase();
+  const vendorFilter = stringValue(queryParams.vendor)?.toLowerCase();
+  const derivationTypeFilter = stringValue(queryParams.derivationType)?.toLowerCase();
+  const limit = Math.min(Math.max(Number(queryParams.limit) || 25, 1), 100);
+
+  let rawEnvelopes: RecordEnvelope[];
+  if (indexManager) {
+    // Fast path: use the in-memory index to find matching paths by
+    // schemaId, then load envelopes by path. Avoids store.get's
+    // recordId→path lookup which does a full recursive directory scan.
+    const indexHits = (await Promise.all(
+      MATERIAL_SEARCH_SCHEMA_IDS.map((schemaId) => indexManager.query({ schemaId })),
+    )).flat();
+    const loaded = await Promise.all(
+      indexHits.map(async (entry) => {
+        try {
+          const byPath = await store.getByPath(entry.path);
+          if (byPath) return byPath;
+        } catch {
+          // Seed records are merged into the index with absolute filesystem
+          // paths, which the repository path contract rejects. Fall back to
+          // a recordId lookup, which also resolves seed-backed records.
+        }
+        return store.get(entry.recordId);
+      }),
+    );
+    rawEnvelopes = loaded.filter((env): env is RecordEnvelope => env !== null);
+  } else {
+    // Fallback: scan via store.list. Slower because each call walks the
+    // full records tree and parses every YAML file before filtering.
+    rawEnvelopes = (await Promise.all(
+      MATERIAL_SEARCH_SCHEMA_IDS.map((schemaId) => store.list({ schemaId, limit: 1000 })),
+    )).flat();
+  }
+
+  const envelopes = rawEnvelopes
+    .map((envelope) => ({ envelope, payload: asPayload(envelope) }))
+    .filter((entry) => entry.payload);
+  const items = envelopes
+    .map((entry) => ({ item: classifyMaterialRecord(entry.envelope), payload: entry.payload! }))
+    .filter((entry): entry is { item: MaterialSearchItem; payload: Record<string, unknown> } => Boolean(entry.item))
+    .filter(({ item, payload }) => {
+      if (category && item.category !== category) return false;
+      if (statusFilter && stringValue(payload.status)?.toLowerCase() !== statusFilter) return false;
+      if (vendorFilter) {
+        const lot = isObject(payload.lot) ? payload.lot : null;
+        const vendor = stringValue(payload.vendor) ?? stringValue(lot?.vendor);
+        if (!lowerIncludes(vendor, vendorFilter)) return false;
+      }
+      if (derivationTypeFilter) {
+        const derived = isObject(payload.derived_state) ? payload.derived_state : null;
+        if (!lowerIncludes(stringValue(derived?.derivation_type), derivationTypeFilter)) return false;
+      }
+      return matchesSearch(item, query)
+        || payloadMatchesSearch(payload, query)
+        || lowerIncludes(stringValue(payload.status), query)
+        || lowerIncludes(stringValue(isObject(payload.lot) ? payload.lot.lot_number : undefined), query)
+        || lowerIncludes(stringValue(isObject(payload.lot) ? payload.lot.catalog_number : undefined), query);
+    })
+    .map(({ item }) => item)
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .slice(0, limit);
+  return { items };
+}

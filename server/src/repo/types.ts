@@ -1,13 +1,16 @@
+import type { CommittedReadSnapshot, TransactionIdentity, TransactionPlan, TransactionResult, TransactionCapabilities } from '../transactions/contract.js';
 /**
  * Types for Repository Adapter.
  * 
- * The Repository Adapter provides text in/out via GitHub API.
+ * The Repository Adapter exposes committed text/byte snapshots and file mutations.
  * It has NO domain semantics - just file operations.
  */
 
 /**
  * File content from the repository.
  */
+export interface RepoFileHeader {path:string;blobSha:string;gitCommit:string;size:number}
+
 export interface RepoFile {
   /** File path relative to repo root */
   path: string;
@@ -17,6 +20,8 @@ export interface RepoFile {
   sha: string;
   /** Verified commit whose file contents match this read. */
   gitCommit?: string;
+  /** Actual Git blob identity; sha retains the legacy content token. */
+  blobSha?: string;
   /** File size in bytes */
   size: number;
   /** File encoding (usually 'utf-8' or 'base64') */
@@ -121,16 +126,29 @@ export interface FileOperationResult {
  * Repository Adapter interface.
  * 
  * This interface abstracts the repository backend (GitHub, local filesystem, etc.)
- * All operations are text-based with no domain semantics.
+ * There are no domain semantics; publication checks are supplied by trusted callers.
  */
 export interface RepoAdapter {
+  /** Absence means unsupported. Callers must gate transaction-required operations. */
+  transactionCapabilities?(): TransactionCapabilities;
+  /** Operational admission, independent of backend atomicity. */
+  publicationMode?(): import('../transactions/rollout.js').PublicationMode;
+  publish?(plan: TransactionPlan, checks?: TransactionPublicationChecks): Promise<TransactionResult>;
+  /** Legacy autoCommit policy for standalone record saves; explicit transactions remain available. */
+  readonly standaloneWritesEnabled?: boolean;
+  resumeTransaction?(identity:TransactionIdentity):Promise<TransactionResult>;
+  lookupReceipt?(identity: TransactionIdentity): Promise<import('../transactions/contract.js').PublishedTransactionReceipt | null>;
+  captureSnapshot?(): Promise<CommittedReadSnapshot>;
+  getFileBytes?(path: string, snapshot?: CommittedReadSnapshot): Promise<Buffer | null>;
+
   /**
    * Get a file from the repository.
    * 
    * @param path - File path relative to repo root
    * @returns RepoFile or null if not found
    */
-  getFile(path: string): Promise<RepoFile | null>;
+  getFileHeader?(path:string,snapshot?:CommittedReadSnapshot):Promise<RepoFileHeader|null>;
+  getFile(path: string, snapshot?: CommittedReadSnapshot): Promise<RepoFile | null>;
   
   /**
    * Check if a file exists.
@@ -146,7 +164,7 @@ export interface RepoAdapter {
    * @param options - List options (directory, pattern, recursive)
    * @returns Array of file paths
    */
-  listFiles(options: ListFilesOptions): Promise<string[]>;
+  listFiles(options: ListFilesOptions, snapshot?: CommittedReadSnapshot): Promise<string[]>;
   
   /**
    * Create a new file.
@@ -180,7 +198,8 @@ export interface RepoAdapter {
    */
   getHistory(options: HistoryOptions): Promise<CommitInfo[]>;
   /** Return a real commit only if its bytes equal the current file. */
-  getVerifiedCommit?(path: string): Promise<string | undefined>;
+  getVerifiedCommit?(path: string, snapshot?: CommittedReadSnapshot): Promise<string | undefined>;
+  isAncestorCommit?(commit: string, snapshot?: CommittedReadSnapshot): Promise<boolean>;
   
   /**
    * Initialize the adapter (optional).
@@ -214,6 +233,23 @@ export interface GitHubRepoConfig {
  * Configuration for Local Repository Adapter.
  */
 export interface LocalRepoConfig {
+  publicationMode?: import('../transactions/rollout.js').PublicationMode;
   /** Base directory for the repository */
   basePath: string;
+}
+
+/** Trusted server callbacks run under the same cross-process publication lock.
+ * File dependencies are checked by the repository; domain/authority/discovery
+ * dependencies MUST be resolved here. Never accept this callback from a client.
+ */
+export interface RepositorySnapshotReader {
+  snapshot: CommittedReadSnapshot;
+  getFile(path:string):Promise<RepoFile|null>;
+  getFileBytes(path:string):Promise<Buffer|null>;
+  listFiles(options:ListFilesOptions):Promise<string[]>;
+}
+export interface TransactionPublicationChecks {
+  /** Time already spent staging in this process; publication shares the outer deadline. */
+  elapsedMs?: number;
+  verify?(reader:RepositorySnapshotReader, dependencies:TransactionPlan['reads']):Promise<void>;
 }

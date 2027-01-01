@@ -126,6 +126,14 @@ describe('AgentOrchestrator — compose_workstate intent (emit intent, run nothi
     vi.restoreAllMocks();
   });
 
+  it('retains a GC proposal in the durable result and emits no scientific mutation', async()=>{
+    const store=mutationTripwire(),gcReview={operation:'integrate-gc',measurementId:'MSR-TEST',parameters:{area_reject_pa_min:100}};
+    const {result,events,executeTool}=await runIntentTurn({intent:'gc_review',gcReview},store);
+    expect(result.gcReviewProposal).toEqual(gcReview);
+    expect(events.filter(event=>event.type==='gc_review_proposal')).toEqual([{type:'gc_review_proposal',gcReview}]);
+    expect(store.create).not.toHaveBeenCalled();expect(store.update).not.toHaveBeenCalled();expect(executeTool).not.toHaveBeenCalled();
+  });
+
   it('emits exactly ONE workstate_proposal event carrying the envelope verbatim + tool_result success:true + a review-card note', async () => {
     const store = mutationTripwire();
     const { result, events } = await runIntentTurn({ intent: 'compose_workstate', workstate: WORKSTATE }, store);
@@ -145,6 +153,7 @@ describe('AgentOrchestrator — compose_workstate intent (emit intent, run nothi
     expect(toolResults[0]?.success).toBe(true);
 
     expect(result.success).toBe(true);
+    expect(result.workstateProposal).toEqual(WORKSTATE);
     expect(result.notes?.some((n) => /review the card/i.test(n) && /nothing was written/i.test(n))).toBe(true);
     // No agent_action leaked into a compose_workstate turn.
     expect(events.filter((e) => e.type === 'agent_action')).toHaveLength(0);

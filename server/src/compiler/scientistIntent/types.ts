@@ -21,6 +21,7 @@ export type ScientistIntentActionKind =
   // simple biology verbs
   | 'seed'
   | 'incubate'
+  | 'move_labware'
   | 'mix'
   | 'resuspend'
   | 'dilute'
@@ -53,7 +54,8 @@ export type ScientistIntentActionKind =
   | 'media_swap_duplicate_columns'
   | 'source_wells_to_duplicate_target_columns'
   | 'repeat_rows'
-  | 'bead_beat';
+  | 'bead_beat'
+  | 'aspirate';
 
 export interface ScientistIntentActionValue {
   schema?: unknown;
@@ -86,13 +88,19 @@ export interface ScientistIntentActionValue {
   ratio?: string;
   volume?: { value?: number; unit?: string } | string | number;
   volumeUl?: number;
+  channels?: number;
+  count?: number;
   cycles?: number;
   duration?: string;
   temperatureC?: number;
+  co2Percent?: number;
+  assumedDoublingTimeHours?: number;
   rpm?: number;
   material?: string;
   mode?: string;
   wavelength?: string;
+  from?: string;
+  to?: string;
   instrument?: string;
   assayId?: string;
   readout?: string;

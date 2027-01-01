@@ -1,0 +1,17 @@
+# Controls Plan 3 (M2) — vendor/ontology spectral metadata for reagents
+# (DATA). Read by server/src/registry/ReagentSpectrumRegistry.ts and consumed
+# by the control translator's deterministic channel matcher. Numbers are
+# recorded vendor spectra; the translator never invents or guesses them.
+kind: reagent-spectrum
+id: REAGSPEC-CELLROX-DEEP-RED
+name: CellROX Deep Red
+# Normalized (lowercase) names this spectrum answers to, matched against
+# recorded material names/labels up the provenance hierarchy.
+match_names:
+  - cellrox deep red
+excitation_nm: 644
+emission_nm: 665
+source: vendor-metadata
+tags:
+  - ros
+  - fluorescent-indicator

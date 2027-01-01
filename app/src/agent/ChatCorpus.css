@@ -1,0 +1,25 @@
+.corpus-open { font: inherit; font-size: .8rem; margin-inline-start: .5rem; cursor: pointer; }
+.corpus-dialog {
+  width: min(42rem, 92vw); max-height: 85dvh; overflow: auto; box-sizing: border-box;
+  padding: 0 1.2rem 1rem; border-radius: .8rem; color: var(--text-primary, CanvasText);
+  background: var(--cl-bg-elev, Canvas); border: 1px solid var(--cl-border, GrayText);
+  box-shadow: 0 12px 50px #0003; overflow-wrap: anywhere;
+}
+.corpus-dialog::backdrop { background: #10182488; }
+.corpus-dialog header { display: flex; align-items: center; gap: .7rem; position: sticky; top: 0; background: inherit; z-index: 1; }
+.corpus-dialog h2 { flex: 1; font-size: 1.15rem; }
+.corpus-dialog fieldset { border: 0; padding: .75rem 0; min-width: 0; }
+.corpus-dialog label { display: grid; gap: .3rem; margin-bottom: .75rem; }
+.corpus-dialog :is(input,textarea,select,button) {
+  color: inherit; background: var(--cl-bg, Canvas); border: 1px solid var(--cl-border, GrayText);
+  border-radius: .4rem; font: inherit; padding: .5rem; min-width: 0;
+}
+.corpus-dialog :is(summary,button) { cursor: pointer; }
+.corpus-dialog summary { padding: .45rem 0; font-weight: 600; }
+.corpus-dialog button:disabled { opacity: .55; cursor: default; }
+.corpus-dialog p,.corpus-dialog pre { white-space: pre-wrap; font-size: .9rem; }
+.corpus-dialog pre { max-height: 15rem; overflow: auto; }
+.corpus-dialog .corpus-row { text-align: left; width: 100%; display: grid; gap: .35rem; margin-block: .4rem; }
+.corpus-evaluation { border-block: 1px solid var(--cl-border,GrayText); padding-block: .65rem; margin-block: .8rem; }
+.corpus-evaluation button + button { margin-inline-start: .5rem; }
+.corpus-evaluation article { border-inline-start: 3px solid var(--cl-border,GrayText); padding-inline-start: .7rem; margin-block: .6rem; }

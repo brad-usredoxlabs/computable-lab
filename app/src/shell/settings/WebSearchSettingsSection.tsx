@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { apiClient } from '../../shared/api/client'
 import { EditableSection, type SectionId } from './EditableSection'
-import { CheckboxRow, EditRow, InfoRow, SecretDisplay, SecretRow, SelectRow, resolveSecret } from './EditRow'
+import { CheckboxRow, EditRow, InfoRow, SecretRow, SelectRow, resolveSecret } from './EditRow'
 import type { ExaConfig, ExaContentMode, ExaSearchType, IntegrationsConfig } from '../../types/config'
 import { REDACTED } from '../../types/config'
 
@@ -44,6 +45,50 @@ export function WebSearchSettingsSection({ integrations, editingSection, onEditC
   const [userLocation, setUserLocation] = useState(exa?.userLocation ?? 'US')
   const [timeoutMs, setTimeoutMs] = useState(String(exa?.timeoutMs ?? 20000))
 
+  const testing = useRef(0)
+  const [pending, setPending] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const clearTest = useCallback(() => {
+    testing.current++
+    setPending(false)
+    setResult(null)
+  }, [])
+
+  const editing = editingSection === 'web-search'
+  const testConnection = async () => {
+    const id = ++testing.current
+    const key = editing ? apiKey.trim() : ''
+    setPending(true)
+    setResult(null)
+    try {
+      const response = await apiClient.testExaConfig({
+        baseUrl: (editing ? baseUrl : exa?.baseUrl)?.trim() || DEFAULT_BASE_URL,
+        ...(key ? { apiKey: key } : {}),
+      })
+      if (testing.current === id) setResult(response)
+    } catch {
+      if (testing.current === id) setResult({ ok: false, message: 'Connection test failed. Check the server and retry.' })
+    } finally {
+      if (testing.current === id) setPending(false)
+    }
+  }
+
+  const testControls = (
+    <div>
+      <button className="btn btn-secondary" type="button" disabled={pending || saving} onClick={testConnection}>
+        {pending ? 'Testing…' : 'Test Exa connection'}
+      </button>
+      <small> Runs one search using {editing && apiKey.trim() ? 'the entered' : 'the saved'} key. May use Exa credits.</small>
+      {result && (
+        <p role={result.ok ? 'status' : 'alert'}>
+          {result.message}
+          {result.ok && !enabled && ' Web search is disabled.'}
+          {result.ok && editing && ' Save to apply changes.'}
+        </p>
+      )}
+    </div>
+  )
+
   const resetForm = useCallback(() => {
     const next = getExaConfig(integrations)
     setEnabled(next?.enabled ?? false)
@@ -57,11 +102,15 @@ export function WebSearchSettingsSection({ integrations, editingSection, onEditC
   }, [integrations])
 
   const handleEdit = useCallback((id: SectionId | null) => {
+    clearTest()
     if (id === 'web-search') resetForm()
     onEditChange(id)
-  }, [onEditChange, resetForm])
+  }, [clearTest, onEditChange, resetForm])
 
   const handleSave = useCallback(async () => {
+    if (/^https?:\/\//i.test(apiKey.trim())) {
+      throw new Error('That looks like a URL. Paste your Exa API key in the API Key field.')
+    }
     if (enabled && !apiKeyConfigured && apiKey.trim() === '') {
       throw new Error('API Key is required when enabling Exa web search.')
     }
@@ -107,7 +156,8 @@ export function WebSearchSettingsSection({ integrations, editingSection, onEditC
           <InfoRow label="Provider" value="Exa" />
           <InfoRow label="Enabled" value={enabled ? 'Yes' : 'No'} />
           <InfoRow label="Base URL" value={baseUrl} mono />
-          <SecretDisplay label="API Key" configured={apiKeyConfigured} />
+          <InfoRow label="API Key" value={apiKeyConfigured ? 'Saved (unverified)' : 'Not set'} />
+          {testControls}
           <InfoRow label="Default Search Type" value={SEARCH_TYPE_OPTIONS.find((option) => option.value === defaultSearchType)?.label ?? defaultSearchType} />
           <InfoRow label="Default Content Mode" value={CONTENT_MODE_OPTIONS.find((option) => option.value === defaultContentMode)?.label ?? defaultContentMode} />
           <InfoRow label="Default Max Characters" value={defaultMaxCharacters} />
@@ -118,8 +168,9 @@ export function WebSearchSettingsSection({ integrations, editingSection, onEditC
       editContent={
         <>
           <CheckboxRow label="Enable Exa Web Search" checked={enabled} onChange={setEnabled} />
-          <SecretRow label="API Key" value={apiKey} onChange={setApiKey} />
-          <EditRow label="Base URL" value={baseUrl} onChange={setBaseUrl} mono placeholder={DEFAULT_BASE_URL} />
+          <SecretRow label="API Key" value={apiKey} onChange={value => { clearTest(); setApiKey(value) }} />
+          {testControls}
+          <EditRow label="Base URL" value={baseUrl} onChange={value => { clearTest(); setBaseUrl(value) }} mono placeholder={DEFAULT_BASE_URL} />
           <SelectRow
             label="Default Search Type"
             value={defaultSearchType}

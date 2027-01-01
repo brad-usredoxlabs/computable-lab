@@ -13,7 +13,7 @@
  *
  * Arms:
  *  1. deck plate1 → compiles complete, events bind the deck labwareId,
- *     A2:H2 expands to 7 wells, bare numeric volume 100 survives as uL.
+ *     A2:H2 expands to 8 wells, bare numeric volume 100 survives as uL.
  *  2. NO deck wired → the SAME document bars unknown-noun (non-vacuity:
  *     the binding comes from the deck context, not the store).
  *  3. duplicate deck handles named plate1 → honest ambiguous-noun bar
@@ -127,20 +127,26 @@ async function runShorthand(labwares: Parameters<typeof runRequest>[0]) {
 }
 
 describe('SHORTHAND-CHAT deck binding (plate1 false-bar)', () => {
+  it('binds an echoed placement ID before a conflicting display name', async () => {
+    const result = await runShorthand([{labwareId:'plate1',name:'vessel',labwareType:'plate_96'},...DECK_LABWARES])
+    expect(result.events?.[0]?.labwareId).toBe('plate1')
+    expect(result.clarificationRequests ?? []).toHaveLength(0)
+  })
+
   it('binds the deck plate by name: compiles complete, labwareId is the DECK id, range expands, volume survives', async () => {
     const result = await runShorthand(DECK_LABWARES);
     expect(result.success).toBe(true);
     expect(result.clarificationRequests ?? []).toHaveLength(0);
-    expect(result.events).toHaveLength(1);
-    const ev = result.events![0] as unknown as Record<string, unknown>;
-    const details = ev.details as Record<string, unknown>;
-    // The canvas binds by the editor's labwareId — not the scientist's label.
-    expect(ev.labwareId).toBe('lw-deck-plate-1');
-    expect(details.well).toBeUndefined();
-    expect(details.wells).toEqual(['A2', 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2']);
-    expect(details.volumeUl).toBe(100);
-    expect(details.volume).toEqual({ value: 100, unit: 'uL' });
-    expect(details.material).toBe('DMEM');
+    // The current add_material expander emits one event per well.
+    const wells = ['A2', 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2']
+    expect(result.events).toHaveLength(wells.length)
+    for (const [index, well] of wells.entries()) {
+      expect(result.events![index]).toMatchObject({
+        labwareId: 'lw-deck-plate-1',
+        details: {well, wells: [well], labwareId: 'lw-deck-plate-1',
+          volumeUl: 100, volume: {value:100, unit:'uL'}, material:'DMEM'},
+      })
+    }
   });
 
   it('NON-VACUITY: with no deck wired, the SAME document still bars unknown-noun for plate1', async () => {

@@ -139,12 +139,12 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
       if (nodeType !== 'study' && nodeType !== 'experiment' && nodeType !== 'run') return null
       const parentId = rest[1]
       if (nodeType === 'study') {
-        return { id: trimmed, kind: 'record-create', nodeType, title: 'New study' }
+        return { id: trimmed, kind: 'record-create', nodeType, title: 'New project' }
       }
       if (!parentId) return null
       return nodeType === 'experiment'
         ? { id: trimmed, kind: 'record-create', nodeType, studyId: parentId, title: 'New experiment' }
-        : { id: trimmed, kind: 'record-create', nodeType, experimentId: parentId, title: 'New run' }
+        : { id: trimmed, kind: 'record-create', nodeType, ...(parentId.startsWith('STU-') ? { studyId: parentId } : { experimentId: parentId }), title: 'New run' }
     }
     case 'collection': {
       const collection = rest[0]
@@ -162,7 +162,44 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
     case 'protocol-review': {
       const recordId = rest[0]
       if (!recordId) return null
-      return { id: trimmed, kind: 'protocol-review', recordId, title: recordId }
+      const runId = rest[1]
+      return { id: trimmed, kind: 'protocol-review', recordId, ...(runId ? { runId } : {}), title: recordId }
+    }
+    case 'gc-analysis':
+    case 'gc-review':
+    case 'protocol-workbench': {
+      const runId = rest[0]
+      if (!runId) return null
+      return { id: trimmed, kind: head, runId, title: `${head==='gc-review'?'GC':head==='gc-analysis'?'GC analysis':'Protocol'} · ${runId}` }
+    }
+    case 'paper-intake':
+      // One intake surface per workspace; the stable id deliberately carries no
+      // review binding (reviewId/pinnedRevision update the tab in place), so the
+      // rebuilt record has no identity: PaperIntake re-stamps them from the URL
+      // params on mount and a server-session adopt restores the full record.
+      // Without this case the ?ws= decode dropped the paper tab entirely, which
+      // stranded wsa=paper-intake and broke the reload round trip (review r3).
+      return { id: trimmed, kind: 'paper-intake', title: 'Paper Intake' }
+    case 'sequence-specificity': {
+      const designId=rest[0]
+      return designId?{id:trimmed,kind:'sequence-specificity',designId,title:'Specificity · '+designId}:null
+    }
+    case 'primer-design': {
+      const regionSetId=rest[0]
+      return regionSetId?{id:trimmed,kind:'primer-design',regionSetId,title:'Primers · '+regionSetId}:null
+    }
+    case 'sequence-regions': {
+      const alignmentRunId = rest[0]
+      return alignmentRunId ? {id: trimmed, kind: 'sequence-regions', alignmentRunId, title: `Regions · ${alignmentRunId}`} : null
+    }
+    case 'oligo-comparison': {
+      const alignmentRunId = rest[0]
+      return alignmentRunId ? {id: trimmed, kind: 'oligo-comparison', alignmentRunId, title: `Oligos · ${alignmentRunId}`} : null
+    }
+    case 'sequence-alignment': {
+      const studyId = rest[0]
+      if (!studyId) return null
+      return { id: trimmed, kind: 'sequence-alignment', studyId, title: `DNA · ${studyId}` }
     }
     case 'splash':
       return { id: `splash:${slotSuffix()}`, kind: 'splash', title: 'New Tab' }

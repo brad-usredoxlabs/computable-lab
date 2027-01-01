@@ -24,6 +24,11 @@ vi.mock('../shared/api/client', () => ({
     getRecord: vi.fn(async () => ({
       payload: { studyId: 'STU-1', methodEventGraphId: 'EG-1', title: 'Run' },
     })),
+    getRecordWithUI: vi.fn(async () => ({
+      record: { recordId: 'RUN-1', schemaId: 'run', payload: { studyId: 'STU-1', methodEventGraphId: 'EG-1', title: 'Run' } },
+      uiSpec: null,
+      schema: null,
+    })),
     workspace: { get: vi.fn(async () => null) },
     ai: { health: vi.fn(async () => ({ ok: false })) },
     getSurfaces: vi.fn(async () => []),
@@ -45,7 +50,7 @@ vi.mock('../event-editor/eventGraphPersistence', () => ({
   })),
 }))
 vi.mock('../shared/api/aiThreadClient', () => ({
-  listThreads: vi.fn(async () => []),
+  listThreads: vi.fn(async () => ({ threads: [] })),
   createThread: vi.fn(async () => ({ id: 't1' })),
   // REJECT (not resolve(null)): a resolved null makes useAiChat's hydrate
   // effect fail the turn ("Failed to hydrate AI thread"). The passing ghost
@@ -242,6 +247,7 @@ vi.mock('../event-editor/EventEditorContext', () => ({
     <>{children}</>
   ),
   useEventEditor: () => eventEditorContextValue,
+  useOptionalEventEditor: () => null,
   isDeckSetupLocked: (state: { placements?: unknown[]; events?: unknown[]; runDeck?: unknown }) =>
     state.runDeck !== null || (state.placements?.length ?? 0) > 0 || (state.events?.length ?? 0) > 0,
 }))
@@ -306,6 +312,7 @@ describe('RunWorkspacePage — universal chat mount (L2-CHAT-1)', () => {
     await vi.waitFor(() => {
       registered = [...seen].reverse().find((p) => p?.chat)?.chat
       expect(registered).toBeTruthy()
+      expect(registered?.isThreadLoading).toBe(false)
     }, { timeout: 3000 }).catch(() => {
       console.log('DEBUG seen=', seen.length, seen.map((x) => (x ? (x.chat ? 'chat' : 'nochat') : 'noprov')).join(','))
       console.log('DEBUG body=', document.body.innerHTML.slice(0, 600))

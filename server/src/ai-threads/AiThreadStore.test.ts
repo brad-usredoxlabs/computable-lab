@@ -18,6 +18,30 @@ async function withTempStore<T>(
 }
 
 describe('AiThreadStore', () => {
+  it('retains a delivery receipt across restart and transcript rotation', async () => {
+    await withTempStore(async (_store, dir) => {
+      const store = new AiThreadStore({ rootDir: dir, snapshotThresholdMessages: 2, snapshotKeepTail: 1 });
+      const input = { message: { role: 'assistant' as const, content: 'Task result' }, idempotencyKey: 'task-delivery-1' };
+      await store.append('alice', 'event-editor', input, undefined, 'delivery-thread');
+      for (let i = 0; i < 4; i++) await store.append('alice', 'event-editor', { message: { role: 'user', content: 'Later ' + i } }, undefined, 'delivery-thread');
+      const reopened = new AiThreadStore({ rootDir: dir });
+      const before = await reopened.getThread('alice', 'event-editor', undefined, 'delivery-thread');
+      expect(await reopened.append('alice', 'event-editor', input, undefined, 'delivery-thread')).toEqual(before);
+    });
+  });
+  it('retains simultaneous appends from separate store instances', async () => {
+    await withTempStore(async (store, root) => {
+      const other = new AiThreadStore({ rootDir: root });
+      await Promise.all(Array.from({ length: 12 }, (_, index) =>
+        (index % 2 ? store : other).append('alice', 'event-editor', {
+          message: { role: index % 2 ? 'assistant' : 'user', content: `turn-${index}` },
+        }, undefined, 'concurrent-thread')));
+      const reopened = await new AiThreadStore({ rootDir: root }).getThread('alice', 'event-editor', undefined, 'concurrent-thread');
+      expect(reopened.messages).toHaveLength(12);
+      expect(new Set(reopened.messages.map(message => message.content)).size).toBe(12);
+    });
+  });
+
   it('returns an empty thread when no file exists yet', async () => {
     await withTempStore(async (store) => {
       const thread = await store.getThread('alice', 'browser', undefined, 'tid-1');

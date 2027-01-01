@@ -1,0 +1,1 @@
+change: {type: number, label: Relative change, unit: '%'}

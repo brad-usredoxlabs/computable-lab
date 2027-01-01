@@ -1,3 +1,4 @@
+import { WorkspaceBell } from '../../workspace/WorkspaceBell'
 /**
  * GlobalNavbar — persistent top-level navigation bar with 4 primary
  * destinations (Projects, Runs, Claims, Lab), global search, and
@@ -9,7 +10,7 @@
  *   [Computable Lab]  Projects  Runs  Claims  Lab  [Find anything…]  [+ Create]  [User] [Settings]
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { SettingsMenuButton } from '../../event-editor/projects/SettingsMenuButton'
 import { UserSwitcher } from './UserSwitcher'
@@ -30,7 +31,7 @@ const DESTINATIONS: { id: PrimaryDestination; label: string; path: string }[] = 
   { id: 'registry', label: 'Registry', path: '/registry' },
 ]
 
-export function GlobalNavbar() {
+export function GlobalNavbar({ controls }: { controls?: ReactNode } = {}) {
   const navigate = useNavigate()
   const location = useLocation()
   const { isMobile } = useViewport()
@@ -98,6 +99,7 @@ export function GlobalNavbar() {
           <span className="global-navbar__brand-text">Computable Lab</span>
         </button>
         <span className="global-navbar__spacer" />
+        <WorkspaceBell />
         <button
           type="button"
           className="global-navbar__hamburger"
@@ -120,6 +122,7 @@ export function GlobalNavbar() {
               // overlay, rendered INSIDE this menu subtree. Closing the menu on
               // the click that opened the overlay unmounted it immediately, so
               // Settings / Theme / About were unreachable on a phone.
+              if (target.closest('[data-menu-dismiss]')) { setMenuOpen(false); return }
               if (target.closest('[data-menu-keep-open]')) return
               if (target.closest('a, button')) setMenuOpen(false)
             }}
@@ -128,6 +131,7 @@ export function GlobalNavbar() {
             <div className="global-navbar__menu-search">
               <GlobalSearchBar />
             </div>
+            {controls && <div className="global-navbar__menu-controls" data-menu-keep-open="true">{controls}</div>}
             <div className="global-navbar__menu-footer" data-menu-keep-open="true">
               <div className="global-navbar__menu-actions">
                 <CreateMenu />
@@ -160,6 +164,8 @@ export function GlobalNavbar() {
         <CreateMenu />
       </div>
       <div className="global-navbar__trailing">
+        {controls}
+        <WorkspaceBell />
         <UserSwitcher />
         <SettingsMenuButton />
       </div>

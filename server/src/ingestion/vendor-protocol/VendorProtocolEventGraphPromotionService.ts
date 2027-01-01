@@ -1,3 +1,7 @@
+import { prepareRecordDecision } from '../../transactions/recordOperation.js';
+import type { RecordStore } from '../../store/types.js';
+import type { RepoAdapter } from '../../repo/types.js';
+import { persistPromotion } from '../publishers/persistPromotion.js';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import YAML from 'yaml';
@@ -9,6 +13,8 @@ import type { VendorProtocolEventGraphDraftResult } from './VendorProtocolEventG
 const EVENT_GRAPH_SCHEMA_ID = 'https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml';
 
 export interface PromoteVendorProtocolEventGraphInput {
+  store?:RecordStore;
+  repoAdapter?:RepoAdapter;
   workspaceRoot: string;
   draft?: VendorProtocolEventGraphDraftResult;
   draftPath?: string;
@@ -42,6 +48,10 @@ export interface VendorProtocolEventGraphPromotionResult {
 export async function promoteVendorProtocolEventGraph(
   input: PromoteVendorProtocolEventGraphInput,
 ): Promise<VendorProtocolEventGraphPromotionResult> {
+  if(input.store?.transactionRequest&&!input.store.activeTransaction?.()&&!input.store.preparingRecords?.()){
+    const {store,repoAdapter:_repo,validator:_validator,lintEngine:_lint,...identity}=input;
+    return prepareRecordDecision(store,{input:identity,message:'Publish imported draft'},()=>promoteVendorProtocolEventGraph(input));
+  }
   const loaded = await loadDraft(input);
   const draft = loaded.draft;
   const recordId = input.recordId?.trim() || draft.eventGraph.id || `EVG-VENDOR-${safeFileName(draft.sourceProtocolRef.documentId)}`;
@@ -89,6 +99,11 @@ export async function promoteVendorProtocolEventGraph(
       blockers,
       promotedEventGraph,
     };
+  }
+
+  if(input.store){
+    const result=await persistPromotion(input.store,input.repoAdapter,{recordId,schemaId:EVENT_GRAPH_SCHEMA_ID,payload:promotedEventGraph},input.overwrite===true,{kind:'vendor-protocol-event-graph-promotion-sidecar',recordId,schemaId:EVENT_GRAPH_SCHEMA_ID,promotedAt:new Date().toISOString(),...(loaded.draftPath?{draftPath:loaded.draftPath}:{}),sourceProtocolRef:draft.sourceProtocolRef,candidateSummary:draft.candidateSummary,compileStatus:draft.compileStatus,compile:draft.compile,compilePrompt:draft.compilePrompt});
+    return {kind:'vendor-protocol-event-graph-promotion',status:result.exists?'blocked':'promoted',recordId,schemaId:EVENT_GRAPH_SCHEMA_ID,...(!result.exists?{outputPath:result.path,...(result.sidecarPath?{sidecarPath:result.sidecarPath}:{})}:{}),...(validation?{validation}:{}),...(lint?{lint}:{}),blockers:result.exists?[{code:'record_exists',message:'The record already exists. Request an explicit overwrite to replace it.'}]:[],promotedEventGraph};
   }
 
   const outputPath = resolvePromotionOutputPath(input.workspaceRoot, input.outputDir, recordId, promotedEventGraph.name as string | undefined);

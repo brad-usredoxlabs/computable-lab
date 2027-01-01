@@ -1,0 +1,676 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml
+title: Review attached GC signals and provisional peak identities
+oneOf:
+- $ref: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
+- $ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml'
+- $ref: '#/$defs/integration'
+- $ref: '#/$defs/assignment'
+- $ref: '#/$defs/identification'
+- $ref: '#/$defs/calibrationApproval'
+- $ref: '#/$defs/attachment'
+- $ref: '#/$defs/completion'
+$defs:
+  integration:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - parameters
+    properties:
+      collectionRef: {$ref: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference}
+      operation:
+        const: integrate-gc
+      requestId:
+        type: string
+      entryId:
+        type: string
+        minLength: 1
+      areaReject:
+        type: object
+        additionalProperties: false
+        required: [value, unit]
+        properties:
+          value: {type: number, minimum: 0}
+          unit: {enum: ['pA*s', 'pA*min']}
+      parameters:
+        $ref: '#/$defs/parameters'
+      measurementId:
+        type: string
+        minLength: 1
+      runId:
+        type: string
+        minLength: 1
+    oneOf:
+    - required:
+      - entryId
+    - required:
+      - measurementId
+  parameters:
+    type: object
+    additionalProperties: false
+    required:
+    - baseline_correction
+    - baseline_window_s
+    - peak_width_s
+    - slope_sensitivity
+    - min_width_factor
+    - max_width_factor
+    - saturated_top_fraction_of_max
+    - saturated_min_plateau_points
+    - backend
+    properties:
+      baseline_correction:
+        type: string
+        title: Baseline correction
+        enum:
+        - vertical_drop
+        - tangent_skim
+        - none
+        default: vertical_drop
+      baseline_window_s:
+        type: number
+        title: Baseline window (s)
+        exclusiveMinimum: 0
+        default: 12
+      peak_width_s:
+        type: number
+        title: Expected peak width (s)
+        description: Scales equivalent-width rejection bounds and spacing within an above-floor region. GC 2.1 retains separate peaks across a return below the detection floor. The global value also sets baseline refinement.
+        exclusiveMinimum: 0
+        default: 12
+      slope_sensitivity:
+        type: number
+        title: Detection sensitivity
+        description: Fraction of the segment signal range used as a signal-above-baseline floor; this is not a derivative threshold.
+        minimum: 0
+        maximum: 1
+        default: 0.001
+      min_width_factor:
+        type: number
+        title: Minimum width factor
+        description: Minimum area/height equivalent width divided by expected width. This is not FWHM and does not change candidate spacing.
+        exclusiveMinimum: 0
+        default: 0.2
+      max_width_factor:
+        type: number
+        title: Maximum width factor
+        description: Maximum area/height equivalent width divided by expected width.
+        exclusiveMinimum: 0
+        default: 3
+      saturated_top_fraction_of_max:
+        type: number
+        title: Saturation top fraction
+        minimum: 0
+        maximum: 1
+        default: 0.005
+      saturated_min_plateau_points:
+        type: integer
+        title: Saturation plateau points
+        minimum: 2
+        default: 250
+      backend:
+        type: string
+        title: Integration implementation
+        enum:
+        - stdlib
+        default: stdlib
+      area_reject_pa_min:
+        type: number
+        title: "Minimum peak area (pA\xB7min)"
+        minimum: 0
+        default: 0
+      height_reject_pa:
+        type: number
+        title: Minimum peak height (pA)
+        minimum: 0
+        default: 0
+      # A scientist-declared boundary inside ONE integrated window (a conjoined
+      # peak). The window is measured as two peaks over the same baseline, so
+      # the halves add up to the original area — nothing is invented or lost.
+      manual_splits:
+        type: array
+        title: Manual peak splits
+        default: []
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - at_min
+          properties:
+            at_min:
+              type: number
+              title: Split time (min)
+              minimum: 0
+      timed_events:
+        type: array
+        title: Timed integration events
+        default: []
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - at_min
+          - integration
+          properties:
+            at_min:
+              type: number
+              title: Time (min)
+              minimum: 0
+            integration:
+              type: string
+              title: Integration
+              enum:
+              - 'off'
+              - 'on'
+            # REGIONAL settings: a timed event may also declare the detection
+            # settings that apply FROM this event until the next one, so a long
+            # run can be tuned per region (drift, band broadening) instead of
+            # with one global threshold. Absent = the run-level value.
+            slope_sensitivity:
+              type: number
+              title: Detection sensitivity from here
+              minimum: 0
+              maximum: 1
+            peak_width_s:
+              type: number
+              title: Expected peak width from here (s)
+              exclusiveMinimum: 0
+            area_reject_pa_min:
+              type: number
+              title: Minimum peak area from here (pA·min)
+              minimum: 0
+            height_reject_pa:
+              type: number
+              title: Minimum peak height from here (pA)
+              minimum: 0
+  assignment:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - analysisRunId
+    - peak
+    - compoundRef
+    - rtWindowMin
+    properties:
+      operation:
+        const: assign-gc-peak
+      requestId:
+        type: string
+      entryId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      peak:
+        type: integer
+        minimum: 1
+      compoundRef:
+        type: object
+        additionalProperties: false
+        required:
+        - kind
+        - id
+        - namespace
+        - label
+        properties:
+          kind:
+            const: ontology
+          id:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9_-]*:.+$
+          namespace:
+            type: string
+            enum:
+            - CHEBI
+            - FAME-LOCAL
+          label:
+            type: string
+            minLength: 1
+          uri:
+            type: string
+            format: uri
+      rtWindowMin:
+        type: number
+        title: Retention matching window (min)
+        exclusiveMinimum: 0
+        default: 0.15
+      measurementId:
+        type: string
+        minLength: 1
+      runId:
+        type: string
+        minLength: 1
+    oneOf:
+    - required:
+      - entryId
+    - required:
+      - measurementId
+  attachment:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - runId
+    - methodId
+    properties:
+      sourceRole: {enum: [standard, sample]}
+      operation:
+        enum:
+        - attach-gc-package
+        - use-gc-package
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      methodId:
+        type: string
+        minLength: 1
+      deviceId:
+        type: string
+        minLength: 1
+      directoryKey:
+        type: string
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._ -]*(/[A-Za-z0-9][A-Za-z0-9._ -]*)*$
+      packageId:
+        type: string
+        minLength: 1
+      note:
+        type: string
+      measurementContextId:
+        type: string
+        minLength: 1
+      sourceDocuments:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - deviceId
+          - path
+          - role
+          properties:
+            deviceId:
+              type: string
+              minLength: 1
+            path:
+              type: string
+              minLength: 1
+            role:
+              enum:
+              - manual
+              - standard-composition
+              - method-reference
+              - other
+    allOf:
+    - if:
+        properties:
+          operation:
+            const: attach-gc-package
+      then:
+        required:
+        - deviceId
+        - directoryKey
+      else:
+        required:
+        - packageId
+  # Stage 3 of the standard review: keep the identification draft. Each
+  # assignment is a candidate identity for one measured peak. The component
+  # list is DECLARED DATA (a compound-class library); this operation never
+  # invents identities and never converts an unresolved component into zero.
+  identification:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - methodId
+    anyOf:
+    - required: [assignments]
+    - required: [mapping]
+    - required: [labelFormat]
+    - required: [unassignedPeaks]
+      properties:
+        unassignedPeaks: {type: array, minItems: 1}
+    - required: [assignmentChanges]
+    - required: [unavailable]
+    allOf:
+    - if: {required: [labelFormat]}
+      then: {required: [libraryId, analysisRunId, referenceRevision]}
+    properties:
+      operation:
+        const: identify-gc-standard
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      entryId:
+        type: string
+        minLength: 1
+      measurementId:
+        type: string
+        minLength: 1
+      methodId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      # Provenance of the component list. Absent when the scientist named peaks
+      # against reference material directly (no declared library was used).
+      referenceRevision:
+        type: string
+        minLength: 1
+      libraryId:
+        type: string
+        minLength: 1
+      # Fold the completion into the SAME accepted save: the standard is
+      # reviewed when its names are saved, not in a fifth gate.
+      complete:
+        type: object
+        additionalProperties: false
+        properties:
+          unassignedReason:
+            type: string
+            minLength: 1
+      elutionOrderAssumption:
+        type: string
+        minLength: 1
+      mapping:
+        $ref: "#/$defs/peakMapping"
+      labelFormat:
+        $ref: '#/$defs/peakMapping/properties/labelFormat'
+      assignmentChanges:
+        description: Scientist-requested state, matching-window or evidence changes for existing identities in the selected integration. Identity, labels, measured RT and mapping assumptions are preserved.
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [peak]
+          minProperties: 2
+          properties:
+            peak: {type: integer, minimum: 1}
+            assignmentState: {enum: [verified, provisional]}
+            rtWindowMin: {type: number, exclusiveMinimum: 0}
+            evidence: {type: string, minLength: 1}
+      assignments:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/identityAssignment'
+      unassignedPeaks:
+        description: Explicitly clear identities for these measured peaks in the named integration. Other integrations are retained.
+        type: array
+        uniqueItems: true
+        items:
+          type: integer
+          minimum: 1
+      # Components of the declared standard that cannot be determined in this
+      # analysis. An absent component is unknown; an unavailable one is
+      # DECLARED unavailable with its reason (never a zero concentration).
+      unavailable:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - label
+          - reason
+          properties:
+            label:
+              type: string
+              minLength: 1
+            reason:
+              type: string
+              minLength: 1
+            note:
+              type: string
+  # Stage 4 of the standard review: approve the quantitative calibration.
+  # Two distinct outcomes exist upstream: keeping the identification draft
+  # (above) versus approving quantities (here). Approving records the stock
+  # concentration, its certificate provenance and the dilution arithmetic; a
+  # missing input stays missing rather than defaulting to zero.
+  calibrationApproval:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - methodId
+    - libraryId
+    - stock
+    properties:
+      operation:
+        const: approve-gc-calibration
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      methodId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      libraryId:
+        type: string
+        minLength: 1
+      stock:
+        type: object
+        additionalProperties: false
+        required:
+        - concentration
+        - fractionBasis
+        properties:
+          concentration:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type: number
+                exclusiveMinimum: 0
+              unit:
+                type: string
+                minLength: 1
+          fractionBasis:
+            type: string
+            minLength: 1
+          lot:
+            type: string
+            minLength: 1
+          certificate:
+            type: string
+            minLength: 1
+          dilutionFactor:
+            type: number
+            exclusiveMinimum: 0
+          scope:
+            type: string
+            minLength: 1
+      # Approving quantities may carry the identification draft in the SAME
+      # explicit act, so the accepted calibration is never built on an
+      # unstated identity set.
+      elutionOrderAssumption:
+        type: string
+        minLength: 1
+      assignments:
+        type: array
+        items:
+          $ref: '#/$defs/identityAssignment'
+      unavailable:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - label
+          - reason
+          properties:
+            label:
+              type: string
+              minLength: 1
+            reason:
+              type: string
+              minLength: 1
+            note:
+              type: string
+  # One drafted identity: which measured peak carries which declared compound.
+  identityAssignment:
+    type: object
+    additionalProperties: false
+    # EITHER a single compound OR one declared co-eluting group on the same peak.
+    required:
+    - peak
+    - assignmentState
+    anyOf:
+    - required: [compoundRef]
+    - required: [group]
+    not:
+      required: [compoundRef, group]
+    properties:
+      peak:
+        type: integer
+        minimum: 1
+      # GROUP: one measured peak, several declared compounds. No second RT, no
+      # apportioned area unless the basis is declared.
+      group:
+        type: object
+        additionalProperties: false
+        required: [id, basis, members]
+        properties:
+          id:
+            type: string
+            minLength: 1
+          basis:
+            type: string
+            enum: [unresolved, declared-fraction]
+          members:
+            type: array
+            minItems: 2
+            items:
+              type: object
+              additionalProperties: false
+              required: [compoundRef]
+              properties:
+                compoundRef:
+                  type: object
+                  additionalProperties: false
+                  required: [kind, id, namespace, label]
+                  properties:
+                    kind:
+                      const: ontology
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z][A-Za-z0-9_-]*:.+$
+                    namespace:
+                      type: string
+                      enum:
+                      - CHEBI
+                      - FAME-LOCAL
+                    label:
+                      type: string
+                      minLength: 1
+                    uri:
+                      type: string
+                      format: uri
+                declaredFraction:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
+      compoundRef:
+        type: object
+        additionalProperties: false
+        required:
+        - kind
+        - id
+        - namespace
+        - label
+        properties:
+          kind:
+            const: ontology
+          id:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9_-]*:.+$
+          namespace:
+            type: string
+            enum:
+            - CHEBI
+            - FAME-LOCAL
+          label:
+            type: string
+            minLength: 1
+          uri:
+            type: string
+            format: uri
+      measuredRtMin:
+        type: number
+        minimum: 0
+      rtWindowMin:
+        type: number
+        exclusiveMinimum: 0
+      assignmentState:
+        type: string
+        enum: [verified, provisional]
+      evidence:
+        type: string
+  completion:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - measurementId
+    - analysisRunId
+    properties:
+      operation:
+        const: finish-gc-review
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      measurementId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      unassignedReason:
+        type: string
+        minLength: 1
+
+  peakMapping:
+    type: object
+    additionalProperties: false
+    required: [order, libraryRevision, peakArtifactId, peakArtifactRevision, firstPeak, firstComponent, count, instruction]
+    properties:
+      order:
+        description: Use the reference table order or the library's declared elution order, as explicitly directed by the scientist.
+        enum: [table, declared-elution]
+      libraryRevision: {type: string, minLength: 1}
+      peakArtifactId: {type: string, minLength: 1}
+      peakArtifactRevision: {type: string, minLength: 1}
+      firstPeak: {type: integer, minimum: 1}
+      firstComponent:
+        description: One-based component position in the selected reference order, not a compound ID.
+        type: integer
+        minimum: 1
+      count: {type: integer, minimum: 1}
+      instruction:
+        description: Scientific instruction establishing the starting component and ordering assumption. Retained as provenance; use labelFormat for executable label formatting.
+        type: string
+        minLength: 1
+      labelFormat:
+        description: Display label format. library-name preserves the library name; structure-name prefixes its declared structural nomenclature; structure-name-without-methyl also removes the leading Methyl prefix, e.g. C6:0 caproate. Compound IDs remain the library identities. Omission preserves library-name.
+        enum: [library-name, structure-name, structure-name-without-methyl]
+      unavailableBeforeFirst:
+        description: Scientist-provided reason why preceding components are unavailable, not a boolean.
+        type: string
+        minLength: 1
+      rtWindowMin: {type: number, exclusiveMinimum: 0}

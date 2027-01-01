@@ -24,6 +24,10 @@ interface SignaturePasswordModalProps {
   open: boolean
   /** Lifecycle guard fact (transition.requires.signatureAction), e.g. 'approved'. */
   action: string
+  /** YAML-declared human-readable signature meaning (transition.requires.meaningStatement).
+   *  Displayed to the signer and stamped into the SIG record's `meaning.statement`.
+   *  Never a TSX literal — the wording lives in the lifecycle YAML. */
+  meaningStatement?: string
   targetState: string
   subjectRecordId: string
   lifecycleId: string
@@ -50,6 +54,7 @@ export function signatureRejectionInstruction(token: SignatureRejection): string
 export function SignaturePasswordModal({
   open,
   action,
+  meaningStatement,
   targetState,
   subjectRecordId,
   lifecycleId,
@@ -81,6 +86,9 @@ export function SignaturePasswordModal({
         subjectRecordId,
         lifecycleId,
         targetState,
+        // Stamp the YAML-declared meaning into the SIG record (meaning.statement)
+        // so the signed view can render it from data, not from a TS map.
+        ...(meaningStatement ? { statement: meaningStatement } : {}),
         password,
       })
       // Success: hand back the minted id; the password leaves local state now.
@@ -123,6 +131,11 @@ export function SignaturePasswordModal({
           This transition is signature-gated (action: {action}). Re-authenticate with your
           password — the signature binds this record&apos;s current saved revision.
         </p>
+        {meaningStatement && (
+          <p data-testid="signature-meaning" className="mt-2 text-sm text-gray-700">
+            <span className="font-medium">You are signing:</span> {meaningStatement}
+          </p>
+        )}
         <label htmlFor="signature-password-input" className="mt-4 block text-sm font-medium text-gray-700">
           Password
         </label>

@@ -13,7 +13,7 @@ description: >
   state; all mutations flow through the existing event-graph/compiler pathway
   (§22 Mutation Boundary).
 type: object
-additionalProperties: false
+unevaluatedProperties: false
 oneOf:
 - $ref: "#/$defs/ResolveQuery"
 - $ref: "#/$defs/GetQuery"

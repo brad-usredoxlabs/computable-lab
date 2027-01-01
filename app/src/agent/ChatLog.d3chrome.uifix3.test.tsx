@@ -144,7 +144,12 @@ describe('ChatLog — L2-SUITE-A-uifix3 D3-CHROME: a restored transcript renders
       <ChatLog
         {...props}
         onClarificationPick={vi.fn()}
-        messages={[userMsg('u', 'Place a bead beating plate on the deck.'), restoredBeadTurn()]}
+        // L2-P1-RELOAD-CLARIFIER-1 (tailanswer) re-shape (NOT deletion): the
+        // restored turn is FOLLOWED by another message, so it is the
+        // HISTORICAL case this pin locks — its real invariant is "a
+        // restored historical turn renders no inputs" (the UNANSWERED tail
+        // case now lives in ChatLog.reloadTail.answerable.test.tsx).
+        messages={[userMsg('u', 'Place a bead beating plate on the deck.'), restoredBeadTurn(), userMsg('u-next', 'Carry on.')]}
       />,
     )
 
@@ -160,7 +165,7 @@ describe('ChatLog — L2-SUITE-A-uifix3 D3-CHROME: a restored transcript renders
     // PRESERVED: the QUESTION (the message content) still reads in the
     // transcript — "render neither" suppresses the inputs, not the record of
     // what was asked.
-    expect(screen.getByText(beadPrompt)).toBeTruthy()
+    expect(screen.getByText((_, node) => node?.tagName === 'P' && node.textContent === beadPrompt)).toBeVisible()
   })
 
   it('a restored option-bearing (choice) historical card turn renders no option buttons either (no inputs for historical turns)', () => {
@@ -186,7 +191,12 @@ describe('ChatLog — L2-SUITE-A-uifix3 D3-CHROME: a restored transcript renders
       <ChatLog
         {...props}
         onClarificationPick={vi.fn()}
-        messages={[userMsg('u2', 'Make the mix.'), restoredChoiceTurn]}
+        // L2-P1-RELOAD-CLARIFIER-1 (tailanswer) re-shape (NOT deletion): a
+        // following message makes the restored choice turn the HISTORICAL
+        // case this pin locks — "a restored historical turn renders no
+        // option buttons" (the unanswered-tail case moved to
+        // ChatLog.reloadTail.answerable.test.tsx).
+        messages={[userMsg('u2', 'Make the mix.'), restoredChoiceTurn, userMsg('u2-next', 'Carry on.')]}
       />,
     )
 
@@ -196,7 +206,7 @@ describe('ChatLog — L2-SUITE-A-uifix3 D3-CHROME: a restored transcript renders
     expect(screen.queryByRole('button', { name: '1. Whole-mixture supplement' })).toBeNull()
     expect(screen.queryByRole('button', { name: '2. Preceding-noun in-house recipe' })).toBeNull()
     // The question (content) still reads.
-    expect(screen.getByText(choicePrompt)).toBeTruthy()
+    expect(screen.getByText((_, node) => node?.tagName === 'P' && node.textContent === choicePrompt)).toBeVisible()
   })
 
   it('control (PRESERVED): a LIVE legacy-only card turn still renders its answerable search input', () => {

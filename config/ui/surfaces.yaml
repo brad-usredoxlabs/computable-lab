@@ -8,6 +8,27 @@ paneVocabulary:
   - collection-list
 
 surfaces:
+  - id: gc-analysis
+    route: "/runs/:runId/analysis"
+    panes: [ai-chat]
+    context: {scope_source: route-param}
+    gate: {leg: null, reason: "CC-13 conversation-owned GC sample analysis; see release receipt."}
+    description: "Compare pinned standard/sample integrations, review matching and calibration, then accept explicit analysis results."
+  - id: gc-review
+    route: "/runs/:runId/gc"
+    panes: [ai-chat]
+    context: {scope_source: route-param}
+    gate: {leg: null, reason: "CC-12 native GC review; see release receipt."}
+    description: "Run-linked acquisitions, integration and named standard peaks."
+  - id: protocol-workbench
+    route: "/runs/:runId/protocol"
+    panes: [ai-chat]
+    context:
+      scope_source: route-param
+    gate:
+      leg: null
+      reason: "Source acquisition workbench; browser evidence tracked in slice 1 receipt."
+    description: "Acquire and preview a protocol source while retaining the original run."
   - id: run-workspace
     route: "/runs/:runId"
     panes:
@@ -21,6 +42,9 @@ surfaces:
     gate:
       leg: null
       reason: "Browser gate for run-workspace surface still owed — J1 journey needs live probe evidence"
+    checkpoint:
+      exports: [selected_wells]
+      restores: [selected_wells]
     description: "Run workspace — executes a run against a revision, shows output artifacts and chat."
 
   - id: event-editor
@@ -36,6 +60,9 @@ surfaces:
     gate:
       leg: null
       reason: "Browser gate for event-editor surface still owed — J1 journey needs live probe evidence"
+    checkpoint:
+      exports: [selected_wells]
+      restores: [selected_wells]
     description: "Event editor — standalone deck host for event graphs with chat and deck viewer."
 
   - id: analysis

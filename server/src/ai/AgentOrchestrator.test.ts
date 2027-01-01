@@ -143,7 +143,7 @@ describe('createAgentOrchestrator', () => {
     expect(compileSpy).not.toHaveBeenCalled();
     expect(events).toContainEqual({
       type: 'status',
-      message: `Skipping compiler preflight; asking AI to call ${COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME} directly…`,
+      message: 'Reviewing current context…',
     });
     expect(events.some((event) => event.type === 'tool_call' && event.toolName === COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME)).toBe(true);
   });

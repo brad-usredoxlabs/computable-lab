@@ -9,6 +9,27 @@ type: object
 unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+- if:
+    properties:
+      role_type: { enum: [sample, unknown_sample] }
+    required: [role_type]
+  then:
+    properties:
+      role_family: { const: sample }
+- if:
+    properties:
+      role_type: { enum: [standard, standard_curve, internal_standard, external_standard, qc_sample, calibrator] }
+    required: [role_type]
+  then:
+    properties:
+      role_family: { const: calibration }
+- if:
+    properties:
+      role_type: { enum: [positive_control, negative_control, vehicle_control, blank, no_template_control, housekeeping_control, reference, other] }
+    required: [role_type]
+  then:
+    properties:
+      role_family: { const: control }
 
 required:
 - kind
@@ -34,6 +55,10 @@ properties:
     minItems: 1
     items:
       $ref: "./datatypes/ref.schema.yaml"
+
+  well_group_ref:
+    $ref: "./datatypes/ref.schema.yaml"
+    description: "Stable group identity with the accepted membership revision. subject_refs is its explicit well-membership snapshot."
 
   role_family:
     type: string
@@ -68,6 +93,32 @@ properties:
   expected_behavior:
     type: string
     enum: [ increase, decrease, present, absent, range, stable, none ]
+
+  context_role_ref:
+    $ref: "./datatypes/ref.schema.yaml"
+    description: "Explicit reusable scientific role; never inferred from an instrument channel."
+
+  justification:
+    type: string
+    description: "The scientist's recorded basis for the intended role."
+
+  request_hash:
+    type: string
+    pattern: '^[a-f0-9]{64}$'
+    description: "Reviewed designation content, used to reconcile retries of the same request."
+
+  declared_at:
+    type: string
+    format: date-time
+
+  source_versions:
+    type: object
+    additionalProperties: { type: string }
+    description: "Content hashes checked when the designation was accepted."
+
+  supersedes_ref:
+    $ref: "./datatypes/ref.schema.yaml"
+    description: "Previous designation of this subject for this measurement/readout. History is retained."
 
   calibration:
     type: object

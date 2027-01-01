@@ -31,6 +31,9 @@ export interface LifecycleSpec {
       disposition?: 'allowed' | 'needs-confirmation' | 'blocked'
       authority?: string
       signatureAction?: string  // required signature action for requires_signature
+      /** Optional YAML-declared human-readable signature meaning (21 CFR 11.50).
+       *  Surfaced verbatim by the engine — never invented in TS. */
+      meaningStatement?: string
       /** Optional YAML-declared denial reason surfaced when this guard fails. */
       denialMessage?: string
     }>

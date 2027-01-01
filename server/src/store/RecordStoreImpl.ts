@@ -1,4 +1,10 @@
 import { controlled, type Boundary } from '../integrity/Boundary.js';
+import { containsProvisionalId, designReadOnly, restricted } from '../security/ProvisionalBoundary.js';
+import { frozenKnowledgeRecord } from '../security/knowledgeDependencies.js';
+import type { RecordOperation } from '../transactions/recordOperation.js';
+import { RecordTransactions } from './RecordTransactions.js';
+import type { TransactionRequest, TransactionResult } from '../transactions/contract.js';
+import type { RecordTransactionOutcome } from './transactionTypes.js';
 /**
  * RecordStoreImpl — Implementation of RecordStore.
  * 
@@ -44,6 +50,12 @@ import {
   isNestedKind,
   parseRecordPath,
 } from '../repo/PathConvention.js';
+import {
+  loadCascadePolicy,
+  findReferrers,
+  resolveDeleteAction,
+  type CascadePolicy,
+} from './referenceCascade.js';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -56,12 +68,15 @@ const DEFAULT_CONFIG: Required<Omit<RecordStoreConfig, 'writeHook'>> = {
   author: 'record-store',
   email: 'store@computable-lab.com',
   seedDir: '',
+  catalogDefaults: [],
   appendOnlyKinds: [],
   // Explicit absent-config content-lock default (L1-RECORD-LOCK-GUARD-1):
   // the shared engine-backed resolver over the declared lifecycle YAML.
   // Named here — and re-asserted in the constructor — so the field is never
   // `undefined` at runtime (no `undefined?.has()` accident; bait 14).
   contentLockedStates: defaultContentLockedStates,
+  // Absent path => empty policy (default-refuse, fail-closed).
+  cascadePolicyPath: '',
 };
 
 /**
@@ -78,6 +93,8 @@ export interface LifecycleBypassAuditCollaborator {
 
 export class RecordStoreImpl implements RecordStore {
   private config: ResolvedConfig;
+  /** Cascade policy loaded from YAML (L2-RECORD-DELETE-DEPENDENTS-1). */
+  private readonly cascadePolicy: CascadePolicy;
   /**
    * Content-lock policy resolver (AM-2/AM-10). Always set in the
    * constructor — the absent-config default is the EXPLICIT shared
@@ -86,6 +103,48 @@ export class RecordStoreImpl implements RecordStore {
    */
   private readonly contentLockedStates: (lifecycleId: string) => ReadonlySet<string> | undefined;
   private readonly repo: RepoAdapter;
+  private readonly transactions?: RecordTransactions;
+  private transactionalAudit = false;
+  private seedSnapshotReader?: (path: string) => string;
+  private readSeedText(path: string): string {
+    return this.seedSnapshotReader ? this.seedSnapshotReader(path) : readFileSync(path, 'utf8');
+  }
+  transactionStatus() { return this.transactions?.status() ?? { publicationMode: this.repo.publicationMode?.() ?? 'enabled', capabilities: this.repo.transactionCapabilities?.() ?? null, process: null }; }
+  serviceIdentity() { return this.transactions?.serviceIdentity() ?? 'service:filesystem'; }
+  operationActor() { return this.transactions?.actor(); }
+  withActor<T>(actor:string,work:()=>Promise<T>):Promise<T> { return this.transactions ? this.transactions.withActor(actor,work) : work(); }
+  serviceTransaction<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>) {
+    if(!this.transactions)throw new Error('Service transactions require Git.');
+    return this.transactions.serviceRun(request,work);
+  }
+  preparingRecords() { return this.transactions?.isPreparing() ?? false; }
+  preparationDecision<T>(work:()=>Promise<T>):Promise<T> { if(!this.transactions)throw new Error('Record preparation requires Git.');return this.transactions.prepareDecision(work); }
+  findTransaction(request:TransactionRequest) {
+    if (!this.transactions) throw new Error('Transaction lookup requires a Git repository.');
+    return this.transactions.find(request);
+  }
+  prepareRecords<T>(prepare:(store:RecordStore)=>Promise<T>) {
+    if (!this.transactions) throw new Error('Prepared record decisions require a Git repository.');
+    return this.transactions.prepare(prepare);
+  }
+  stageProvisionalScope(scopeHash:string, content:string, verify:()=>void) {
+    if (!this.transactions || designReadOnly.getStore()) throw new Error('Provisional staging unavailable.');
+    return this.transactions.stageProvisionalScope(scopeHash,content,verify);
+  }
+  stageTransactionValue(request:TransactionRequest,value:unknown) {
+    if (!this.transactions) throw new Error('Transaction results require a Git repository.');
+    return this.transactions.stageValue(request,value);
+  }
+  transactionValue(request:TransactionRequest,receipt:import('../transactions/contract.js').PublishedTransactionReceipt) {
+    if (!this.transactions) throw new Error('Transaction results require a Git repository.');
+    return this.transactions.value(request,receipt);
+  }
+  activeTransaction() { return this.transactions?.activeRequest(); }
+  transactionRepository() { return this.transactions?.repository(); }
+  hasTransactionWrites() { return this.transactions?.hasWrites() ?? false; }
+  readonly transactionRequest?: (operation: RecordOperation) => Promise<TransactionRequest>;
+  readonly withCommittedSnapshot?: <T>(read: (store: RecordStore) => Promise<T>) => Promise<T>;
+
   private readonly validator: AjvValidator;
   private readonly lintEngine: LintEngine;
   private useGuard?: (record: RecordEnvelope, prior?:RecordEnvelope) => Promise<void>;
@@ -93,6 +152,7 @@ export class RecordStoreImpl implements RecordStore {
     if(this.useGuard) throw Error('Use guard already installed');
     this.useGuard=guard;
   }
+  private deferPublication?: RecordTransactions['deferPublication'];
   private boundary?: Boundary;
   setBoundary(boundary: Boundary) {
     if (this.boundary) throw Error('Publication boundary already configured');
@@ -120,7 +180,43 @@ export class RecordStoreImpl implements RecordStore {
     // `config.contentLockedStates` is optional in the type, so this line is
     // what makes the field non-undefined at runtime.
     this.contentLockedStates = config.contentLockedStates ?? defaultContentLockedStates;
+    // L2-RECORD-DELETE-DEPENDENTS-1: load cascade policy from YAML
+    this.cascadePolicy = config.cascadePolicyPath
+      ? loadCascadePolicy(config.cascadePolicyPath)
+      : new Map();
+    if (repo.transactionCapabilities?.().atomicPublication) {
+      this.transactions = new RecordTransactions(repo, {
+        serviceActor: 'service:' + this.config.author,
+        hook: () => this.config.writeHook,
+        deleteError: record => this.appendOnlyWallError(record.payload as Record<string, unknown>)?.error,
+        create: (repository, hooks, staging, seedReader) => {
+          // The overlay has no publication capability. Reusing the original
+          // store preserves domain checks without recursively opening a unit.
+          const scoped = new RecordStoreImpl(repository, this.validator, this.lintEngine, { ...this.config, writeHook: hooks });
+          if (this.boundary) scoped.setBoundary(this.boundary);
+          if (this.useGuard) scoped.setUseGuard(this.useGuard);
+          if (staging) scoped.deferPublication = this.transactions!.deferPublication.bind(this.transactions);
+          scoped.transactionalAudit = staging;
+          if (seedReader) scoped.seedSnapshotReader = seedReader;
+          if (this.lifecycleBypassAudit) scoped.lifecycleBypassAudit = this.lifecycleBypassAudit;
+          return scoped;
+        },
+      });
+      this.transactionRequest = operation => this.transactions!.request(operation);
+      this.withCommittedSnapshot = read => this.transactions!.committed(read);
+    }
+
   }
+
+  async transaction<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>>{
+    if(!this.transactions)return {status:'not-committed',error:{code:'unsupported',message:'This store has no transactional publisher; serial fallback is prohibited.'},recovery:'correct-input'};
+    return this.transactions.run(request,work);
+  }
+  async recoverTransaction(request:TransactionRequest):Promise<TransactionResult>{
+    if(!this.transactions)return {status:'not-committed',error:{code:'unsupported',message:'Transactions are unavailable.'},recovery:'correct-input'};
+    return this.transactions.recover(request);
+  }
+  async replayPendingIndexes():Promise<number>{if(!this.transactions)throw new Error('Transactions are unavailable.');return this.transactions.replayPendingIndexes();}
 
   /**
    * Attach (or detach with `null`) a write-side hook. Lets the server wire
@@ -240,7 +336,7 @@ export class RecordStoreImpl implements RecordStore {
         }
         if (!isFile || (!name.endsWith('.yaml') && !name.endsWith('.yml'))) continue;
         try {
-          const parsed = parseRecord(readFileSync(fullPath, 'utf-8'), fullPath);
+          const parsed = parseRecord(this.readSeedText(fullPath), fullPath);
           if (parsed.success && parsed.envelope?.recordId === recordId) {
             this.seedPathCache.set(recordId, fullPath);
             return fullPath;
@@ -301,7 +397,7 @@ export class RecordStoreImpl implements RecordStore {
    * Generic evaluation — no domain kinds.
    */
   private appendOnlyWallError(storedPayload: Record<string, unknown> | undefined): StoreResult | null {
-    if (['record-revision', 'signature', 'audit-event', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
+    if (frozenKnowledgeRecord(storedPayload) || ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
       return { success: false, error: 'APPEND_ONLY: immutable records cannot be updated' };
     }
     return null;
@@ -339,7 +435,7 @@ export class RecordStoreImpl implements RecordStore {
     const seedPath = this.findSeedRecordPath(recordId);
     if (!seedPath) return null;
     try {
-      const content = readFileSync(seedPath, 'utf-8');
+      const content = this.readSeedText(seedPath);
       return { path: seedPath, content, fingerprint: RecordStoreImpl.contentFingerprint(content) };
     } catch {
       return null;
@@ -350,7 +446,7 @@ export class RecordStoreImpl implements RecordStore {
     const seedPath = this.findSeedRecordPath(recordId);
     if (!seedPath) return null;
     try {
-      const parsed = parseRecord(readFileSync(seedPath, 'utf-8'), seedPath);
+      const parsed = parseRecord(this.readSeedText(seedPath), seedPath);
       if (!parsed.success || !parsed.envelope || this.boundary?.protected(parsed.envelope,seedPath)) return null;
       return {
         ...parsed.envelope,
@@ -369,9 +465,16 @@ export class RecordStoreImpl implements RecordStore {
    * Get a record by ID.
    */
   async get(recordId: string): Promise<RecordEnvelope | null> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.get(recordId) : this.transactions.committed(store => store.get(recordId));
+    }
+
     const entry = await this.findRecordPath(recordId);
     if (!entry) {
-      return this.getSeedRecord(recordId);
+      const seed = this.getSeedRecord(recordId);
+      if (seed) return seed;
+      return structuredClone(this.config.catalogDefaults.find(entry => entry.recordId === recordId) ?? null);
     }
 
     const file = await this.repo.getFile(entry.path);
@@ -399,6 +502,11 @@ export class RecordStoreImpl implements RecordStore {
   }
 
   async getByPath(path: string): Promise<RecordEnvelope | null> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.getByPath(path) : this.transactions.committed(store => store.getByPath(path));
+    }
+
     const file = await this.repo.getFile(path);
     if (!file) {
       return null;
@@ -429,6 +537,11 @@ export class RecordStoreImpl implements RecordStore {
    * Get a record with validation/lint results.
    */
   async getWithValidation(options: GetRecordOptions): Promise<StoreResult> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.getWithValidation(options) : this.transactions.committed(store => store.getWithValidation(options));
+    }
+
     const envelope = await this.get(options.recordId);
     
     if (!envelope) {
@@ -470,7 +583,7 @@ export class RecordStoreImpl implements RecordStore {
       if (!name.endsWith('.yaml') && !name.endsWith('.yml')) continue;
       try {
         const fullPath = join(dir, name);
-        const content = readFileSync(fullPath, 'utf-8');
+        const content = this.readSeedText(fullPath);
         const parsed = parseRecord(content, fullPath);
         if (!parsed.success || !parsed.envelope) continue;
         if (existing.has(parsed.envelope.recordId) || this.boundary?.protected(parsed.envelope,fullPath)) continue;
@@ -493,6 +606,10 @@ export class RecordStoreImpl implements RecordStore {
    * List records.
    */
   async list(filter?: RecordFilter): Promise<RecordEnvelope[]> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.list(filter) : this.transactions.committed(store => store.list(filter));
+    }
     // Determine search directory. Most kinds live flat under `records/{kind}/`
     // and can be scanned non-recursively. Nested kinds (artifacts, event-graphs)
     // are stored inside parent record directories, so they need a recursive
@@ -575,13 +692,29 @@ export class RecordStoreImpl implements RecordStore {
       }
     }
 
+    if (filter?.kind && this.config.catalogDefaults.length) {
+      const existing = new Set(envelopes.map(e => e.recordId));
+      for (const entry of this.config.catalogDefaults) {
+        if (entry.meta?.kind !== filter.kind || existing.has(entry.recordId)) continue;
+        if (filter.idPrefix && !entry.recordId.startsWith(filter.idPrefix)) continue;
+        if (filter.schemaId && entry.schemaId !== filter.schemaId) continue;
+        envelopes.push(structuredClone(entry));
+      }
+    }
     return envelopes;
   }
   
   /**
    * Create a new record.
    */
-  async getVerifiedCommit(recordId: string, expectedSha?: string): Promise<string | undefined> {
+  async getVerifiedCommit(recordId: string, expectedSha?: string, ancestorCommit?: string): Promise<string | undefined> {
+    if (this.transactions) {
+      if (ancestorCommit) return this.transactions.verifyVersion(recordId, expectedSha, ancestorCommit);
+      const read = (store: RecordStore) => store.getVerifiedCommit?.(recordId, expectedSha) ?? Promise.resolve(undefined);
+      const scoped = this.transactions.current();
+      return scoped ? read(scoped) : this.transactions.committed(read);
+    }
+
     const entry = await this.findRecordPath(recordId);
     if (!entry || !expectedSha) return undefined;
     if ((await this.repo.getFile(entry.path))?.sha !== expectedSha) return undefined;
@@ -590,6 +723,13 @@ export class RecordStoreImpl implements RecordStore {
   }
 
   async create(options: CreateRecordOptions): Promise<StoreResult> {
+    if (containsProvisionalId(options.envelope.payload)) return { success: false, error: 'Unresolved provisional dependency' };
+    if (designReadOnly.getStore() || restricted(options.envelope)) return { success: false, error: 'Provisional writes are disabled' };
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.create(options) : this.transactions.standalone('create', options);
+    }
+
     return withRecordLock(this, `write:${options.envelope.recordId}`, () => this.createUnlocked(options));
   }
 
@@ -668,7 +808,7 @@ export class RecordStoreImpl implements RecordStore {
       email: controlled(envelope) ? 'publisher@computable-lab.invalid' : this.config.email,
     });
     const result = this.boundary
-      ? await this.boundary.persist(envelope, path, content, undefined, commitMessage, !!(skipValidation || skipLint), writeFile)
+      ? await this.boundary.persist(envelope, path, content, undefined, commitMessage, !!(skipValidation || skipLint), writeFile, this.deferPublication)
       : await writeFile();
 
     if (!result.success) {
@@ -743,6 +883,13 @@ export class RecordStoreImpl implements RecordStore {
    * Update an existing record.
    */
   async update(options: UpdateRecordOptions): Promise<StoreResult> {
+    if (containsProvisionalId(options.envelope.payload)) return { success: false, error: 'Unresolved provisional dependency' };
+    if (designReadOnly.getStore() || restricted(options.envelope)) return { success: false, error: 'Provisional writes are disabled' };
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.update(options) : this.transactions.standalone('update', options);
+    }
+
     return withRecordLock(this, `write:${options.envelope.recordId}`, () => this.updateUnlocked(options));
   }
 
@@ -943,7 +1090,7 @@ export class RecordStoreImpl implements RecordStore {
           email: controlled(envelope) ? 'publisher@computable-lab.invalid' : this.config.email,
         });
     const result = this.boundary
-      ? await this.boundary.persist(envelope, promotionPath, content, target.content, commitMessage, !!(skipValidation || skipLint), writeFile)
+      ? await this.boundary.persist(envelope, promotionPath, content, target.content, commitMessage, !!(skipValidation || skipLint), writeFile, this.deferPublication)
       : await writeFile();
 
     if (!result.success) {
@@ -958,9 +1105,9 @@ export class RecordStoreImpl implements RecordStore {
       this.pathCache.set(envelope.recordId, { path: promotionPath, sha: result.commit.sha });
     }
 
-    // Lifecycle-bypass self-report (spec §10 gap): the write committed, the
-    // gate was never consulted, and the lifecycle state flipped — record
-    // that fact. Fire-and-forget: never blocks or fails the business write.
+    // Lifecycle-bypass self-report (spec §10 gap): a managed state changed
+    // without the gate. A scoped store stages and awaits the audit in the
+    // same unit. The filesystem compatibility path remains best-effort.
     const collab = this.lifecycleBypassAudit;
     if (collab) {
       const nextPayload = envelope.payload;
@@ -986,7 +1133,8 @@ export class RecordStoreImpl implements RecordStore {
           recordId: envelope.recordId,
         });
         if (event) {
-          void collab.audit.append(event).catch(() => {});
+          if (this.transactionalAudit) await collab.audit.append(event);
+          else void collab.audit.append(event).catch(() => {});
         }
       }
     }
@@ -1028,6 +1176,12 @@ export class RecordStoreImpl implements RecordStore {
    * Delete a record.
    */
   async delete(options: DeleteRecordOptions): Promise<StoreResult> {
+    if (designReadOnly.getStore()) return { success: false, error: 'Design views are read-only' };
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.delete(options) : this.transactions.standalone('delete', options);
+    }
+
     return withRecordLock(this, `write:${options.recordId}`, () => this.deleteUnlocked(options));
   }
 
@@ -1069,8 +1223,9 @@ export class RecordStoreImpl implements RecordStore {
     if (!retained || retained.recordId !== recordId || controlled(retained) || this.boundary?.protected(retained,existing.path)) {
       return { success:false, error:'RETENTION: archive the document. Physical deletion is disabled.' };
     }
+    if (!storedPayload) return { success: false, error: "Record unavailable" };
     // Same config-injected append-only backstop as update() (§3.2).
-    if (['record-revision', 'signature', 'audit-event', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
+    if (frozenKnowledgeRecord(storedPayload) || ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
       return { success: false, error: 'APPEND_ONLY: immutable records cannot be deleted' };
     }
 
@@ -1082,8 +1237,116 @@ export class RecordStoreImpl implements RecordStore {
         error: `SHA mismatch: expected ${expectedSha}, got ${file.sha}`,
       };
     }
-    
-    // Delete file
+
+    // L2-RECORD-DELETE-DEPENDENTS-1: check for referrers BEFORE deleting
+    const allRecords = await this.list();
+    const referrers = findReferrers(allRecords, recordId);
+
+    if (referrers.length > 0) {
+      // Partition into cascade vs refuse
+      const cascadeRefs: typeof referrers = [];
+      const refuseRefs: typeof referrers = [];
+      for (const ref of referrers) {
+        const action = resolveDeleteAction(this.cascadePolicy, ref);
+        if (action === 'cascade') {
+          cascadeRefs.push(ref);
+        } else {
+          refuseRefs.push(ref);
+        }
+      }
+
+      if (refuseRefs.length > 0) {
+        // Some references refuse — abort the delete entirely
+        const refuseIds = refuseRefs.map(r => r.recordId);
+        return {
+          success: false,
+          error: `HAS_DEPENDENTS: ${refuseIds.join(', ')}`,
+          ...(refuseIds.length > 0 ? { referrers: refuseIds } : {}),
+        };
+      }
+
+      // All referrers are cascade — collect their paths for atomic deletion
+      const filesToDelete: Array<{ path: string; content?: string; operation: 'delete' }> = [
+        { path: existing.path, operation: 'delete' },
+      ];
+      const cascadedIds: string[] = [];
+
+      for (const ref of cascadeRefs) {
+        const refRecord = allRecords.find(r => r.recordId === ref.recordId);
+        if (refRecord?.meta?.path) {
+          filesToDelete.push({ path: refRecord.meta.path, operation: 'delete' });
+          cascadedIds.push(ref.recordId);
+        }
+      }
+
+      // Atomic commit: delete the target + all cascade dependents in ONE commit
+      const commitMessage = message || `Delete ${recordId}${cascadedIds.length > 0 ? ` (cascade: ${cascadedIds.join(', ')})` : ''}`;
+
+      // Use commitFiles for atomic operation. The repo adapter may be GitRepoAdapter
+      // (which has commitFiles) or a test adapter — we duck-type to support both.
+      const repoWithCommitFiles = this.repo as { commitFiles?(options: { files: typeof filesToDelete; message: string; push?: boolean }): Promise<import('../repo/types.js').FileOperationResult> };
+      let result: import('../repo/types.js').FileOperationResult;
+
+      if (typeof repoWithCommitFiles.commitFiles === 'function') {
+        result = await repoWithCommitFiles.commitFiles({
+          files: filesToDelete,
+          message: commitMessage,
+          push: false,
+        });
+      } else {
+        // Fallback for LocalRepoAdapter (tests without commitFiles)
+        // Delete each file individually — this is NOT the production path
+        result = await this.repo.deleteFile({
+          path: existing.path,
+          sha,
+          message: commitMessage,
+        });
+        for (let i = 1; i < filesToDelete.length; i++) {
+          const entry = filesToDelete[i];
+          if (!entry) throw new Error(`filesToDelete[${i}] is undefined`);
+          const depPath = entry.path;
+          const depFile = await this.repo.getFile(depPath);
+          await this.repo.deleteFile({
+            path: depPath,
+            sha: depFile?.sha ?? '',
+            message: commitMessage,
+          });
+        }
+      }
+
+      if (!result.success) {
+        return {
+          success: false,
+          error: result.error || 'Failed to delete files',
+        };
+      }
+
+      // Clear caches for deleted records
+      this.pathCache.delete(recordId);
+      for (const depId of cascadedIds) {
+        this.pathCache.delete(depId);
+      }
+
+      // Fire hooks for cascaded deletions
+      await this.fireDeleteHook(recordId);
+      for (const depId of cascadedIds) {
+        await this.fireDeleteHook(depId);
+      }
+
+      return {
+        success: true,
+        ...(result.commit !== undefined ? {
+          commit: {
+            sha: result.commit.sha,
+            message: result.commit.message,
+            timestamp: result.commit.timestamp,
+          },
+        } : {}),
+        ...(cascadedIds.length > 0 ? { cascaded: cascadedIds } : {}),
+      };
+    }
+
+    // No referrers — proceed with simple delete
     const commitMessage = message || `Delete ${recordId}`;
     const result = await this.repo.deleteFile({
       path: existing.path,
@@ -1146,7 +1409,7 @@ export class RecordStoreImpl implements RecordStore {
    */
   async exists(recordId: string): Promise<boolean> {
     const entry = await this.findRecordPath(recordId);
-    return entry !== null;
+    return entry !== null && (await this.get(recordId)) !== null;
   }
   
   /**

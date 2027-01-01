@@ -1,0 +1,40 @@
+version: 1
+title: History and sources
+settingTitle: Why this setting?
+workingNotice: Working history is private to you. It records requests and operations, not scientific approval.
+contextNotice: Earlier requests are context. The initiating request identifies what actually prompted each operation.
+missingNotice: No recorded action link is available. Earlier history may not have been captured.
+sourceNotice: Sources open at the cited version. Unavailable sources are never replaced with current text.
+origins:
+  chat: Chat request
+  direct-ui: Direct working change
+  api: API or tool request
+  import: Import request
+  background: Background operation
+operations:
+  update-working-analysis: Changed working analysis
+  analyze-working-samples: Analyzed selected samples
+  save-working-view: Saved working view
+  save-working-analysis: Saved scientific analysis
+  save-working-standard: Saved annotated standard
+  execute-run: Executed analysis
+  compile: Prepared changes
+  create: Created record
+  update: Updated record
+  delete: Deleted record
+  submitted-turn: Scientist request
+stages:
+  provenance_requested: Requested
+  provenance_compiled: Prepared
+  provenance_proposed: Proposed
+  provenance_queued: Queued
+  provenance_started: Started
+  provenance_succeeded: Operation recorded
+  provenance_failed: Failed
+  provenance_outcome_unknown: Outcome uncertain
+  provenance_cancelled: Cancelled
+  provenance_scientific_saved: Scientific result saved
+  provenance_user_confirmed: Scientist confirmed
+  provenance_signed: Signed
+  provenance_sources_retrieved: Sources consulted
+  provenance_superseded: Superseded

@@ -1,0 +1,7 @@
+{
+  "events": [
+    {"eventId":"a","event_type":"add_material","details":{"labwareId":"plate","wells":["A1"],"volume":{"value":50,"unit":"uL"},"material_ref":{"kind":"record","id":"MAT-A","label":"A"}}},
+    {"eventId":"b","event_type":"add_material","details":{"labwareId":"plate","wells":["A1"],"volume":{"value":25,"unit":"uL"},"material_ref":{"kind":"record","id":"MAT-B","label":"B"}}}
+  ],
+  "expected": {"labwareId":"plate","wellId":"A1","totalVolume_uL":75}
+}

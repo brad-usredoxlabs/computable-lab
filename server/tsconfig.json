@@ -20,7 +20,18 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    // @fastify/multipart augments FastifyRequest (parts/file/files) from inside
+    // the pnpm virtual store, where its peer dependency 'fastify' is not linked;
+    // without a mapping its `import 'fastify'` fails (hidden by skipLibCheck),
+    // its augmentation becomes a standalone ambient declaration, and the real
+    // FastifyRequest loses parts/file. Mapping 'fastify' to the workspace copy
+    // gives every file — plugin .d.ts files included — one module identity.
+    "baseUrl": ".",
+    "paths": {
+      "fastify": ["./node_modules/fastify"],
+      "fastify/*": ["./node_modules/fastify/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]

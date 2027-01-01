@@ -49,6 +49,13 @@ const sampleCrumb2: BreadcrumbItem = {
 }
 
 describe('openTabsReducer', () => {
+  it('keeps the session inspection cursor when a run host re-registers its title after reload', () => {
+    const protocolInspection = {scopeKey:'scope',protocolId:'LPR-ONE',revision:'REV-ONE',stepId:'step-2',boundary:'before' as const}
+    const state = {...emptyState,tabs:[tabEntry({...runTab,protocolInspection})],activeTabId:runTab.id}
+    const next = openTabsReducer(state,{type:'navigate-active',tab:{...runTab,title:'Resolved run title'}})
+    expect(next.tabs[0]!.tab).toMatchObject({protocolInspection,title:'Resolved run title'})
+    expect(openTabsReducer(next,{type:'set-protocol-inspection',tabId:runTab.id,value:null}).tabs[0]!.tab).not.toHaveProperty('protocolInspection')
+  })
   it('opens a new tab and activates it', () => {
     const next = openTabsReducer(emptyState, { type: 'open', tab: projectTab })
     expect(next.tabs).toHaveLength(1)

@@ -1,0 +1,7 @@
+# Evidence that a saved record declares a formulation, sufficient to resolve a
+# recipe-shaped label. Record identity and physical-stock provenance are retained.
+alternatives:
+  - objects: [concentration, solvent_ref]
+  - collection: composition
+    minimum: 2
+    requiredPaths: [component_ref.id, concentration.value, concentration.unit]

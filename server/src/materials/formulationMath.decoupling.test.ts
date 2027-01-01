@@ -16,6 +16,11 @@
  * THROWING when malformed. TS interprets the mapping generically: zero
  * role/vocab string literals in the arithmetic files (the grep gate).
  *
+ * Preparation-journey correction (2026-11-18): the final-target case below
+ * now preserves 10% v/v and 100 U/mL rather than diluting those targets a
+ * second time. Source snapshots still dilute once; see formulationMath.targets.test.ts.
+ * The original byte pins below describe the earlier role-policy migration.
+ *
  * Legs in this file:
  *  1. BYTE-PIN goldens over correct-label legacy records: outputs pinned
  *     byte-for-byte to the pre-change base capture (6d64154b). These PASS at
@@ -61,7 +66,7 @@ describe('ROLE-AXES-1 byte-pin goldens (label-preserving legacy records)', () =>
     expect(JSON.parse(JSON.stringify(nacl?.resolvedAmount))).toEqual({ value: 87.66, unit: 'mg' });
   });
 
-  it('legacy record 2: diluent/additive/activity/cells + snapshot matrix — byte-identical output', () => {
+  it('final liquid/activity targets are applied once; source snapshots are diluted', () => {
     const result = computeFormulation({
       ingredients: [
         { ref: ref('record', 'vp-1', 'Ethanol'), roleType: 'diluent', measureMode: 'target_concentration', sourceState: 'liquid', targetContribution: { value: 10, unit: '% v/v', basis: 'volume_fraction' } },
@@ -76,9 +81,9 @@ describe('ROLE-AXES-1 byte-pin goldens (label-preserving legacy records)', () =>
       totalOutputQuantity: { value: 20, unit: 'mL' },
     });
     expect(JSON.parse(JSON.stringify(result.outputComposition))).toEqual([
-      { componentRef: { kind: 'record', id: 'vp-1', label: 'Ethanol' }, role: 'solvent', concentration: { value: 1, unit: '% v/v', basis: 'volume_fraction' } },
+      { componentRef: { kind: 'record', id: 'vp-1', label: 'Ethanol' }, role: 'solvent', concentration: { value: 10, unit: '% v/v', basis: 'volume_fraction' } },
       { componentRef: { kind: 'ontology', id: 'CHEBI:51509', label: 'BSA' }, role: 'additive', concentration: { value: 1, unit: 'mg/mL', basis: 'mass_per_volume' } },
-      { componentRef: { kind: 'ontology', id: 'CHEBI:27514', label: 'DNase' }, role: 'activity_source', concentration: { value: 10, unit: 'U/mL', basis: 'activity_per_volume' } },
+      { componentRef: { kind: 'ontology', id: 'CHEBI:27514', label: 'DNase' }, role: 'activity_source', concentration: { value: 100, unit: 'U/mL', basis: 'activity_per_volume' } },
       { componentRef: { kind: 'record', id: 'inst-hepg2', label: 'HepG2 cells' }, role: 'cells', concentration: { value: 200000, unit: 'cells/mL', basis: 'count_per_volume' } },
       { componentRef: { kind: 'ontology', id: 'CHEBI:28284', label: 'NaCl' }, role: 'buffer_component', concentration: { value: 8, unit: 'mM', basis: 'molar' } },
       { componentRef: { kind: 'ontology', id: 'CHEBI:15377', label: 'Water' }, role: 'solvent', concentration: { value: 80, unit: '% v/v', basis: 'volume_fraction' } },

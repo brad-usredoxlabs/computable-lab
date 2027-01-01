@@ -1,3 +1,6 @@
+import { jsonTextRequest } from './jsonTextRequest.js';
+import { taskInferenceSignal } from './taskInference.js';
+import { captureRequest, captureUsage } from './promptInspection.js';
 /**
  * Thin OpenAI-compatible HTTP client for LLM inference.
  *
@@ -49,9 +52,13 @@ function normalizeReasoningDelta(chunk: StreamChunk): StreamChunk {
 }
 
 /**
- * Create an inference client for the given config.
+ * Create an inference client for the given config. Qualification can observe the
+ * exact JSON sent on each HTTP attempt. Request headers never enter the observer.
  */
-export function createInferenceClient(config: InferenceConfig): InferenceClient {
+export function createInferenceClient(
+  config: InferenceConfig,
+  options?: { observeRequest?: (serializedBody: string) => void },
+): InferenceClient {
   const {
     apiKey,
     timeoutMs = 120_000,
@@ -94,8 +101,10 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
   // mirroring `requestEnableThinking ?? enableThinking` below). A value absent
   // on BOTH sides stays absent — never an explicit `temperature: undefined`
   // (exactOptionalPropertyTypes is on for the backend).
-  function normalizeRequest(req: CompletionRequest): Record<string, unknown> {
-    const { max_tokens, chat_template_kwargs, enableThinking: requestEnableThinking, ...rest } = req;
+  function normalizeRequest(req: CompletionRequest, downgradeInfo?: Record<string, unknown>): Record<string, unknown> {
+    const wire = config.supportsJsonObject === false && req.response_format?.type === 'json_object'
+      ? jsonTextRequest(req) : req;
+    const { max_tokens, chat_template_kwargs, enableThinking: requestEnableThinking, ...rest } = wire;
     const effectiveEnableThinking = requestEnableThinking ?? enableThinking;
     const effectiveTemperature = rest.temperature ?? temperature;
     if (isOpenRouter) {
@@ -109,7 +118,10 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
       };
       // Alibaba's Qwen routes cannot force a tool while thinking (often on by default).
       // Preserve thinking and restrict a named choice to that tool; the caller still validates its result.
-      if (/^qwen\//i.test(req.model) && (reasoning?.enabled ?? thinking) !== false) allowAutomaticToolChoice(body);
+      if (/^qwen\//i.test(req.model) && (reasoning?.enabled ?? thinking) !== false && allowAutomaticToolChoice(body)) {
+        console.warn(`[inference] tool_choice downgraded to 'auto' for ${req.model} (qwen-thinking)`);
+        if (downgradeInfo) downgradeInfo.reason = 'qwen-thinking';
+      }
       return body;
     }
 
@@ -140,17 +152,27 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
     return true;
   }
 
-  async function fetchCompletion(request: CompletionRequest, stream: boolean, signal: AbortSignal): Promise<Response> {
-    const body = { ...normalizeRequest(request), ...(stream ? {stream:true,stream_options:{include_usage:true}} : {}) };
+  async function fetchCompletion(request: CompletionRequest, stream: boolean, signal: AbortSignal, downgradeInfo?: Record<string, unknown>): Promise<Response> {
+    const task = taskInferenceSignal();
+    if (task) signal = AbortSignal.any([signal, task]);
+    const body = { ...normalizeRequest(request, downgradeInfo), ...(stream ? {stream:true,stream_options:{include_usage:true}} : {}) };
     for (let attempt=0; attempt<2; attempt++) {
-      const response = await fetch(`${baseUrl}/chat/completions`, {method:'POST',headers,body:JSON.stringify(body),signal});
+      const serialized = JSON.stringify(body);
+      options?.observeRequest?.(serialized);
+      if (!isOpenRouter) captureRequest(request,serialized);
+      signal.throwIfAborted();
+      const response = await fetch(`${baseUrl}/chat/completions`, {method:'POST', headers, body:serialized, signal});
       if (response.ok) return response;
       const detail = await response.text();
       // Provider routing can change. Retry this specific rejected combination once,
       // before any generated output or tool execution, without disabling reasoning.
       if (isOpenRouter && attempt===0 && response.status===400 && /tool_choice/i.test(detail)
         && /thinking|reasoning/i.test(detail) && /not support|unsupported|not allowed|cannot|incompatible/i.test(detail)
-        && allowAutomaticToolChoice(body)) continue;
+        && allowAutomaticToolChoice(body)) {
+        console.warn(`[inference] tool_choice downgraded to 'auto' for ${request.model} (provider-400-tool-choice)`);
+        if (downgradeInfo) downgradeInfo.reason = 'provider-400-tool-choice';
+        continue;
+      }
       throw new Error(`Inference error ${response.status}: ${detail}`);
     }
     throw new Error('Inference compatibility retry failed.');
@@ -160,16 +182,25 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  async function completeOnce(request: CompletionRequest): Promise<CompletionResponse> {
+  async function completeOnce(request: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const downgradeInfo: Record<string, unknown> = {};
 
     try {
-      const res = await fetchCompletion(request, false, controller.signal);
+      const res = await fetchCompletion(request, false, signal ? AbortSignal.any([controller.signal, signal]) : controller.signal, downgradeInfo);
 
       const response = await res.json() as CompletionResponse & {error?: unknown};
       if(response.error)throw new Error(`Inference response error: ${JSON.stringify(response.error)}`);
-      return normalizeReasoningContent(response);
+      captureUsage(request,response.usage?.prompt_tokens);
+      const normalized = normalizeReasoningContent(response);
+      if ('reason' in downgradeInfo) {
+        return {
+          ...normalized,
+          toolChoiceDowngraded: { reason: downgradeInfo.reason as 'qwen-thinking' | 'provider-400-tool-choice', model: request.model },
+        };
+      }
+      return normalized;
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw new Error(`Inference timeout after ${timeoutMs}ms`);
@@ -189,15 +220,33 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
     }
   }
 
+  // Cache the read-only catalogue for this configured client. A model/profile
+  // switch constructs a new client; unavailable metadata never blocks inference.
+  let modelCatalogue: Promise<Array<{ id?: string; top_provider?: { max_completion_tokens?: number }; max_completion_tokens?: number }>> | undefined;
   return {
-    async complete(request: CompletionRequest): Promise<CompletionResponse> {
+    async getModelOutputLimit(model: string): Promise<number | undefined> {
+      modelCatalogue ??= (async () => {
+        try {
+          const response = await fetch(`${baseUrl}/models`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+          if (!response.ok) return [];
+          const body = await response.json() as { data?: unknown };
+          return Array.isArray(body.data) ? body.data : [];
+        } catch { return []; }
+      })();
+      const entry = (await modelCatalogue).find(item => item?.id === model);
+      const limit = entry?.top_provider?.max_completion_tokens ?? entry?.max_completion_tokens;
+      return typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : undefined;
+    },
+    async complete(request: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
       const maxRetries = 3;
       let lastError: Error | null = null;
 
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          return await completeOnce(request);
+          signal?.throwIfAborted();
+          return await completeOnce(request, signal);
         } catch (err) {
+          taskInferenceSignal()?.throwIfAborted();
           lastError = err instanceof Error ? err : new Error(String(err));
           // Only retry on transient network errors (fetch failed, ECONNRESET, etc.)
           const isTransient =
@@ -205,7 +254,7 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
             lastError.message.includes('ECONNRESET') ||
             lastError.message.includes('ECONNREFUSED') ||
             lastError.message.includes('socket hang up');
-          if (!isTransient || attempt >= maxRetries) throw lastError;
+          if (signal || !isTransient || attempt >= maxRetries) throw lastError;
           // Exponential backoff: 2s, 4s, 8s
           const delay = Math.min(2000 * Math.pow(2, attempt - 1), 15000);
           console.warn(`Inference retry ${attempt}/${maxRetries} after ${delay}ms: ${lastError.message}`);
@@ -241,7 +290,9 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
           : null;
 
       try {
-        const res = await fetchCompletion(request, true, controller.signal);
+        // Streaming: log downgrade but do not attach to chunks (no chunk field).
+        const streamDowngradeInfo: Record<string, unknown> = {};
+        const res = await fetchCompletion(request, true, controller.signal, streamDowngradeInfo);
 
         if (!res.body) {
           throw new Error('No response body for streaming');
@@ -273,10 +324,13 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
             // OpenRouter may report provider failures inside an HTTP 200 SSE stream.
             // Do not swallow them as malformed chunks or pass them off as an empty answer.
             if (parsed.error) throw new Error(`Inference stream error: ${JSON.stringify(parsed.error)}`);
+            if (parsed.usage) captureUsage(request,parsed.usage.prompt_tokens);
+            taskInferenceSignal()?.throwIfAborted();
             yield normalizeReasoningDelta(parsed);
           }
         }
       } catch (err) {
+        taskInferenceSignal()?.throwIfAborted();
         if (err instanceof DOMException && err.name === 'AbortError') {
           if (abortReason === 'max') {
             throw new Error(`Inference stream exceeded the configured maximum ${streamMaxMs}ms`);
@@ -287,6 +341,8 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
         }
         throw err;
       } finally {
+        // Early generator return must release the inference slot, even mid-stream.
+        controller.abort();
         if (idleTimer) clearTimeout(idleTimer);
         if (maxTimer) clearTimeout(maxTimer);
       }

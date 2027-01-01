@@ -1,0 +1,63 @@
+owners:
+  formulation-preparation:
+    journeys:
+    - journey-noun-create
+    bindings:
+      compound:
+        field: prep.compound
+        outputs:
+        - material
+        shape: ref
+      solvent:
+        field: prep.solvent
+        outputs:
+        - material
+        shape: picker
+      component:
+        field: prep.components
+        row: true
+        outputs:
+        - product
+        - material
+        shape: picker
+  local-record-creation:
+    journeys:
+    - journey-noun-create
+    kinds:
+      material:
+        prefix: MAT-
+        schema: https://computable-lab.com/schema/computable-lab/material.schema.yaml
+        output: materialId
+        physical: false
+      vendor-product:
+        prefix: VPR-
+        schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+        output: productId
+        physical: false
+        conceptPath: material_ref
+        creationEditablePaths:
+        - $.name
+        - $.vendor
+        - $.catalog_number
+        - $.grade
+        - $.formulation
+        - $.product_url
+      material-instance:
+        prefix: MINST-
+        schema: https://computable-lab.com/schema/computable-lab/material-instance.schema.yaml
+        output: instanceId
+        physical: true
+        conceptPath: material_ref
+    directJourney: journey-noun-create
+    directReturnType: MaterialReference
+  local-equipment-creation:
+    journeys:
+    - journey-equipment-create
+    directJourney: journey-equipment-create
+    directReturnType: CommittedRecordReference
+    kinds:
+      equipment:
+        prefix: EQP-
+        schema: https://computable-lab.com/schema/computable-lab/equipment.schema.yaml
+        output: identityId
+        physical: true

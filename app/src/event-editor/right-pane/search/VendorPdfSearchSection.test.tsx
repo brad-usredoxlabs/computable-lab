@@ -300,6 +300,18 @@ describe('VendorPdfSearchSection', () => {
     )
   })
 
+  it.each([
+    ['EXA_NOT_CONFIGURED', 'Enable Exa Web Search'],
+    ['NO_EXA_KEY', 'Enable Exa Web Search'],
+    ['Exa search failed: HTTP 401', 'Exa rejected the API key'],
+  ])('explains how to recover from %s', async (error, hint) => {
+    searchMock.mockRejectedValue(new Error(error))
+    renderSection()
+    fireEvent.change(screen.getByTestId('vendor-pdf-search-input'), { target: { value: 'manual' } })
+    fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+    expect(await screen.findByText(hint, { exact: false })).toBeTruthy()
+  })
+
   it('surfaces search errors inline', async () => {
     searchMock.mockRejectedValue(new Error('Exa is down'))
     renderSection()
@@ -519,4 +531,18 @@ describe('QMS7-9 standalone upload affordance', () => {
     expect(bringBackInput.accept).toBe(CONFIG_DECLARED_ACCEPT)
     expect(bringBackInput.accept).toBe(uploadInput.accept)
   })
+})
+
+it('finds built-in draft examples locally without submitting a library query to the web',()=>{
+  render(<VendorPdfSearchSection studyId="STU-000001" onIngested={vi.fn()} context={{
+    jobs:[],refresh:vi.fn(),recent:[],loading:false,unavailable:false,open:vi.fn()
+  }}/>)
+  const input=screen.getByTestId('vendor-pdf-search-input')
+  fireEvent.change(input,{target:{value:'serial dilution'}})
+  fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+  expect(screen.getByText(/Keep answers attached/)).toBeVisible()
+  expect(screen.getByText(/Review a layout with missing events/)).toBeVisible()
+  expect(searchMock).not.toHaveBeenCalled()
+  fireEvent.change(input,{target:{value:'unrelated'}})
+  expect(screen.queryByText(/Keep answers attached/)).toBeNull()
 })

@@ -1,0 +1,43 @@
+enabled: true
+batchSize: 3
+resultBytes: 8000
+# Per discovery response, excluding provider framing.
+resultTokens: 8000
+readRounds: 2
+historyDecisions: 2
+historyTokens: 512
+# When a declared section is larger than resultBytes the read narrows instead of
+# truncating: first each oversized field becomes a bounded summary, then the ID
+# batch is paged. A read that still cannot fit is refused with a narrower request.
+narrowing:
+  summaryBytes: 1024
+instructions: >-
+  Use lookup_capabilities with a short query to find how to accomplish a task, including in a fresh conversation.
+  Inspect declared prerequisites before proposing a handoff. Discovery never authorizes execution.
+  Resolve navigation and journey targets against the surface registry before proposing an action.
+  An exact registered destination satisfies lookup. Use lookup_surfaces for keywords, roles or a choice of destinations.
+  Ask which destination the scientist wants when matches tie. If none match, ask for a different name.
+  Use component_catalogue for selected static contract sections and inspect_component_continuation for current action readiness.
+  In forced agent_intent mode request a read with intent discover and the discovery field.
+  Route patterns describe destinations. Send navigation through workspace_action.
+capabilityTool: Find relevant capabilities by purpose or IDs. Returns short descriptions and effects. Use describe_tool with one ID for prerequisites.
+surfaceTool: Resolve a surface by name, alias, path, role keywords, or registered IDs. Read-only.
+componentTool: Inspect the selected static contract section for registered component IDs or their surface IDs. Live readiness requires the controller.
+sections:
+  overview: [id, owner, availability, surface, contract.title, contract.purpose, contract.version]
+  inputs: [id, availability, startInputSchema, nativeInputSchema, contract.inputs, contract.prerequisites, contract.continuation.entry, dependencies]
+  outputs: [id, availability, outputs, resultType, contract.continuation.outputs]
+  transitions: [id, availability, contract.continuation.destinations]
+  operations: [id, availability, contract.operations, contract.composition]
+# Sections a journey-planner model request may carry for server-selected
+# candidates, plus the compact index entry every registered component keeps.
+# Compiler validation still runs against the authoritative registry.
+planning:
+  sections: [inputs, outputs, transitions]
+  indexFields: [id, contract.title, contract.version, availability]
+# Fields the active-component dialogue keeps for the component it is discussing.
+# Everything else stays server-side; deeper inspection uses bounded section reads.
+grounding:
+  fields: [id, owner, availability, surface, contract.title, contract.version, contract.purpose, contract.useWhen, contract.limitations, contract.inputs, contract.prerequisites, contract.continuation.entry, contract.continuation.destinations, contract.composition, outputs, resultType]
+navigationPrefixes: [take us back to, take me back to, take us to, go back to, return to, take me to, navigate to, go to, open, switch to]
+scopeSuffixes: [for this run, for the current run]

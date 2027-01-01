@@ -29,7 +29,7 @@ import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
 import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
 import { createUISpecLoader, loadAllUISpecs } from '../ui/UISpecLoader.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -71,7 +71,7 @@ beforeAll(async () => {
   for (const { name, spec } of lintLoad.specs) lintEngine.addSpec(name, spec);
   const uiSpecLoader = createUISpecLoader();
   await loadAllUISpecs(uiSpecLoader, schemaDir);
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, lintEngine, {
     appendOnlyKinds: DEFAULT_CONFIG.server.appendOnlyKinds ?? [],
   });

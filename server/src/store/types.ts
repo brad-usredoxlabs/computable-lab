@@ -1,3 +1,7 @@
+import type { RecordOperation } from '../transactions/recordOperation.js';
+import type { MintPrincipalRefusal } from '../security/AuthorizationService.js';
+import type { RecordTransactionOutcome, RecordTransactionNotification } from './transactionTypes.js';
+import type { TransactionRequest, TransactionResult } from '../transactions/contract.js';
 /**
  * Types for Record Store.
  * 
@@ -36,6 +40,9 @@ export interface SeedPromotion {
 export interface StoreResult {
   /** Whether the operation succeeded */
   success: boolean;
+  transaction?: TransactionResult;
+  /** Declared grants/owners refused while planning the atomic owner policy. */
+  mintRefusals?: MintPrincipalRefusal[];
   /** The envelope (if operation produced one) */
   envelope?: RecordEnvelope;
   /** Validation result (if validation was performed) */
@@ -65,6 +72,18 @@ export interface StoreResult {
    * never `false`: absence means a real write happened.
    */
   unchanged?: true;
+  /**
+   * L2-RECORD-DELETE-DEPENDENTS-1: referrer record IDs that blocked deletion
+   * (HAS_DEPENDENTS refusal). Present only on a failed delete result.
+   * Absent (not `undefined`) when there are no blocking referrers.
+   */
+  referrers?: string[];
+  /**
+   * L2-RECORD-DELETE-DEPENDENTS-1: record IDs cascade-deleted with this
+   * operation. Present only on a successful delete result when cascade
+   * occurred. Absent (not `undefined`) when no cascade happened.
+   */
+  cascaded?: string[];
 }
 
 /**
@@ -87,6 +106,10 @@ export interface RecordFilter {
  * Options for creating a record.
  */
 export interface CreateRecordOptions {
+  /** Limit the initial ACL of an explicitly private record, including an atomic transaction mint. */
+  visibilityLimit?: 'creator-private';
+  /** Trusted calling actor; otherwise creation provenance is used when available. */
+  actor?: string;
   /** The record envelope to create */
   envelope: RecordEnvelope;
   /** Commit message */
@@ -118,8 +141,8 @@ export interface UpdateRecordOptions {
    */
   viaLifecycleApi?: boolean;
   /**
-   * Acting user/agent identifier, when the caller knows one. Used only as
-   * the preferred actor for bypass audit events.
+   * Trusted acting user/agent identifier. Binds standalone transaction
+   * attribution, committed authorization and bypass audit provenance.
    */
   actor?: string;
 }
@@ -128,6 +151,7 @@ export interface UpdateRecordOptions {
  * Options for deleting a record.
  */
 export interface DeleteRecordOptions {
+  actor?: string;
   /** Record ID to delete */
   recordId: string;
   /** Expected SHA for optimistic locking */
@@ -152,11 +176,34 @@ export interface GetRecordOptions {
  * RecordStore interface.
  */
 export interface RecordStore {
+  /** Trusted application boundaries may join the current unit and stage non-record files. */
+  serviceIdentity?(): string;
+  operationActor?(): string | undefined;
+  withActor?<T>(actor:string,work:()=>Promise<T>):Promise<T>;
+  serviceTransaction?<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>>;
+  preparingRecords?(): boolean;
+  preparationDecision?<T>(work:()=>Promise<T>):Promise<T>;
+  findTransaction?(request: TransactionRequest): Promise<TransactionResult|null>;
+  prepareRecords?<T>(prepare:(store:RecordStore)=>Promise<T>):Promise<{value:T;apply:()=>Promise<void>}>;
+  /** Internal, host-authorized working data only. Never a record or tool API. */
+  stageProvisionalScope?(scopeHash:string, content:string, verify:()=>void):Promise<void>;
+  stageTransactionValue?(request: TransactionRequest, value: unknown): Promise<void>;
+  transactionValue?(request: TransactionRequest, receipt: import('../transactions/contract.js').PublishedTransactionReceipt): Promise<unknown>;
+  activeTransaction?(): TransactionRequest | undefined;
+  transactionRepository?(): import('../repo/types.js').RepoAdapter | undefined;
+  hasTransactionWrites?(): boolean;
+  /** Present on transactional stores; derive identity/durability from the configured backend. */
+  transactionRequest?(operation: RecordOperation): Promise<TransactionRequest>;
+  transaction?<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>>;
+  withCommittedSnapshot?<T>(read:(store:RecordStore)=>Promise<T>):Promise<T>;
+  recoverTransaction?(request:TransactionRequest):Promise<TransactionResult>;
+  replayPendingIndexes?():Promise<number>;
+
   /**
    * Get a record by ID.
    */
   get(recordId: string): Promise<RecordEnvelope | null>;
-  getVerifiedCommit?(recordId: string, expectedSha?: string): Promise<string | undefined>;
+  getVerifiedCommit?(recordId: string, expectedSha?: string, ancestorCommit?: string): Promise<string | undefined>;
 
   /**
    * Get a record by its repo-relative file path. Skips the recordId→path
@@ -220,6 +267,8 @@ export interface RecordStoreConfig {
    *  When set, list() merges built-in seed records that don't exist in the
    *  connected lab repo. */
   seedDir?: string;
+  /** Read-only catalog entries. Repository and installed seed records take priority. */
+  catalogDefaults?: readonly RecordEnvelope[];
   /**
    * Optional write-side hook fired after a successful create / update / delete.
    * Used by the JSON-LD index to mirror record changes. Hook failures are
@@ -248,6 +297,13 @@ export interface RecordStoreConfig {
    * through this resolver (AM-7 bait 15).
    */
   contentLockedStates?: (lifecycleId: string) => ReadonlySet<string> | undefined;
+  /**
+   * Path to the reference-cascade policy YAML (L2-RECORD-DELETE-DEPENDENTS-1).
+   * When absent or undefined the store uses an empty policy (default-refuse,
+   * fail-closed). The path is caller-supplied — no default filename is
+   * hardcoded here.
+   */
+  cascadePolicyPath?: string;
 }
 
 /**
@@ -256,6 +312,9 @@ export interface RecordStoreConfig {
  * be queued onto a background job.
  */
 export interface RecordStoreWriteHook {
+  /** One durable notification per write set. loadCurrent runs under the consumer's projection lock. */
+  onCommit?(notification:RecordTransactionNotification):void|Promise<void>;
+
   onUpsert(envelope: RecordEnvelope): void | Promise<void>;
   onDelete(recordId: string): void | Promise<void>;
 }

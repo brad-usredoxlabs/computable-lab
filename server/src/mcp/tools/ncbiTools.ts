@@ -219,6 +219,7 @@ function registerSequenceSearch(server: McpServer, registry: ToolRegistry | unde
           const accession = String(doc.caption ?? uid);
           return {
             accession,
+            accessionVersion: typeof doc.accessionversion === 'string' ? doc.accessionversion : null,
             uid,
             title: String(doc.title ?? ''),
             // nuccore/protein esummary organism is a plain string (live-verified).

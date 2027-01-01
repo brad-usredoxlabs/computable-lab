@@ -8,6 +8,7 @@
  * memory; the hash is computed over a streaming read.
  */
 import { createHash } from 'node:crypto';
+import { traceOperationStep } from '../transactions/trace.js';
 import type { AppContext } from '../server.js';
 import { StorageError } from './types.js';
 import type { StorageProvider } from './types.js';
@@ -61,13 +62,15 @@ export async function hashStream(stream: NodeJS.ReadableStream): Promise<{
   contentHash: string;
   sizeBytes: number;
 }> {
-  const hash = createHash('sha256');
-  let size = 0;
-  for await (const chunk of stream as AsyncIterable<Buffer>) {
-    hash.update(chunk);
-    size += chunk.byteLength;
-  }
-  return { contentHash: hash.digest('hex'), sizeBytes: size };
+  return traceOperationStep('hashing', async () => {
+    const hash = createHash('sha256');
+    let size = 0;
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+      hash.update(chunk);
+      size += chunk.byteLength;
+    }
+    return { contentHash: hash.digest('hex'), sizeBytes: size };
+  });
 }
 
 /** Map a file extension to a conservative default format label. */
@@ -84,6 +87,7 @@ export function formatForPath(path: string): string {
 export async function acquireDataReference(
   ctx: AppContext,
   input: AcquireInput,
+  options?: {recordId: string; now: () => string},
 ): Promise<{ recordId: string; payload: DataReferencePayload }> {
   const provider: StorageProvider = ctx.storageService.getProvider(input.deviceId);
   // stat for verification; then stream-read for the hash/size
@@ -103,7 +107,7 @@ export async function acquireDataReference(
   // Prefer the reported size from the stream; fall back to stat.sizeBytes
   const effectiveSize = sizeBytes > 0 ? sizeBytes : (stat.sizeBytes ?? 0);
 
-  const recordId = await nextDataReferenceId(ctx);
+  const recordId = options?.recordId ?? await nextDataReferenceId(ctx);
   const title = input.title ?? input.path;
   const payload: DataReferencePayload = {
     kind: 'data-reference',
@@ -118,7 +122,7 @@ export async function acquireDataReference(
     ...(input.readerVersion ? { readerVersion: input.readerVersion } : {}),
     ...(input.acquisitionContext ? { acquisitionContext: input.acquisitionContext } : {}),
     ...(input.sourceRunRef ? { sourceRunRef: input.sourceRunRef } : {}),
-    acquiredAt: new Date().toISOString(),
+    acquiredAt: options?.now() ?? new Date().toISOString(),
   };
 
   const result = await ctx.store.create({

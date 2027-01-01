@@ -1,0 +1,6 @@
+# Retrieval equivalences only. Never infer direct binding, experimental success or substitution.
+activities:
+  agonist-of: CL:agonist_of
+roles:
+  # https://www.ebi.ac.uk/chebi/CHEBI%3A70782
+  CHEBI:70782: {predicate: 'CL:agonist_of', targetKey: ppara}

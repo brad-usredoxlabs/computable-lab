@@ -316,6 +316,7 @@ properties:
     uniqueItems: true
 
   steps:
+    examples: [[{"stepId": "review", "label": "Review notes", "ordinal": 1, "kind": "other", "description": "Review the notes"}]]
     type: array
     minItems: 1
     description: >
@@ -774,6 +775,11 @@ $defs:
     type: object
     required: [ stepId, label, ordinal, kind ]
     properties:
+      realizationMode:
+        type: string
+        enum: [executable, documentation-only]
+        description: Explicit reviewed classification; missing realization never implies no deck effect.
+
       stepId:
         type: string
         pattern: "^[a-z][a-z0-9-]*$"
@@ -838,6 +844,15 @@ $defs:
       # The concept → realization model: a step ("wash the cells") points at the
       # specific event series that actualizes it. Target may be a reusable
       # graph-component-instance OR a committed event-graph realization.
+      procedureRef:
+        description: "Pinned instructions in another protocol. This is a source citation, independent of executable graph review."
+        allOf:
+        - $ref: "./datatypes/ref.schema.yaml"
+        - type: object
+          required: [kind, type, id, revisionRef]
+          properties:
+            kind: { const: record }
+            type: { const: protocol }
       subGraphRef:
         allOf:
         - $ref: "./datatypes/ref.schema.yaml"
@@ -953,9 +968,11 @@ $defs:
       refuses `intent`. D1 concession — intent steps cannot carry literal vendor
       execution params; realization answers belong to local-protocol (W2-7/D9).
     properties:
+      realizationMode: { $ref: "#/$defs/ProtocolStep/properties/realizationMode" }
       stepId: { $ref: "#/$defs/ProtocolStep/properties/stepId" }
       label: { $ref: "#/$defs/ProtocolStep/properties/label" }
       description: { $ref: "#/$defs/ProtocolStep/properties/description" }
+      descriptionRichText: { $ref: "#/$defs/ProtocolStep/properties/descriptionRichText" }
       ordinal: { $ref: "#/$defs/ProtocolStep/properties/ordinal" }
       notes: { $ref: "#/$defs/ProtocolStep/properties/notes" }
       kind: { $ref: "#/$defs/ProtocolStep/properties/kind" }
@@ -965,6 +982,7 @@ $defs:
       plannedOffset: { $ref: "#/$defs/ProtocolStep/properties/plannedOffset" }
       phaseId: { $ref: "#/$defs/ProtocolStep/properties/phaseId" }
       phase: { $ref: "#/$defs/ProtocolStep/properties/phase" }
+      procedureRef: { $ref: "#/$defs/ProtocolStep/properties/procedureRef" }
       subGraphRef: { $ref: "#/$defs/ProtocolStep/properties/subGraphRef" }
       settings: { $ref: "#/$defs/ProtocolStep/properties/settings" }
       executionMeta: { $ref: "#/$defs/ProtocolStep/properties/executionMeta" }
@@ -1048,6 +1066,19 @@ $defs:
       intentNotes:
         type: string
         description: "Optional prose: why this step means what it means."
+      targetWells:
+        description: >-
+          The well binding for this intent step (e.g. the destination wells of
+          add_material). Mirrors the scientist-intent arg of the same name; the
+          declared lowering reads it from step.intent for vocabulary args whose
+          declared kind is `wells`. Ajv declares the slot structurally only —
+          the vocabulary decides whether the value is a valid carry.
+        oneOf:
+        - type: array
+          items:
+            type: string
+        - type: string
+          minLength: 1
 
   StepProvenanceRef:
     type: object

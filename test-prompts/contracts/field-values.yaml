@@ -1,0 +1,37 @@
+# Distinct test values, never defaults for scientific records.
+values:
+  assumedDoublingTimeHours: 31
+  channels: 8
+  source: contract source
+  target: contract destination
+  labware: contract plate
+  source_name: contract source name
+  material: contract reagent
+  instrument: contract instrument
+  sourceHint: contract source hint
+  targetHint: contract target hint
+  labwareHint: contract plate hint
+  expectedSourceDomain: chemical
+  expectedTargetDomain: labware
+  expectedLabwareDomain: labware
+  volumeUl: 73
+  volume: 73
+  count: 12345
+  cycles: 7
+  duration: PT23M
+  temperatureC: 41
+  co2Percent: 7
+  rpm: 431
+  mode: contract mode
+  readout: contract readout
+  wavelength: 617 nm
+  assayId: contract assay
+  ratio: '1:7'
+  factor: 7
+  points: 5
+  replicates: 3
+  sourceWells: [A2, B3]
+  targetWells: [C4, D5]
+  composition:
+    - {material: contract active, role: solute, concentration: {value: 3, unit: mM}}
+    - {material: contract solvent, role: solvent}

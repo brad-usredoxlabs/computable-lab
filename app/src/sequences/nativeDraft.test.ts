@@ -5,6 +5,20 @@ import { NativeDraftController } from './nativeDraft'
 // not a constructor'). Rejection sites are awaited in try/catch and matched on the message.
 const compiled=(input:any,revision=1)=>({draftId:'draft',revision,reviewHash:`h${revision}`,canAccept:true,projection:input.intent,diagnostics:[],writes:[]})
 describe('native draft review state',()=>{
+ it('restores a reviewed collection and retries its exact acceptance identity without compiling again',async()=>{
+  const compile=vi.fn(async(body:any)=>compiled(body));const accept=vi.fn(async()=>({recordId:'SET-saved'}));
+  const controller=new NativeDraftController(compile,accept,()=>{},'sequence-collection');
+  controller.propose({},{operation:'save_collection',label:'Reviewed',members:[{id:'SEQ-a'},{id:'SEQ-b'}]});await controller.idle();
+  expect(compile.mock.calls[0]![0].adapter).toBe('sequence-collection');
+  const restored=new NativeDraftController(compile,accept,()=>{},'sequence-collection');
+  restored.restore(controller.state.compiled!,controller.state.intent);
+  expect(await restored.accept()).toEqual({recordId:'SET-saved'});expect(compile).toHaveBeenCalledTimes(1);
+  expect(accept).toHaveBeenCalledWith({draftId:'draft',revision:1,reviewHash:'h1'});
+  const interrupted=new NativeDraftController(compile,accept,()=>{},'sequence-collection');
+  interrupted.restore(controller.state.compiled!,controller.state.intent,{},true);
+  expect(()=>interrupted.edit({})).toThrow(/retry/i);
+  expect(await interrupted.accept()).toEqual({recordId:'SET-saved'});
+ });
  it('starts a fresh draft when a new sequence replaces a derivative, retaining the reject baseline',async()=>{
   const api=vi.fn(async(body:any)=>compiled(body));const draft=new NativeDraftController(api,vi.fn());
   const before={sequence:{residues:'AATGGCATGACTGAGTCGATG'}};
@@ -44,4 +58,14 @@ describe('native draft review state',()=>{
   expect(draft.state.active).toBe(true);expect(draft.state.incomplete).toBe(true)
   expect(()=>draft.edit({})).toThrow(/retry/i);await draft.accept();expect(save).toHaveBeenCalledTimes(2)
  })
+ it.each(['not-committed','outcome-unknown'])('uses the confirmed transaction outcome after a 503 (%s)',async(status)=>{
+  const failure=Object.assign(new Error('Storage interrupted'),{status:503,transaction:{status}})
+  const save=vi.fn().mockRejectedValue(failure),draft=new NativeDraftController(async b=>compiled(b),save)
+  draft.propose({},{sequence:{label:'probe'}});await draft.idle()
+  let caught:unknown;try{await draft.accept()}catch(error){caught=error}
+  expect(caught).toBe(failure);expect(draft.state.incomplete).toBe(status==='outcome-unknown')
+  if(status==='not-committed'){draft.edit({sequence:{label:'corrected'}});await draft.idle();expect(draft.state.compiled?.canAccept).toBe(true)}
+  else expect(()=>draft.edit({})).toThrow(/retry/i)
+ })
+
 })

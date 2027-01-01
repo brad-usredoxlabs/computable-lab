@@ -1,0 +1,863 @@
+version: 1
+scope: Contract-only synthetic graph oracles; no query execution, laboratory evidence or scientific approval
+  is asserted. Exact proof fixtures are constructed from actual disposable Git records by the tests. Expected
+  tables are symbolic acceptance oracles, not executed or published results; fixture node labels are resolved
+  to disposable source identities when execution is implemented.
+cases:
+- id: standard-samples
+  question: Show three integrations with recorded parameter inheritance and their optional requests.
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: integration
+        kind: analysis-run
+      - as: standard
+        kind: gc-annotated-standard
+      - as: collection
+        kind: gc-sample-collection
+      - as: entry
+        kind: gc-sample-entry
+      - as: sample
+        kind: measurement
+      edges:
+      - from: integration
+        via: inherits_settings
+        to: standard
+      - from: collection
+        via: sample_entry
+        to: entry
+      - from: entry
+        via: sample_measurement
+        to: sample
+      - from: entry
+        via: selected_integration
+        to: integration
+    return:
+    - as: sample
+      expression:
+        kind: reference
+        node: sample
+        equality: version
+    - as: integration
+      expression:
+        kind: reference
+        node: integration
+        equality: version
+    - as: standard
+      expression:
+        kind: reference
+        node: standard
+        equality: version
+    - as: request
+      expression:
+        kind: reference
+        node: request
+        equality: version
+    page:
+      size: 50
+    parameters:
+      standardId:
+        type: identity
+        value: GCSTD-CONTRACT-ONLY
+    where:
+      op: eq
+      left:
+        kind: reference
+        node: standard
+        equality: identity
+      right:
+        kind: param
+        name: standardId
+    optional:
+    - nodes:
+      - as: action
+        kind: action
+      - as: request
+        kind: action-request
+      edges:
+      - from: action
+        via: produced
+        to: integration
+      - from: action
+        via: initiated_by
+        to: request
+  expectedTable:
+    columns:
+    - sample
+    - integration
+    - standard
+    - request
+    coverage: partial
+    rows:
+    - - sample-1
+      - integration-1
+      - standard-v1
+      - request-1
+    - - sample-2
+      - integration-2
+      - standard-v1
+      - null
+    - - sample-3
+      - integration-3
+      - standard-v1
+      - request-3
+  qualification: Requires native inheritance capture and exact action/version projection; equal settings alone
+    yield no row.
+- id: protocol-versions
+  question: Which protocol version did this action use?
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: action-bound
+      actionId: ACT-CONTRACT-ONLY
+    match:
+      nodes:
+      - as: action
+        kind: action
+      - as: protocol
+        kind: protocol
+      - as: integration
+        kind: analysis-run
+      edges:
+      - from: action
+        via: used_protocol
+        to: protocol
+      - from: action
+        via: produced
+        to: integration
+    return:
+    - as: protocol
+      expression:
+        kind: reference
+        node: protocol
+        equality: version
+    - as: integration
+      expression:
+        kind: reference
+        node: integration
+        equality: version
+    page:
+      size: 50
+  expectedTable:
+    columns:
+    - protocol
+    - integration
+    coverage: complete
+    rows:
+    - - protocol-old-version
+      - integration-1
+  qualification: Current protocol edits must not replace the pinned version; missing protocol pins produce
+    a version-unavailable gap.
+- id: document-graph
+  question: Find solvent-exclusion protocol passages and recorded connected runs.
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: protocol
+        kind: protocol
+      - as: action
+        kind: action
+      - as: run
+        kind: run
+      edges:
+      - from: action
+        via: used_input
+        to: protocol
+      - from: action
+        via: produced
+        to: run
+    return:
+    - as: protocol
+      expression:
+        kind: reference
+        node: protocol
+        equality: version
+    - as: run
+      expression:
+        kind: reference
+        node: run
+        equality: version
+    - as: passages
+      expression:
+        kind: passages
+        node: protocol
+    page:
+      size: 50
+    seeds:
+    - node: protocol
+      query:
+        kind: literal
+        value: solvent exclusion
+      adapterIds:
+      - protocol-text
+      limit: 8
+  expectedTable:
+    columns:
+    - protocol
+    - run
+    - passages
+    coverage: complete
+    rows:
+    - - protocol-1
+      - run-1
+      - - passage-1
+        - passage-2
+  qualification: Two passage witnesses for the same protocol/run binding do not create two entity rows.
+- id: contextual-evidence
+  question: Find recorded contexts with the chosen role and supporting assertions/evidence.
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: assertion
+        kind: assertion
+      - as: context
+        kind: context
+      - as: role
+        kind: context-role
+      - as: evidence
+        kind: evidence
+      edges:
+      - from: assertion
+        via: in_context
+        to: context
+      - from: assertion
+        via: has_role
+        to: role
+        qualifiers:
+          context:
+            kind: reference
+            node: context
+            equality: identity
+      - from: evidence
+        via: supports
+        to: assertion
+    return:
+    - as: assertion
+      expression:
+        kind: reference
+        node: assertion
+        equality: version
+    - as: context
+      expression:
+        kind: reference
+        node: context
+        equality: version
+    - as: role
+      expression:
+        kind: reference
+        node: role
+        equality: version
+    - as: evidence
+      expression:
+        kind: reference
+        node: evidence
+        equality: version
+    - as: measurement
+      expression:
+        kind: reference
+        node: measurement
+        equality: version
+    page:
+      size: 50
+    parameters:
+      roleId:
+        type: identity
+        value: CR-CONTRACT-ROS
+    where:
+      op: eq
+      left:
+        kind: reference
+        node: role
+        equality: identity
+      right:
+        kind: param
+        name: roleId
+    optional:
+    - nodes:
+      - as: measurement
+        kind: measurement
+      edges:
+      - from: evidence
+        via: evidence_source
+        to: measurement
+  expectedTable:
+    columns:
+    - assertion
+    - context
+    - role
+    - evidence
+    - measurement
+    coverage: complete
+    rows:
+    - - assertion-1
+      - context-1
+      - role-1
+      - evidence-1
+      - measurement-1
+  qualification: The has_role edge must retain the SAME role/context array item. Measurement/source links need
+    their own recorded evidence paths.
+- id: distinct-integrations
+  question: Count distinct successful integrations by experiment.
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: integration
+        kind: analysis-run
+      - as: experiment
+        kind: experiment
+      - as: collection
+        kind: gc-sample-collection
+      - as: entry
+        kind: gc-sample-entry
+      - as: measurement
+        kind: measurement
+      - as: run
+        kind: run
+      edges:
+      - from: collection
+        via: sample_entry
+        to: entry
+      - from: entry
+        via: selected_integration
+        to: integration
+      - from: entry
+        via: sample_measurement
+        to: measurement
+      - from: measurement
+        via: measurement_run
+        to: run
+      - from: run
+        via: run_experiment
+        to: experiment
+      where:
+        op: eq
+        left:
+          kind: field
+          node: integration
+          field: status
+        right:
+          kind: literal
+          value: succeeded
+    return:
+    - as: experiment
+      expression:
+        kind: reference
+        node: experiment
+        equality: version
+    - as: integrations
+      expression:
+        kind: aggregate
+        op: countDistinct
+        value:
+          kind: reference
+          node: integration
+          equality: version
+    page:
+      size: 50
+    groupBy:
+    - kind: reference
+      node: experiment
+      equality: version
+    orderBy:
+    - column: integrations
+      direction: desc
+      nulls: last
+  expectedTable:
+    columns:
+    - experiment
+    - integrations
+    coverage: complete
+    rows:
+    - - experiment-1
+      - 3
+  qualification: An explicit experiment reference is required; three integrations with duplicate witnesses
+    still count as three.
+validQueries:
+- queryVersion: 2
+  op: match
+  snapshot: &id001
+    mode: current
+  match: &id002
+    nodes:
+    - as: run
+      kind: run
+    edges: []
+  return: &id003
+  - as: run
+    expression:
+      kind: reference
+      node: run
+      equality: version
+  page: &id004
+    size: 50
+- queryVersion: 2
+  op: match
+  snapshot:
+    mode: current
+  match:
+    nodes:
+    - as: run
+      kind: run
+    edges: []
+    where:
+      op: and
+      args:
+      - op: isNotNull
+        value:
+          kind: field
+          node: run
+          field: title
+      - op: not
+        arg:
+          op: eq
+          left:
+            kind: field
+            node: run
+            field: status
+          right:
+            kind: literal
+            value: cancelled
+  return:
+  - as: title
+    expression:
+      kind: field
+      node: run
+      field: title
+  page:
+    size: 50
+- queryVersion: 2
+  op: match
+  snapshot:
+    mode: current
+  match:
+    nodes:
+    - as: run
+      kind: run
+    edges: []
+  return:
+  - as: run
+    expression:
+      kind: reference
+      node: run
+      equality: version
+  page:
+    size: 50
+  where:
+    op: notExists
+    match:
+      nodes:
+      - as: action
+        kind: action
+      edges:
+      - from: action
+        via: produced
+        to: run
+- queryVersion: 2
+  op: match
+  snapshot:
+    mode: current
+  match:
+    nodes:
+    - as: run
+      kind: run
+    - as: other
+      kind: run
+    edges:
+    - from: run
+      via: refers_to
+      to: other
+      length:
+        min: 1
+        max: 3
+        mode: simple
+  return:
+  - as: run
+    expression:
+      kind: reference
+      node: run
+      equality: version
+  page:
+    size: 50
+- queryVersion: 2
+  op: match
+  snapshot:
+    mode: current
+  match:
+    nodes:
+    - as: run
+      kind: run
+    edges: []
+  return:
+  - as: run
+    expression:
+      kind: reference
+      node: run
+      equality: version
+  page:
+    size: 50
+  parameters:
+    start:
+      type: datetime
+      value: '2026-12-01T00:00:00Z'
+    end:
+      type: datetime
+      value: '2026-12-02T00:00:00Z'
+  where:
+    op: and
+    args:
+    - op: gte
+      left:
+        kind: field
+        node: run
+        field: startedAt
+      right:
+        kind: param
+        name: start
+    - op: lt
+      left:
+        kind: field
+        node: run
+        field: startedAt
+      right:
+        kind: param
+        name: end
+invalidQueries:
+- id: unknown-operation
+  query:
+    queryVersion: 2
+    op: write
+    snapshot: *id001
+    match: *id002
+    return: *id003
+    page: *id004
+- id: unknown-version
+  query:
+    queryVersion: 3
+    op: match
+    snapshot: *id001
+    match: *id002
+    return: *id003
+    page: *id004
+- id: actor-override
+  query:
+    queryVersion: 2
+    op: match
+    snapshot: *id001
+    match: *id002
+    return: *id003
+    page: *id004
+    actor: USR-HIDDEN
+- id: raw-code
+  query:
+    queryVersion: 2
+    op: match
+    snapshot: *id001
+    match: *id002
+    return: *id003
+    page: *id004
+    javascript: return process.env
+- id: unbounded-limit
+  query:
+    queryVersion: 2
+    op: match
+    snapshot: *id001
+    match: *id002
+    return: *id003
+    page:
+      size: 100000
+- id: wall-clock-head-guess
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: as-of
+      timestamp: '2026-12-01T00:00:00Z'
+    match: *id002
+    return: *id003
+    page: *id004
+- id: empty-result-projection
+  query:
+    queryVersion: 2
+    op: match
+    snapshot: *id001
+    match: *id002
+    return: []
+    page: *id004
+- id: unknown-shape
+  query:
+    queryVersion: 2
+    op: match
+    snapshot: *id001
+    match: *id002
+    return: *id003
+    page: *id004
+    where:
+      op: eval
+      value: 'true'
+- id: unbounded-path
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: run
+        kind: run
+      - as: other
+        kind: run
+      edges:
+      - from: run
+        via: refers_to
+        to: other
+        length:
+          min: 1
+          max: 1000
+          mode: simple
+    return:
+    - as: run
+      expression:
+        kind: reference
+        node: run
+        equality: version
+    page:
+      size: 50
+- id: ambiguous-time-axis
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: run
+        kind: run
+      edges: []
+    return:
+    - as: run
+      expression:
+        kind: reference
+        node: run
+        equality: version
+    page:
+      size: 50
+    scope:
+      type: Run
+      id: RUN-CONTRACT
+      from: '2026-12-01T00:00:00Z'
+legacyQueries:
+- op: resolve
+  term: protocol
+- op: get
+  objectId: RUN-CONTRACT
+- op: find
+  type: run
+- op: traverse
+  start: RUN-CONTRACT
+  relationship: refers_to
+- op: path
+  from: RUN-CONTRACT
+  to: PRT-CONTRACT
+- op: neighborhood
+  objects:
+  - RUN-CONTRACT
+  depth: 1
+- op: lineage
+  object: RUN-CONTRACT
+  direction: up
+- op: aggregate
+  query:
+    op: find
+    type: run
+  measures:
+  - name: runs
+    field: id
+    op: count
+- op: exists
+  query:
+    op: find
+    type: run
+legacyResults:
+- query_id: legacy-contract
+  result_type: collection
+  objects: []
+  relationships: []
+  summary:
+    count: 0
+errors:
+- queryVersion: 2
+  error:
+    code: version-not-admitted
+    message: The version-2 grammar is specified; execution is not yet admitted.
+    recovery: none
+- queryVersion: 2
+  error:
+    code: invalid-field
+    message: This field is not in the declared catalog.
+    recovery: repair-query
+- queryVersion: 2
+  error:
+    code: source-unavailable
+    message: Source unavailable.
+    recovery: refresh
+- queryVersion: 2
+  error:
+    code: budget-exceeded
+    message: Narrow this query by study or date.
+    recovery: narrow-scope
+- queryVersion: 2
+  error:
+    code: clarification-required
+    message: Choose which protocol identity you mean.
+    recovery: clarify
+semanticInvalidQueries:
+- id: unbound-param
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: run
+        kind: run
+      edges: []
+    return:
+    - as: run
+      expression:
+        kind: reference
+        node: run
+        equality: version
+    page:
+      size: 50
+    where:
+      op: eq
+      left:
+        kind: field
+        node: run
+        field: title
+      right:
+        kind: param
+        name: missing
+  expectedError: unbound-parameter
+  enforcement: phase-2
+- id: unknown-node
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: run
+        kind: run
+      edges: []
+    return:
+    - as: missing
+      expression:
+        kind: reference
+        node: neverBound
+        equality: version
+    page:
+      size: 50
+  expectedError: unknown-variable
+  enforcement: phase-2
+- id: unknown-field
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: run
+        kind: run
+      edges: []
+    return:
+    - as: bad
+      expression:
+        kind: field
+        node: run
+        field: signal
+    page:
+      size: 50
+  expectedError: invalid-field
+  enforcement: phase-2
+- id: disconnected
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: a
+        kind: run
+      - as: b
+        kind: run
+      edges: []
+    return:
+    - as: run
+      expression:
+        kind: reference
+        node: run
+        equality: version
+    page:
+      size: 50
+  expectedError: disconnected-pattern
+  enforcement: phase-2
+- id: unit-mismatch
+  query:
+    queryVersion: 2
+    op: match
+    snapshot:
+      mode: current
+    match:
+      nodes:
+      - as: run
+        kind: run
+      edges: []
+    return:
+    - as: run
+      expression:
+        kind: reference
+        node: run
+        equality: version
+    page:
+      size: 50
+    parameters:
+      seconds:
+        type: quantity
+        value: 12
+        unit: s
+      volume:
+        type: quantity
+        value: 12
+        unit: uL
+    where:
+      op: eq
+      left:
+        kind: param
+        name: seconds
+      right:
+        kind: param
+        name: volume
+  expectedError: unit-mismatch
+  enforcement: phase-2

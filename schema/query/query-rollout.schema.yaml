@@ -1,0 +1,54 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/query-rollout.schema.yaml
+title: Composable query staging and compatible rollback
+type: object
+additionalProperties: false
+required: [version, featureVersion, defaultStage, stages]
+properties:
+  version: {const: 1}
+  featureVersion: {const: graph-queries-v2}
+  defaultStage: {enum: [gc-read-only, workflow-read-only]}
+  stages:
+    type: object
+    additionalProperties: false
+    required: [disabled, gc-read-only, workflow-read-only]
+    properties:
+      disabled: {$ref: '#/$defs/stage'}
+      gc-read-only: {$ref: '#/$defs/stage'}
+      workflow-read-only: {$ref: '#/$defs/stage'}
+$defs:
+  names: {type: array, uniqueItems: true, items: {type: string, minLength: 1}}
+  stage:
+    type: object
+    additionalProperties: false
+    required: [transports, components, nodeKinds, relations, operators]
+    properties:
+      transports: {type: array, uniqueItems: true, items: {enum: [http, mcp, native]}}
+      components: {type: object, additionalProperties: {$ref: '#/$defs/names'}}
+      nodeKinds: {$ref: '#/$defs/names'}
+      relations: {$ref: '#/$defs/names'}
+      operators: {$ref: '#/$defs/operators'}
+  operators:
+    type: array
+    uniqueItems: true
+    items: {enum: [match, join, paths, optional, seeds, versions, eq, ne, gt, gte, lt, lte, contains, in, notIn, and, or, not, isNull, isNotNull, exists, notExists, countRows, countDistinct, sum, mean, median, min, max, stddev, field, param, literal, list, reference, passages]}
+  override:
+    type: object
+    additionalProperties: false
+    properties:
+      featureVersion: {type: string, minLength: 1}
+      stage: {enum: [disabled, gc-read-only, workflow-read-only]}
+      readerEnabled: {type: boolean}
+      operators: {$ref: '#/$defs/operators'}
+  admission:
+    type: object
+    additionalProperties: false
+    required: [featureVersion, stage, allowed, captureAffected, nodeKinds, relations, operators]
+    properties:
+      featureVersion: {type: string}
+      stage: {type: string}
+      allowed: {type: boolean}
+      captureAffected: {const: false}
+      nodeKinds: {$ref: '#/$defs/names'}
+      relations: {$ref: '#/$defs/names'}
+      operators: {$ref: '#/$defs/operators'}

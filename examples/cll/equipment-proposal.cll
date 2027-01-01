@@ -1,0 +1,5 @@
+INSERT INTO equipment (name, manufacturer, model, serialNumber)
+    VALUES ("Reader 1", "BioTek", "Synergy H1", ?serial) AS reader RETURNING id, name;
+SHOW UNRESOLVED FOR reader;
+BIND reader.serial = "DEMO-001";
+EXPLAIN PLAN reader;

@@ -40,7 +40,7 @@ const memoryMap: Record<string, string> = {}
  * back to a UUID-shaped string otherwise (jsdom/SSR without randomUUID).
  * NEVER throws.
  */
-function mintThreadId(): string {
+export function mintThreadId(): string {
   try {
     if (typeof crypto !== 'undefined' && typeof (crypto as { randomUUID?: () => string }).randomUUID === 'function') {
       return (crypto as { randomUUID: () => string }).randomUUID()

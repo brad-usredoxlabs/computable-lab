@@ -303,6 +303,8 @@ $defs:
         - step_update
         - step_insert
         - step_delete
+        - step_move
+        - step_replace
         - labware_add
         - labware_update
         - labware_delete
@@ -312,6 +314,8 @@ $defs:
     discriminator:
       propertyName: op
     oneOf:
+    - $ref: "#/$defs/StepMoveOp"
+    - $ref: "#/$defs/StepReplaceOp"
     - $ref: "#/$defs/StepUpdateOp"
     - $ref: "#/$defs/StepInsertOp"
     - $ref: "#/$defs/StepDeleteOp"
@@ -857,3 +861,30 @@ $defs:
         type: array
         maxItems: 0
         description: "other carries NO payload fields (description is a base field)."
+
+  StepMoveOp:
+    type: object
+    additionalProperties: false
+    required: [op, stepId]
+    properties:
+      op: {const: step_move}
+      stepId: {$ref: "#/$defs/StepId"}
+      afterStepId: {$ref: "#/$defs/StepId"}
+      beforeStepId: {$ref: "#/$defs/StepId"}
+    oneOf:
+    - required: [afterStepId]
+      not: {required: [beforeStepId]}
+    - required: [beforeStepId]
+      not: {required: [afterStepId]}
+  StepReplaceOp:
+    type: object
+    additionalProperties: false
+    required: [op, stepId, replacement]
+    properties:
+      op: {const: step_replace}
+      stepId: {$ref: "#/$defs/StepId"}
+      replacement:
+        allOf:
+        - $ref: "https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/$defs/ProtocolStep"
+        - type: object
+          not: {required: [executionMeta]}

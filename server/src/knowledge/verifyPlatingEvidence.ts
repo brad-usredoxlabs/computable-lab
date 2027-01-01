@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 /**
  * VerifyPlatingEvidence — wire the D3 verification read into the knowledge
  * layer as an EVIDENCE bundle that supports/refutes the seed-count estimate.
@@ -61,6 +62,7 @@ export async function createVerifyPlatingEvidence(
   store: RecordStore,
   desc: VerifyPlatingDescriptor,
 ): Promise<VerifyPlatingEvidenceResult> {
+  return recordDecision(store,{input:{desc},message:'createVerifyPlatingEvidence'},async()=>{
   const aId = assertionId(desc);
   const eId = evidenceId(desc);
 
@@ -123,4 +125,6 @@ export async function createVerifyPlatingEvidence(
     evidenceId: eId,
     created: Boolean(evidence.success || evidence.envelope),
   };
+
+  });
 }

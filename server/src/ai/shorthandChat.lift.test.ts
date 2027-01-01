@@ -9,6 +9,17 @@ import { parseShorthandForChat, foldAnswersIntoShorthand, type HeldShorthandInte
 import { ScientistIntentValidationError } from '../compiler/scientistIntent/parseScientistIntent.js';
 
 describe('chat shorthand parse lifts model aliases', () => {
+  it('flags placeholder labware alongside invalid points before repair can preserve it', () => {
+    const draft = 'intentId: draft\nactions: [{action: serial_dilution, source: Plate, target: UNRESOLVED';
+    expect(() => parseShorthandForChat(draft + '}]')).toThrow('Unresolved labware placeholder');
+    expect(() => parseShorthandForChat(draft + ', points: UNRESOLVED}]')).toThrow(
+      expect.objectContaining({ errors: expect.arrayContaining([
+        expect.objectContaining({path: '/actions/0/target'}),
+        expect.objectContaining({path: '/actions/0/points'}),
+      ]) }),
+    );
+  });
+
   it('accepts the legacy `verb:` key', () => {
     const doc = parseShorthandForChat('intentId: seed\nactions:\n  - verb: add_material\n    material: DMEM\n    volumeUl: 100\n');
     expect(doc.actions[0]!.action).toBe('add_material');

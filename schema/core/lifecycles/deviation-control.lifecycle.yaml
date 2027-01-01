@@ -1,0 +1,43 @@
+lifecycleVersion: 1
+id: deviation-control
+description: "QMS deviation control lifecycle (Controls & QMS Plan 5). A deviation recorded from failed control evidence is dispositioned and closed under an independent electronic signature — 21 CFR 11.50 pattern, mirroring document-controlled-signing exactly. No new lifecycle-engine concepts."
+
+roles:
+- id: author
+  label: "Author"
+  description: "The person who raised the deviation (accepted the drafted DEV-* record)."
+- id: qa_reviewer
+  label: "QA reviewer"
+  description: "A person independent of the author who dispositions and closes the deviation."
+
+states:
+- id: open
+  label: "Open"
+  initial: true
+  description: "Deviation recorded from the pinned evidence; awaiting review."
+- id: under_review
+  label: "Under review"
+  description: "A reviewer is assessing the deviation and its disposition."
+- id: closed
+  label: "Closed"
+  contentLocked: true
+  terminal: true
+  description: "Deviation dispositioned and closed under an independent deviation_closed signature."
+
+transitions:
+- from: open
+  to: under_review
+  role: author
+  label: "Begin review"
+- from: under_review
+  to: closed
+  role: qa_reviewer
+  label: "Close deviation"
+  guards:
+  - type: requires_different_person
+    than: author
+    denialMessage: "This transition requires a different person than the author. As the author you may not close the deviation you raised — the record's state did not change."
+  - type: requires_signature
+    signatureAction: deviation_closed
+    meaningStatement: "Deviation closed — the signer dispositions this deviation with an explicit, independent decision recorded under 21 CFR 11.50."
+    denialMessage: "Closing a deviation requires a deviation_closed signature from a person independent of the author. Present the signature with the transition."

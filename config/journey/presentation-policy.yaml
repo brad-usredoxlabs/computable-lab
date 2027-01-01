@@ -1,0 +1,3 @@
+version: 1
+# A complete read is required; exceeding this bound refuses projection, never truncates evidence.
+maxReadRecords: 10000

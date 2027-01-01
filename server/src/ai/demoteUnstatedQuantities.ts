@@ -72,7 +72,7 @@
  */
 import type { ScientistIntent } from '../compiler/scientistIntent/types.js';
 import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vocabulary.js';
-import { extractQuantity, clauseStatesKind } from './reconcileDraftQuantities.js';
+import { type AnswerTurns, loadQuantityPolicy, answeredQuantities, extractQuantity, clauseStatesKind, declaredQuantityIsStated, declaredQuantityUnit } from './reconcileDraftQuantities.js';
 
 /** One slot demoted by {@link demoteUnstatedQuantities} (for the note). */
 export interface DemotedSlot {
@@ -171,15 +171,20 @@ function slotDeclaredKind(contractName: string): 'volume' | 'count' {
  * `words` is the scientist's own turn (the prompt + appended clarification
  * answers — the same string the LLM was asked to draft from). The ONE
  * extractor (`extractQuantity`) adjudicates "stated" — this module does not
- * re-parse prose, write a second quantity grammar, or invent a unit
- * conversion.
+ * re-parse prose or write a second quantity grammar. Scalar and object units
+ * are compared through the shared lexicon's declared conversion factors.
  */
 export function demoteUnstatedQuantities(
   doc: ScientistIntent,
   words: string,
+  answerTurns: AnswerTurns = [],
 ): DemoteUnstatedQuantitiesResult {
   const vocabulary = defaultScientistIntentVocabulary();
   const demoted: DemotedSlot[] = [];
+  const restored: string[] = [];
+  const policy = loadQuantityPolicy();
+  const counts = new Map<string, number>();
+  for (const {action} of doc.actions) counts.set(action, (counts.get(action) ?? 0) + 1);
   let mutated = false;
 
   const actions = doc.actions.map((action) => {
@@ -194,6 +199,9 @@ export function demoteUnstatedQuantities(
     // (`clauseStatesKind`): an unrelated clause's or a wrong-kind's amount no
     // longer satisfies the slot (cycle 7 unit 2 / D1).
     const label = actionMaterialLabel(fields);
+    // An unscoped answer cannot choose between two instances of the same action.
+    const answers = answerTurns.length && counts.get(verb) === 1
+      ? answeredQuantities(verb, answerTurns, policy) : undefined;
 
     let actionMutated = false;
     for (const contract of contracts) {
@@ -204,6 +212,16 @@ export function demoteUnstatedQuantities(
       // `name` plus its DECLARED `satisfiedBy` alias list (the SAME shape the
       // sweep's present-check reads — data, never TS).
       const fieldNames: string[] = [contract.name, ...(contract.satisfiedBy ?? [])];
+      // Only restore absent scalar slots from a uniquely mapped answer.
+      // A later explicit statement or an existing alias takes precedence.
+      const answer=answers?.get(contract.name);
+      if (answer!==undefined && fieldNames.every(name=>fields[name]===undefined) &&
+          declaredQuantityIsStated(words,contract.name,answer,answer,policy)===true) {
+        fields[contract.name]=answer;
+        actionMutated=mutated=true;
+        restored.push(`Restored ${verb}.${contract.name} from the confirmed answer.`);
+        continue;
+      }
       for (const fieldName of fieldNames) {
         const value = fields[fieldName];
         // Only a slot the sweep's `argumentPresent` would see as present is
@@ -238,8 +256,8 @@ export function demoteUnstatedQuantities(
         // clause test WITH slotValue — the VALUE-MATCH arm (value-equality)
         // prevents over-keep of an unrelated amount.
         // When there is no label, the full adjudicator runs (VALUE-MATCH + clause).
-        const stated = labelResult
-          ?? clauseStatesKind(words, verb, slotDeclaredKind(contract.name), slotValue);
+        const stated = declaredQuantityIsStated(words,contract.name,slotValue,answers?.get(contract.name),policy)
+          ?? labelResult ?? clauseStatesKind(words, verb, slotDeclaredKind(contract.name), slotValue,typeof qObj?.unit==='string'?qObj.unit:declaredQuantityUnit(fieldName));
         if (stated) continue; // the scientist stated an amount for this slot — keep it
         // Demote: strip the field and disclose.
         delete fields[fieldName];
@@ -255,8 +273,7 @@ export function demoteUnstatedQuantities(
       }
     }
     if (!actionMutated) return action; // unchanged — no copy
-    // Rebuild the action as a fresh ScientistIntentActionValue (strip only;
-    // every other field carries over by spread).
+    // Rebuild only changed actions.
     return fields as unknown as typeof action;
   });
 
@@ -273,5 +290,5 @@ export function demoteUnstatedQuantities(
       : String(d.value);
     return `Demoted unstated quantity: action "${d.action}" argument "${d.argument}" (field "${d.field}") carried ${rendered} — the scientist's turn stated no amount for that material; the slot is absent so the declared assumed-value policy raises it.`;
   });
-  return { doc: newDoc, demoted, notes };
+  return { doc: newDoc, demoted, notes:[...notes,...restored] };
 }

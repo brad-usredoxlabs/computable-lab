@@ -1,0 +1,62 @@
+uiVersion: 1
+schemaId: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml
+display:
+  titleField: $.title
+  icon: conversation
+form:
+  layout: sections
+  sections:
+    - title: Request history
+      fields:
+        - path: $.title
+          widget: readonly
+          label: Request
+          readonly: true
+        - path: $.actor
+          widget: readonly
+          label: Originating actor
+          readonly: true
+        - path: $.origin
+          widget: readonly
+          label: Source
+          readonly: true
+        - path: $.content
+          widget: readonly
+          label: Captured wording
+          readonly: true
+        - path: $.intent
+          widget: readonly
+          label: Direct action
+          readonly: true
+        - path: $.relations
+          widget: readonly
+          label: Corrections and continuations
+          readonly: true
+        - path: $.attachments
+          widget: readonly
+          label: Pinned attachments
+          readonly: true
+        - path: $.observedAt
+          widget: readonly
+          label: Observed
+          readonly: true
+        - path: $.capturedAt
+          widget: readonly
+          label: Captured
+          readonly: true
+        - path: $.capture
+          widget: readonly
+          label: Capture provenance
+          readonly: true
+        - path: $.id
+          widget: readonly
+          label: Request identity
+          readonly: true
+list:
+  columns:
+    - path: $.title
+      label: Request
+    - path: $.origin.kind
+      label: Origin
+    - path: $.observedAt
+      label: Observed

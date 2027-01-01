@@ -8,7 +8,24 @@ import { Ledger } from './integrity/Ledger.js';
 import { Boundary } from './integrity/Boundary.js';
 import { PolicyBook } from './governance/PolicyBook.js';
 import { registerGovernance } from "./governance/Workspace.js";
+import { reportValidation } from './ai/inferenceDiagnostics.js';
+import {PaperClaimDrafts} from './knowledge/paper/PaperClaimDraft.js';
+import {PaperSourceWorkbench} from './knowledge/paper/PaperSourceWorkbench.js';
+import {paperExtractor,type PaperExtractor} from './knowledge/paper/PaperClaimExtraction.js';
+import {installReadActorHook} from './security/ReadActorHook.js';
+import {SourceReadService} from './security/SourceReadService.js';
+import type {GraphProjectionService} from './graph-query/GraphProjectionService.js';
+import { installHttpDecisions } from './transactions/httpDecisions.js';
+import {createCompositionProposer} from './agent-runtime/CompositionProposer.js';
+import type {CompositionProposer} from './agent-runtime/compositionTypes.js';
+import {discoverComponents} from './agent-runtime/ComponentCatalogue.js';
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
+import {registerSourceRetrievalRoutes} from './api/routes/source-retrieval.js';
+import {registerKnowledgeLoop} from './api/routes/knowledge-loop.js';
+import {registerPaperIntakeRoutes} from './api/routes/paper-intake.js';
+import {HistoricalRecovery} from './provenance/HistoricalRecovery.js';
+import { registerVendorProductIntakeRoutes } from './vendor-products/routes.js';
+import { registerGcReviewRoutes } from './analysis/GcReview.js';
 import { sequenceConfig } from './sequences/sequenceRuntime.js';
 import { sequenceActionPromptSchema } from './sequences/sequenceIntent.js';
 import { registerSequenceRoutes } from './sequences/sequenceRoutes.js';
@@ -31,6 +48,7 @@ import { homedir } from 'node:os';
 
 import { SchemaRegistry, createSchemaRegistry } from './schema/SchemaRegistry.js';
 import { loadAllSchemas } from './schema/SchemaLoader.js';
+import { makeGetSchemaProperties } from './schema/composedProperties.js';
 import { AjvValidator, createValidator } from './validation/AjvValidator.js';
 import { LintEngine, createLintEngine } from './lint/LintEngine.js';
 import { loadAllLintSpecs } from './lint/LintSpecLoader.js';
@@ -38,7 +56,7 @@ import { PredicateRegistry, loadPredicateRegistry } from './registry/PredicateRe
 import { KindLifecycleRegistry, loadKindLifecycleRegistry, collectKnownKinds } from './registry/KindLifecycleRegistry.js';
 import { createRepoAdapter, isGitRepoAdapter } from './repo/createRepoAdapter.js';
 import type { RepoAdapter } from './repo/types.js';
-import { RecordStoreImpl, createRecordStore } from './store/RecordStoreImpl.js';
+import { RecordStoreImpl } from './store/RecordStoreImpl.js';
 import { resolveSeedRecordsDir } from './index/seedRecordsDir.js';
 import { createEmbeddedDefaultRepositoryConfig, loadConfig, getDefaultRepository } from './config/loader.js';
 import { DEFAULT_CONFIG as DEFAULT_APP_CONFIG, type AppConfig, type RepositoryConfig, resolveAiProfile } from './config/types.js';
@@ -95,9 +113,11 @@ import {
   createProtocolBuilderHandlers,
   createCheckinHandlers,
 } from './api/handlers/index.js';
-import { createResolveSpineFromContext, createCompileOntologyResolver, createResolveSpine, createTermProvider, createRecordProvider } from './resolve/index.js';
+import { createLocalOboProvider, createResolveSpineFromContext, createCompileOntologyResolver, createResolveSpine, createTermProvider, createRecordProvider } from './resolve/index.js';
+import { warmLocalOboSources } from './resolve/providers/localObo.js';
 import { buildResidentContext } from './ai/residentContext.js';
 import { createIngestionAIHandlers } from './api/handlers/IngestionAIHandlers.js';
+import { createSpecSheetHandlers } from './api/handlers/SpecSheetHandlers.js';
 import { createInventoryShelfHandlers } from './api/handlers/InventoryShelfHandlers.js';
 import { createMaterialAIHandlers } from './api/handlers/MaterialAIHandlers.js';
 import { createAiIngestionHandlers } from './api/handlers/AiIngestionHandlers.js';
@@ -105,18 +125,27 @@ import { createHumanStepsHandlers, type HumanStepsHandlers } from './api/handler
 import { createProtocolIdeHandlers } from './api/handlers/ProtocolIdeHandlers.js';
 import { createProtocolIntakeHandlers } from './api/handlers/ProtocolIntakeHandlers.js';
 import { createPlannedRunHandlers } from './api/handlers/PlannedRunHandlers.js';
+import { conversationProjectSource } from './agent-runtime/ConversationProject.js';
 import { createAiThreadHandlers } from './api/handlers/AiThreadHandlers.js';
+import { createPendingIntentHandlers } from './api/handlers/PendingIntentHandlers.js';
 import { createCorpusHandlers } from './api/handlers/CorpusHandlers.js';
 import { createStorageHandlers } from './api/handlers/StorageHandlers.js';
+import { createGcPreviewHandlers } from './api/handlers/GcPreviewHandlers.js';
 import { createAnalysisHandlers } from './api/handlers/AnalysisHandlers.js';
 import { AiThreadStore } from './ai-threads/index.js';
+import {ActionProvenanceService} from './provenance/ActionProvenanceService.js';
+import { CreationJourneyCheckpoint } from './ai-threads/CreationJourneyCheckpoint.js';
+import type { MaterialTaskCompile } from './agent-runtime/MaterialTaskService.js';
+import { ChatTaskService } from './agent-runtime/ChatTaskService.js';
 import { JsonLdIndex } from './jsonld-index/index.js';
 import { JsonLdProjector } from './jsonld/JsonLdProjector.js';
 import { createJsonLdSearchHandlers } from './api/handlers/JsonLdSearchHandlers.js';
 import { createGraphSearchHandlers } from './api/handlers/GraphSearchHandlers.js';
+import {createSourceRetrievalService,type SourceRetrievalService} from './retrieval/SourceRetrievalService.js';
 import { createGraphQueryService, type GraphQueryService } from './graph-query/service.js';
 import { seedBiologicalTerms } from './terms/seedBiologicalTerms.js';
 import { ensureSeedProtocols } from './protocols/seedProtocols.js';
+import { ensureScratchStudy } from './workspace/ensureScratchStudy.js';
 import { IndexManager, createIndexManager } from './index/index.js';
 import { createUISpecLoader, loadAllUISpecs, type UISpecLoader } from './ui/UISpecLoader.js';
 import { reloadSchemaSurface } from './config/reloadSchemaSurface.js';
@@ -135,6 +164,8 @@ import {
   RunContextAssembler,
 } from './ai/index.js';
 import { createRunDraftHandlers, createRunWarmRequester } from './api/handlers/RunDraftHandlers.js';
+import { ChatWarmup, verifiedChatBackend } from './ai/warm/ChatWarmup.js';
+import { registerChatWarmRoutes } from './ai/warm/chatWarmRoutes.js';
 import { createPromptWarmupManager } from './ai/warm/PromptWarmupManager.js';
 import { createLlamaCacheClient } from './ai/warm/LlamaCacheClient.js';
 import { createActivityTracker, withActivityTracking } from './ai/warm/InferenceActivityTracker.js';
@@ -143,6 +174,8 @@ import { createAiRecordDraftHandlers } from './api/handlers/AiRecordDraftHandler
 import { createReadinessHandlers } from './api/handlers/ReadinessHandlers.js';
 import { createExtractHandlers } from './api/handlers/ExtractHandlers.js';
 import { resolveSemanticPassInference, runSemanticFamilyPass, type SemanticPassRunner } from './ingestion/vendor-protocol/SemanticFamilyPass.js';
+import { schemaContext } from './extract/prompts/schemaContext.js';
+import { loadExtractionPrompt } from './extract/prompts/loader.js';
 import { createProcurementHandlers } from './api/handlers/ProcurementHandlers.js';
 import { createPromptTemplateHandlers } from './api/handlers/PromptTemplateHandlers.js';
 import { createPredicatesHandlers } from './api/handlers/PredicatesHandlers.js';
@@ -161,10 +194,11 @@ import type { KnowledgeAIHandlers } from './api/handlers/KnowledgeAIHandlers.js'
 import type { AiRecordDraftHandlers } from './api/handlers/AiRecordDraftHandlers.js';
 import { loadPlatformRegistry } from './platform-registry/YamlPlatformRegistryLoader.js';
 import type { PlatformRegistry } from './platform-registry/PlatformRegistry.js';
-import { ArtifactBlobStore } from './ingestion/ArtifactBlobStore.js';
+import { ArtifactBlobStore, LegacyArtifactBlobStore, createArtifactBlobStoreRecorder } from './ingestion/ArtifactBlobStore.js';
 import { LifecycleEngine, loadLifecyclesFromDir } from './lifecycle/index.js';
 import { PolicyBundleService } from './policy/PolicyBundleService.js';
-import { createLabwareLookup } from './ai/compiler/labwareLookup.js';
+import { planningDefinitions } from './registry/labwareTemplates.js';
+import { createLabwareDefinitionLookup, createLabwareLookup } from './ai/compiler/labwareLookup.js';
 import { loadDefaultSurfacesRegistry } from './surfaces/surfaces.js';
 import { createLedgerQueryHost } from './workspace-session/ledgerQuery.js';
 import { journalPolicyPath } from './workspace-session/WorkstateJournal.js';
@@ -185,6 +219,7 @@ import { LabSyncWorker, isLabSyncConfigured } from './lab-sync/LabSyncWorker.js'
 import { createLabSyncHandlers } from './api/handlers/LabSyncHandlers.js';
 import { createOwnershipPolicyHandlers } from './api/handlers/OwnershipPolicyHandlers.js';
 import { createPermissionsHandlers } from './api/handlers/PermissionsHandlers.js';
+import { createWorkspaceContextAccessHandlers } from './api/handlers/WorkspaceContextAccessHandlers.js';
 
 /**
  * Null extractor that returns empty results with a diagnostic.
@@ -260,6 +295,17 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  formulaModel?: () => import('./knowledge/InquiryRead.js').InquiryModel | undefined;
+  scientificWorkspace?: import('./workspace/ScientificWorkspace.js').ScientificWorkspace;
+  protocolAuthoring?: {
+    workbench: import('./ingestion/ProtocolSourceWorkbench.js').ProtocolSourceWorkbench
+    engine: import('./ingestion/ProtocolWorkbenchDrafting.js').ProtocolWorkbenchDrafting
+  }
+  chatWarmChanges?:{invalidate?:()=>void};
+  paperProofs?: import('./knowledge/paper/PaperProofReader.js').PaperProofReader;
+  paperClaimDrafts?: PaperClaimDrafts;
+  /** Required actor-private request journal; canonical publication remains admission-gated. */
+  actionProvenance?: import('./provenance/ActionProvenanceService.js').ActionProvenanceService;
   /** When this process loaded its configuration — used by /api/admin/reload to tell whether a
    *  boot-only surface (lifecycles, policy bundles, registry) changed since boot. */
   bootedAt: Date;
@@ -267,6 +313,8 @@ export interface AppContext {
   validator: AjvValidator;
   lintEngine: LintEngine;
   repoAdapter: RepoAdapter;
+  sourceReads?:SourceReadService;
+  sourceRetrieval?:SourceRetrievalService;
   store: RecordStoreImpl;
   boundary: Boundary;
   reliance?: Reliance;
@@ -365,6 +413,7 @@ export async function initializeApp(
   const configPath = findConfigPath(basePath);
 
   try {
+    if (process.env.CONFIG_PATH && !existsSync(configPath)) throw new Error('Configured application file does not exist: ' + configPath);
     appConfig = await loadConfig({ configPath });
     repoConfig = getDefaultRepository(appConfig) ?? undefined;
     
@@ -378,8 +427,9 @@ export async function initializeApp(
       }
     }
   } catch (err) {
-    console.log('No config.yaml found or error loading config, using local mode');
-    appConfig = { ...DEFAULT_APP_CONFIG };
+    // Missing files already receive defaults in loadConfig. Invalid configuration
+    // must never reopen publication by falling back to enabled defaults.
+    throw new Error('Refusing to start with invalid application configuration', { cause: err });
   }
   
   // Boot timestamp: /api/admin/reload uses it to decide whether a BOOT-ONLY surface
@@ -528,6 +578,7 @@ export async function initializeApp(
     repoConfig,
     workspacePath,
     dataDir,
+    publicationMode: appConfig?.transactions?.publicationMode ?? 'enabled',
   });
   const workspaceRoot =
     (repoAdapter as { worktreePath?: string }).worktreePath ??
@@ -545,11 +596,14 @@ export async function initializeApp(
 
   // Initialize record store (use resolved identity for git commits)
   const seedDir = resolveSeedRecordsDir();
-  const store = createRecordStore(repoAdapter, validator, lintEngine, {
+  const catalogDefaults = planningDefinitions();
+  const store = new RecordStoreImpl(repoAdapter, validator, lintEngine, {
     baseDir: recordsDir,
     author: identity?.username ?? 'record-store',
     email: identity?.email ?? 'store@computable-lab.com',
+    cascadePolicyPath: join(schemaDir, 'store/reference-cascade.yaml'),
     ...(seedDir ? { seedDir } : {}),
+    catalogDefaults,
     // Same list the record API walls read below: the store backstop and the
     // API answer 405/APPEND_ONLY from one data source (W2-5 §3.2).
     appendOnlyKinds: appConfig?.server?.appendOnlyKinds ?? DEFAULT_APP_CONFIG.server?.appendOnlyKinds ?? [],
@@ -561,6 +615,18 @@ export async function initializeApp(
     // the real engine.
     contentLockedStates: (id) => lifecycleEngine.contentLockedStates(id),
   });
+
+  // Home/registry/standalone runs use this real parent study. Materialize its
+  // declared seed before indexing and source revision capture, without changing
+  // any existing study, run or workspace state.
+  if (seedDir) {
+    try {
+      const scratch = await ensureScratchStudy(store, seedDir);
+      if (scratch === 'created') console.log('Initialized the shared scratch workspace study');
+    } catch (err) {
+      console.warn('Scratch workspace initialization failed:', err);
+    }
+  }
 
   // Local credential/session stores live under server.dataDir/auth (non-git):
   // identity records sync; the secret verifier does not.
@@ -592,23 +658,12 @@ export async function initializeApp(
     policy: () => policyBundleService.getBundle(ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'),
   });
   store.setBoundary(boundary);
-  await localIdentityService.ensureLocalAdminUser();
-  // Backfill owner policies for pre-existing policy-root records that have no
-  // ACL (otherwise "no policy = open to everyone" leaks them to other users).
-  // Idempotent; a no-op once everything is stamped.
-  try {
-    const backfilled = await authorizationService.backfillOwnerPolicies(LOCAL_ADMIN_USER_ID);
-    if (backfilled > 0) {
-      console.log(`Backfilled ${backfilled} owner access ${backfilled === 1 ? 'policy' : 'policies'} for pre-existing records`);
-    }
-  } catch (err) {
-    console.warn('Owner-policy backfill failed (records may remain open):', err);
-  }
-  
+  if (repoAdapter.publicationMode?.() !== 'read-only') await localIdentityService.ensureLocalAdminUser();
   // Initialize index manager
   const indexManager = createIndexManager(repoAdapter, {
-    allowRecord: (record,path,content) => boundary.allows(record,path,content),
+    catalogDefaults,
     baseDir: recordsDir,
+    cachePath:resolve(workspaceRoot,'var','record-metadata.sqlite'),
   });
   
   // Load UI specs (*.ui.yaml files from schema directory)
@@ -627,7 +682,7 @@ export async function initializeApp(
 
   // Build initial index
   try {
-    await indexManager.rebuild();
+    if(!await indexManager.load())await indexManager.rebuild();
     console.log(`Index built with ${indexManager.size()} records`);
   } catch (err) {
     console.warn('Failed to build initial index:', err);
@@ -644,40 +699,56 @@ export async function initializeApp(
   const jsonLdProjector = new JsonLdProjector({
     getUiSpec: (id) => uiSpecLoader.get(id),
   });
+  let graphProjection:GraphProjectionService|undefined;
+  let sourceRetrieval:SourceRetrievalService|undefined;
+  const chatWarmChanges:{invalidate?:()=>void}={};
+  const notifyChatChanges=(records:readonly {payload:unknown}[],deletes:readonly string[])=>{
+    if(deletes.length||records.some(record=>(record.payload as {kind?:string})?.kind!=='audit-event'))chatWarmChanges.invalidate?.();
+  };
   store.setWriteHook({
-    onUpsert: (env) => jsonLdIndex.upsert(jsonLdProjector.project(env)),
-    onDelete: (id) => jsonLdIndex.tombstone(id),
+    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),async batch=>{notifyChatChanges(batch.upserts,batch.deletes);indexManager.applyCommittedBatch(batch);sourceRetrieval?.enqueueBatch(batch);await graphProjection?.applyBatch(batch);}),
+    onUpsert: async(env) => {notifyChatChanges([env],[]);jsonLdIndex.upsert(jsonLdProjector.project(env));indexManager.applySourceChanges([env],[]);sourceRetrieval?.enqueue([env.recordId]);await graphProjection?.applyChanges([env],[]);},
+    onDelete: async(id) => {notifyChatChanges([],[id]);jsonLdIndex.tombstone(id);indexManager.applySourceChanges([],[id]);sourceRetrieval?.enqueue([id]);await graphProjection?.applyChanges([],[id]);},
   });
 
   await jsonLdIndex.reconcileKind('controlled-document', async id => !!await store.get(id));
+  // Bootstrap only headers from the existing metadata projection. Heavy source
+  // bodies are indexed by bounded adapters, never by an all-record startup read.
+  if(jsonLdIndex.size()===0){
+    const entries=await indexManager.query({});
+    for(const entry of entries)jsonLdIndex.upsert(jsonLdProjector.project({recordId:entry.recordId,schemaId:entry.schemaId,payload:{kind:entry.kind,title:entry.title,links:entry.links}}));
+  }
 
-  // Cold rebuild on startup if the index is empty (first run on a fresh
-  // workspace). Subsequent runs skip and rely on the writeHook for deltas.
-  if (jsonLdIndex.size() === 0) {
-    try {
-      const records = await store.list();
-      const tx = jsonLdIndex;
-      for (const env of records) {
-        tx.upsert(jsonLdProjector.project(env));
-      }
-      console.log(`JSON-LD index seeded with ${jsonLdIndex.size()} records`);
-    } catch (err) {
-      console.warn('Failed initial JSON-LD index rebuild:', err);
+  if(repoAdapter.transactionCapabilities?.().atomicPublication){
+    try{await store.replayPendingIndexes();}catch(error){console.warn('Committed record index replay is pending:',error);}
+  }
+
+  // Backfill owner policies for pre-existing policy-root records that have no
+  // ACL (otherwise "no policy = open to everyone" leaks them to other users).
+  // Idempotent; a no-op once everything is stamped.
+  try {
+    const backfilled = await authorizationService.backfillOwnerPolicies(LOCAL_ADMIN_USER_ID,indexManager);
+    if (backfilled > 0) {
+      console.log(`Backfilled ${backfilled} owner access ${backfilled === 1 ? 'policy' : 'policies'} for pre-existing records`);
     }
-  } else {
-    console.log(`JSON-LD index already populated (${jsonLdIndex.size()} records)`);
+  } catch (err) {
+    console.warn('Owner-policy backfill failed (records may remain open):', err);
   }
 
   // Graph Search Engine — one read-oriented query layer over the lab graph,
   // sharing a single engine between the Find UI and the lab.* MCP tools (§1.1).
   // Built here (not in createServer) so the MCP stdio entry point (which only
   // calls initializeApp) also gets the service.
+  const sourceReads=new SourceReadService(store,indexManager,authorizationService.book);
   const graphScopeCtx = {
-    store,
+    store,indexManager,workspaceRoot,localIdentityService,sourceReads,repoAdapter,validator,
     jsonLdIndex,
     appConfig,
   };
   const graphQueryService = await createGraphQueryService(graphScopeCtx);
+  graphProjection=graphQueryService.projection;
+  sourceRetrieval=createSourceRetrievalService({store,repoAdapter,indexManager,validator,sourceReads,graphQueryService,appConfig},resolve(workspaceRoot,'var','source-passages.sqlite'));
+  sourceRetrieval.start();
   graphQueryService.rebuild = graphQueryService.rebuild.bind(graphQueryService);
 
   // Phase A1 — inclusive biology identity spine (organisms, strains, conditions).
@@ -688,13 +759,7 @@ export async function initializeApp(
     console.log(
       `Seeded biology terms: ${seeded.terms} species/cell-lines, ${seeded.strains} strains, ${seeded.conditions} conditions`,
     );
-    // Seeded terms are created AFTER the boot-time index rebuild, so surface them
-    // to material-search / resolve tier-0 by rebuilding the lightweight index.
-    try {
-      await indexManager.rebuild();
-    } catch (reindexErr) {
-      console.warn('Index rebuild after biology seeding failed (non-fatal):', reindexErr);
-    }
+    // Committed source hooks update metadata and graph projections incrementally.
   } catch (err) {
     console.warn('Biology term seeding failed (non-fatal):', err);
   }
@@ -718,6 +783,7 @@ export async function initializeApp(
   console.log(`App initialized`);
 
   const ctx: AppContext = {
+    chatWarmChanges,
     bootedAt,
     boundary,
     schemaRegistry,
@@ -748,9 +814,18 @@ export async function initializeApp(
     materialProfileRegistry,
     jsonLdIndex,
     jsonLdProjector,
+    sourceReads,
+    sourceRetrieval,
     ...(graphQueryService ? { graphQueryService } : {}),
     storageService: new StorageService(appConfig?.storageDevices ?? []),
   };
+  // Shared by HTTP and initializeApp-only consumers (including external MCP).
+  // Construction does not import history, publish a record or start journal recovery.
+  const provenanceRoot=process.env.AI_THREADS_ROOT||resolve(workspaceRoot,'var','ai-threads');
+  ctx.actionProvenance=new ActionProvenanceService(ctx,provenanceRoot);
+  graphQueryService.attachSources({repoAdapter,validator,...(sourceRetrieval?{sourceRetrieval}:{}),actionProvenance:ctx.actionProvenance});
+  sourceRetrieval.configuration=()=>ctx.appConfig;
+  new HistoricalRecovery(ctx,provenanceRoot);
 
   const libraryUse = new Reliance(ctx, new UseJournal(join(dataDir,'governance','library'), repoConfig.id, root));
   ctx.reliance = libraryUse;
@@ -762,6 +837,12 @@ export async function initializeApp(
   ctx.extractionRunner = extractionRunner;
   ctx.extractionMetrics = extractionMetrics;
 
+  if (repoAdapter.transactionCapabilities?.().atomicPublication) setImmediate(() => {
+    void import('./drafts/FormDraftService.js')
+      .then(module => module.replayAcceptedDraftSettlements(ctx))
+      .then(result => { if (result.pending) console.warn('Accepted draft settlements pending:',result.pending); })
+      .catch(error => console.warn('Accepted draft recovery pending:',error));
+  });
   return ctx;
 }
 
@@ -797,6 +878,8 @@ export async function createServer(
   
   fastify.addHook('onRequest', (request,_reply,done) => requestScope.run(request,done));
   fastify.addHook('onClose', async () => {ctx.reliance?.journal.close()});
+  installReadActorHook(fastify,ctx.localIdentityService);
+
   // Register CORS if enabled
   if (opts.cors) {
     await fastify.register(cors, {
@@ -829,6 +912,8 @@ export async function createServer(
   // pattern as requestRunWarm / setWriteHook). Direct store.update writers
   // that flip a managed record's state without the API gate get audited.
   ctx.store.setLifecycleBypassAudit({ engine: ctx.lifecycleEngine, audit: auditService });
+  let inquiryModel: import('./knowledge/InquiryRead.js').InquiryModel | undefined;
+  ctx.formulaModel = () => inquiryModel;
   const recordHandlers = createRecordHandlers(
     ctx.store,
     ctx.indexManager,
@@ -837,13 +922,17 @@ export async function createServer(
     ctx.lifecycleEngine,
     (runId) => requestRunWarm?.(runId),
     {
+      platformRegistry: ctx.platformRegistry,
       identityService: ctx.localIdentityService,
+      sourceReads:ctx.sourceReads,
+      actionProvenance:()=>ctx.actionProvenance,
       authorizationService: ctx.authorizationService,
       verifyDocumentSession: async (request, id) => {
         const token = request.headers['x-cl-session'];
         return typeof token === 'string' && await ctx.sessionStore.resolve(token) === id;
       },
       ownershipPolicyService: ctx.ownershipPolicyService,
+      inquiryModel: () => inquiryModel,
       roleResolver,
       auditService,
       // Declarative authoring gates (*.lint.yaml `authoring:` blocks).
@@ -857,9 +946,13 @@ export async function createServer(
       // Live accessor, same pattern: revision+audit on ordinary review edits
       // for kinds listed in the revisionOnEditKinds data knob (W2-5 OQ1).
       getRevisionOnEditKinds: () => ctx.appConfig?.server?.revisionOnEditKinds ?? DEFAULT_APP_CONFIG.server?.revisionOnEditKinds ?? [],
+      getRevisionAfterEditKinds: () => ctx.appConfig?.server?.revisionAfterEditKinds ?? DEFAULT_APP_CONFIG.server?.revisionAfterEditKinds ?? [],
       // QMS7-3: registry-kind lifecycle coverage (loaded in initializeApp;
       // absent when the load failed → no stamp-at-create, degraded loudly).
       getKindLifecycleCoverage: () => ctx.kindLifecycleRegistry,
+      // f3server: schema-driven provenance check — consult the schema registry
+      // to decide which provenance fields to inject. Absent → kind-based fallback.
+      getSchemaProperties: makeGetSchemaProperties(ctx.schemaRegistry),
     },
   );
   const schemaHandlers = createSchemaHandlers(ctx.schemaRegistry);
@@ -886,6 +979,26 @@ export async function createServer(
   void resolveSpine
     .resolve('cell', { limit: 1 })
     .catch(() => {});
+
+  // Warm the local OBO snapshots for the same reason: today they are parsed
+  // lazily inside the first search, and a missing/unparsable file only shows up
+  // as a quietly smaller result set. Deferred via setImmediate so parsing never
+  // blocks boot, and best-effort so an unreadable registry cannot fail startup.
+  // A healthy boot logs nothing; each broken source gets ONE named warn line.
+  setImmediate(() => {
+    try {
+      for (const status of warmLocalOboSources()) {
+        if (!status.ok) {
+          console.warn(
+            `local-obo source ${status.id} failed to load from ${status.path}: ${status.error}`,
+          );
+        }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`local-obo sources failed to load: ${message}`);
+    }
+  });
 
   // Compile hot path uses the SHARED full resolve() spine (local records + OAK +
   // OLS4), so the compiler agrees with the UI and agent — "one resolution path,
@@ -985,8 +1098,9 @@ export async function createServer(
       configHandlers.patchConfig(request as Parameters<typeof configHandlers.patchConfig>[0], reply),
     // Authz gate (QMS-8 spec DECISION): resolve the request user the way the
     // lifecycle handlers do; require the admin role via the same RoleResolver
-    // the lifecycle transitions use. Fail closed; denial -> 403 FORBIDDEN.
-    resolveRequestUser: async (request) => ctx.localIdentityService?.resolveRequestUser(request) ?? null,
+    // the lifecycle transitions use. Explicit identity prevents a missing or
+    // failed credential from becoming the local-user fallback.
+    resolveRequestUser: async (request) => ctx.localIdentityService?.resolveRequestUser(request, { requireExplicitIdentity: true }) ?? null,
     roleResolver,
     auditService,
   });
@@ -1016,12 +1130,25 @@ export async function createServer(
     bundleService: ctx.policyBundleService,
     resolveRequestUser: async (request) => ctx.localIdentityService?.resolveRequestUser(request) ?? null,
   });
+  // Workspace-context Access panel: narrow self-only, target-scoped capability
+  // read — every capability is a real AuthorizationService.canAccess decision
+  // for the resolved viewer (never the org aggregate).
+  const workspaceContextAccessHandlers = createWorkspaceContextAccessHandlers({
+    store: ctx.store,
+    identityService: ctx.localIdentityService,
+    authorizationService: ctx.authorizationService,
+  });
   const signatureHandlers = createSignatureHandlers({
     store: ctx.store,
     credentialStore: ctx.credentialStore,
     identityService: ctx.localIdentityService,
     authorizationService: ctx.authorizationService,
     auditService,
+    // Plan 4 (M1.1): live bundle accessor — POL-REGULATED denies header-only
+    // identity on signature minting (same live pattern as RecordHandlers).
+    getPolicySettings: () => ctx.policyBundleService.resolveSettings(
+      ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'
+    ),
   });
   const uiHandlers = createUIHandlers(ctx.uiSpecLoader, ctx.store, ctx.schemaRegistry, ctx.localIdentityService);
 
@@ -1031,13 +1158,28 @@ export async function createServer(
   // override via AI_THREADS_ROOT for tests / shared deployments.
   const aiThreadsRoot =
     process.env.AI_THREADS_ROOT || resolve(ctx.workspaceRoot, 'var', 'ai-threads');
+  ctx.actionProvenance ??= new ActionProvenanceService(ctx,aiThreadsRoot);
+  if(ctx.sourceRetrieval){ctx.sourceRetrieval.configuration=()=>ctx.appConfig;new HistoricalRecovery(ctx,aiThreadsRoot);}
+  const stopActionRecovery=ctx.actionProvenance.startRecovery();
+  fastify.addHook('onClose',stopActionRecovery);
   const aiThreadStore = new AiThreadStore({ rootDir: aiThreadsRoot });
-  const aiThreadHandlers = createAiThreadHandlers(aiThreadStore, ctx.store);
+  const aiThreadHandlers = createAiThreadHandlers(aiThreadStore, ctx.store, ctx.localIdentityService,
+    async (actor, scope) => !!await conversationProjectSource(ctx,actor,scope));
+  // L2-JOURNEY-CHECKPOINT-1: the pending-intent checkpoint store root is the SAME
+  // ai-threads root (the store derives its per-(user, endpoint, scope, thread) file
+  // path from it); the HTTP handlers re-implement nothing — every write delegates
+  // to the store (one Ajv seam, compare-and-set resume, injection-mode refusal).
+  // L2-JOURNEY-FALSIFY-1 (u1refdrill): the SAME record store (created in initializeApp and
+  // carried here as ctx.store; NOT a second instance) is wired as the origin-record authority —
+  // a resume consults restoreCheckpoint against it BEFORE any 'resumed' write, so a journey
+  // whose origin record changed while away is blocked (409), not silently redirected.
+  const pendingIntentHandlers = createPendingIntentHandlers({ rootDir: aiThreadsRoot, recordStore: ctx.store });
 
   const jsonLdSearchHandlers = createJsonLdSearchHandlers(
     ctx.jsonLdIndex,
     ctx.jsonLdProjector,
     ctx.store,
+    {reads:ctx.sourceReads??new SourceReadService(ctx.store,ctx.indexManager),identity:ctx.localIdentityService},
   );
 
   // Graph Search Engine — the service is built in initializeApp (so the MCP
@@ -1046,6 +1188,7 @@ export async function createServer(
   const graphQueryService = ctx.graphQueryService ?? await createGraphQueryService(ctx);
   const graphSearchHandlers = createGraphSearchHandlers(graphQueryService);
   ctx.graphQueryService = graphQueryService;
+  fastify.addHook('onClose',async()=>{await ctx.sourceRetrieval?.close();await graphQueryService.close();ctx.indexManager.close();});
 
   // Extraction infrastructure (runner + metrics) is built in initializeApp
   // so the compile edge exists for every boot path; here we only bind the
@@ -1066,16 +1209,32 @@ export async function createServer(
     ? (input) => {
         const liveInference = ctx.appConfig?.ai ? resolveSemanticPassInference(ctx.appConfig.ai) : semanticPassInference;
         return runSemanticFamilyPass(
-          { store: ctx.store, client: createInferenceClient(liveInference), inference: liveInference },
+          { store: ctx.store, client: createInferenceClient(liveInference), inference: liveInference,
+            schemaContext: schemaContext(ctx.schemaRegistry, loadExtractionPrompt('semantic-family-draft').metadata.schema_refs ?? []),
+            validateProtocol: draft => ctx.validator.validate(draft, 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml') },
           input,
         );
       }
     : undefined;
   const extractHandlers = createExtractHandlers(runner, ctx.store, ctx.schemaRegistry, ctx.validator, ctx.extractionMetrics!, auditService, semanticPassRunner);
 
+  // Lazy device resolution: construction must never throw when
+  // storageDevices is empty (DEFAULT_APP_CONFIG) — the device is resolved on
+  // the first save()/loadBase64() instead. Legacy on-disk blobs stay readable.
+  const ingestionBlobStore = new ArtifactBlobStore(
+    ctx.storageService,
+    'ingestion-artifacts',
+    createArtifactBlobStoreRecorder(ctx.store),
+    new LegacyArtifactBlobStore(ctx.workspaceRoot, join(ctx.recordsDir, '.ingestion-artifacts')),
+  );
+  let extractPaperClaims:PaperExtractor|undefined;
+  ctx.paperClaimDrafts = new PaperClaimDrafts(ctx,new PaperSourceWorkbench(ctx,ingestionBlobStore),
+    actor => createResolveSpine({exactOntologyMatches:true, localOboProvider:createLocalOboProvider(), ...(ctx.appConfig?.ontology?{ontology:ctx.appConfig.ontology}:{}),
+      ...(ctx.sourceReads?{termProvider:createTermProvider(ctx.sourceReads.contextualStore(actor,actor))}:{})}),
+    input => {if(!extractPaperClaims)throw Object.assign(new Error('Configure inference to extract paper claims.'),{status:503});return extractPaperClaims(input)});
   const ingestionHandlers = createIngestionHandlers(
     ctx.store,
-    new ArtifactBlobStore(ctx.workspaceRoot, join(ctx.recordsDir, '.ingestion-artifacts')),
+    ingestionBlobStore,
     runner,
   );
 
@@ -1136,7 +1295,7 @@ export async function createServer(
 
   // Register MCP server on /mcp (also populates toolRegistry)
   const mcpServer = await createMcpServer(ctx, toolRegistry);
-  await fastify.register(mcpPlugin, { prefix: '/mcp', mcpServer });
+  await fastify.register(mcpPlugin, { prefix: '/mcp', mcpServer,identity:ctx.localIdentityService,createServer:()=>createMcpServer(ctx) });
 
   // Create bio-source proxy handlers (uses populated toolRegistry)
   const biosourceHandlers = createBiosourceHandlers(toolRegistry);
@@ -1176,6 +1335,8 @@ export async function createServer(
 
   // Initialize AI runtime state and hot-reload on config changes.
   let aiHandlersImpl: ReturnType<typeof createAIHandlers> | undefined;
+  let materialTaskCompile: MaterialTaskCompile | undefined;
+  let compositionProposer:CompositionProposer|undefined;
   let knowledgeAIHandlersImpl: ReturnType<typeof createKnowledgeAIHandlers> | undefined;
   let ingestionAIHandlersImpl = createIngestionAIHandlers(undefined, ctx.store);
   let materialAIHandlersImpl = createMaterialAIHandlers(undefined, ctx.store);
@@ -1183,8 +1344,19 @@ export async function createServer(
   let humanStepsHandlersImpl: HumanStepsHandlers | undefined;
   let aiRecordDraftHandlersImpl: ReturnType<typeof createAiRecordDraftHandlers> | undefined;
   let currentOrchestrator: import('./ai/types.js').AgentOrchestrator | undefined;
+  let chatWarm:ChatWarmup|undefined;
+  if(ctx.chatWarmChanges)ctx.chatWarmChanges.invalidate=()=>chatWarm?.invalidate();
+  registerChatWarmRoutes(fastify,ctx,aiThreadsRoot,()=>chatWarm&&currentOrchestrator?{manager:chatWarm,orchestrator:currentOrchestrator}:undefined);
+  fastify.addHook('onClose',async()=>{chatWarm?.close();});
+  fastify.addHook('onRequest',async request=>{
+    if(chatWarm && request.method==='POST' && request.url.split('?')[0]==='/api/auth/logout') {
+      const {userId}=await ctx.localIdentityService.resolveRequestUser(request,{requireExplicitIdentity:true});
+      if(userId)chatWarm.logout(userId);
+    }
+  });
   let currentWarmup: import('./ai/warm/PromptWarmupManager.js').PromptWarmupManager | undefined;
   let aiInfo: {
+    chatThinkingBudgets?: Record<string, number>;
     available: boolean;
     inferenceUrl: string;
     model: string;
@@ -1193,14 +1365,19 @@ export async function createServer(
   } | undefined;
 
   const initializeAiRuntime = async (appConfig: AppConfig | undefined) => {
+    ctx.graphQueryService?.planner.configureModel(undefined);
     aiHandlersImpl = undefined;
+    materialTaskCompile = undefined;
+    compositionProposer = undefined;
     knowledgeAIHandlersImpl = undefined;
     ingestionAIHandlersImpl = createIngestionAIHandlers(undefined, ctx.store);
     materialAIHandlersImpl = createMaterialAIHandlers(undefined, ctx.store);
     aiIngestionHandlersImpl = createAiIngestionHandlers(undefined, undefined, ctx.store);
     aiRecordDraftHandlersImpl = undefined;
     currentOrchestrator = undefined;
+    inquiryModel = undefined;
     currentWarmup = undefined;
+    chatWarm?.close();chatWarm=undefined;
     protocolIdeAiDeps.current = undefined;
     aiInfo = undefined;
 
@@ -1231,8 +1408,9 @@ export async function createServer(
       // wrapper serves all interactive paths so the warmer can defer while
       // real requests are in flight.
       const rawInferenceClient = createInferenceClient(inferenceConfig);
-      const activityTracker = createActivityTracker();
+      const activityTracker = createActivityTracker(()=>{chatWarm?.interrupt();return ctx.scientificWorkspace?.jobs.foreground()});
       const inferenceClient = withActivityTracking(rawInferenceClient, activityTracker);
+      ctx.graphQueryService?.planner.configureModel({client:inferenceClient,model:inferenceConfig.model});
       const toolBridge = createToolBridge(toolRegistry);
 
       const warmupConfig = aiConfig.warmup ?? {};
@@ -1246,6 +1424,16 @@ export async function createServer(
         maxLibraryEntries: warmupConfig.maxLibraryEntries ?? 4,
         manifestPath: warmupConfig.manifestPath ?? 'var/compiled-contexts.json',
       };
+
+      // A single-slot backend with graph-slot persistence cannot isolate private chat KV on disk.
+      if((warmupConfig.chatEnabled ?? warmupConfig.enabled ?? false) && !warmupSettings.slotPersistence) {
+        const backend=await verifiedChatBackend(inferenceConfig);
+        if(backend) {
+          chatWarm=new ChatWarmup(rawInferenceClient,inferenceConfig.model,backend,warmupSettings.debounceMs,
+            ()=>activityTracker.inFlight()>0 || !!ctx.scientificWorkspace?.jobs.usingModel, async()=>await verifiedChatBackend(inferenceConfig)===backend);
+          fastify.log.info({model:inferenceConfig.model},'Enabled memory-only next-turn chat warming');
+        }
+      }
 
       // Reuse the fully-wired extraction runner built above (populator + real
       // extractorFactory + library matcher). The earlier stub here crashed
@@ -1265,10 +1453,20 @@ export async function createServer(
         fetchProtocol: fetchRecordPayload,
         fetchGraphComponent: fetchRecordPayload,
         searchLabwareByHint: createLabwareLookup(ctx.store),
+        // L2-P1-ABSENCE-PROBE-TIERS-1 (u1probe): the DEFINITION tier of the
+        // two-tier absence probe — the labware-definition registry by display
+        // name, probed only after the record tier misses, so a definition-only
+        // labware is never falsely declared "not in this lab's records".
+        // Wired here (the orchestrator deps the two absence call sites read),
+        // not in the runChatbotCompile deps: the compile path never calls the
+        // absence probe, so a slot there would be dead wiring.
+        searchLabwareDefinitionsByHint: createLabwareDefinitionLookup(ctx.store),
         extractionService: runner,
         llmClient: inferenceClient,
         ...(compileOntologyResolver ? { ontologyResolver: compileOntologyResolver } : {}),
         ...(ctx.appConfig?.ontology ? { ontology: ctx.appConfig.ontology } : {}),
+        ...(chatWarm?{chatWarmup:chatWarm}:{}),
+        residentForChat:(records:Pick<AppContext['store'],'list'>)=>buildResidentContext(ctx.schemaRegistry,records,labProfileFor(ctx,appConfig)),
         residentContext: await buildResidentContext(ctx.schemaRegistry, ctx.store, labProfileFor(ctx, appConfig)),
         store: ctx.store,
         // L2-SUITE-A-uifix2 FIX2 (D1): the platform manifest registry —
@@ -1330,6 +1528,7 @@ export async function createServer(
         agentConfig,
         {
           ...placeholderDeps,
+          componentDiscovery: () => discoverComponents(ctx,{view:'contracts'}),
           // PROTO-AI-12 §4 — the shadow-router block rides the same deps seam
           // as the rest of the AI config (ontology at :1055,
           // assuranceThreshold at :1065). MISSING block = fully OFF inside the
@@ -1339,10 +1538,15 @@ export async function createServer(
         },
       );
       currentOrchestrator = orchestrator;
+      const { completionText } = await import('./ai/completionText.js');
+      inquiryModel = { client: inferenceClient, model: inferenceConfig.model,
+        collectText: (request, stage) => completionText(inferenceClient, request, inferenceConfig, stage),
+      };
       // Wire the orchestrator into the protocol-builder handlers (for draft endpoint).
       pbOrchestratorRef.current = orchestrator;
       currentWarmup = createPromptWarmupManager({
-        inferenceClient: rawInferenceClient,
+        // A graph prefill also occupies the local slot and supersedes any chat warm.
+        inferenceClient: chatWarm ? inferenceClient : rawInferenceClient,
         cacheClient: warmupSettings.slotPersistence
           ? createLlamaCacheClient(inferenceConfig.baseUrl, inferenceConfig.apiKey)
           : undefined,
@@ -1357,6 +1561,14 @@ export async function createServer(
         );
         void currentWarmup.restoreLibraryAtBoot();
       }
+      compositionProposer=createCompositionProposer(ctx,inferenceClient,inferenceConfig.model);
+      materialTaskCompile = async (prompt, context, clarificationAnswers, surface, actor) => {
+        if (context.runId && context.attachedProtocol?.revisionRef) {
+          const {loadProtocolEquipment} = await import('./ai/protocolEquipment.js')
+          await loadProtocolEquipment(ctx,actor,context).catch(()=>undefined)
+        }
+        return orchestrator.run({ prompt, context, clarificationAnswers, surface, ledgerActor: actor });
+      };
       aiHandlersImpl = createAIHandlers(
         orchestrator,
         () => currentWarmup,
@@ -1365,6 +1577,8 @@ export async function createServer(
         // and session-capture paths use (draftRoutes.ts:9, server.ts:824
         // precedent). Unresolved ⇒ null ⇒ the ledger REFUSES the read.
         async (request) => (await ctx.localIdentityService.resolveRequestUser(request)).userId,
+        new CreationJourneyCheckpoint(aiThreadsRoot, ctx.store),
+        new ChatTaskService(ctx, aiThreadsRoot,materialTaskCompile),
       );
       ingestionAIHandlersImpl = createIngestionAIHandlers(orchestrator, ctx.store);
       materialAIHandlersImpl = createMaterialAIHandlers(orchestrator, ctx.store);
@@ -1382,6 +1596,7 @@ export async function createServer(
         appConfig,
       );
 
+      extractPaperClaims = paperExtractor(inferenceClient,inferenceConfig);
       const knowledgeAgentConfig: typeof agentConfig = {
         ...agentConfig,
         systemPromptPath: 'prompts/knowledge-extraction-agent.md',
@@ -1396,6 +1611,7 @@ export async function createServer(
 
       aiInfo = {
         available: true,
+        ...(inferenceConfig.chatThinkingBudgets ? {chatThinkingBudgets: inferenceConfig.chatThinkingBudgets} : {}),
         inferenceUrl: inferenceConfig.baseUrl,
         model: inferenceConfig.model,
         ...(inferenceConfig.provider ? { provider: inferenceConfig.provider } : {}),
@@ -1528,10 +1744,11 @@ export async function createServer(
     () => ctx.policyBundleService.listBundles().map((b) => b.id),
     // Bundle-switch authorization + audit: any PATCH /config attempt carrying
     // lab.policyBundleId requires an admin actor; accepted switches are
-    // audited. Fail closed — unresolvable identity is treated as non-admin.
+    // audited. Resolve explicit identity here as on /settings/lab; an implicit
+    // local-user fallback must never authorize a policy change.
     {
       resolveActor: async (request) => {
-        const resolved = await ctx.localIdentityService.resolveRequestUser(request);
+        const resolved = await ctx.localIdentityService.resolveRequestUser(request, { requireExplicitIdentity: true });
         const token = request.headers['x-cl-session'];
         const verified = typeof token === 'string' && await ctx.sessionStore.resolve(token) === resolved.userId;
         return { userId: verified ? resolved.userId : null, isSystem: false };
@@ -1629,6 +1846,7 @@ export async function createServer(
 
   // External storage devices (S3 / NAS / USB) — browse, later acquire.
   const storageHandlers = createStorageHandlers(ctx);
+  const gcPreviewHandlers = createGcPreviewHandlers(ctx);
 
   // Analysis record CRUD.
   const analysisHandlers = createAnalysisHandlers(ctx);
@@ -1663,8 +1881,15 @@ export async function createServer(
     // an initializeAiRuntime re-entry is always honored. No eager capture.
     registerSequenceRoutes(instance, ctx, toolRegistry, { getAiDeps: () => { const c = protocolIdeAiDeps.current; return c?.llmClient ? { llmClient: c.llmClient as OligoAiReadClient, ...(c.model ? { model: c.model } : {}) } : undefined; } });
     registerDraftRoutes(instance, ctx);
+    registerSourceRetrievalRoutes(instance,ctx);
+    registerKnowledgeLoop(instance,ctx);
+    registerPaperIntakeRoutes(instance,ctx,ingestionBlobStore);
+    registerVendorProductIntakeRoutes(instance, ctx);
+    registerGcReviewRoutes(instance, ctx);
     const routeOpts: import('./api/routes.js').RouteOptions = {
       recordHandlers,
+      // labware-definition search's second source; the route has no other reader.
+      recordStore: ctx.store,
       recordSearchHandlers,
       relatedRecordsHandlers,
       schemaHandlers,
@@ -1699,6 +1924,7 @@ export async function createServer(
       permissionsHandlers,
       lifecycleHandlers,
       signatureHandlers,
+      workspaceContextAccessHandlers,
       metaHandlers,
       protocolHandlers,
       protocolIdeHandlers,
@@ -1720,6 +1946,7 @@ export async function createServer(
       vendorPdfBlobHandlers,
       corpusHandlers,
       storageHandlers,
+      gcPreviewHandlers,
       analysisHandlers,
       schemaCount: () => ctx.schemaRegistry.size,
       ruleCount: () => ctx.lintEngine.ruleCount,
@@ -1738,6 +1965,7 @@ export async function createServer(
     };
     routeOpts.aiHandlers = aiHandlers;
     routeOpts.aiThreadHandlers = aiThreadHandlers;
+    routeOpts.pendingIntentHandlers = pendingIntentHandlers;
     routeOpts.jsonLdSearchHandlers = jsonLdSearchHandlers;
     routeOpts.graphSearchHandlers = graphSearchHandlers;
     // Phase-1 fix-it chat: streams worker-Qwen-backed diagnoses for AI
@@ -1764,6 +1992,11 @@ export async function createServer(
     routeOpts.identityHandlers = identityHandlers;
     routeOpts.authHandlers = authHandlers;
     routeOpts.labSyncHandlers = labSyncHandlers;
+    // Spec-sheet extraction: mounted unconditionally; Exa config is read live
+    // per request so a key added in config takes effect without a restart.
+    routeOpts.specSheetHandlers = createSpecSheetHandlers({ getAppConfig: () => ctx.appConfig });
+    instance.get('/transactions/status', async () => ctx.store.transactionStatus());
+    installHttpDecisions(ctx,routeOpts);
     registerRoutes(instance, routeOpts);
     registerGovernance(instance, ctx);
     if (ctx.reliance) registerUse(instance,ctx.reliance);
@@ -1826,6 +2059,33 @@ export async function createServer(
     {
       const { registerSurfacesRoutes } = await import('./api/routes/surfaces.js');
       registerSurfacesRoutes(instance, ctx);
+      const { registerProtocolSourceWorkbenchRoutes } = await import('./api/routes/protocol-source-workbench.js');
+      const { extractSourceFamily } = await import('./ingestion/SourceFamilyExtractor.js');
+      const {registerDocumentLibrary} = await import('./api/routes/document-library.js');
+      const version=loadExtractionPrompt('protocol-source-family').metadata.version
+      const extract=async (source:import('./ingestion/SourceFamilyExtractor.js').SourceDocument)=>{
+        if (!ctx.appConfig?.ai) throw new Error('AI source extraction is not configured')
+        const inference=resolveAiProfile(ctx.appConfig.ai).inference
+        return extractSourceFamily({ client: createInferenceClient(inference), inference, schemas: ctx.schemaRegistry, validate: ctx.validator.validate.bind(ctx.validator) }, source)
+      }
+      const model=ctx.appConfig?.ai && resolveAiProfile(ctx.appConfig.ai).inference?.model
+      await instance.register(async child=>{await registerDocumentLibrary(child,ctx,vendorSearchHandlers,model?{model,version,extract}:undefined)})
+      registerProtocolSourceWorkbenchRoutes(instance, ctx, vendorSearchHandlers, {
+        extractionVersion: version,
+        extract: async (source,actor,revision) => {
+          const workspace=ctx.scientificWorkspace
+          const cached=workspace?.cached(actor,source.id,revision)
+          if(cached)return cached
+          const done=workspace?.jobs.foreground()
+          try{return await extract(source)}finally{done?.()}
+        },
+        semantic: async (candidateRecordId, draftRecordId) => {
+          if (!semanticPassRunner) throw new Error('Protocol drafting is not configured');
+          const result = await semanticPassRunner({ candidateRecordId, draftRecordId, stream: true });
+          if (!result.ok) { reportValidation(result.message); throw new Error(result.message); }
+          return result.recordId;
+        },
+      });
     }
 
     // Workspace-session Routes (persistent, cross-device workspace session —
@@ -1833,6 +2093,40 @@ export async function createServer(
     {
       const { registerWorkspaceSessionRoutes } = await import('./api/routes/workspace-session.js');
       registerWorkspaceSessionRoutes(instance, ctx);
+    }
+
+    // Durable conversation tasks share the existing AI storage root. Their
+    // revisioned lifecycle remains independent of workspace tab snapshots.
+    {
+      const { registerAgentRuntimeRoutes } = await import('./api/routes/agent-runtime.js');
+      registerAgentRuntimeRoutes(instance, ctx, { rootDir: aiThreadsRoot });
+      const {registerComponentDiscoveryRoutes} = await import('./api/routes/component-discovery.js');
+      registerComponentDiscoveryRoutes(instance,ctx);
+      const {assertRequiredJourneys}=await import('./journeys/PresentationRegistry.js');
+      await assertRequiredJourneys(ctx);
+      const {registerJourneyViewRoutes}=await import('./api/routes/journey-views.js');
+      registerJourneyViewRoutes(instance,ctx,aiThreadsRoot);
+      const { registerCllRoutes } = await import("./api/routes/cll.js");
+      registerCllRoutes(instance, async request => {
+        const settings=ctx.policyBundleService.resolveSettings(ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX');
+        return (await ctx.localIdentityService.resolveRequestUser(request, {
+          requireExplicitIdentity:true,
+          requireSessionIdentity: request.routeOptions.url?.endsWith('/cll/review/status') === true ||
+            (settings.requireVerifiedSessionIdentity==='deny' && request.routeOptions.url?.includes('/cll/review/')===true),
+        })).userId;
+      }, () => inquiryModel, ctx);
+      if (process.env.CL_PI_WEB === '1') {
+        const { registerPi } = await import(new URL('../../pi-lab/web/routes.mjs', import.meta.url).href);
+        const { contentHash } = await import('./revisions/RecordRevisionService.js');
+        const { resolvePiSelection, piAnalysisInput } = await import('./agent-runtime/PiSelection.js');
+        registerPi(instance, async (req: import('fastify').FastifyRequest) =>
+          (await ctx.localIdentityService.resolveRequestUser(req, { requireSessionIdentity: true })).userId,
+          undefined, (actor: string, selection: unknown) => resolvePiSelection(ctx, actor, selection),
+          join(ctx.dataDir, 'chat-history', contentHash(ctx.workspaceRoot)),
+          (actor: string, id: string, rows: boolean) => piAnalysisInput(ctx, actor, id, rows));
+      }
+      const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
+      registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer,()=>inquiryModel);
     }
 
     // Protocol Evolution Routes (need ctx access)

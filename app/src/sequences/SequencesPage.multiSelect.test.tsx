@@ -39,6 +39,7 @@ import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
+vi.mock('../shared/ai/useWorkstateProposalFlow', () => ({ useWorkstateProposalFlow: () => ({ card: null }) }))
 import { SequencesPage } from './SequencesPage'
 import { sequenceApi } from './api'
 
@@ -66,7 +67,12 @@ vi.mock('../shared/context/AiPanelContext', () => ({ useRegisterAiChat: vi.fn() 
 vi.mock('../agent/HarnessChatPane', () => ({
   HarnessChatPane: () => <div data-testid="harness-chat-pane-stub"/>,
 }))
-vi.mock('../shared/surfaces/registry', () => ({ loadSurfaceRegistry: vi.fn(async () => []) }))
+vi.mock('../shared/surfaces/registry', () => ({
+  loadSurfaceRegistry: vi.fn(async () => []),
+  // AppShell now renders WorkspaceContextHost, which reads the registry hook;
+  // null means "not loaded" and every consumer null-guards it.
+  useSurfaceRegistry: () => null,
+}))
 vi.mock('../shared/shell/GlobalNavbar', () => ({ GlobalNavbar: () => null }))
 vi.mock('../shared/shell/WorkspaceTabStrip', () => ({ WorkspaceTabStrip: () => null }))
 vi.mock('../shared/shell/SurfaceIndicator', () => ({ SurfaceIndicator: () => null }))

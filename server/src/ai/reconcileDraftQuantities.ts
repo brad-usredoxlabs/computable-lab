@@ -23,7 +23,51 @@
  * must agree when an amount already exists, and a bare "100" with no unit is
  * left untouched (the review dialogue still sees it). Nothing is fabricated.
  */
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
 type Dict = Record<string, unknown>;
+
+type QuantityPolicy = {
+  quantityStatementPatterns?: Record<string, string>;
+  quantityAnswerPatterns?: Record<string, Record<string, {question: string; answer: string}>>;
+};
+export type AnswerTurns = readonly (readonly {question: string; value: string}[])[];
+
+export function loadQuantityPolicy(): QuantityPolicy {
+  return parse(readFileSync(new URL('../../../config/drafting/shorthand-drafting.yaml', import.meta.url), 'utf8'));
+}
+
+// Do not scan the question for numbers (examples are not answers), or trust
+// model-generated request IDs. A compound question cannot assign a bare number.
+export function answeredQuantities(verb: string, turns: AnswerTurns, policy: QuantityPolicy): Map<string, number> {
+  const values = new Map<string, number>();
+  if (!turns.length) return values;
+  const rules = Object.entries(policy.quantityAnswerPatterns?.[verb] ?? {})
+    .map(([argument, rule]) => ({argument, question: new RegExp(rule.question, 'i'), answer: new RegExp(rule.answer, 'i')}));
+  for (const rule of rules) {
+    // Newest first. A correction supersedes older evidence even when ambiguous.
+    for (const turn of turns) {
+      const matches = turn.filter(a => rule.question.test(a.question.trim()));
+      if (!matches.length) continue;
+      const match = matches[0]!;
+      if (matches.length !== 1 || rules.some(other => other !== rule && other.question.test(match.question))) break;
+      const raw = rule.answer.exec(match.value.trim())?.[1];
+      if (raw && Number.isFinite(Number(raw))) values.set(rule.argument, Number(raw));
+      break;
+    }
+  }
+  return values;
+}
+
+/** Additional declared dimensions share this grounding seam. Undefined means
+ * the argument retains the existing volume/count grammar. */
+export function declaredQuantityIsStated(words:string, argument:string, value:number|undefined, answered?: number, policy = loadQuantityPolicy()):boolean|undefined {
+  const pattern=policy.quantityStatementPatterns?.[argument];
+  if(!pattern)return undefined;
+  if(value===undefined)return false;
+  const statements = [...words.matchAll(new RegExp(pattern,'gi'))];
+  return statements.length ? statements.some(match=>Number(match[1])===value) : answered === value;
+}
 
 function asDict(value: unknown): Dict | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Dict) : null;
@@ -38,25 +82,20 @@ function asString(value: unknown): string {
 }
 
 /** Volume-unit spellings a biologist actually types (µL, ul, ml, L, …). */
-const VOLUME_UNIT_RE = /(?:µl|μl|µL|μL|u[lL]|U[lL]|[mM][lL]|[lL])\b/;
+import {quantityLexicon, volumeUnitDefinition} from '../compiler/derive/quantityLexicon.js';
+export {volumeUnitDefinition, declaredQuantityUnit} from '../compiler/derive/quantityLexicon.js';
 /** Count words after a number: cells, beads, particles, units, spheres,
  *  cycles (mix/pipette cycles — a count the turn can state in prose)… */
 const COUNT_WORD_RE =
   /\b(cells?|beads?|particles?|units?|spheroids?|organoids?|colonies?|embryos?|blastocysts?|microcarriers?|microliters?|microlitres?|cycles?)\b/;
 
 export function isVolumeUnit(unit: string): boolean {
-  return VOLUME_UNIT_RE.test(unit.trim());
+  return !!volumeUnitDefinition(unit);
 }
 
 /** Collapse the volume-unit spellings to one canonical form ('uL' | 'mL' | 'L'). */
 export function normalizeVolumeUnit(unit: string): string {
-  const u = unit.trim();
-  if (/^[µμuU]l$/i.test(u)) return 'uL';
-  if (/^[µμuU][lL]$/.test(u)) return 'uL';
-  if (/^ml?$/i.test(u)) return 'mL';
-  if (/^L$/.test(u)) return 'L';
-  if (/^µ\s*l$/i.test(u)) return 'uL';
-  return u;
+  return volumeUnitDefinition(unit)?.unit ?? unit.trim();
 }
 
 /** Parse a comma/space-grouped number the biologist typed ("10,000", "1.5"). */
@@ -77,7 +116,7 @@ export interface StatedQuantity {
  *  Filler window requires a leading LETTER so a well-address digit (B2) can
  *  never be read as an amount — embedded digits in filler words (HepG2) are
  *  still allowed. Stateful /g: reset lastIndex before each scan. */
-const tokenRe = /(\d[\d,\.]*(?:\.\d+)?)\s*(?:[a-zA-Z][a-zA-Z0-9]{0,23}\s+){0,2}(µl|μl|µL|μL|u[lL]|U[lL]|[mM][lL]|[lL](?![a-zA-Z])|cells?|beads?|particles?|units?|spheroids?|organoids?|colonies?|embryos?|blastocysts?|microcarriers?|microliters?|microlitres?|cycles?)\b/gi;
+const tokenRe = new RegExp(String.raw`(\d[\d,\.]*(?:\.\d+)?)\s*(?:[a-zA-Z][a-zA-Z0-9]{0,23}\s+){0,2}(${quantityLexicon.volumeUnits.map(entry=>entry.pattern).join('|')}|cells?|beads?|particles?|units?|spheroids?|organoids?|colonies?|embryos?|blastocysts?|microcarriers?|cycles?)\b`,'gi');
 
 /**
  * Find the `N <unit>` the biologist attached to a material in a sentence.
@@ -100,7 +139,7 @@ export function extractQuantity(sentence: string, materialLabel: string): Stated
     const amount = parseAmount(match[1]!);
     if (amount === null) continue;
     const unitRaw = match[2]!;
-    const volumeUnitMatch = unitRaw.match(/^[µμuU][lL]$|^[mM][lL]$|^[lL]$/);
+    const volumeUnitMatch = isVolumeUnit(unitRaw);
     const countWord = COUNT_WORD_RE.test(unitRaw) ? unitRaw : null;
     if (!volumeUnitMatch && !countWord) continue;
     const kind: 'volume' | 'count' = volumeUnitMatch ? 'volume' : 'count';
@@ -150,6 +189,7 @@ export function clauseStatesKind(
   verb: string,
   kind: 'volume' | 'count',
   slotValue?: number,
+  slotUnit?: string,
 ): boolean {
   const stem = (verb.split('_')[0] ?? verb).trim();
   if (!stem || !words) return false;
@@ -172,8 +212,11 @@ export function clauseStatesKind(
       // clause segmentation differs from c9 (splitter changed — c12 D1) so
       // a decimal can fragment via the no-whitespace punctuation arm.
       // Production never reaches this path (sole caller supplies slotValue).
-      if (slotValue !== undefined && amount !== slotValue) continue;
-      const volumeUnit = /^[µμuU][lL]$|^[mM][lL]$|^[lL]$/.test(m[2]!);
+      const scale = slotUnit ? volumeUnitDefinition(m[2]!)?.scale : undefined;
+      const targetScale = slotUnit ? volumeUnitDefinition(slotUnit)?.scale : undefined;
+      const comparableAmount = scale && targetScale ? amount*scale/targetScale : amount;
+      if (slotValue !== undefined && comparableAmount !== slotValue) continue;
+      const volumeUnit = isVolumeUnit(m[2]!);
       if (volumeUnit === (kind === 'volume')) return true;
     }
     return false;
@@ -183,8 +226,11 @@ export function clauseStatesKind(
   tokenRe.lastIndex = 0; // stateful /g — fresh scan of the whole turn
   let m: RegExpExecArray | null;
   while ((m = tokenRe.exec(words)) !== null) {
-    if (parseAmount(m[1]!) !== slotValue) continue;
-    const volumeUnit = /^[µμuU][lL]$|^[mM][lL]$|^[lL]$/.test(m[2]!);
+    const amount = parseAmount(m[1]!);
+    const scale = slotUnit ? volumeUnitDefinition(m[2]!)?.scale : undefined;
+    const targetScale = slotUnit ? volumeUnitDefinition(slotUnit)?.scale : undefined;
+    if ((amount!==null && scale && targetScale ? amount*scale/targetScale : amount) !== slotValue) continue;
+    const volumeUnit = isVolumeUnit(m[2]!);
     if (volumeUnit === (kind === 'volume')) return true;
   }
   return false;
@@ -287,4 +333,22 @@ export function reconcileDraftQuantities(events: readonly unknown[], prompts: re
   });
 
   return { events: out, notes };
+}
+
+// Accept only explicit per-destination statements with an exact material name.
+// A concentration, a nearby number or an example is not an absolute count.
+export function destinationCounts(words:string) {
+  const counts=new Map<string,number[]>();
+  for(const match of words.matchAll(new RegExp(tokenRe.source,'gi'))) {
+    const before=words.slice(0,match.index).split(/[.!?;\n]/).at(-1)!.trim();
+    const after=words.slice(match.index!+match[0].length);
+    if (!COUNT_WORD_RE.test(match[2]!.toLowerCase()) || isVolumeUnit(match[2]!)) continue;
+    if (!/^(?:each|every) well (?:will have|has|contains|should have)$/i.test(before) &&
+        !(/^(?:add|seed|use)?$/i.test(before) && /^\s+per well\b/i.test(after))) continue;
+    if (!/^\s*(?:[.,;!]|$|per well\b)/i.test(after)) continue;
+    const label=match[0].slice(match[1]!.length).trim().toLowerCase();
+    const amount=parseAmount(match[1]!);
+    if(amount && Number.isSafeInteger(amount)) counts.set(label,[...counts.get(label)??[],amount]);
+  }
+  return counts;
 }

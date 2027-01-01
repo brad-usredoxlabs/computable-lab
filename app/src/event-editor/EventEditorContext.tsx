@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import type {ProtocolReplayProjection} from './protocol/protocolReplay'
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { apiClient } from '../shared/api/client'
 import { isRunDeckLock, writeRunDeckMemory, loadAcceptedEventGraph, type RunDeckMemory, type SavedEventGraphCommit } from './eventGraphPersistence'
-import { assignVisibleLabwareHandle, assignVisibleLabwareHandles, findLabwareNameConflict } from './labwareHandles'
+import { visibleLabwares, assignVisibleLabwareHandle, assignVisibleLabwareHandles, findLabwareNameConflict } from './labwareHandles'
 import { EMPTY_HISTORY, withEditorHistory, type EditorHistory, type UndoableSnapshot } from './editorHistory'
 import { persistEditorHistory, loadEditorHistory, snapshotFingerprint } from './editorHistoryStorage'
 import type { PlatformManifest } from '../types/platformRegistry'
@@ -23,6 +24,7 @@ import type { AddMaterialDetails, PlateEvent } from '../types/events'
 import { generateEventId } from '../types/events'
 import type { Ref } from '../types/ref'
 import { groundMaterialRef } from './lib/groundMaterialRef'
+import { resolvePlacementIdentity } from './lib/eventWellIndex'
 import {
   applyPlateRailPatch,
   DEFAULT_PLATE_RAIL_DRAFT,
@@ -30,7 +32,7 @@ import {
   type PlateRailPatch,
 } from './rail/state'
 
-export type LoadState = 'idle' | 'loading' | 'ready' | 'error'
+export type LoadState = 'idle' | 'loading' | 'ready' | 'error' | 'missing'
 
 /**
  * A staged proposal from the AI dock, layered on top of committed state. The
@@ -61,6 +63,17 @@ export interface EventEditorGraphLemurSource {
 }
 
 export interface EventEditorPreview {
+  stepPlans?: Record<string, import('./protocol/stepPlan').PlanOrigin>
+  /** Viewer-only references from the project compiler. These are never events. */
+  designReferences?: Record<string, {
+    wells: ReadonlySet<string>
+    contents: string[]
+    inspection?: {
+      points: ReadonlyMap<string, number>
+      sources?: ReadonlyMap<string, string>
+      mixtures: ReadonlyMap<string, import('../graph/lib/eventGraph').WellComputedState>
+    }
+  }>
   previewLabwares: Record<string, Labware>
   /** First-class bench equipment proposed by a draft — ghosted as instrument
    *  silhouettes on the lawn, never labware geometry. OPTIONAL: most previews
@@ -280,8 +293,13 @@ export type FixItSessionSnapshot = Pick<
 >
 
 export interface EventEditorState {
+  savedEditEvents?: PlateEvent[]
+  inspection?:ProtocolReplayProjection|null
   loadState: LoadState
   loadError: string | null
+  /** danglingplan (L2-SUBPROTOCOL-EXPAND-1): graph id whose read 404'd (stale pointer, not a transport
+   *  failure). Optional so existing full-state fixtures compile; load_start/load_error/load_success clear it. */
+  missingGraphId?: string | null
   platforms: PlatformManifest[]
   platformId: string
   variantId: string
@@ -298,6 +316,7 @@ export interface EventEditorState {
   focusPlacementId: string | null
   selection: WellSelection | null
   events: PlateEvent[]
+  methodInstances?:import('../types/protocolLibrary').ProtocolMethodInstance[]
   tipState: TipState
   preview: EventEditorPreview | null
   /**
@@ -405,9 +424,12 @@ export type EventEditorAction =
   | { type: 'redo' }
   | { type: 'load_start' }
   | { type: 'load_error'; error: string }
+  | { type: 'load_graph_missing'; eventGraphId: string }
   | { type: 'load_success'; platforms: PlatformManifest[]; initialPlatformId?: string }
   | {
       type: 'load_event_graph_success'
+      preservePreview?: boolean
+      methodInstances?:import('../types/protocolLibrary').ProtocolMethodInstance[]
       eventGraphId: string
       runId: string | null
       events: PlateEvent[]
@@ -442,9 +464,13 @@ export type EventEditorAction =
   | { type: 'rename_labware'; labwareId: string; name: string }
   | { type: 'set_focus'; placementId: string | null }
   | { type: 'set_selection'; selection: WellSelection | null }
+  | { type: 'saved_edit'; graphId:string; before:PlateEvent[]; events:PlateEvent[] }
+  | { type: 'link_plan'; before: PlateEvent; event: PlateEvent }
   | { type: 'append_event'; event: PlateEvent }
   | { type: 'set_tip'; tipState: TipState }
   | { type: 'dispense_commit'; destLabwareId: string; destWells: WellId[] }
+  | { type: 'set_inspection'; inspection:ProtocolReplayProjection }
+  | { type: 'clear_inspection'; scopeKey:string }
   | { type: 'set_preview'; preview: EventEditorPreview }
   | { type: 'clear_preview' }
   | { type: 'set_graph_lemur_source'; source: EventEditorGraphLemurSource | null }
@@ -478,6 +504,7 @@ const DEFAULT_PLATFORM_ID = 'manual'
 const initialState: EventEditorState = {
   loadState: 'idle',
   loadError: null,
+  missingGraphId: null,
   platforms: [],
   platformId: DEFAULT_PLATFORM_ID,
   variantId: '',
@@ -496,6 +523,7 @@ const initialState: EventEditorState = {
   events: [],
   tipState: { kind: 'empty' },
   preview: null,
+  inspection:null,
   committedOfferByEvent: {},
   committedOfferAmbiguousByEvent: {},
   graphLemurSource: null,
@@ -660,7 +688,14 @@ function normalizePreviewPlacementLocations(
  *  at commit time), so a later turn cannot re-route (or erase) them. */
 function committedOfferCapturesForPreview(
   events: PlateEvent[],
-  preview: { resolvedLabwares?: AiResolvedLabware[] },
+  preview: {
+    resolvedLabwares?: AiResolvedLabware[]
+    /** L2-P1-PLACE-AND-MINT-1 u3wellfix [D1/AC3]: the preview's labware map —
+     *  needed to resolve a single definition offer to the PLACEMENT identity
+     *  it places (the same resolvePlacementIdentity the staged arm uses), so
+     *  the committed binding and the tile key are ONE key. */
+    previewLabwares?: Record<string, Labware>
+  },
 ): { binding: Record<string, string>; ambiguous: Record<string, boolean> } {
   const ids = (preview.resolvedLabwares ?? [])
     .map((offer) => offer.recordId)
@@ -674,7 +709,22 @@ function committedOfferCapturesForPreview(
     // zero-offer case writes NOTHING (absent = no offer) and the
     // multi-offer case writes ONLY the marker — never a null sentinel, so
     // the two maps describe the same fact and cannot disagree.
-    if (!isAmbiguous && distinct.size === 1) binding[event.eventId] = ids[0] as string
+    if (!isAmbiguous && distinct.size === 1) {
+      // L2-P1-PLACE-AND-MINT-1 u3wellfix [D1/AC3]: the binding value is the
+      // PLACEMENT identity of the offered vessel when EXACTLY ONE
+      // previewLabwares entry carries its sourceRecordId (a definition offer
+      // re-keyed its labware to its own placement identity — u2), so the
+      // committed arm and the staged arm attribute to the SAME key the deck
+      // tile reads. Zero-or-many matches keep the recordId (the pre-u3wellfix
+      // value) — never guess. Vessel offers are the identity map
+      // (labwareId === recordId), so their bindings are byte-identical.
+      // The value rides per-batch — a later rebuild must not re-route
+      // earlier events (uifix2-fix1 D1 contract, kept).
+      binding[event.eventId] = resolvePlacementIdentity(
+        ids[0] as string,
+        preview.previewLabwares ?? {},
+      )
+    }
     if (isAmbiguous) ambiguous[event.eventId] = true
   }
   return { binding, ambiguous }
@@ -694,12 +744,22 @@ function mergeCommittedOfferBinding(
   return next
 }
 
+/** danglingplan: strict NOT_FOUND test for a 404 record read (ApiError message is `<code>: <msg>`, e.g.
+ *  `NOT_FOUND: Record not found: <id>`); anything else is a genuine failure. */
+export function isGraphNotFound(message: string): boolean {
+  return /\bNOT_FOUND\b/.test(message) || /\bRecord not found:/.test(message) || /\b404\b/.test(message)
+}
+
 function reducer(state: EventEditorState, action: Action): EventEditorState {
   switch (action.type) {
     case 'load_start':
-      return { ...state, loadState: 'loading', loadError: null }
+      return { ...state, loadState: 'loading', loadError: null, missingGraphId: null }
     case 'load_error':
-      return { ...state, loadState: 'error', loadError: action.error }
+      return { ...state, loadState: 'error', loadError: action.error, missingGraphId: null }
+    case 'load_graph_missing':
+      // A 404 on the graph id is a stale pointer, not a transport failure: name the
+      // missing graph instead of painting the red load_error splash.
+      return { ...state, loadState: 'missing', loadError: null, missingGraphId: action.eventGraphId }
     case 'load_success': {
       const platforms = action.platforms
       const fallbackPlatformId =
@@ -710,6 +770,7 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
         ...state,
         loadState: 'ready',
         loadError: null,
+        missingGraphId: null,
         platforms,
         platformId,
         variantId: state.runDeck?.variantId ?? defaults.variantId,
@@ -726,12 +787,13 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
         eventGraphSave: null,
         runId: action.runId,
         events: action.events,
+        methodInstances: action.methodInstances??[],
         labwares: action.labwares,
         equipments: action.equipments,
         placements: action.placements,
         focusPlacementId: null,
         selection: null,
-        preview: null,
+        preview: action.preservePreview?state.preview:null,
         // L2-SUITE-A-uifix2 A: a fresh deck load has no offer binding (the
         // offer is not a record field) — the accepted-then-reloaded arm rides
         // defect 5 / the deck-variant item, so the per-batch binding is
@@ -922,7 +984,7 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
       // Duplicate names break the AI's labware-ref repair (it requires a
       // unique name match), so reject them here too — the rename UI shows
       // the error; this guard is defense in depth.
-      if (findLabwareNameConflict(name, Object.values(state.labwares), action.labwareId)) return state
+      if (findLabwareNameConflict(name, Object.values(visibleLabwares(state.labwares)), action.labwareId)) return state
       return {
         ...state,
         labwares: { ...state.labwares, [action.labwareId]: { ...target, name } },
@@ -947,6 +1009,12 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
     }
     case 'set_selection':
       return { ...state, selection: action.selection }
+    case 'saved_edit':
+      if (state.eventGraphId!==action.graphId || state.events!==action.before) return state
+      return {...state, events:action.events, savedEditEvents:action.events, eventGraphSave:null}
+    case 'link_plan':
+      if (!state.events.includes(action.before) || action.before.eventId !== action.event.eventId) return state
+      return {...state, events:state.events.map(e => e === action.before ? action.event : e)}
     case 'append_event':
       return { ...state, events: [...state.events, action.event] }
     case 'set_tip':
@@ -971,6 +1039,8 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
         tipState: { kind: 'empty' },
       }
     }
+    case 'set_inspection': return {...state,inspection:action.inspection}
+    case 'clear_inspection': return state.inspection?.scopeKey===action.scopeKey?{...state,inspection:null}:state
     case 'set_preview': {
       const normalizedPreview = normalizePreviewPlacementLocations(state, action.preview)
       const preview = {
@@ -1329,7 +1399,11 @@ export interface EventEditorActions {
     destWells: WellId[]
   }) => void
   clearTip: () => void
+  savedEdit: (graphId:string, before:PlateEvent[], events:PlateEvent[]) => void
+  linkPlan: (before: PlateEvent, event: PlateEvent) => void
   appendEvent: (event: PlateEvent) => void
+  setInspection:(inspection:ProtocolReplayProjection)=>void
+  clearInspection:(scopeKey:string)=>void
   setPreview: (preview: EventEditorPreview) => void
   clearPreview: () => void
   commitPreview: (previewEvents?: PlateEvent[], eventGraphId?: string, eventGraphCommit?: SavedEventGraphCommit) => void
@@ -1357,6 +1431,8 @@ export interface EventEditorActions {
 }
 
 interface ContextValue {
+  /** Platform manifests alone do not mean the run's saved graph has loaded. */
+  ready: boolean
   state: EventEditorState
   actions: EventEditorActions
 }
@@ -1377,11 +1453,11 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
   // so the load-time history reset doesn't get re-persisted (clobbering the
   // saved stack) before we restore it.
   const hydratedForRef = useRef<string | null>(null)
-  // True once the run's remembered deck (methodPlatform/methodVariantId) has
-  // been read. The persist-on-change effect waits on this so a fresh reload
+  // Identifies the run whose remembered deck has been read. The
+  // persist-on-change effect waits on this so a fresh reload
   // never overwrites the run's remembered freeform bench with the platform
   // default before the record is loaded.
-  const runDeckLoadedRef = useRef(false)
+  const [runDeckLoadedFor, setRunDeckLoadedFor] = useState<string | null>(null)
   const lastPersistedDeckRef = useRef<string | null>(null)
   // L2-CHAT-1 regatefix2-fix1 D2 (gate defect D2): the deck the run was
   // RESOLVED to by a DISAGREEING methodDeckLock — the route opened on the
@@ -1421,18 +1497,21 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
 
   useEffect(() => {
     if (!runId) {
-      runDeckLoadedRef.current = false
+      setRunDeckLoadedFor(null)
+      lastPersistedDeckRef.current = null
       lockResolvedDeckRef.current = null
       dispatch({ type: 'set_run_deck', deck: null })
       return
     }
     let cancelled = false
+    setRunDeckLoadedFor(null)
+    lastPersistedDeckRef.current = null
     lockResolvedDeckRef.current = null
     apiClient.getRecord(runId)
       .then((record) => {
         if (cancelled) return
         const payload = (record.payload ?? {}) as Record<string, unknown>
-        runDeckLoadedRef.current = true
+        setRunDeckLoadedFor(runId)
         const memory =
           typeof payload.methodPlatform === 'string'
           && typeof payload.methodVariantId === 'string'
@@ -1470,7 +1549,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       })
       .catch(() => {
         if (!cancelled) {
-          runDeckLoadedRef.current = true
+          setRunDeckLoadedFor(runId)
           dispatch({ type: 'set_run_deck', deck: null })
         }
       })
@@ -1489,7 +1568,14 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
   // user's remembered variant. The write-back stays suppressed while the deck
   // sits on the locked deck; a deliberate change away from it resumes it.
   useEffect(() => {
-    if (!state.runId || !runDeckLoadedRef.current) return
+    if (!state.runId || runDeckLoadedFor !== state.runId || state.loadState !== 'ready') return
+    const key = `${state.runId}:${state.platformId}:${state.variantId}`
+    // Loading a run only observes its current deck. Persist subsequent
+    // selections, so a read cannot invalidate a pending journey checkpoint.
+    if (lastPersistedDeckRef.current === null) {
+      lastPersistedDeckRef.current = key
+      return
+    }
     const forcedDeck = lockResolvedDeckRef.current
     if (
       forcedDeck !== null &&
@@ -1498,7 +1584,6 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
     ) {
       return
     }
-    const key = `${state.runId}:${state.platformId}:${state.variantId}`
     if (lastPersistedDeckRef.current === key) return
     lastPersistedDeckRef.current = key
     void writeRunDeckMemory({
@@ -1508,7 +1593,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
     }).catch((error: unknown) => {
       console.warn('Failed to persist current deck', error)
     })
-  }, [state.runId, state.platformId, state.variantId])
+  }, [state.runId, state.platformId, state.variantId, state.loadState, runDeckLoadedFor])
 
   useEffect(() => {
     if (!eventGraphId) return
@@ -1521,6 +1606,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
           eventGraphId: graph.eventGraphId,
           runId: runId ?? graph.runId,
           events: graph.events,
+          methodInstances: graph.methodInstances,
           labwares: graph.labwares,
           equipments: graph.equipments,
           placements: graph.placements,
@@ -1529,11 +1615,32 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       .catch((error: unknown) => {
         if (cancelled) return
         const message = error instanceof Error ? error.message : String(error)
-        dispatch({ type: 'load_error', error: `event graph ${eventGraphId}: ${message}` })
+        // danglingplan: a 404 on the graph id is a stale pointer — degrade to a
+        // named missing state; every other failure keeps load_error verbatim.
+        if (isGraphNotFound(message)) {
+          dispatch({ type: 'load_graph_missing', eventGraphId })
+        } else {
+          dispatch({ type: 'load_error', error: `event graph ${eventGraphId}: ${message}` })
+        }
       })
     return () => {
       cancelled = true
     }
+  }, [eventGraphId, runId])
+
+  useEffect(() => {
+    let cancelled = false
+    const saved = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail?.operation !== 'instantiate-method' || detail.runId !== runId || detail.graphId !== eventGraphId) return
+      void loadAcceptedEventGraph(eventGraphId!).then(graph => {
+        if (!cancelled) dispatch({ type: 'load_event_graph_success', ...graph, preservePreview: true })
+      }).catch((error: unknown) => {
+        if (!cancelled) dispatch({ type: 'load_error', error: error instanceof Error ? error.message : String(error) })
+      })
+    }
+    window.addEventListener('cl:protocol-method-saved', saved)
+    return () => { cancelled = true; window.removeEventListener('cl:protocol-method-saved', saved) }
   }, [eventGraphId, runId])
 
   // Rehydrate the undo/redo stack from localStorage after a load, so undo
@@ -1606,6 +1713,8 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       setFocus: (placementId) => dispatch({ type: 'set_focus', placementId }),
       setSelection: (selection) => dispatch({ type: 'set_selection', selection }),
       clearSelection: () => dispatch({ type: 'set_selection', selection: null }),
+      savedEdit: (graphId,before,events) => dispatch({type:"saved_edit",graphId,before,events}),
+      linkPlan: (before,event) => dispatch({type:'link_plan',before,event}),
       appendEvent: (event) => dispatch({ type: 'append_event', event }),
       applyAddMaterial: ({ labwareId, wells, materialRef, volume_uL, role, concentration, compositionSnapshot, count, biological_type, count_estimate, condition_refs, counter_density }) => {
         const emit = (ref: Ref) => dispatch({
@@ -1652,6 +1761,8 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       applyDispense: ({ destLabwareId, destWells }) =>
         dispatch({ type: 'dispense_commit', destLabwareId, destWells }),
       clearTip: () => dispatch({ type: 'set_tip', tipState: { kind: 'empty' } }),
+      setInspection:inspection=>dispatch({type:'set_inspection',inspection}),
+      clearInspection:scopeKey=>dispatch({type:'clear_inspection',scopeKey}),
       setPreview: (preview) => dispatch({ type: 'set_preview', preview }),
       clearPreview: () => dispatch({ type: 'clear_preview' }),
       commitPreview: (previewEvents, eventGraphId, eventGraphCommit) => dispatch({
@@ -1689,9 +1800,24 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
     [],
   )
 
-  const value = useMemo<ContextValue>(() => ({ state, actions }), [state, actions])
+  const ready = state.loadState === 'ready' && (!eventGraphId || state.eventGraphId === eventGraphId)
+  const labwares = useMemo(() => visibleLabwares(state.labwares), [state.labwares])
+  const value = useMemo<ContextValue>(() => ({
+    state: labwares === state.labwares ? state : {...state, labwares}, actions, ready,
+  }), [state, labwares, actions, ready])
 
   return <EventEditorContext.Provider value={value}>{children}</EventEditorContext.Provider>
+}
+
+// Project design is scoped to the viewer. Adoption, persistence, and the
+// conversation see only the underlying editor, never this provisional graph.
+export function DesignDeckProjection({preview, children}: {preview: EventEditorPreview; children: ReactNode}) {
+  const editor = useEventEditor()
+  const {state} = editor
+  const focused = preview.previewPlacements.some(p => p.placementId === state.focusPlacementId)
+  const projected = {...state, platformId:'manual', variantId:'manual_freeform', preview,
+    focusPlacementId: focused ? state.focusPlacementId : null}
+  return <EventEditorContext.Provider value={{...editor, state:projected}}>{children}</EventEditorContext.Provider>
 }
 
 export function useEventEditor(): ContextValue {

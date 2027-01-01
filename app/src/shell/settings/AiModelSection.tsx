@@ -38,6 +38,22 @@ interface EditorState {
   inference: Record<string, unknown>
 }
 
+type EnableThinkingView = '' | 'true' | 'false'
+
+function getEnableThinkingView(inference: Record<string, unknown> | undefined): EnableThinkingView {
+  if (inference && typeof inference.enableThinking === 'boolean') {
+    return inference.enableThinking ? 'true' : 'false'
+  }
+  return ''
+}
+
+function thinkingStatusLabel(inference: Record<string, unknown> | undefined): string {
+  if (inference && typeof inference.enableThinking === 'boolean') {
+    return inference.enableThinking ? 'on' : 'off'
+  }
+  return 'server default'
+}
+
 const PROVIDER_OPTIONS = [
   { value: 'openai-compatible', label: 'OpenAI-compatible (vLLM / Ollama / OpenRouter)' },
   { value: 'openai', label: 'OpenAI' },
@@ -79,6 +95,7 @@ export function AiModelSection() {
   const [apiKey, setApiKey] = useState('')
   const [model, setModel] = useState('')
   const [customModel, setCustomModel] = useState('')
+  const [enableThinking, setEnableThinking] = useState<EnableThinkingView>('')
   const [modelOptions, setModelOptions] = useState<string[]>([])
   const [savingProfile, setSavingProfile] = useState(false)
   const [fetchingModels, setFetchingModels] = useState(false)
@@ -119,6 +136,7 @@ export function AiModelSection() {
     setApiKey('')
     setModel('')
     setCustomModel('')
+    setEnableThinking('')
     setModelOptions([])
     setEditorNote(null)
     setEditorError(null)
@@ -126,7 +144,8 @@ export function AiModelSection() {
 
   const openEdit = useCallback(() => {
     if (!profile) return
-    setEditor({ mode: 'edit', name: profile.name, inference: { ...(profile.inference ?? {}) } })
+    const inference = { ...(profile.inference ?? {}) }
+    setEditor({ mode: 'edit', name: profile.name, inference })
     setName(profile.name)
     setProvider(profile.provider === 'openai' ? 'openai' : 'openai-compatible')
     setEndpointKind(profile.baseUrl === OPENROUTER_BASE_URL ? 'openrouter' : 'custom')
@@ -134,6 +153,7 @@ export function AiModelSection() {
     setApiKey('')
     setModel(profile.model)
     setCustomModel('')
+    setEnableThinking(getEnableThinkingView(inference))
     setModelOptions([])
     setEditorNote(
       profile.hasApiKey
@@ -162,6 +182,10 @@ export function AiModelSection() {
         baseUrl: effectiveBaseUrl,
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         ...(resolvedModel ? { model: resolvedModel } : {}),
+        // Editing a saved profile with the key field left blank means "keep
+        // the stored key" — name the profile so the server resolves THAT key
+        // instead of the global (active-provider) one.
+        ...(editor?.mode === 'edit' ? { profile: editor.name } : {}),
       })
       setModelOptions(result.models)
       if (result.models.length > 0 && (!resolvedModel || !result.models.includes(resolvedModel))) {
@@ -182,7 +206,7 @@ export function AiModelSection() {
     } finally {
       setFetchingModels(false)
     }
-  }, [provider, effectiveBaseUrl, apiKey, resolvedModel])
+  }, [provider, effectiveBaseUrl, apiKey, resolvedModel, editor])
 
   const saveProfile = useCallback(async () => {
     const trimmedName = name.trim()
@@ -204,7 +228,7 @@ export function AiModelSection() {
     setEditorError(null)
     try {
       // Start from the profile's stored inference so fields this form does not
-      // expose (timeoutMs, maxTokens, enableThinking, …) survive the write —
+      // expose (timeoutMs, maxTokens, thinkingLevels, …) survive the write —
       // PUT replaces the whole object. A blank key field leaves the stored
       // (redacted) key in place.
       const inference: Record<string, unknown> = {
@@ -214,6 +238,7 @@ export function AiModelSection() {
         model: resolvedModel,
       }
       if (apiKey.trim()) inference.apiKey = apiKey.trim()
+      if (enableThinking !== '') inference.enableThinking = enableThinking === 'true'
 
       await apiClient.saveAiProfile(trimmedName, { inference })
       await load()
@@ -226,7 +251,7 @@ export function AiModelSection() {
     } finally {
       setSavingProfile(false)
     }
-  }, [name, effectiveBaseUrl, resolvedModel, editor, provider, apiKey, load, closeEditor])
+  }, [name, effectiveBaseUrl, resolvedModel, editor, provider, apiKey, enableThinking, load, closeEditor])
 
   const deleteProfile = useCallback(async () => {
     if (!editor || editor.mode !== 'edit') return
@@ -260,6 +285,8 @@ export function AiModelSection() {
         provider: profile.provider === 'openai' ? 'openai' : 'openai-compatible',
         baseUrl: profile.baseUrl,
         model: profile.model,
+        // The saved profile's own key — never the active provider's.
+        profile: profile.name,
       })
       setTest(result)
     } catch (err) {
@@ -370,6 +397,10 @@ export function AiModelSection() {
                 <dt>Active</dt>
                 <dd>{profile.active ? 'yes' : `no — “${activeProfile ?? 'none'}” is`}</dd>
               </div>
+              <div>
+                <dt>Thinking</dt>
+                <dd>{thinkingStatusLabel(profile.inference)}</dd>
+              </div>
             </dl>
           ) : null}
 
@@ -464,6 +495,19 @@ export function AiModelSection() {
           {model === CUSTOM_MODEL ? (
             <EditRow label="Custom model" value={customModel} onChange={setCustomModel} mono placeholder="vendor/model-id" />
           ) : null}
+          <SelectRow
+            label="Thinking"
+            value={enableThinking}
+            onChange={(v) => setEnableThinking(v as EnableThinkingView)}
+            options={[
+              { value: '', label: 'Server default' },
+              { value: 'true', label: 'On' },
+              { value: 'false', label: 'Off' },
+            ]}
+          />
+          <p className="settings-help">
+            Off sends <code>chat_template_kwargs.enable_thinking: false</code> to local Qwen-style endpoints, which usually removes the long hidden-reasoning delay before the first token.
+          </p>
 
           <div className="settings-ai__editor-actions">
             <button

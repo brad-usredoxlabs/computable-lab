@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 import type { ChatMessage, CompletionRequest } from '../../ai/types.js';
 import type { Pass, PassDiagnostic, PassResult } from '../pipeline/types.js';
 import type { LlmClient } from '../pipeline/passes/ChatbotCompilePasses.js';
@@ -138,10 +139,7 @@ export function createTagPromptPass(deps: CreateTagPromptPassDeps): Pass {
         };
       }
 
-      const messages: ChatMessage[] = [
-        { role: 'system', content: getTagPromptSystemPrompt() },
-        { role: 'user', content: JSON.stringify({ prompt }) },
-      ];
+      const messages: ChatMessage[] = jobMessages(getTagPromptSystemPrompt(), JSON.stringify({ prompt }));
       let response: Awaited<ReturnType<LlmClient['complete']>>;
       try {
         response = await deps.llmClient.complete({

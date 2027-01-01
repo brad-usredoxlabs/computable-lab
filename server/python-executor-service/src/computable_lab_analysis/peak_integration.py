@@ -122,6 +122,11 @@ PEAK_TABLE_COLUMNS: List[Dict[str, Any]] = [
                    "max (values arrive as parameters)"},
     {"name": "flags", "type": "string[]", "units": None,
      "definition": "reason codes above + TIMED_OFF_WINDOW boundary notes"},
+    {"name": "start_min", "type": "number", "units": "min",
+     "definition": "window start (first sample above the prominence floor) — the "
+                   "measured footprint a declared split must fall inside"},
+    {"name": "end_min", "type": "number", "units": "min",
+     "definition": "window end (last sample above the prominence floor)"},
 ]
 
 PEAK_TABLE_UNITS: Dict[str, Optional[str]] = {c["name"]: c["units"] for c in PEAK_TABLE_COLUMNS}
@@ -148,6 +153,11 @@ OPTIONAL_PARAMS: Tuple[str, ...] = (
     "channel",
     "skim_ratio",
     "valley_to_peak_ratio",
+    # DECLARED manual splits: a scientist-declared boundary inside one integrated
+    # window (a conjoined peak). The window is measured as two peaks over the
+    # same baseline, so the two areas add up to the original area — nothing is
+    # invented and nothing is thrown away.
+    "manual_splits",
 )
 KNOWN_PARAMS: frozenset = frozenset(REQUIRED_PARAMS) | frozenset(OPTIONAL_PARAMS)
 
@@ -375,6 +385,52 @@ def _peak_windows(
         if end + 1 < n and not on_mask[end + 1]:
             truncated = True
         out.append({"idx": idx, "seg": seg_idx, "start": start, "end": end, "trunc": truncated})
+    out.sort(key=lambda m: m["idx"])
+    return out
+
+
+def _apply_manual_splits(
+    windows: List[Dict[str, Any]],
+    values: Sequence[float],
+    base: Sequence[float],
+    axis: Sequence[float],
+    splits: Sequence[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """DECLARED manual splits (a conjoined peak).
+
+    For every window that CONTAINS a declared split time, the window is measured
+    as two windows sharing that boundary: [start..i] and [i..end]. Each half's
+    apex is its own maximum over the shared baseline, and the trapezoid sum is
+    exactly the original window's area (the halves share no interval). A split
+    time outside every window is a NAMED failure — never silently ignored.
+    """
+    if not splits:
+        return windows
+    used = [False] * len(splits)
+    out: List[Dict[str, Any]] = []
+    for w in windows:
+        cuts: List[int] = []
+        for si, split in enumerate(splits):
+            idx = min(range(w["start"], w["end"] + 1),
+                      key=lambda k: abs(axis[k] - float(split["at_min"])))
+            if w["start"] < idx < w["end"]:
+                cuts.append(idx)
+                used[si] = True
+        if not cuts:
+            out.append(w)
+            continue
+        bounds = [w["start"]] + sorted(set(cuts)) + [w["end"]]
+        for lo, hi in zip(bounds[:-1], bounds[1:]):
+            apex = max(range(lo, hi + 1), key=lambda k: values[k] - base[k])
+            out.append({"idx": apex, "seg": w["seg"], "start": lo, "end": hi,
+                        "trunc": w.get("trunc", False)})
+    missed = [splits[i]["at_min"] for i, used_i in enumerate(used) if not used_i]
+    if missed:
+        raise IntegrationError(
+            "SPLIT_OUTSIDE_PEAK",
+            f"declared split(s) at {missed} min do not fall inside any detected peak "
+            f"window — choose a time inside a peak",
+        )
     out.sort(key=lambda m: m["idx"])
     return out
 
@@ -717,7 +773,8 @@ def _half_height_symmetry(
 # The public entry point
 # ---------------------------------------------------------------------------
 def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
-                    params: Dict[str, Any]) -> Dict[str, Any]:
+                    params: Dict[str, Any], *, _plateau_counter=None,
+                    _detector=None, _decision_sink=None) -> Dict[str, Any]:
     """Run the full declared-settings integration pipeline and publish the
     artifacts + views + metrics onto ``ctx``. Returns the result dict (also
     used directly by the unit tests).
@@ -860,14 +917,17 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
     # ---- 3. Baseline (ORDERING DECLARED: detect → baseline → skim →
     #         re-measure; a fixed two-pass convergence, deterministic) ----
     base0 = [0.0] * n
-    seed_maxima = _detect(values, base0, segs, dt)
+    # Versioned extensions are explicit per-call hooks. With no hooks the
+    # frozen v1/v2 calculations and ordering remain byte-for-byte equivalent.
+    detector = _detector if _detector is not None else _detect
+    seed_maxima = detector(values, base0, segs, dt)
     base = _build_baseline(baseline_correction, values, dt, baseline_window_s, peak_width_s,
                            skim_ratio, valley_to_peak_ratio, seed_maxima, segs, on_mask, base0, ctx)
-    mid_maxima = _detect(values, base, segs, dt)
+    mid_maxima = detector(values, base, segs, dt)
     base = _build_baseline(baseline_correction, values, dt, baseline_window_s, peak_width_s,
                            skim_ratio, valley_to_peak_ratio, mid_maxima, segs, on_mask, base, ctx)
     # ---- 4. Detection (final, against the built baseline) ----
-    maxima = _detect(values, base, segs, dt)
+    maxima = detector(values, base, segs, dt)
     windows = _peak_windows(maxima, values, base, segs, on_mask)
 
     # Valley tiling (DECLARED, OQ4 — the overlap honesty rule): adjacent
@@ -890,6 +950,20 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
                 best_i = j
         a["end"] = best_i
         b["start"] = best_i
+
+    # ---- 4b. Declared manual splits (conjoined peaks) ----
+    manual_splits = p.get("manual_splits") or []
+    if not isinstance(manual_splits, list):
+        raise IntegrationError("PARAM_INVALID", "manual_splits must be an array of {at_min}")
+    for entry in manual_splits:
+        at = object_ = entry.get("at_min") if isinstance(entry, dict) else None
+        if not isinstance(at, (int, float)) or isinstance(at, bool) or at < 0:
+            raise IntegrationError("PARAM_INVALID",
+                                   f"manual_splits entry {entry!r} needs a numeric at_min >= 0")
+        if at < t0 or at > t_end:
+            raise IntegrationError("PARAM_INVALID",
+                                   f"manual_splits at_min={at} is outside the trace [{t0}, {t_end}]")
+    windows = _apply_manual_splits(windows, values, base, axis, manual_splits)
 
     # ---- 5/6. Measure, reject-filter, saturate ----
     rows: List[Dict[str, Any]] = []
@@ -936,6 +1010,10 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         while j >= 0 and (peak_max - values[j]) <= band:
             plateau += 1
             j -= 1
+        # Versioned engines may supply a stricter plateau definition. The
+        # original engine retains its exact interpretation for frozen runs.
+        if _plateau_counter is not None:
+            plateau = _plateau_counter(values, idx, start, end, sat_frac)
         saturated = plateau >= int(sat_min_pts)
         area_val: Optional[float]
         width_val: Optional[float]
@@ -958,6 +1036,14 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
             sym_val, sym_flag = _half_height_symmetry(idx, values, base, axis, start, end)
             if sym_flag is not None:
                 flags.append(sym_flag)
+        def note_decision(status):
+            if _decision_sink is not None:
+                _decision_sink({"sample_index": idx, "rt_min": rt,
+                                "status": status, "height_pa": height,
+                                "area_pa_min": area_val, "width_min": width_val,
+                                "start_min": axis[start], "end_min": axis[end],
+                                "effective": dict(eff), "flags": list(flags)})
+
         # Width-plausibility gate (× the declared factors, against the
         # segment-effective expected width — a timed event's peak_width_s
         # override applies from its at_min forward).
@@ -966,6 +1052,7 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
             hi = max_width_factor * eff["peak_width_s"] / 60.0
             if width_val < lo or width_val > hi:
                 rejected_width += 1
+                note_decision("rejected_width")
                 ctx.log(f"peak_integration: peak at {rt} min width {width_val:.6f} min outside "
                         f"[{lo:.6f}, {hi:.6f}] — REJECTED_WIDTH (counted)",
                         level="info", code="REJECTED_WIDTH")
@@ -975,6 +1062,7 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         if eff["area_reject_pa_min"] is not None and area_val is not None \
                 and area_val < eff["area_reject_pa_min"]:
             rejected_area += 1
+            note_decision("rejected_area")
             ctx.log(f"peak_integration: peak at {rt} min area {area_val:.6f} below "
                     f"area_reject {eff['area_reject_pa_min']} — REJECTED_AREA (counted)",
                     level="info", code="REJECTED_AREA")
@@ -982,13 +1070,17 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         if eff["height_reject_pa"] is not None and height is not None \
                 and height < eff["height_reject_pa"]:
             rejected_height += 1
+            note_decision("rejected_height")
             ctx.log(f"peak_integration: peak at {rt} min height {height:.6f} below "
                     f"height_reject {eff['height_reject_pa']} — REJECTED_HEIGHT (counted)",
                     level="info", code="REJECTED_HEIGHT")
             continue
+        note_decision("accepted")
         rows.append({"idx": idx, "rt_min": rt, "height_pa": height,
                      "area_pa_min": area_val, "width_min": width_val,
-                     "symmetry": sym_val, "saturated": saturated, "flags": flags})
+                     "symmetry": sym_val, "saturated": saturated, "flags": flags,
+                     # The measured footprint: a declared split must fall inside it.
+                     "start_min": axis[start], "end_min": axis[end]})
 
     # Overlap pairing (NO deconvolution — out of scope): adjacent peaks whose
     # prominence windows overlap are tiled at the valley and FLAGGED
@@ -1037,6 +1129,8 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
             "symmetry": r["symmetry"],
             "saturated": r["saturated"],
             "flags": list(r["flags"]),
+            "start_min": r.get("start_min"),
+            "end_min": r.get("end_min"),
         })
 
     # ---- Metrics (unit-tagged) ----

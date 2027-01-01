@@ -1,0 +1,25 @@
+version: 1
+journey: journey-labware-definition
+returnType: LabwareDefinitionReference
+surface: labware-create
+reviewAdapter: labware-creation
+initialPhase: definition
+phases:
+  definition:
+    schema: https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml
+    recordSchema: https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml
+    recordKind: labware-definition
+    idPrefix: LW-
+    output: definitionId
+    next: product
+  product:
+    schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+    recordSchema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+    recordKind: vendor-product
+    idPrefix: VPR-
+    output: productId
+    reference:
+      field: labware_definition_ref
+      output: definitionId
+      type: labware-definition
+    next: null

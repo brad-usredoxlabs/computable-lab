@@ -70,7 +70,7 @@ export function BrowserSidebar({ className }: BrowserSidebarProps) {
             type="button"
             onClick={() => setShowCreateStudy(true)}
             className="p-1 hover:bg-blue-100 rounded text-gray-600 hover:text-blue-600"
-            title="New Study"
+            title="New Project"
           >
             <PlusIcon />
           </button>

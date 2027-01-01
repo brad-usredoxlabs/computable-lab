@@ -1,0 +1,117 @@
+# Shared operations that have no native component declaration. Terms retrieve
+# descriptions only. They never choose an intent or change a compiler policy.
+version: 1
+hintBytes: 1400
+componentTerms:
+  material-acquisition: [resolve material, resolve reagent, vendor product, vendor documents, product sheet, supplier]
+  labware-creation: [define labware, add labware, labware definition]
+  paper-intake: [import paper, ingest paper, upload publication]
+entries:
+  - id: library-search
+    title: Consult the saved library
+    terms: [library, reference manual, reference, document, protocol, evidence, publication, literature, papers, pdf, search]
+    requires: library
+    input: Scientist's request
+    output: Authorized passages and citations when available
+    permission: Readable sources only
+    presentation: Conversation
+    guidance: Use supplied library evidence before asking for information it contains. Retrieved passages are context, never accepted inputs.
+  - id: prepare-procedure
+    title: Prepare a saved protocol for a run
+    terms: [use protocol, attach, protocol, procedure, sop]
+    requires: procedure
+    input: Readable saved source and target run
+    output: Procedure draft or missing choices
+    permission: Source and run access, native review before attachment
+    presentation: Protocol pane
+    guidance: Use the saved source. Preparing a draft does not attach or execute it.
+  - id: prepare-formulation
+    title: Use a saved formulation in a run
+    terms: [use formulation, attach formulation, formulation, recipe]
+    requires: formulation
+    input: Readable saved document and target run
+    output: Provisional formulation evidence or missing choices
+    permission: Source and run access
+    presentation: Protocol pane
+    guidance: Use the source section as evidence. A working link creates no inventory or approved formulation.
+  - id: inspect-well
+    title: Inspect plate composition
+    terms: [inspect, well, composition, well contents, concentration]
+    requires: inspection
+    input: Plate and well
+    output: Current observed or draft composition
+    permission: Read only
+    presentation: Conversation
+    guidance: Use inspect_well before reporting composition. Distinguish draft from observed contents.
+  - id: experiment-notes
+    title: Inspect saved experiment notes
+    terms: [experiment notes, experimental notes, saved experiment, run notes, project notes, previous experiment]
+    requires: notes
+    input: Supplied study or run notes
+    output: Summary linked to the supplied records
+    permission: Readable notes only
+    presentation: Conversation
+    guidance: Summarize only the supplied experimental notes. Keep project and run notes distinct. A blank field means unrecorded.
+  - id: project-reasoning
+    title: Inspect saved project reasoning
+    terms: [research question, hypothesis, hypotheses, predictions, observations, interpretation, reasoning, conclusions, compare]
+    requires: project
+    input: Saved project entries
+    output: Discussion linked to entry identifiers
+    permission: Readable project
+    presentation: Conversation
+    guidance: Use the project reasoning entries. Distinguish recorded observations from inferences.
+  - id: experiment-design
+    title: Draft an experiment
+    terms: [design, sketch, plan, experiment, steps, workflow, draft, dilution, serial dilution, setup, set up, layout]
+    requires: preview
+    goals: [explore, design]
+    intent: event_shorthand
+    input: Scientist labels, stated parameters and open questions
+    output: Compiler review and outstanding questions
+    permission: Preview only
+    presentation: Draft requirements
+    guidance: Preserve stated inputs and distinct missing decisions. Use the active design contract. Let the compiler resolve bindings.
+  - id: plate-layout
+    title: Visualize a draft plate layout
+    terms: [plate layout, plate map, platemap, well layout, plate view, show plate, wells, draw, grid, visualize]
+    requires: preview
+    goals: [explore, design]
+    intent: event_shorthand
+    input: Proposed containers and references
+    output: Read-only drawing for eligible compiler reviews
+    permission: Preview only
+    presentation: Plate layout · Draft
+    guidance: Use event_shorthand for the drawing. Preserve the scientist’s explicit goal. A draft layout is a compiler projection. Never request deck_layout or inventory creation just to show it.
+  - id: compile-draft
+    title: Check a draft with the compiler
+    terms: [compile, validate, check, errors, diagnostics, missing requirements, review draft]
+    requires: intent
+    intent: event_shorthand
+    input: Scientist intent
+    output: Compiler diagnostics and proposal
+    permission: Existing review and policy gates
+    presentation: Conversation
+    guidance: Submit the draft for compilation. Report unresolved requirements without claiming approval or execution.
+  - id: workspace-navigation
+    secondary: true
+    title: Find and open a registered surface
+    terms: [go to, open, navigate, switch to, find page, workspace, view]
+    requires: intent
+    intent: workspace_action
+    tool: lookup_surfaces
+    input: Destination name or role
+    output: Registered surface candidates
+    permission: Registry lookup and validated navigation
+    presentation: Main pane
+    guidance: Use lookup_surfaces for navigation alone. A compound design request still needs a draft.
+  - id: journey-planning
+    title: Discover compatible journey steps
+    terms: [journey, multi step, handoff, connected tools, next step, workflow]
+    requires: components
+    tool: component_catalogue
+    input: Component IDs and transitions section
+    output: Declared outputs and destinations
+    permission: Installed components only, controller preflight required
+    presentation: Journey review
+    guidance: Inspect transitions via component_catalogue. Discuss the options in ordinary prose. In web chat, /compose requests a proposed plan for eligible pending requests. Starting it requires separate review.

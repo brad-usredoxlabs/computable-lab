@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { contentHash } from '../revisions/RecordRevisionService.js';
+import { assertDispatchReady, prepareRecordDecision, recordDecision, recoverRecordDecision, recordRepository } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { SidecarRunner } from '../execution/sidecar/SidecarRunner.js';
 import { MeasurementService, MeasurementServiceError } from './MeasurementService.js';
@@ -116,12 +119,16 @@ export class MeasurementActiveControlService {
     return `ILOG-${String(max + 1).padStart(6, '0')}`;
   }
 
-  async performActiveRead(input: ActiveReadRequest): Promise<{
+  async performActiveRead(input: ActiveReadRequest, operationId:string = randomUUID()): Promise<{
     adapterId: ActiveReadAdapterId;
     measurementId: string;
     logId: string;
     rawDataPath: string;
   }> {
+    assertDispatchReady(this.ctx.store,'Instrument active read');
+    const operation={operationId:'measurement/active-read/'+operationId+'/completed',input,message:'Publish active measurement and instrument log'};
+    const recovered=await recoverRecordDecision<{adapterId:ActiveReadAdapterId;measurementId:string;logId:string;rawDataPath:string}>(this.ctx.store,operation);
+    if(recovered.found)return recovered.value;
     const command = commandForAdapter(input.adapterId);
     let parameters: Record<string, unknown>;
     try {
@@ -162,6 +169,20 @@ export class MeasurementActiveControlService {
       throw new MeasurementServiceError(gateViolation.code, gateViolation.message, 400);
     }
 
+    // Persist intent before touching hardware. A replay with no completion is ambiguous,
+    // so it must be reconciled instead of automatically commanding the instrument again.
+    if(this.ctx.store.transactionRequest){
+      const path='records/dispatch-intents/measurement-'+contentHash({actor:this.ctx.store.operationActor?.()??this.ctx.store.serviceIdentity?.(),operationId})+'.json';
+      const dispatch={operationId:'measurement/active-read/'+operationId+'/dispatch',input,message:'Queue instrument active read'};
+      if((await recoverRecordDecision(this.ctx.store,dispatch)).found)throw new MeasurementActiveControlError('DISPATCH_RECONCILIATION_REQUIRED','A previous dispatch attempt needs reconciliation before another read.',409);
+      const dispatchToken=randomUUID();
+      const queued=await recordDecision(this.ctx.store,dispatch,async()=>{
+        const saved=await recordRepository(this.ctx).createFile({path,content:JSON.stringify({operationId,input,status:'dispatch_pending'}),message:'Queue active read'});
+        if(!saved.success)throw new MeasurementActiveControlError('DISPATCH_RECONCILIATION_REQUIRED','A previous dispatch attempt needs reconciliation before another read.',409);
+        return {path,dispatchToken};
+      });
+      if(queued.dispatchToken!==dispatchToken)throw new MeasurementActiveControlError('DISPATCH_RECONCILIATION_REQUIRED','A previous dispatch attempt needs reconciliation before another read.',409);
+    }
     const startedAt = new Date().toISOString();
     const runResult = (input.adapterId === 'molecular_devices_gemini'
       && (process.env['LABOS_SIMULATE_GEMINI'] === '1' || parameters['simulate'] === true))
@@ -268,6 +289,7 @@ export class MeasurementActiveControlService {
       );
     }
 
+    return prepareRecordDecision(this.ctx.store,operation,async()=>{
     const measurement = await this.measurements.ingest({
       // The active-read contract ref (name retained) becomes the measurement's equipmentRef.
       ...(input.instrumentRef !== undefined ? { equipmentRef: input.instrumentRef } : {}),
@@ -281,7 +303,7 @@ export class MeasurementActiveControlService {
     });
 
     const logId = await this.nextLogId();
-    await this.ctx.store.create({
+    const savedLog=await this.ctx.store.create({
       envelope: {
         recordId: logId,
         schemaId: INSTRUMENT_LOG_SCHEMA_ID,
@@ -336,11 +358,13 @@ export class MeasurementActiveControlService {
       skipLint: true,
     });
 
+    if(!savedLog.success)throw new Error(savedLog.error??'Could not save instrument log.');
     return {
       adapterId: input.adapterId,
       measurementId: measurement.recordId,
       logId,
       rawDataPath,
     };
+    });
   }
 }

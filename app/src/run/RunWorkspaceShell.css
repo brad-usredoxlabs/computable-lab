@@ -39,3 +39,14 @@
   overflow-y: auto;
   padding: 1rem;
 }
+
+/* Principle 14: the run workspace's primary actions (mode switch, deck editor
+   door) render visibly by default, beside — not inside — the contextual
+   "Run controls" menu. */
+.run-workspace-primary-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.run-auditor-tools summary { cursor: pointer; padding: .5rem; }

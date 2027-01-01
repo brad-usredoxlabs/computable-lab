@@ -17,7 +17,7 @@
  * throwing. RED before the guard (TypeError), GREEN after.
  */
 import { describe, expect, it } from 'vitest';
-import { buildSystemPrompt } from './systemPrompt.js';
+import { buildShorthandPrompt } from './systemPrompt.js';
 import type { EditorContext } from './types.js';
 
 /**
@@ -46,15 +46,15 @@ describe('the deck chat context degrades instead of crashing the turn (D1)', () 
   it('builds the prompt from the exact captured body (no TypeError)', () => {
     let prompt: string;
     expect(() => {
-      prompt = buildSystemPrompt(capturedDeckContext());
+      prompt = buildShorthandPrompt(capturedDeckContext());
     }).not.toThrow();
 
     // Each of the three omitted fields degrades to its (none) placeholder
     // right under its template heading — the agent still gets a coherent
     // prompt, so the turn proceeds instead of erroring.
-    expect(prompt).toContain('### Labwares\n(none)');
-    expect(prompt).toContain('### Event Summary\nNo events yet (empty graph).');
-    expect(prompt).toContain('### Active Vocabulary Pack\n(none)');
+    expect(prompt).toContain('Labwares\n(none)');
+    expect(prompt).toContain('Events\nNo events yet (empty graph).');
+    expect(prompt).not.toContain('undefined');
     // The captured keys that ARE present still render.
     expect(prompt).toContain('RUN-2026-09-19-run-vwr8');
   });
@@ -66,8 +66,8 @@ describe('the deck chat context degrades instead of crashing the turn (D1)', () 
       vocabPackId: 'liquid-handling/v1',
       availableVerbs: ['transfer'],
     } as unknown as EditorContext;
-    const p1 = buildSystemPrompt(noLabwares);
-    expect(p1).toContain('### Labwares\n(none)');
+    const p1 = buildShorthandPrompt(noLabwares);
+    expect(p1).toContain('Labwares\n(none)');
     expect(p1).toContain('No events yet.');
 
     // eventSummary omitted, the other two present.
@@ -76,8 +76,8 @@ describe('the deck chat context degrades instead of crashing the turn (D1)', () 
       vocabPackId: 'liquid-handling/v1',
       availableVerbs: ['transfer'],
     } as unknown as EditorContext;
-    const p2 = buildSystemPrompt(noSummary);
-    expect(p2).toContain('### Event Summary\nNo events yet (empty graph).');
+    const p2 = buildShorthandPrompt(noSummary);
+    expect(p2).toContain('Events\nNo events yet (empty graph).');
 
     // availableVerbs omitted (vocabPackId present), labwares + summary present.
     const noVerbs = {
@@ -85,7 +85,7 @@ describe('the deck chat context degrades instead of crashing the turn (D1)', () 
       eventSummary: 'No events yet.',
       vocabPackId: 'liquid-handling/v1',
     } as unknown as EditorContext;
-    const p3 = buildSystemPrompt(noVerbs);
-    expect(p3).toContain('### Active Vocabulary Pack\n(none)');
+    const p3 = buildShorthandPrompt(noVerbs);
+    expect(p3).not.toContain('undefined');
   });
 });

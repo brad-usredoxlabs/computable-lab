@@ -128,16 +128,14 @@ describe('L2-PROMPT2-REGATE-DRIVERS-REBASELINE-1 u4cardfix: leg3 done frame thro
     expect(screen.queryByTestId('chat-log-clarification-answered')).toBeNull()
   })
 
-  it('(b2) collapses to the answered row when the user turn immediately follows the clarification', async () => {
+  it('(b2) leaves a question open when the user immediately changes the subject', async () => {
     const messages: ChatMessage[] = [
       ...(await leg3ThroughDoneArm()),
       { id: 'user-answer', role: 'user' as const, content: 'Something else entirely', timestamp: Date.now() + 1 },
     ]
 
     render(<ChatLog {...baseProps} messages={messages} />)
-    // Only the user turn's CONTENT is rendered here; the system-buffer case above
-    // shows the same content NOT collapsing to this row.
-    expect(screen.queryByTestId('chat-clarification-card')).toBeNull()
-    expect(screen.getByTestId('chat-log-clarification-answered')).toHaveTextContent('Something else entirely')
+    expect(screen.getByTestId('chat-clarification-card')).toBeTruthy()
+    expect(screen.queryByTestId('chat-log-clarification-answered')).toBeNull()
   })
 })

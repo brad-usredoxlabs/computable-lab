@@ -1,0 +1,783 @@
+{
+  "version": 1,
+  "implementation": "atomic-native-record-accept",
+  "fixture": {
+    "version": "gc-five-folders-22-files-v1",
+    "fingerprint": "f5c46df64b54e15153298a6ff5693c85bfa4aad4fd3a8889ec33b9628e773410",
+    "files": 110,
+    "bytes": 5377840,
+    "manifest": [
+      {
+        "path": "BENCH-1.D/ACQ.M/ACQ.TXT",
+        "sha256": "e92649820aff7cc1eddbb0a5cd4f2bbc46b0551e6d7dfdf33f54ad857f688966",
+        "bytes": 20
+      },
+      {
+        "path": "BENCH-1.D/ACQ.M/I7673.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-1.D/ACQ.M/INFO.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-1.D/ACQ.M/INJECTOR.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-1.D/FID1A.CH",
+        "sha256": "7ac21b4e50f516b37126e413fdf3f1699288e3755e90633aff6d8c40f075f471",
+        "bytes": 1075000
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-0.txt",
+        "sha256": "448fac1446479fabfa0cf6cf5ca399cb1a3e4f4c51d75d7dab104baf4c4567cd",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-1.txt",
+        "sha256": "f5b45f5d9f3e21969f9317f22930590420d621dcfe3f46a728963d793ccb58f4",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-10.txt",
+        "sha256": "763de038b6c12ba300f12008d9cca8917d1691560847ce39aa540dfbece5d4c9",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-11.txt",
+        "sha256": "93b600106d8cbd2a94e63fbe867e527833c27ea0a728f5188092117f1b93468b",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-12.txt",
+        "sha256": "42389494b689a8857bbeec5e9df3ee9ba9da300f95e93656687773b074471b96",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-13.txt",
+        "sha256": "aacbf711795131126c97478202bbc91dbe9ad3d9a75e584c00bcada53a0e1451",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-14.txt",
+        "sha256": "f9df77a024f574e87518ce9be4f522eaeca4c1d1fe6583b331605c5af11bf77f",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-15.txt",
+        "sha256": "c2540d3a3acb854a5ba16ed67f8cbb82df820107ec5cb09bec7279324bfc5ba6",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-2.txt",
+        "sha256": "378453beddd93ee1b28047fc844ac8d931b126a21d18f8f3557f0fc440dadb19",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-3.txt",
+        "sha256": "de750451317a0c5f4f63fae88171009a045477dd0e0b41345efd05c6aea8672b",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-4.txt",
+        "sha256": "8b3216298df8f6897a10a1b957566456899e1a0d0e5fed0844f1fc1668a98d45",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-5.txt",
+        "sha256": "b4a213cb777900fe6aecec3edb1ffaad8943e0d63574b93b813d954d31ea05c0",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-6.txt",
+        "sha256": "579627a641ca3e3f2dd6769e77f4b375c9ccf010eb11136d33c5cf208b465387",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-7.txt",
+        "sha256": "5d99fe847448ccf78ae21f0bf061e99567a04095a0acfdf4425d981b71301d36",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-8.txt",
+        "sha256": "c49aeb06db60638047250c4a8ce1b600f62c5fff6b28de048cf36d68e8d589df",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/metadata/asset-9.txt",
+        "sha256": "c29e6957baa801d1f36ac507c6221c8b40114fad5745e16858248e475b513df5",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-1.D/SAMPLE.XML",
+        "sha256": "1ad5fe8af2abea87ac3527ee6dfd06d93f05ef68eaca06015ca0ac58ab08dc41",
+        "bytes": 47
+      },
+      {
+        "path": "BENCH-2.D/ACQ.M/ACQ.TXT",
+        "sha256": "e92649820aff7cc1eddbb0a5cd4f2bbc46b0551e6d7dfdf33f54ad857f688966",
+        "bytes": 20
+      },
+      {
+        "path": "BENCH-2.D/ACQ.M/I7673.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-2.D/ACQ.M/INFO.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-2.D/ACQ.M/INJECTOR.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-2.D/FID1A.CH",
+        "sha256": "2fa101f26aa6b4f2ff4cc3b12421c47ce3ad3c6fac514db3a51de1d26ed25826",
+        "bytes": 1075000
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-0.txt",
+        "sha256": "448fac1446479fabfa0cf6cf5ca399cb1a3e4f4c51d75d7dab104baf4c4567cd",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-1.txt",
+        "sha256": "f5b45f5d9f3e21969f9317f22930590420d621dcfe3f46a728963d793ccb58f4",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-10.txt",
+        "sha256": "763de038b6c12ba300f12008d9cca8917d1691560847ce39aa540dfbece5d4c9",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-11.txt",
+        "sha256": "93b600106d8cbd2a94e63fbe867e527833c27ea0a728f5188092117f1b93468b",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-12.txt",
+        "sha256": "42389494b689a8857bbeec5e9df3ee9ba9da300f95e93656687773b074471b96",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-13.txt",
+        "sha256": "aacbf711795131126c97478202bbc91dbe9ad3d9a75e584c00bcada53a0e1451",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-14.txt",
+        "sha256": "f9df77a024f574e87518ce9be4f522eaeca4c1d1fe6583b331605c5af11bf77f",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-15.txt",
+        "sha256": "c2540d3a3acb854a5ba16ed67f8cbb82df820107ec5cb09bec7279324bfc5ba6",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-2.txt",
+        "sha256": "378453beddd93ee1b28047fc844ac8d931b126a21d18f8f3557f0fc440dadb19",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-3.txt",
+        "sha256": "de750451317a0c5f4f63fae88171009a045477dd0e0b41345efd05c6aea8672b",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-4.txt",
+        "sha256": "8b3216298df8f6897a10a1b957566456899e1a0d0e5fed0844f1fc1668a98d45",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-5.txt",
+        "sha256": "b4a213cb777900fe6aecec3edb1ffaad8943e0d63574b93b813d954d31ea05c0",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-6.txt",
+        "sha256": "579627a641ca3e3f2dd6769e77f4b375c9ccf010eb11136d33c5cf208b465387",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-7.txt",
+        "sha256": "5d99fe847448ccf78ae21f0bf061e99567a04095a0acfdf4425d981b71301d36",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-8.txt",
+        "sha256": "c49aeb06db60638047250c4a8ce1b600f62c5fff6b28de048cf36d68e8d589df",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/metadata/asset-9.txt",
+        "sha256": "c29e6957baa801d1f36ac507c6221c8b40114fad5745e16858248e475b513df5",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-2.D/SAMPLE.XML",
+        "sha256": "1ad5fe8af2abea87ac3527ee6dfd06d93f05ef68eaca06015ca0ac58ab08dc41",
+        "bytes": 47
+      },
+      {
+        "path": "BENCH-3.D/ACQ.M/ACQ.TXT",
+        "sha256": "e92649820aff7cc1eddbb0a5cd4f2bbc46b0551e6d7dfdf33f54ad857f688966",
+        "bytes": 20
+      },
+      {
+        "path": "BENCH-3.D/ACQ.M/I7673.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-3.D/ACQ.M/INFO.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-3.D/ACQ.M/INJECTOR.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-3.D/FID1A.CH",
+        "sha256": "fb530629516aa40f119aea1c8a9d1829d25f8cfb93a166148d6a8468932fc76a",
+        "bytes": 1075000
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-0.txt",
+        "sha256": "448fac1446479fabfa0cf6cf5ca399cb1a3e4f4c51d75d7dab104baf4c4567cd",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-1.txt",
+        "sha256": "f5b45f5d9f3e21969f9317f22930590420d621dcfe3f46a728963d793ccb58f4",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-10.txt",
+        "sha256": "763de038b6c12ba300f12008d9cca8917d1691560847ce39aa540dfbece5d4c9",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-11.txt",
+        "sha256": "93b600106d8cbd2a94e63fbe867e527833c27ea0a728f5188092117f1b93468b",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-12.txt",
+        "sha256": "42389494b689a8857bbeec5e9df3ee9ba9da300f95e93656687773b074471b96",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-13.txt",
+        "sha256": "aacbf711795131126c97478202bbc91dbe9ad3d9a75e584c00bcada53a0e1451",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-14.txt",
+        "sha256": "f9df77a024f574e87518ce9be4f522eaeca4c1d1fe6583b331605c5af11bf77f",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-15.txt",
+        "sha256": "c2540d3a3acb854a5ba16ed67f8cbb82df820107ec5cb09bec7279324bfc5ba6",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-2.txt",
+        "sha256": "378453beddd93ee1b28047fc844ac8d931b126a21d18f8f3557f0fc440dadb19",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-3.txt",
+        "sha256": "de750451317a0c5f4f63fae88171009a045477dd0e0b41345efd05c6aea8672b",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-4.txt",
+        "sha256": "8b3216298df8f6897a10a1b957566456899e1a0d0e5fed0844f1fc1668a98d45",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-5.txt",
+        "sha256": "b4a213cb777900fe6aecec3edb1ffaad8943e0d63574b93b813d954d31ea05c0",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-6.txt",
+        "sha256": "579627a641ca3e3f2dd6769e77f4b375c9ccf010eb11136d33c5cf208b465387",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-7.txt",
+        "sha256": "5d99fe847448ccf78ae21f0bf061e99567a04095a0acfdf4425d981b71301d36",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-8.txt",
+        "sha256": "c49aeb06db60638047250c4a8ce1b600f62c5fff6b28de048cf36d68e8d589df",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/metadata/asset-9.txt",
+        "sha256": "c29e6957baa801d1f36ac507c6221c8b40114fad5745e16858248e475b513df5",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-3.D/SAMPLE.XML",
+        "sha256": "1ad5fe8af2abea87ac3527ee6dfd06d93f05ef68eaca06015ca0ac58ab08dc41",
+        "bytes": 47
+      },
+      {
+        "path": "BENCH-4.D/ACQ.M/ACQ.TXT",
+        "sha256": "e92649820aff7cc1eddbb0a5cd4f2bbc46b0551e6d7dfdf33f54ad857f688966",
+        "bytes": 20
+      },
+      {
+        "path": "BENCH-4.D/ACQ.M/I7673.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-4.D/ACQ.M/INFO.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-4.D/ACQ.M/INJECTOR.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-4.D/FID1A.CH",
+        "sha256": "b8850be9757b2f17543aa59e6450e8791dde066aad5890433a7b078a645a79f8",
+        "bytes": 1075000
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-0.txt",
+        "sha256": "448fac1446479fabfa0cf6cf5ca399cb1a3e4f4c51d75d7dab104baf4c4567cd",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-1.txt",
+        "sha256": "f5b45f5d9f3e21969f9317f22930590420d621dcfe3f46a728963d793ccb58f4",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-10.txt",
+        "sha256": "763de038b6c12ba300f12008d9cca8917d1691560847ce39aa540dfbece5d4c9",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-11.txt",
+        "sha256": "93b600106d8cbd2a94e63fbe867e527833c27ea0a728f5188092117f1b93468b",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-12.txt",
+        "sha256": "42389494b689a8857bbeec5e9df3ee9ba9da300f95e93656687773b074471b96",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-13.txt",
+        "sha256": "aacbf711795131126c97478202bbc91dbe9ad3d9a75e584c00bcada53a0e1451",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-14.txt",
+        "sha256": "f9df77a024f574e87518ce9be4f522eaeca4c1d1fe6583b331605c5af11bf77f",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-15.txt",
+        "sha256": "c2540d3a3acb854a5ba16ed67f8cbb82df820107ec5cb09bec7279324bfc5ba6",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-2.txt",
+        "sha256": "378453beddd93ee1b28047fc844ac8d931b126a21d18f8f3557f0fc440dadb19",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-3.txt",
+        "sha256": "de750451317a0c5f4f63fae88171009a045477dd0e0b41345efd05c6aea8672b",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-4.txt",
+        "sha256": "8b3216298df8f6897a10a1b957566456899e1a0d0e5fed0844f1fc1668a98d45",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-5.txt",
+        "sha256": "b4a213cb777900fe6aecec3edb1ffaad8943e0d63574b93b813d954d31ea05c0",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-6.txt",
+        "sha256": "579627a641ca3e3f2dd6769e77f4b375c9ccf010eb11136d33c5cf208b465387",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-7.txt",
+        "sha256": "5d99fe847448ccf78ae21f0bf061e99567a04095a0acfdf4425d981b71301d36",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-8.txt",
+        "sha256": "c49aeb06db60638047250c4a8ce1b600f62c5fff6b28de048cf36d68e8d589df",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/metadata/asset-9.txt",
+        "sha256": "c29e6957baa801d1f36ac507c6221c8b40114fad5745e16858248e475b513df5",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-4.D/SAMPLE.XML",
+        "sha256": "1ad5fe8af2abea87ac3527ee6dfd06d93f05ef68eaca06015ca0ac58ab08dc41",
+        "bytes": 47
+      },
+      {
+        "path": "BENCH-5.D/ACQ.M/ACQ.TXT",
+        "sha256": "e92649820aff7cc1eddbb0a5cd4f2bbc46b0551e6d7dfdf33f54ad857f688966",
+        "bytes": 20
+      },
+      {
+        "path": "BENCH-5.D/ACQ.M/I7673.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-5.D/ACQ.M/INFO.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-5.D/ACQ.M/INJECTOR.MTH",
+        "sha256": "ddb89679a004f9294926f2256fa3854610efc985f4be53341641d00c931c7f2c",
+        "bytes": 37
+      },
+      {
+        "path": "BENCH-5.D/FID1A.CH",
+        "sha256": "a405e64f4912bfe4559837fcb413a70a1cd558ec545e52ebbf4a67833b9fd421",
+        "bytes": 1075000
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-0.txt",
+        "sha256": "448fac1446479fabfa0cf6cf5ca399cb1a3e4f4c51d75d7dab104baf4c4567cd",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-1.txt",
+        "sha256": "f5b45f5d9f3e21969f9317f22930590420d621dcfe3f46a728963d793ccb58f4",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-10.txt",
+        "sha256": "763de038b6c12ba300f12008d9cca8917d1691560847ce39aa540dfbece5d4c9",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-11.txt",
+        "sha256": "93b600106d8cbd2a94e63fbe867e527833c27ea0a728f5188092117f1b93468b",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-12.txt",
+        "sha256": "42389494b689a8857bbeec5e9df3ee9ba9da300f95e93656687773b074471b96",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-13.txt",
+        "sha256": "aacbf711795131126c97478202bbc91dbe9ad3d9a75e584c00bcada53a0e1451",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-14.txt",
+        "sha256": "f9df77a024f574e87518ce9be4f522eaeca4c1d1fe6583b331605c5af11bf77f",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-15.txt",
+        "sha256": "c2540d3a3acb854a5ba16ed67f8cbb82df820107ec5cb09bec7279324bfc5ba6",
+        "bytes": 25
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-2.txt",
+        "sha256": "378453beddd93ee1b28047fc844ac8d931b126a21d18f8f3557f0fc440dadb19",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-3.txt",
+        "sha256": "de750451317a0c5f4f63fae88171009a045477dd0e0b41345efd05c6aea8672b",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-4.txt",
+        "sha256": "8b3216298df8f6897a10a1b957566456899e1a0d0e5fed0844f1fc1668a98d45",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-5.txt",
+        "sha256": "b4a213cb777900fe6aecec3edb1ffaad8943e0d63574b93b813d954d31ea05c0",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-6.txt",
+        "sha256": "579627a641ca3e3f2dd6769e77f4b375c9ccf010eb11136d33c5cf208b465387",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-7.txt",
+        "sha256": "5d99fe847448ccf78ae21f0bf061e99567a04095a0acfdf4425d981b71301d36",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-8.txt",
+        "sha256": "c49aeb06db60638047250c4a8ce1b600f62c5fff6b28de048cf36d68e8d589df",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/metadata/asset-9.txt",
+        "sha256": "c29e6957baa801d1f36ac507c6221c8b40114fad5745e16858248e475b513df5",
+        "bytes": 24
+      },
+      {
+        "path": "BENCH-5.D/SAMPLE.XML",
+        "sha256": "1ad5fe8af2abea87ac3527ee6dfd06d93f05ef68eaca06015ca0ac58ab08dc41",
+        "bytes": 47
+      }
+    ],
+    "operationalIdsAndTimestamps": "Generated for the isolated run; source bytes and parameters are fixed."
+  },
+  "plannedRecords": 147,
+  "plannedByKind": {
+    "data-reference": 115,
+    "acquisition-package": 5,
+    "gc-method": 5,
+    "measurement": 5,
+    "record-revision": 16,
+    "gc-sample-collection": 1
+  },
+  "pinnedReads": 37,
+  "acceptCommits": 1,
+  "dataCommits": 1,
+  "policyCommits": 0,
+  "pushes": 0,
+  "metrics": {
+    "compile": {
+      "validation": {
+        "calls": 153,
+        "totalMs": 9.052436999976635,
+        "selfMs": 9.052436999976635,
+        "maxMs": 1.8242859999991197
+      },
+      "authorization": {
+        "calls": 106,
+        "totalMs": 776.2416749999757,
+        "selfMs": 776.2416749999757,
+        "maxMs": 628.1505230000002
+      },
+      "hashing": {
+        "calls": 226,
+        "totalMs": 47.743597000011505,
+        "selfMs": 47.743597000011505,
+        "maxMs": 1.9720610000003944
+      },
+      "lint": {
+        "calls": 148,
+        "totalMs": 3.208803000001353,
+        "selfMs": 3.208803000001353,
+        "maxMs": 0.20538699999815435
+      },
+      "revalidation": {
+        "calls": 1,
+        "totalMs": 1680.9147740000008,
+        "selfMs": 844.9256430000387,
+        "maxMs": 1680.9147740000008
+      },
+      "lock-wait": {
+        "calls": 3,
+        "totalMs": 95.09712900000159,
+        "selfMs": 95.09712900000159,
+        "maxMs": 34.008311999998114
+      },
+      "publication": {
+        "calls": 1,
+        "totalMs": 4.151369999999588,
+        "selfMs": 4.151369999999588,
+        "maxMs": 4.151369999999588
+      },
+      "indexing": {
+        "calls": 1,
+        "totalMs": 274.3172909999994,
+        "selfMs": 240.34372999999687,
+        "maxMs": 274.3172909999994
+      },
+      "record-write": {
+        "calls": 1,
+        "totalMs": 1295.7006870000005,
+        "selfMs": 956.0058710000012,
+        "maxMs": 1295.7006870000005
+      },
+      "policy-planning": {
+        "calls": 1,
+        "totalMs": 12.62101800000164,
+        "selfMs": 12.62101800000164,
+        "maxMs": 12.62101800000164
+      },
+      "end-to-end": {
+        "calls": 1,
+        "totalMs": 3006.747650000001,
+        "selfMs": 17.356376999996428,
+        "maxMs": 3006.747650000001
+      }
+    },
+    "accept": {
+      "validation": {
+        "calls": 447,
+        "totalMs": 15.82288100000369,
+        "selfMs": 15.82288100000369,
+        "maxMs": 0.28042400000049383
+      },
+      "lock-wait": {
+        "calls": 3,
+        "totalMs": 81.5651030000081,
+        "selfMs": 81.5651030000081,
+        "maxMs": 29.287356000000727
+      },
+      "authorization": {
+        "calls": 144,
+        "totalMs": 169.19025499999407,
+        "selfMs": 169.19025499999407,
+        "maxMs": 30.687149999997928
+      },
+      "hashing": {
+        "calls": 226,
+        "totalMs": 37.28799299995444,
+        "selfMs": 37.28799299995444,
+        "maxMs": 1.76766299999872
+      },
+      "lint": {
+        "calls": 295,
+        "totalMs": 6.185496999991301,
+        "selfMs": 6.185496999991301,
+        "maxMs": 0.24511699999857228
+      },
+      "revalidation": {
+        "calls": 1,
+        "totalMs": 476.66547400000127,
+        "selfMs": 333.89445000001433,
+        "maxMs": 476.66547400000127
+      },
+      "record-write": {
+        "calls": 148,
+        "totalMs": 2877.577910000022,
+        "selfMs": 2861.9987720000536,
+        "maxMs": 485.17786200000046
+      },
+      "policy-planning": {
+        "calls": 148,
+        "totalMs": 3657.0909810000194,
+        "selfMs": 3657.0909810000194,
+        "maxMs": 47.316610999998375
+      },
+      "publication": {
+        "calls": 1,
+        "totalMs": 3.3794720000005327,
+        "selfMs": 3.3794720000005327,
+        "maxMs": 3.3794720000005327
+      },
+      "indexing": {
+        "calls": 1,
+        "totalMs": 416.55615200000466,
+        "selfMs": 390.7664220000006,
+        "maxMs": 416.55615200000466
+      },
+      "end-to-end": {
+        "calls": 1,
+        "totalMs": 13802.863082,
+        "selfMs": 6245.68125599996,
+        "maxMs": 13802.863082
+      }
+    },
+    "refresh": {
+      "authorization": {
+        "calls": 103,
+        "totalMs": 532.3174679999429,
+        "selfMs": 532.3174679999429,
+        "maxMs": 164.48261800000182
+      },
+      "validation": {
+        "calls": 4,
+        "totalMs": 0.3780819999956293,
+        "selfMs": 0.3780819999956293,
+        "maxMs": 0.15546700000413693
+      },
+      "ui-data-refresh": {
+        "calls": 1,
+        "totalMs": 1107.862254000007,
+        "selfMs": 575.1667040000684,
+        "maxMs": 1107.862254000007
+      },
+      "end-to-end": {
+        "calls": 1,
+        "totalMs": 1107.9024290000016,
+        "selfMs": 0.040174999994633254,
+        "maxMs": 1107.9024290000016
+      }
+    },
+    "replay": {
+      "validation": {
+        "calls": 1,
+        "totalMs": 0.01875799999834271,
+        "selfMs": 0.01875799999834271,
+        "maxMs": 0.01875799999834271
+      },
+      "lock-wait": {
+        "calls": 2,
+        "totalMs": 47.10876599999028,
+        "selfMs": 47.10876599999028,
+        "maxMs": 25.457576999993762
+      },
+      "indexing": {
+        "calls": 1,
+        "totalMs": 339.07491099999606,
+        "selfMs": 317.42372199999954,
+        "maxMs": 339.07491099999606
+      },
+      "end-to-end": {
+        "calls": 1,
+        "totalMs": 801.7873489999984,
+        "selfMs": 437.2361030000102,
+        "maxMs": 801.7873489999984
+      }
+    }
+  },
+  "uiPaint": {
+    "status": "not-measured",
+    "reason": "The headless baseline times the real post-save data refresh, not browser rendering."
+  },
+  "isolation": {
+    "temporaryRoot": true,
+    "liveConfigurationLoaded": false,
+    "integrationExecuted": false,
+    "removedOnCompletion": true
+  },
+  "notes": [
+    "Records, policies and accepted draft status publish in one commit; derived indexes receive one durable batch.",
+    "lock-wait measures the cross-process publication lock; this benchmark injects no competing writer.",
+    "Summed timings may overlap; end-to-end is authoritative wall duration.",
+    "Fixture setup/bootstrap commits are excluded from accept commit counts."
+  ]
+}

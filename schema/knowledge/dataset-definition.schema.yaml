@@ -1,0 +1,24 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/dataset-definition.schema.yaml
+title: Knowledge dataset definition
+type: object
+additionalProperties: false
+required: [kind, id, title, version, rowUnit, unit, reference, match, splitBy, missing, qc, features]
+properties:
+  kind: {const: dataset-definition}
+  id: {type: string}
+  title: {type: string}
+  version: {type: integer, minimum: 1}
+  rowUnit: {enum: [comparison, biological-unit]}
+  unit: {type: string}
+  reference: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+  requiredAggregationLevel: {enum: [individual]}
+  match:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: {enum: [target, specimen, pool, basis, denominatorRule, coverage, aggregation]}
+  splitBy: {const: source-experiment}
+  missing: {const: exclude}
+  qc: {const: require-passed-lab-qc}
+  features: {type: array, items: {enum: [specimen, intervention, comparator]}}

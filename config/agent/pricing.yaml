@@ -1,0 +1,9 @@
+# Earlier entries take priority, then the newest applicable observation wins.
+priority: [contract, quote, list, estimate]
+maxAgeDays: {contract: 365, quote: 30, list: 90, estimate: 30}
+defaultCurrency: USD
+# Canonical basis used to compare package contents, never product equivalence.
+units:
+  mL: [L, mL, µL, nL]
+  g: [kg, g, mg, µg, ng]
+  each: [each, pcs, piece, pieces]

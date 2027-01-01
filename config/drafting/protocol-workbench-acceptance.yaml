@@ -1,0 +1,18 @@
+adapter: protocol-workbench
+operation: save-protocol-workbench
+protocolSchema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+draftSchema: https://computable-lab.com/schema/computable-lab/workflow/extraction-draft.schema.yaml
+promotionSchema: https://computable-lab.com/schema/computable-lab/workflow/extraction-promotion.schema.yaml
+familyPrefix: PRT-family-
+procedurePrefix: PRT-procedure-
+snapshotPrefix: XDR-reviewed-
+promotionPrefix: XPR-reviewed-
+promotionTimeField: promoted_at
+familySourceType: vendor
+procedureSourceType: derived
+revisionPurpose: derivation
+allowEditedSource: false
+editedSourceMessage: Edited lab methods must be saved as local protocols.
+  The working draft is retained; a source-only save cannot publish lab edits as a
+  global recipe.
+handoffAdapter: protocol-handoff

@@ -43,10 +43,10 @@ interface Registry {
 
 const registry = parseYaml(hostRegistryRaw) as Registry
 
-// The six surface values are unchanged from today (pin 6): run-workspace,
-// event-editor, and `analysis` four times (the four-way collision). The host
-// ORDER is the manifest's order (the shrink-guard pins it).
+// Pin each registered host and its posted surface in manifest order.
 const EXPECTED_HOSTS = [
+  'add-source',
+  'protocol-workbench',
   'run-workspace',
   'event-editor',
   'project-deck-tab',
@@ -55,6 +55,8 @@ const EXPECTED_HOSTS = [
   'registry-host',
 ] as const
 const EXPECTED_SURFACES = [
+  'ingestion',
+  'ingestion',
   'run-workspace',
   'event-editor',
   'analysis',
@@ -65,7 +67,7 @@ const EXPECTED_SURFACES = [
 
 describe('chatDoorRegistry — the ONE door registry (config/chat/chat-hosts.yaml)', () => {
   it('pin 1: every host entry carries required_providers, optional_providers, ghost_mount (total declaration)', () => {
-    expect(registry.hosts).toHaveLength(6)
+    expect(registry.hosts).toHaveLength(EXPECTED_HOSTS.length)
     for (const host of registry.hosts) {
       expect(host, `host ${host.id} id`).toBeTruthy()
       expect(
@@ -146,7 +148,7 @@ describe('chatDoorRegistry — the ONE door registry (config/chat/chat-hosts.yam
     ).toEqual([...yamlIds].sort())
   })
 
-  it('pin 6: the six surface values are unchanged from today (run-workspace, event-editor, analysis ×4, in manifest order)', () => {
+  it('pin 6: host and surface values follow the manifest order', () => {
     expect(registry.hosts.map((h) => h.id)).toEqual(EXPECTED_HOSTS)
     expect(registry.hosts.map((h) => h.surface)).toEqual(EXPECTED_SURFACES)
   })

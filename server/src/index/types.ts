@@ -10,6 +10,10 @@
  * Contains only fields needed for tree navigation and search.
  */
 export interface IndexEntry {
+  /** Minimal source authorization metadata; no document or signal bodies. */
+  sourceRecordId?: string;
+  createdBy?: string;
+
   /** Stable record identifier */
   recordId: string;
 
@@ -59,6 +63,9 @@ export interface IndexEntry {
   sourceType?: string;
   /** Relationship edge: target object ID */
   targetId?: string;
+  claimRefId?: string;
+  knowledgeSources?: string[];
+  paperSourceIds?: string[];
   /** Relationship edge: target object type */
   targetType?: string;
   /** Relationship edge: verb / predicate */

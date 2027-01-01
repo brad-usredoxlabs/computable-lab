@@ -22,6 +22,10 @@ export interface RecordEnvelope {
   }
 }
 
+export function recordRevision(record: RecordEnvelope) {
+  return record.meta?.contentSha ?? record.meta?.commitSha
+}
+
 /**
  * Schema metadata returned from the kernel.
  */

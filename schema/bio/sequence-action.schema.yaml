@@ -1,25 +1,151 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
 title: Sequence action proposal
-description: Structured agent_intent payload. Proposals never execute until accepted.
-  The same contract serves human editors and AI.
+description: Structured agent_intent payload. Proposals never execute until accepted. The same contract serves human editors and AI.
 type: object
-required: [operation]
+required:
+- operation
 discriminator:
   propertyName: operation
 oneOf:
 - type: object
   additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - label
+  - regionSetRef
+  - referenceId
+  - regionId
+  - endpointRef
+  - settings
   properties:
     operation:
-      const: save_sequence
-    requestId: &id002
+      const: prepare_primer_design
+    requestId:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,100}$
-    sequence: &id003
+    label:
+      type: string
+      minLength: 1
+    regionSetRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    referenceId:
+      type: string
+      minLength: 1
+    regionId:
+      type: string
+      minLength: 1
+    endpointRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    settings:
+      $ref: https://computable-lab.com/schema/bio/primer-design-parameters.schema.yaml
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - label
+  - designRunRef
+  - candidateIndex
+  - readoutRef
+  - modifications
+  properties:
+    operation:
+      const: save_primer_design_assay
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    label:
+      type: string
+      minLength: 1
+    designRunRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    candidateIndex:
+      type: integer
+      minimum: 0
+    readoutRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    modifications:
       type: object
       additionalProperties: false
       properties:
+        forward_primer:
+          type: array
+          items:
+            $ref: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml#/properties/modifications/items
+        reverse_primer:
+          type: array
+          items:
+            $ref: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml#/properties/modifications/items
+        probe:
+          type: array
+          items:
+            $ref: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml#/properties/modifications/items
+    notes:
+      type: string
+    supersedes:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - label
+  - alignmentRef
+  - endpointRef
+  - oligos
+  description: Review primers/probes against an existing successful MAFFT alignment. Both orientations are compared with
+    the backbone held fixed. Preparation never runs an engine.
+  properties:
+    operation:
+      const: prepare_oligo_placement
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    label:
+      type: string
+      minLength: 1
+    alignmentRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    endpointRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    oligos:
+      type: array
+      minItems: 1
+      maxItems: 100
+      uniqueItems: true
+      items:
+        type: object
+        additionalProperties: false
+        required:
+        - ref
+        - role
+        properties:
+          ref:
+            $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+          role:
+            enum:
+            - primer
+            - probe
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+- type: object
+  additionalProperties: false
+  properties:
+    operation:
+      const: save_sequence
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    sequence:
+      type: object
+      additionalProperties: false
+      properties:
+        links:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
         label:
           type: string
           minLength: 1
@@ -43,7 +169,7 @@ oneOf:
           type: object
           additionalProperties: false
           properties:
-            sourceRef: &id001
+            sourceRef:
               $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
             page:
               type: integer
@@ -74,6 +200,8 @@ oneOf:
           - kind
           - type
           - id
+        projectIds:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
       required:
       - label
       - alphabet
@@ -84,18 +212,92 @@ oneOf:
   - requestId
   - sequence
 - type: object
-  description: Create an oligo from new bases and modifications in one reviewed action. Prefer this when the user supplies a new primer or probe sequence. The server creates and pins the sequence and assigns record IDs; no existing sequenceRef is needed. Roles in a particular assay are assigned separately.
+  description: Create an oligo from new bases and modifications in one reviewed action. Prefer this when the user supplies
+    a new primer or probe sequence. The server creates and pins the sequence and assigns record IDs; no existing
+    sequenceRef is needed. Roles in a particular assay are assigned separately.
   additionalProperties: false
   properties:
     operation:
       const: create_oligo
-    requestId: *id002
-    sequence: *id003
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    sequence:
+      type: object
+      additionalProperties: false
+      properties:
+        links:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
+        label:
+          type: string
+          minLength: 1
+        alphabet:
+          type: string
+          enum:
+          - dna
+          - rna
+          - iupac_dna
+          - iupac_rna
+          - protein
+        residues:
+          type: string
+          minLength: 1
+        topology:
+          type: string
+          enum:
+          - linear
+          - circular
+        source:
+          type: object
+          additionalProperties: false
+          properties:
+            sourceRef:
+              $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+            page:
+              type: integer
+              minimum: 1
+            text:
+              type: string
+            sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            accession:
+              type: string
+            retrievedAt:
+              type: string
+              format: date-time
+            url:
+              type: string
+        parentRevisionRef:
+          type: object
+          additionalProperties: false
+          properties:
+            kind:
+              const: record
+            type:
+              const: record-revision
+            id:
+              type: string
+          required:
+          - kind
+          - type
+          - id
+        projectIds:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+      required:
+      - label
+      - alphabet
+      - residues
+      - topology
     modifications:
       $ref: ./oligo-spec.schema.yaml#/properties/modifications
     vendor:
       type: string
-  required: [operation, requestId, sequence, modifications]
+  required:
+  - operation
+  - requestId
+  - sequence
+  - modifications
   examples:
   - operation: create_oligo
     requestId: example-probe-001
@@ -106,8 +308,12 @@ oneOf:
       topology: linear
     vendor: Thermo Fisher Scientific
     modifications:
-    - {position: 5-prime, label: FAM, role: reporter}
-    - {position: 3-prime, label: QSY, role: quencher}
+    - position: 5-prime
+      label: FAM
+      role: reporter
+    - position: 3-prime
+      label: QSY
+      role: quencher
 - type: object
   additionalProperties: false
   properties:
@@ -123,10 +329,96 @@ oneOf:
   - requestId
   - oligo
 - type: object
+  description: Persist the conservation intervals computed for a pinned alignment artifact. The rows and the per-sequence
+    coordinate mapping come ONLY from the pinned artifact's own snapshot (alignmentRef); rows are never part of the
+    action — the request names the declaration, the pinned artifact and the selected regions.
+  additionalProperties: false
+  properties:
+    operation:
+      const: save_conservation_intervals
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    declaration:
+      type: object
+    alignmentRef:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - id
+      - type
+      properties:
+        kind:
+          const: record
+        id:
+          type: string
+          minLength: 1
+        type:
+          enum:
+          - analysis-output-artifact
+          - record-revision
+    regions:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required:
+        - start
+        - end
+        properties:
+          start:
+            type: integer
+            minimum: 1
+          end:
+            type: integer
+            minimum: 1
+    label:
+      type: string
+      minLength: 1
+    supersedes:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    searchRefs:
+      type: array
+      items:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    searchDecisions:
+      type: object
+      additionalProperties: true
+    notes:
+      type: string
+    producingRunRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    dataRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  required:
+  - operation
+  - requestId
+  - declaration
+  - alignmentRef
+  - regions
+- type: object
   additionalProperties: false
   properties:
     operation:
       const: save_collection
+    supersedes:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    links:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
+    searchRefs:
+      type: array
+      uniqueItems: true
+      items:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    targetSetRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    searchDecisions:
+      type: object
+      additionalProperties: true
     requestId:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,100}$
@@ -134,9 +426,12 @@ oneOf:
       type: string
     members:
       type: array
-      items: *id001
+      items:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
       minItems: 1
       uniqueItems: true
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -152,7 +447,10 @@ oneOf:
       pattern: ^[A-Za-z0-9_-]{1,100}$
     readout:
       $ref: https://computable-lab.com/schema/computable-lab/readout-definition.schema.yaml
-  required: [operation, requestId, readout]
+  required:
+  - operation
+  - requestId
+  - readout
 - type: object
   additionalProperties: false
   properties:
@@ -189,15 +487,20 @@ oneOf:
     requestId:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,100}$
-    endpointRef: *id001
+    endpointRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     inputs:
       type: object
       additionalProperties: false
       properties:
-        references: *id001
-        forward: *id001
-        reverse: *id001
-        probe: *id001
+        references:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+        forward:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+        reverse:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+        probe:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
       required:
       - references
       - forward
@@ -231,6 +534,8 @@ oneOf:
     label:
       type: string
       minLength: 1
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -246,12 +551,14 @@ oneOf:
     requestId:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,100}$
-    endpointRef: *id001
+    endpointRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     inputs:
       type: object
       additionalProperties: false
       properties:
-        queries: *id001
+        queries:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
       required:
       - queries
     parameters:
@@ -274,6 +581,8 @@ oneOf:
     label:
       type: string
       minLength: 1
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -289,13 +598,16 @@ oneOf:
     requestId:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,100}$
-    endpointRef: *id001
+    endpointRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     inputs:
       type: object
       additionalProperties: false
       properties:
-        queries: *id001
-        references: *id001
+        queries:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+        references:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
       required:
       - queries
       - references
@@ -316,6 +628,8 @@ oneOf:
           type: integer
           minimum: 1
           maximum: 10000
+        dust:
+          type: boolean
       required:
       - task
       - evalue
@@ -323,6 +637,8 @@ oneOf:
     label:
       type: string
       minLength: 1
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -338,17 +654,23 @@ oneOf:
     requestId:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,100}$
-    ruleRef: *id001
-    claimRef: *id001
-    contextRef: *id001
-    measurementContextRef: *id001
-    resultRef: *id001
+    ruleRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    claimRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    contextRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    measurementContextRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    resultRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     statement:
       type: string
       minLength: 1
     controls:
       type: object
-      additionalProperties: *id001
+      additionalProperties:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
   required:
   - operation
   - requestId
@@ -369,10 +691,78 @@ oneOf:
   properties:
     operation:
       const: promote_oligo
-    requestId: *id002
-    candidateRef: &id004
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    candidateRef:
       $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
-    sequence: *id003
+    sequence:
+      type: object
+      additionalProperties: false
+      properties:
+        links:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
+        label:
+          type: string
+          minLength: 1
+        alphabet:
+          type: string
+          enum:
+          - dna
+          - rna
+          - iupac_dna
+          - iupac_rna
+          - protein
+        residues:
+          type: string
+          minLength: 1
+        topology:
+          type: string
+          enum:
+          - linear
+          - circular
+        source:
+          type: object
+          additionalProperties: false
+          properties:
+            sourceRef:
+              $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+            page:
+              type: integer
+              minimum: 1
+            text:
+              type: string
+            sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            accession:
+              type: string
+            retrievedAt:
+              type: string
+              format: date-time
+            url:
+              type: string
+        parentRevisionRef:
+          type: object
+          additionalProperties: false
+          properties:
+            kind:
+              const: record
+            type:
+              const: record-revision
+            id:
+              type: string
+          required:
+          - kind
+          - type
+          - id
+        projectIds:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+      required:
+      - label
+      - alphabet
+      - residues
+      - topology
     modifications:
       $ref: ./oligo-spec.schema.yaml#/properties/modifications
 - type: object
@@ -388,11 +778,14 @@ oneOf:
   properties:
     operation:
       const: save_interval
-    requestId: *id002
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
     label:
       type: string
       minLength: 1
-    sequenceRef: *id004
+    sequenceRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     start:
       type: integer
       minimum: 1
@@ -415,7 +808,9 @@ oneOf:
   properties:
     operation:
       const: save_interpretation_rule
-    requestId: *id002
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
     rule:
       $ref: ./sequence-interpretation-rule.schema.yaml
 - type: object
@@ -427,7 +822,9 @@ oneOf:
   properties:
     operation:
       const: pin_sequence
-    requestId: *id002
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
     sequenceRef:
       $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
 - type: object
@@ -438,7 +835,9 @@ oneOf:
   properties:
     operation:
       const: discover_endpoints
-    requestId: *id002
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
 - type: object
   additionalProperties: false
   required:
@@ -448,6 +847,171 @@ oneOf:
   properties:
     operation:
       const: deploy_endpoint
-    requestId: *id002
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
     endpoint:
       $ref: ./sequence-endpoint.schema.yaml
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - sequences
+  properties:
+    operation:
+      const: import_sequences
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    studyId:
+      type: string
+      minLength: 1
+    sequences:
+      type: array
+      minItems: 1
+      maxItems: 1000
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          links:
+            $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
+          label:
+            type: string
+            minLength: 1
+          alphabet:
+            type: string
+            enum:
+            - dna
+            - rna
+            - iupac_dna
+            - iupac_rna
+            - protein
+          residues:
+            type: string
+            minLength: 1
+          topology:
+            type: string
+            enum:
+            - linear
+            - circular
+          source:
+            type: object
+            additionalProperties: false
+            properties:
+              sourceRef:
+                $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+              page:
+                type: integer
+                minimum: 1
+              text:
+                type: string
+              sha256:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              accession:
+                type: string
+              retrievedAt:
+                type: string
+                format: date-time
+              url:
+                type: string
+          parentRevisionRef:
+            type: object
+            additionalProperties: false
+            properties:
+              kind:
+                const: record
+              type:
+                const: record-revision
+              id:
+                type: string
+            required:
+            - kind
+            - type
+            - id
+        required:
+        - label
+        - alphabet
+        - residues
+        - topology
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - snapshot
+  properties:
+    operation:
+      const: retain_sequence_search
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    snapshot:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-search-snapshot.schema.yaml
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - label
+  - designRef
+  - comparatorRef
+  - scopeDescription
+  - exclusions
+  - checks
+  properties:
+    operation:
+      const: prepare_specificity
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    label:
+      type: string
+      minLength: 1
+    designRef: &id001
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    comparatorRef: *id001
+    scopeDescription:
+      type: string
+      minLength: 1
+    exclusions:
+      type: object
+      additionalProperties:
+        type: string
+        minLength: 1
+    checks:
+      $ref: https://computable-lab.com/schema/bio/specificity-parameters.schema.yaml
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - label
+  - scopeRef
+  - runRefs
+  properties:
+    operation:
+      const: save_specificity_findings
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    label:
+      type: string
+      minLength: 1
+    scopeRef: *id001
+    runRefs:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        blastn: *id001
+        pcr: *id001
+    notes:
+      type: string
+    supersedes: *id001

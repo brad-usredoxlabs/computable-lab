@@ -16,6 +16,18 @@ anyOf:
 - required: [assesses]
 
 properties:
+  predictionAssessment:
+    type: object
+    additionalProperties: false
+    required: [prediction, observation, mechanism, target, reviewedAt, reason]
+    properties:
+      prediction: &evaluationPin {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+      observation: *evaluationPin
+      mechanism: *evaluationPin
+      target: {enum: [mechanism, edge]}
+      edgeId: {type: string}
+      reviewedAt: {type: string, format: date-time}
+      reason: {type: string}
   kind:
     const: "evidence"
 
@@ -61,6 +73,21 @@ properties:
     description: "Optional QC/curation notes."
     additionalProperties: true
 
+  request_hash:
+    type: string
+    pattern: '^[a-f0-9]{64}$'
+    description: "Reviewed evaluation input, used to reconcile retries of the same publish request (Controls Plan 2; mirrors well-role-assignment.request_hash)."
+
+  source_versions:
+    type: object
+    additionalProperties: { type: string }
+    description: "Content hashes of the pinned sources at evaluation time; a mismatch refuses a stale publish (409)."
+
+  evaluated_at:
+    type: string
+    format: date-time
+    description: "When the deterministic control evaluation ran (Controls Plan 2)."
+
   status:
     type: string
     enum: [active, retracted]
@@ -93,6 +120,26 @@ $defs:
     properties:
       type:
         type: string
-        enum: [ result, context, measurement_context, event, publication, file, event_graph ]
+        # analysis-run / analysis-artifact source types added by Controls
+        # Plan 2: the Observable-bound evaluation path pins an analysis-run
+        # (ANR-*) and analysis-output-artifact (AOA-*) as first-class
+        # evidence sources (specifications/controls-and-empirical-qms.md
+        # §2.2). Enum extension only — no lint rule or mapping changed.
+        enum: [ result, context, measurement_context, event, publication, file, event_graph, analysis-run, analysis-artifact ]
       ref:
         $ref: "./datatypes/ref.schema.yaml"
+      paperAnchors:
+        type: array
+        minItems: 1
+        items: {$ref: './paper-source-review.schema.yaml#/properties/selections/items'}
+      paperSelections:
+        description: Exact text selections in the pinned publication, resolved on authorized read.
+        type: array
+        minItems: 1
+        items: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperSelection'}
+    allOf:
+      - if: {anyOf: [{required: [paperSelections]}, {required: [paperAnchors]}]}
+        then:
+          properties:
+            type: {const: publication}
+            ref: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperPin'}

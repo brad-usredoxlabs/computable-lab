@@ -27,12 +27,15 @@ form:
       widget: "text"
       label: "Title"
       required: true
+    - path: "$.scientificQuestion"
+      widget: "text"
+      label: "Scientific question"
     - path: "$.shortSlug"
       widget: "text"
       label: "Short Slug"
     - path: "$.studyId"
       widget: "ref"
-      label: "Study"
+      label: "Project"
       # System-assigned parent link — set when the experiment is created and
       # never edited from the record form (mirrors recordId / kind).
       readonly: true
@@ -125,4 +128,4 @@ list:
   - path: "$.title"
     label: "Title"
   - path: "$.studyId"
-    label: "Study"
+    label: "Project"

@@ -42,6 +42,7 @@ properties:
     description: "Vendor's catalog number for this product."
 
   price:
+    examples: [15]
     type: number
     minimum: 0
     description: "Unit price from the vendor quote."
@@ -65,6 +66,7 @@ properties:
     default: unknown
 
   lead_time_days:
+    examples: [3]
     type: integer
     minimum: 0
     description: "Estimated lead time in days."
@@ -90,3 +92,45 @@ properties:
     type: array
     items: { type: string }
     uniqueItems: true
+
+  price_type:
+    type: string
+    enum: [list, quote, contract, purchase, estimate]
+    description: The quoted price is for one entire sellable package. Purchase observations require a receipt reference.
+  account:
+    type: string
+    minLength: 1
+    description: Applicable pricing agreement or account identifier. Record access is enforced separately.
+  quote_number:
+    type: string
+  source_ref:
+    type: string
+    minLength: 1
+    description: Source document or transaction identifier, including its revision when available.
+  package:
+    examples: [{"quantity": 1, "unit": "mL", "count": 1}]
+    type: object
+    additionalProperties: false
+    required: [quantity, unit, count]
+    description: One sellable package contains count containers of quantity each in the specified unit.
+    properties:
+      quantity: {type: number, exclusiveMinimum: 0}
+      unit: {type: string, minLength: 1}
+      count: {type: integer, minimum: 1, maximum: 1000000}
+  minimum_order_quantity:
+    examples: [1]
+    type: integer
+    minimum: 1
+    maximum: 1000000
+    description: Minimum number of packages per order.
+  tiers:
+    examples: [[{"min_packages": 10, "price": 12}]]
+    type: array
+    description: All-units discounts by number of packages ordered.
+    items:
+      type: object
+      additionalProperties: false
+      required: [min_packages, price]
+      properties:
+        min_packages: {type: integer, minimum: 1}
+        price: {type: number, minimum: 0}

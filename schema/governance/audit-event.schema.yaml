@@ -9,6 +9,7 @@ type: object
 unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+- $ref: "https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/auditEnvelope"
 
 required:
 - kind

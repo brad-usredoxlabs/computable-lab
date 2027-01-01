@@ -23,7 +23,7 @@ import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { canonicalRecords, canonicalFileFingerprint, createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { WorkspaceSessionStore } from '../workspace-session/index.js';
@@ -51,7 +51,7 @@ beforeAll(async () => {
     const entry = registry.getById(id);
     if (entry) validator.addSchema(entry.schema as never, id);
   }
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, new LintEngine());
   const policyBundleService = new PolicyBundleService();
   policyBundleService.loadFromDir(join(schemaRoot, 'core/policy-bundles'));
@@ -59,7 +59,7 @@ beforeAll(async () => {
     store, validator, schemaRegistry: registry, policyBundleService, repoAdapter,
     workspaceRoot: root, recordsDir: root, schemaDir: schemaRoot,
   } as unknown as AppContext;
-  service = new FormDraftService(ctx, 'USR-test');
+  service = new FormDraftService(ctx, 'USR-TEST');
   sessions = new WorkspaceSessionStore(root);
 
   // Seed canonical workspace records through the ordinary store API.
@@ -77,8 +77,7 @@ beforeAll(async () => {
 afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 
 // ------------------------------------------------------------------ helpers --
-const canonical = async (): Promise<RecordEnvelope[]> =>
-  (await ctx.store.list()).filter((r) => object(r.payload).kind !== 'form-draft');
+const canonical = async (): Promise<RecordEnvelope[]> => canonicalRecords(ctx.store);
 const canonicalFingerprint = async (): Promise<string> => {
   const records = await canonical();
   return createHash('sha256').update(records.map((r) => `${r.recordId}:${JSON.stringify(r.payload)}`).sort().join('\n')).digest('hex');
@@ -207,7 +206,7 @@ describe('workstate draft adapter lifecycle (compile|accept, projection-only)', 
 
   it("a second actor's accept is rejected (403, draft access restricted to its actor)", async () => {
     const draft = await service.compile(proposal([runTab, protoTab], { index: 0 }));
-    const other = new FormDraftService(ctx, 'USR-other');
+    const other = new FormDraftService(ctx, 'USR-OTHER');
     await expect(other.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash }))
       .rejects.toThrow(/actor|access/i);
     try {
@@ -224,9 +223,9 @@ describe('workstate draft adapter lifecycle (compile|accept, projection-only)', 
 
   it('compile-then-abandon leaves /api/session and the canonical records byte-identical', async () => {
     // Seed the user's persisted workspace session (the /api/session document).
-    await sessions.put('USR-test', [{ kind: 'splash' }], null);
-    const sessionBefore = await sha256File(sessionFile('USR-test'));
-    const recordsBefore = await hashTree(join(root, 'records'), isDraftPath);
+    await sessions.put('USR-TEST', [{ kind: 'splash' }], null);
+    const sessionBefore = await sha256File(sessionFile('USR-TEST'));
+    const recordsBefore = await canonicalFileFingerprint(ctx.repoAdapter);
     const canonicalBefore = await canonical();
     const fingerprintBefore = await canonicalFingerprint();
 
@@ -239,8 +238,8 @@ describe('workstate draft adapter lifecycle (compile|accept, projection-only)', 
     const blocked = await service.compile(proposal([{ surface: 'run-plan', target: { term: 'nonexistent phantom run' } }]));
     await expect(accept(blocked)).rejects.toThrow(/blocked/i);
     // Abandon: never accept `revised`. Nothing must have moved.
-    expect(await sha256File(sessionFile('USR-test'))).toBe(sessionBefore);
-    expect(await hashTree(join(root, 'records'), isDraftPath)).toBe(recordsBefore);
+    expect(await sha256File(sessionFile('USR-TEST'))).toBe(sessionBefore);
+    expect(await canonicalFileFingerprint(ctx.repoAdapter)).toBe(recordsBefore);
     expect(await canonical()).toEqual(canonicalBefore);
     expect(await canonicalFingerprint()).toBe(fingerprintBefore);
   });
@@ -267,7 +266,7 @@ describe('workstate draft adapter lifecycle (compile|accept, projection-only)', 
   it('accept returns the authoritative compiled projection; the client cannot resubmit its own document', async () => {
     const draft = await service.compile(proposal([runTab, protoTab], { index: 0 }));
     const accepted = await accept(draft);
-    expect(accepted).toEqual(draft.result);
+    expect(accepted).toMatchObject(draft.result);
     expect(sessionDocumentOf(accepted)).toEqual(sessionDocumentOf(draft.result));
 
     // The accept request schema (additionalProperties:false) makes smuggling a
@@ -310,13 +309,13 @@ describe('workstate draft adapter lifecycle (compile|accept, projection-only)', 
     await accept(draft);
     const stored = object((await ctx.store.get(draft.draftId))!.payload);
     expect(stored.kind).toBe('form-draft');
-    expect(stored.actor).toBe('USR-test');
+    expect(stored.actor).toBe('USR-TEST');
     expect((stored.compiled as Record<string, unknown>).result).toMatchObject({ sessionDocument: { version: 1 } });
     // No var/sessions/**/journal capture anywhere under the workspace root.
     const varDir = join(root, 'var');
     const entries = await readdir(varDir, { recursive: true });
     expect(entries.some((e) => String(e).includes('journal'))).toBe(false);
-    expect(entries.map(String).filter((e) => e.startsWith('sessions'))).toEqual(['sessions', 'sessions/USR-test', 'sessions/USR-test/main.yaml']);
+    expect(entries.map(String).filter((e) => e.startsWith('sessions'))).toEqual(['sessions', 'sessions/USR-TEST', 'sessions/USR-TEST/main.yaml']);
   });
 
   it('session document YAML round-trips the compiled projection (transport shape)', async () => {

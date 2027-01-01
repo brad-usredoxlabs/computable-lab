@@ -82,6 +82,11 @@ export type WorkspaceTab =
       kind: 'run'
       /** Run record ID. */
       runId: string
+      /** Attached protocol selected for navigation, independent of lead/order. */
+      activeProtocolId?: string
+      protocolInspection?:import('../../types/protocolInspection').ProtocolInspectionCursor
+      runExecution?:import('../../types/runExecution').RunExecutionSurfaceState
+      protocolLibrary?:import('../../types/protocolLibrary').ProtocolLibraryState
       /** The event graph ID for the run's method deck, if it has one. */
       eventGraphId?: string
       title: string
@@ -106,9 +111,81 @@ export type WorkspaceTab =
     }
   | {
       id: string
+      kind: 'protocol-workbench' | 'gc-review' | 'gc-analysis'
+      runId: string
+      /** Working-analysis owner conversation, stamped when the evidence-first
+       *  analyzer opens (or reattaches to) its owner. Tab returns navigate
+       *  with these so AgentTaskProvider reattaches instead of cold-starting
+       *  a selection stage. Absent on legacy inspection tabs. */
+      conversationId?: string
+      taskId?: string
+      actionId?: string
+      title: string
+    }
+  | {
+      id: string
+      kind: 'paper-intake'
+      /** Review being read; undefined while no draft source is selected. */
+      reviewId?: string
+      /** Revision the reader is pinned to; undefined = latest visible. */
+      pinnedRevision?: string
+      /** Owner conversation/task/action, stamped once the intake attaches to
+       *  its agent task. Tab returns navigate with these (mirroring
+       *  gc-analysis) so PaperIntake reattaches to the SAME owner instead of
+       *  reading a param-stripping URL as a different owner — which used to
+       *  wipe the unsaved draft text on an active-tab re-click (review B1). */
+      conversationId?: string
+      taskId?: string
+      actionId?: string
+      title: string
+    }
+  | {
+      id: string
+      kind: 'sequence-library'
+      studyId: string
+      title: string
+    }
+  | {
+      id: string
+      kind: 'sequence-alignment'
+      studyId: string
+      title: string
+      collectionId?: string
+      alignmentRunId?: string
+      comparisonRunId?: string
+      stage?: 'review'
+    }
+  | {
+      id: string
+      kind: 'oligo-comparison'
+      alignmentRunId: string
+      title: string
+    }
+  | {
+      id: string
+      kind: 'sequence-specificity'
+      designId: string
+      title: string
+    }
+  | {
+      id: string
+      kind: 'primer-design'
+      regionSetId: string
+      title: string
+    }
+  | {
+      id: string
+      kind: 'sequence-regions'
+      alignmentRunId: string
+      title: string
+    }
+  | {
+      id: string
       kind: 'protocol-review'
       /** The vendor-PDF record (VPDF-*) under review. */
       recordId: string
+      /** Original run retained when arriving from its source workbench. */
+      runId?: string
       title: string
     }
   | {
@@ -178,9 +255,9 @@ export function runTabId(runId: string): string {
   return `run:${runId}`
 }
 
-/** Stable id for a protocol-review tab — one per source document. */
-export function protocolReviewTabId(recordId: string): string {
-  return `protocol-review:${recordId}`
+/** Stable source review identity, optionally scoped to its original run. */
+export function protocolReviewTabId(recordId: string, runId?: string): string {
+  return `protocol-review:${recordId}${runId ? `:${runId}` : ''}`
 }
 
 /** Stable id for a claim tab. */
@@ -217,10 +294,15 @@ export type EntityTabType = 'project' | 'run' | 'claim' | 'lab'
 export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
   switch (tab.kind) {
     case 'project':
+    case 'sequence-alignment':
+    case 'sequence-library':
       return 'project'
     case 'run':
     case 'execution':
     case 'deck':
+    case 'gc-analysis':
+    case 'gc-review':
+    case 'protocol-workbench':
       return 'run'
     case 'claim':
       return 'claim'
@@ -228,10 +310,15 @@ export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
     case 'record-edit':
       return 'lab'
     case 'pdf':
+    case 'sequence-specificity':
+    case 'primer-design':
+    case 'sequence-regions':
+    case 'oligo-comparison':
     case 'document':
     case 'protocol-review':
     case 'project-details':
     case 'record-create':
+    case 'paper-intake':
       return null
     case 'collection':
     case 'splash':

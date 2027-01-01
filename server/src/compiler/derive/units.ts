@@ -23,6 +23,8 @@ export interface DimensionsEqualResult {
  * All units are expressed in terms of SI base dimensions.
  */
 const UNIT_TABLE: Record<string, Unit> = {
+  '1': { base: {}, scale: 1 },
+  'cells': { base: { cells: 1 }, scale: 1 },
   // Length
   'm':   { base: { m: 1 }, scale: 1 },
   'cm':  { base: { m: 1 }, scale: 0.01 },
@@ -62,6 +64,8 @@ const UNIT_TABLE: Record<string, Unit> = {
   'nM':  { base: { mol: 1, m: -3 }, scale: 1e-6 },
   'pM':  { base: { mol: 1, m: -3 }, scale: 1e-9 },
 };
+
+export const namedUnitSymbols = Object.freeze(Object.keys(UNIT_TABLE));
 
 /**
  * Parse a unit string into a canonical Unit representation.

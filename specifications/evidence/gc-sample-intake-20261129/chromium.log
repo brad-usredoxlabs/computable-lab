@@ -1,0 +1,23 @@
+(node:3957993) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+Running 6 tests using 2 workers
+
+(node:3958122) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3958123) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3958122) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:3958123) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:3958122) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3958123) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [chromium] › app/e2e/gc-analysis-boards.spec.ts:3:35 › saved GC Analysis opens all six boards and downloads without scientific writes at 390px (2.4s)
+  ✓  1 [chromium] › app/e2e/gc-analysis-boards.spec.ts:3:35 › saved GC Analysis opens all six boards and downloads without scientific writes at 1440px (2.5s)
+  ✓  4 [chromium] › app/e2e/gc-sample-intake.spec.ts:3:35 › GC folder intake separates navigation and retains selection across 1200 acquisitions at 1440px (1.8s)
+  ✓  3 [chromium] › app/e2e/gc-analysis-boards.spec.ts:3:35 › saved GC Analysis opens all six boards and downloads without scientific writes at 320px (2.1s)
+  ✓  5 [chromium] › app/e2e/gc-sample-intake.spec.ts:3:35 › GC folder intake separates navigation and retains selection across 1200 acquisitions at 390px (1.7s)
+  ✓  6 [chromium] › app/e2e/gc-sample-intake.spec.ts:3:35 › GC folder intake separates navigation and retains selection across 1200 acquisitions at 320px (1.7s)
+
+  6 passed (7.3s)

@@ -129,7 +129,7 @@ export function registerGovernance(app: FastifyInstance, ctx: AppContext) {
       id: b.id,
       level: b.level,
       label: b.label,
-      settings: { ...ctx.policyBundleService.resolveSettings(b.id) },
+      settings: Object.fromEntries(Object.entries(ctx.policyBundleService.resolveSettings(b.id)).map(([k,v]) => [k, typeof v === "string" ? v : JSON.stringify(v)])),
     }))
     const state = snapshot.policyState ?? { version: 0, changes: [] }
     const workspace: Workspace = {

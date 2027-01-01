@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 /**
  * Protocol Evolution Service
  * 
@@ -356,6 +357,7 @@ export class ProtocolEvolutionService {
     }>,
     userNotes?: string
   ): Promise<{ newProtocolId: string; version: string }> {
+    return recordDecision(this.ctx.store,{input:{protocolId,suggestionId,changes,userNotes},message:'ProtocolEvolutionService.createProtocolVersion'},async()=>{
     const protocol = await this.ctx.store.get(protocolId);
     if (!protocol) {
       throw new Error(`Protocol not found: ${protocolId}`);
@@ -417,6 +419,8 @@ export class ProtocolEvolutionService {
     });
     
     return { newProtocolId, version: newVersion };
+
+    });
   }
 }
 

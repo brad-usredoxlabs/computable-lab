@@ -2,16 +2,26 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml"
 title: "Vendor Product"
 description: >
-  A commercial catalog product sourced from a vendor. Vendor products are linked
-  to a canonical material concept but preserve vendor/catalog/grade details
-  without requiring inventory receiving workflows.
+  A vendor and catalog number identify a commercial product. Different packages,
+  grades and suppliers can reference one material concept via material_ref.
+  A proprietary product can be identified by its catalog entry even without an
+  ontology identity. Link exactly one material or labware definition.
+  A catalog listing does not establish purchase or use.
 
 type: object
 unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
 
-required: [ kind, id, name, vendor, catalog_number, material_ref ]
+required: [ kind, id, name, vendor, catalog_number ]
+
+# EXACTLY ONE referent (Brad 2026-11-16, product-identity ruling). A product that
+# realises a substance points at a material concept; a product that realises a physical
+# consumable points at the labware definition it instantiates. Both or neither is a
+# defect: it is the difference between "which chemical" and "which plate".
+oneOf:
+- required: [ material_ref ]
+- required: [ labware_definition_ref ]
 
 properties:
   kind:
@@ -26,18 +36,53 @@ properties:
 
   vendor:
     type: string
+    description: "The SELLER the product was purchased from. Not necessarily the maker — see manufacturer."
+
+  manufacturer:
+    type: string
+    description: >
+      The entity that MAKES the product, when it differs from the seller (Brad
+      2026-11-16: a seller and a manufacturer are not the same entity). Absent when
+      unknown — never copied from `vendor` to fill the gap.
 
   catalog_number:
     type: string
+    description: "The vendor's catalogue number, carried VERBATIM (e.g., A58941). Never normalised, never truncated."
 
   material_ref:
     $ref: "./datatypes/ref.schema.yaml"
-    description: "Canonical linked material concept."
+    description: "The shared material concept behind this catalog item. Verify the formulation before linking. Required for a substance."
+
+  labware_definition_ref:
+    $ref: "./datatypes/ref.schema.yaml"
+    description: >
+      The labware DEFINITION this product realises (e.g. the 384-well black-walled
+      clear-bottom plate type). Required when this product realises a physical
+      consumable. The definition stays the single authority for geometry; this record
+      adds the purchased identity (maker, catalogue number) on top of it.
 
   grade:
     type: string
 
+  storage_recommendation:
+    type: string
+
+  status:
+    type: string
+
+  lifecycleId:
+    type: string
+
+  provenance:
+    type: object
+
+  field_evidence:
+    type: array
+    description: Stored-source citations for the product's recorded fields, including vendor-reported chemistry.
+    items: {$ref: './datatypes/record-field-evidence.schema.yaml'}
+
   product_url:
+    description: Source page for the product. Verify the seller and catalog number independently.
     type: string
     format: uri
 
@@ -49,6 +94,7 @@ properties:
     description: "Vendor-described formulation, purity, or presentation."
 
   declared_composition:
+    examples: [[{"component_ref": {"kind": "record", "type": "material", "id": "MAT-EXAMPLE"}, "role": "solute"}]]
     type: array
     description: "Structured vendor-declared composition captured without OCR."
     items:
@@ -56,62 +102,7 @@ properties:
 
   documents:
     type: array
-    items:
-      type: object
-      additionalProperties: false
-      required: [ id, file_ref, provenance ]
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-        document_kind:
-          type: string
-          enum:
-          - product_sheet
-          - formulation_sheet
-          - certificate_of_analysis
-          - safety_data_sheet
-          - label
-          - other
-        file_ref:
-          $ref: "./datatypes/file-ref.schema.yaml"
-        provenance:
-          type: object
-          additionalProperties: false
-          required: [ source_type, added_at ]
-          properties:
-            source_type:
-              type: string
-              enum:
-              - upload
-              - url
-              - vendor_page
-              - manual
-            added_at:
-              type: string
-              format: date-time
-            note:
-              type: string
-        extraction:
-          type: object
-          additionalProperties: false
-          properties:
-            method:
-              type: string
-              enum: [ plain_text, pdf_text, ocr, html_section_parser, unsupported, failed ]
-            extracted_at:
-              type: string
-              format: date-time
-            page_count:
-              type: integer
-              minimum: 1
-            ocr_attempted:
-              type: boolean
-            ocr_available:
-              type: boolean
-            text_excerpt:
-              type: string
+    items: {$ref: "./datatypes/source-document.schema.yaml"}
 
   composition_drafts:
     type: array
@@ -196,6 +187,21 @@ properties:
 
   description:
     type: string
+
+  molecular_weight:
+    description: "Vendor-reported molecular weight from the reviewed product document."
+    type: object
+    additionalProperties: false
+    required: [value, unit]
+    properties:
+      value: {type: number, exclusiveMinimum: 0}
+      unit: {const: g/mol}
+
+  chemical_properties:
+    $ref: "https://computable-lab.com/schema/computable-lab/datatypes/chemical-properties.schema.yaml"
+
+  ontology_links:
+    $ref: "https://computable-lab.com/schema/computable-lab/datatypes/ontology-links.schema.yaml"
 
   synonyms:
     type: array

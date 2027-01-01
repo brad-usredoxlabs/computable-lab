@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clarificationLoopMessage,
-  clarificationSignature,
-  detectClarificationLoop,
-  normalizePrompt,
-} from './clarificationLoop.js';
-import {
   DRAFT_ARG_KEYS,
   draftArgCorrectionInstruction,
   draftArgDiagnostics,
@@ -43,40 +37,6 @@ describe('draftArgDiagnostics — a dropped field is named, never silent', () =>
     const instruction = draftArgCorrectionInstruction({ events: [], materials: [] });
     expect(instruction).toContain('Re-emit without `materials`');
     expect(draftArgCorrectionInstruction({ events: [] })).toBeUndefined();
-  });
-});
-
-describe('clarificationLoop — the same question twice is reported, not repeated', () => {
-  const ask = { prompt: 'Which material should be added to A1?', query: 'fenofibrate' };
-
-  it('detects the second identical ask from the conversation history', () => {
-    const history = [{ role: 'assistant', content: 'Which material should be added to A1?' }];
-    const result = detectClarificationLoop({ requests: [ask], history });
-    expect(result.looped).toBe(true);
-    expect(result.repeated).toEqual([clarificationSignature(ask)]);
-  });
-
-  it('does not fire on the first ask', () => {
-    expect(detectClarificationLoop({ requests: [ask], history: [] }).looped).toBe(false);
-    expect(
-      detectClarificationLoop({ requests: [ask], history: [{ role: 'user', content: 'hi' }] }).looped,
-    ).toBe(false);
-  });
-
-  it('a genuinely different question is not a loop (the search seed is part of the identity)', () => {
-    const history = [{ role: 'assistant', content: 'Which material should be added to A1?' }];
-    const different = { prompt: 'Which material should be added to B7?', query: 'fenofibrate' };
-    expect(detectClarificationLoop({ requests: [different], history }).looped).toBe(false);
-  });
-
-  it('the message states the problem and points at the way out', () => {
-    const message = clarificationLoopMessage([clarificationSignature(ask)]);
-    expect(message).toContain('clarification_loop');
-    expect(message).toContain('applied directly');
-  });
-
-  it('normalizes wording noise before comparing', () => {
-    expect(normalizePrompt('  Which   MATERIAL should be added? ')).toBe('which material should be added?');
   });
 });
 

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useAiChat } from '../shared/hooks/useAiChat'
-import { useRegisterAiChat } from '../shared/context/AiPanelContext'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
 import type { AiContext } from '../types/aiContext'
 import {
   apiClient,
@@ -637,8 +636,7 @@ export function FormulationsPage() {
     },
   }), [formulations.length, createOpen, createDraft.recipeName, createDraft.ingredients.length])
   // Phase 2: persist to /api/ai/threads/browser (Phase 3 folds this page in).
-  const aiChat = useAiChat({ aiContext, endpoint: 'browser' })
-  useRegisterAiChat(aiChat)
+  useSurfaceChat({ aiContext, endpoint: 'browser' })
 
   const [prepareTarget, setPrepareTarget] = useState<FormulationSummary | null>(null)
   const [prepareDraft, setPrepareDraft] = useState<PrepareDraft | null>(null)

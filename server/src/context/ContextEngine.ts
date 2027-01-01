@@ -46,6 +46,7 @@ export class ContextEngine {
     // single-context model; these verbs only need to not throw during replay.
     this.handlers['place_tube'] = this.handleTubeOccupancyNoop.bind(this);
     this.handlers['move_tube'] = this.handleTubeOccupancyNoop.bind(this);
+    this.handlers['move_labware'] = this.handleTubeOccupancyNoop.bind(this);
     this.handlers['remove_tube'] = this.handleTubeOccupancyNoop.bind(this);
   }
 

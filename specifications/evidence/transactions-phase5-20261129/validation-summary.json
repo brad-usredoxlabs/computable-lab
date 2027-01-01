@@ -1,0 +1,141 @@
+{
+  "baseCommit": "b318e221995ae7d3a5787b1e60079c237e75cb46",
+  "uniqueTestFiles": 24,
+  "passed": 245,
+  "skipped": 2,
+  "suites": {
+    "src/transactions/trace.test.ts": {
+      "passed": 3,
+      "skipped": 0,
+      "evidence": "inventory-tests.log"
+    },
+    "src/transactions/contract.test.ts": {
+      "passed": 26,
+      "skipped": 0,
+      "evidence": "qualification.log"
+    },
+    "src/repo/RemoteTransactions.test.ts": {
+      "passed": 6,
+      "skipped": 0,
+      "evidence": "qualification.log"
+    },
+    "src/transactions/httpDecisions.test.ts": {
+      "passed": 3,
+      "skipped": 0,
+      "evidence": "inventory-tests.log"
+    },
+    "src/transactions/recordOperation.test.ts": {
+      "passed": 11,
+      "skipped": 0,
+      "evidence": "save-final.log"
+    },
+    "src/repo/GitTransactions.test.ts": {
+      "passed": 25,
+      "skipped": 0,
+      "evidence": "qualification.log"
+    },
+    "src/transactions/applicationBoundaries.test.ts": {
+      "passed": 6,
+      "skipped": 0,
+      "evidence": "save-final.log"
+    },
+    "src/terms/MigrateTerms.test.ts": {
+      "passed": 5,
+      "skipped": 0,
+      "evidence": "final-regression.log"
+    },
+    "src/ingestion/IngestionWorker.extractionRunner.test.ts": {
+      "passed": 2,
+      "skipped": 0,
+      "evidence": "domains-final.log"
+    },
+    "src/terms/seedBiologicalTerms.test.ts": {
+      "passed": 3,
+      "skipped": 0,
+      "evidence": "final-focused.log"
+    },
+    "src/scripts/applyOwnershipDefaults.test.ts": {
+      "passed": 5,
+      "skipped": 0,
+      "evidence": "final-regression.log"
+    },
+    "src/scripts/migrateRecordLifecycles.test.ts": {
+      "passed": 9,
+      "skipped": 0,
+      "evidence": "domains-final.log"
+    },
+    "src/ingestion/vendor-protocol/Wave2SemanticFamilyPass.test.ts": {
+      "passed": 15,
+      "skipped": 0,
+      "evidence": "domains-final.log"
+    },
+    "src/analysis/analysisRunner.test.ts": {
+      "passed": 5,
+      "skipped": 0,
+      "evidence": "final-regression.log"
+    },
+    "src/analysis/analysisRunner.engine.test.ts": {
+      "passed": 14,
+      "skipped": 0,
+      "evidence": "final-regression.log"
+    },
+    "src/ingestion/vendor-protocol/VendorProtocolCandidateService.test.ts": {
+      "passed": 10,
+      "skipped": 0,
+      "evidence": "final-focused.log"
+    },
+    "src/sequences/SequenceService.test.ts": {
+      "passed": 9,
+      "skipped": 2,
+      "evidence": "save-final.log"
+    },
+    "src/protocol-intake/ProtocolIntakeService.test.ts": {
+      "passed": 20,
+      "skipped": 0,
+      "evidence": "save-final.log"
+    },
+    "src/drafts/FormDraftTransactions.test.ts": {
+      "passed": 14,
+      "skipped": 0,
+      "evidence": "save-final.log"
+    },
+    "src/transactions/inventory.test.ts": {
+      "passed": 5,
+      "skipped": 0,
+      "evidence": "inventory-tests.log"
+    },
+    "src/api/handlers/RecordHandlers.authoring.test.ts": {
+      "passed": 21,
+      "skipped": 0,
+      "evidence": "store-final.log"
+    },
+    "src/execution/ExecutionTaskService.test.ts": {
+      "passed": 1,
+      "skipped": 0,
+      "evidence": "store-final.log"
+    },
+    "src/store/RecordTransactions.test.ts": {
+      "passed": 25,
+      "skipped": 0,
+      "evidence": "store-final.log"
+    },
+    "src/mcp/tools/decisionRegister.test.ts": {
+      "passed": 2,
+      "skipped": 0,
+      "evidence": "mcp.log"
+    }
+  },
+  "typecheck": {
+    "newErrors": 0,
+    "preexistingErrors": 6,
+    "evidence": "typecheck.log"
+  },
+  "inventory": {
+    "filesystem-read": 353,
+    "filesystem-write": 304,
+    "git-process": 21,
+    "git-publication": 18,
+    "record-write": 356,
+    "repository-write": 36
+  }
+}

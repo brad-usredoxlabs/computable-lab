@@ -1,3 +1,4 @@
+import { prepareRecordDecision, assertExternalWork } from '../../transactions/recordOperation.js';
 /**
  * W2-6-SEMANTIC-PASS — the service (spec §3-W1).
  *
@@ -40,6 +41,8 @@ import { extractJsonObject } from '../../extract/OpenAICompatibleExtractor.js';
 import { loadExtractionPrompt } from '../../extract/prompts/loader.js';
 import { buildExtractionDraft } from '../../extract/ExtractionDraftBuilder.js';
 import type { RecordStore } from '../../store/types.js';
+import type { ValidationResult } from '../../types/common.js';
+import { completionText } from '../../ai/completionText.js';
 
 import {
   resolveAnchorRefs,
@@ -123,7 +126,9 @@ export function buildSemanticFamilyPrompt(
 // ---------------------------------------------------------------------------
 
 export interface SemanticPassDeps {
-  store: Pick<RecordStore, 'get' | 'create'>;
+  schemaContext?: unknown;
+  validateProtocol?: (draft: Record<string, unknown>) => ValidationResult;
+  store: Pick<RecordStore, 'get' | 'create'> & Partial<RecordStore>;
   client: InferenceClient;
   inference: InferenceConfig;
 }
@@ -141,7 +146,7 @@ export type SemanticPassResult =
   | { ok: false; error: string; message: string; details?: Record<string, unknown> };
 
 /** The wiring seam the extract handler calls (deps pre-bound at server.ts). */
-export type SemanticPassRunner = (input: { candidateRecordId: string }) => Promise<SemanticPassResult>;
+export type SemanticPassRunner = (input: { candidateRecordId: string; draftRecordId?: string; stream?: boolean }) => Promise<SemanticPassResult>;
 
 /** CompletionRequest plus the thinking-level DATA params (thinkingLevels.ts
  *  :29 reasoning_effort) which InferenceClient.normalizeRequest forwards
@@ -150,8 +155,10 @@ type SemanticCompletionRequest = CompletionRequest & { reasoning_effort?: string
 
 export async function runSemanticFamilyPass(
   deps: SemanticPassDeps,
-  input: { candidateRecordId: string },
+  input: { candidateRecordId: string; draftRecordId?: string; stream?: boolean },
 ): Promise<SemanticPassResult> {
+  if(deps.store.transactionRequest&&!deps.store.activeTransaction?.()&&!deps.store.preparingRecords?.())return prepareRecordDecision(deps.store as RecordStore,{input,message:'Prepare semantic family draft'},()=>runSemanticFamilyPass(deps,input));
+  assertExternalWork(deps.store as RecordStore,'Semantic family inference');
   const { store, client, inference } = deps;
   const candidateRecordId = input.candidateRecordId;
 
@@ -194,7 +201,7 @@ export async function runSemanticFamilyPass(
   const request: SemanticCompletionRequest = {
     model: inference.model,
     messages: [
-      { role: 'system', content: prompt.system },
+      { role: 'system', content: `${prompt.system}${deps.schemaContext ? `\n\nRegistered schema fragments:\n${JSON.stringify(deps.schemaContext)}` : ''}` },
       { role: 'user', content: prompt.user },
     ],
     response_format: { type: 'json_object' },
@@ -204,7 +211,8 @@ export async function runSemanticFamilyPass(
     ...(chatTemplateKwargs !== undefined ? { chat_template_kwargs: chatTemplateKwargs } : {}),
     ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
   };
-  const response = await client.complete(request);
+  const streamed = input.stream ? await completionText(client, request, inference, 'Protocol draft · attempt 1') : null;
+  const response = streamed ? { choices: [{ finish_reason: streamed.finishReason, message: { content: streamed.content } }] } : await client.complete(request);
   const choice = response.choices?.[0];
 
   // 4. Truncation before parse (extractor convention §0.3): a truncated
@@ -290,10 +298,24 @@ export async function runSemanticFamilyPass(
     recordId: `PRT-${candidateRecordId}-semantic`,
     title: `${String(candidate.title ?? candidateRecordId)} — semantic family draft`,
     steps: anchorResolution.draft.steps,
+    roles: {
+      materialRoles: ((candidate.materials ?? []) as Array<{ id: string; label: string }>).map(item => ({ roleId: item.id, description: item.label })),
+      labwareRoles: ((candidate.labware ?? []) as Array<{ id: string; label: string }>).map(item => ({ roleId: item.id, description: item.label })),
+      instrumentRoles: ((candidate.equipment ?? []) as Array<{ id: string; label: string }>).map(item => ({ roleId: item.id, description: item.label })),
+    },
     ...(axesBinding.axes.length > 0 ? { branch_axes: axesBinding.axes } : {}),
   };
 
-  const xdrRecordId = `XDR-semantic-${createHash('sha256').update(`${candidateRecordId}|${randomUUID()}`).digest('hex').slice(0, 16)}`;
+  if (deps.validateProtocol) {
+    const validation = deps.validateProtocol(protocolDraftPayload);
+    const missing = candidateShape.steps.filter(step => !anchorResolution.draft.steps.some(draft => draft.stepId === step.id));
+    if (!validation.valid || missing.length) {
+      const errors = validation.errors ?? [];
+      const intentErrors = errors.filter(error => error.path.includes('/intent'));
+      return { ok: false, error: 'SEMANTIC_PASS_INVALID_PROTOCOL', message: `Family draft failed native validation: ${(intentErrors.length ? intentErrors : errors).slice(0, 8).map(error => `${error.path}: ${error.message}`).join('; ')}${missing.length ? `; missing source steps: ${missing.map(step => step.id).join(', ')}` : ''}`, details: { validationErrors: errors } };
+    }
+  }
+  const xdrRecordId = input.draftRecordId ?? `XDR-semantic-${createHash('sha256').update(`${candidateRecordId}|${randomUUID()}`).digest('hex').slice(0, 16)}`;
   const draftBody = buildExtractionDraft({
     recordId: xdrRecordId,
     source_artifact: {

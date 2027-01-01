@@ -33,6 +33,7 @@ import type {
 } from './types.js';
 import { createOakProvider } from './providers/oak.js';
 import { createOls4Provider } from './providers/ols4.js';
+import { createLocalOboProvider, loadLocalOboSources } from './providers/localObo.js';
 import { createRecordProvider } from './providers/records.js';
 import { createTermProvider } from './providers/terms.js';
 import { createVendorExaProvider } from './providers/vendorExa.js';
@@ -42,13 +43,27 @@ const DEFAULT_LOCAL_TIMEOUT_MS = 1500;
 const DEFAULT_REMOTE_TIMEOUT_MS = 2500;
 const DEFAULT_LIMIT = 20;
 
+/** Check if the local-obo tier should be mounted by reading the registry. */
+export function localOboTierEnabled(registryPath?: string): boolean {
+  try {
+    const sources = loadLocalOboSources(registryPath);
+    return sources.length > 0;
+  } catch (_err) {
+    return false;
+  }
+}
+
 export interface ResolveSpineDeps {
+  /** Include exact OLS labels and synonyms when curating an ontology reference. */
+  exactOntologyMatches?: boolean;
   /** Ontology config (drives the OAK tier + OLS4 ontology restriction). */
   ontology?: OntologyConfig;
   /** Tier 0 — canonical term nodes (alias-first; the identity spine). */
   termProvider?: ResolveProvider;
   /** Tier 1 — existing workspace records (incl. previously-minted local terms). */
   recordProvider?: ResolveProvider;
+  /** Tier 2 — shipped .obo sources from config/ontology-sources.yaml (same tier as OAK). */
+  localOboProvider?: ResolveProvider;
   /** Tier 4 — vendor/catalog search. */
   vendorProvider?: ResolveProvider;
   /** Override timeouts (testing). */
@@ -136,20 +151,36 @@ function namespaceOf(hit: ProviderHit): string {
 
 /** Run a provider under a timeout, isolating failures to an empty result. */
 async function runProvider(
-  provider: ResolveProvider,
+  spec: TierSpec,
   term: string,
   limit: number,
   timeoutMs: number,
+  namespaces?: string[],
+  report?: ResolveOptions["onProvider"],
 ): Promise<ProviderHit[]> {
   const controller = new AbortController();
+  const failures: string[] = [];
+  let truncated = false;
+  let hits: ProviderHit[] = [];
+  let failed = false;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await provider(term, limit, controller.signal);
+    hits = await spec.provider(term, limit, controller.signal, namespaces, (issue, part) => {
+      if (issue === 'failed') failures.push(part);
+      else truncated = true;
+    });
   } catch {
-    return [];
+    failed = true;
   } finally {
     clearTimeout(timer);
   }
+  report?.({
+    source: spec.source,
+    status: controller.signal.aborted ? 'timeout' : failed ? 'failed' : failures.length ? 'partial' : 'ok',
+    ...(failures.length ? { failures: failures.sort() } : {}),
+    ...(truncated ? { truncated } : {}),
+  });
+  return hits;
 }
 
 export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
@@ -167,10 +198,13 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
   if (oak) {
     tiers.push({ tier: 2, source: 'oak', provider: oak, remote: false });
   }
+  if (deps.localOboProvider) {
+    tiers.push({ tier: 2, source: 'local-obo', provider: deps.localOboProvider, remote: false });
+  }
   tiers.push({
     tier: 3,
     source: 'ols4',
-    provider: createOls4Provider(deps.ontology?.localOntologies),
+    provider: createOls4Provider(deps.ontology?.localOntologies, deps.exactOntologyMatches),
     remote: true,
   });
   if (deps.vendorProvider) {
@@ -184,22 +218,32 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
 
     if (trimmed.length < 1) return [mint];
 
+    const scope = opts.namespaces?.map(prefix => prefix.toLowerCase());
     const perTier = Math.max(limit, 5);
-    const activeTiers = opts.localOnly ? tiers.filter((spec) => !spec.remote) : tiers;
+    const activeTiers = tiers.filter(spec =>
+      (!opts.localOnly || !spec.remote) && (!opts.sources || opts.sources.includes(spec.source)));
+    for (const source of opts.sources ?? []) {
+      if (!activeTiers.some(spec => spec.source === source)) opts.onProvider?.({ source, status: 'unavailable' });
+    }
     const results = await Promise.all(
       activeTiers.map(async (spec) => {
         const hits = await runProvider(
-          spec.provider,
+          spec,
           trimmed,
           perTier,
           spec.remote ? remoteTimeout : localTimeout,
+          scope,
+          opts.onProvider,
         );
         return hits
+          .filter(hit => !scope || scope.includes(namespaceOf(hit).toLowerCase()))
           // Tier-0 canonical-term hits are already authoritative: the term
           // provider only returns records whose normalized alias matched, so the
           // loose lexical re-filter (which strips single-char tokens like "F" in
           // "F praus") must NOT drop them — it would lose "FPRAUS" as a query.
-          .filter((hit) => spec.source === 'canonical-term' || hasLexicalSupport(trimmed, hit.label, hit.definition))
+          .filter((hit) => spec.source === 'canonical-term' || hit.curie.toLowerCase() === trimmed.toLowerCase() ||
+            (spec.source === 'ols4' && hit.matchedAlias === trimmed) || hasLexicalSupport(trimmed, hit.label, hit.definition) ||
+            (spec.source === 'local-record' && hit.matchedAlias && hasLexicalSupport(trimmed, hit.matchedAlias)))
           .map((hit) => toCandidate(hit, spec, trimmed, opts.level));
       }),
     );
@@ -214,7 +258,12 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
       }
     }
 
-    const ranked = [...byCurie.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+    const query = trimmed.toLowerCase();
+    const exact = (hit: RankedCandidate) => hit.curie.toLowerCase() === query ||
+      hit.label.toLowerCase() === query || hit.matchedAlias?.toLowerCase() === query;
+    const ranked = [...byCurie.values()].sort((a, b) =>
+      (deps.exactOntologyMatches ? Number(exact(b)) - Number(exact(a)) : 0) || b.score - a.score
+    ).slice(0, limit);
     ranked.push(mint);
     return ranked;
   }
@@ -236,10 +285,11 @@ function toCandidate(
     namespace: namespaceOf(hit),
     tier: spec.tier,
     level,
-    score: TIER_BASE[spec.tier] + matchBonus(term, hit.label) + levelBonus,
+    score: TIER_BASE[spec.tier] + Math.max(matchBonus(term, hit.label), spec.source === 'local-record' && hit.matchedAlias ? matchBonus(term, hit.matchedAlias) : 0) + levelBonus,
     source: spec.source,
     ...(hit.uri ? { uri: hit.uri } : {}),
     ...(hit.definition ? { definition: hit.definition } : {}),
+    ...(hit.matchedAlias ? { matchedAlias: hit.matchedAlias } : {}),
     ...(hit.termKind ? { termKind: hit.termKind } : {}),
     ...(hit.domain ? { domain: hit.domain } : {}),
     ...(hit.formulationDeclared ? { formulationDeclared: hit.formulationDeclared } : {}),
@@ -256,13 +306,25 @@ export function createResolveSpineFromContext(ctx: {
   appConfig?: { ontology?: OntologyConfig } | undefined;
   /** Live config accessor so the tier-4 Exa vendor provider reads a freshly-pasted key. */
   getAppConfig?: () => AppConfig | undefined;
+  localOboRegistryPath?: string;
+  extraRecordKinds?: string[];
+  exactOntologyMatches?: boolean;
+  remoteTimeoutMs?: number;
 }): ResolveSpine {
   const deps: ResolveSpineDeps = {
     termProvider: createTermProvider(ctx.store),
-    recordProvider: createRecordProvider(ctx.store),
+    recordProvider: createRecordProvider(ctx.store, undefined, ctx.extraRecordKinds),
   };
+  if (ctx.exactOntologyMatches) deps.exactOntologyMatches = true;
+  if (ctx.remoteTimeoutMs !== undefined) deps.remoteTimeoutMs = ctx.remoteTimeoutMs;
   if (ctx.appConfig?.ontology) deps.ontology = ctx.appConfig.ontology;
   if (ctx.getAppConfig) deps.vendorProvider = createVendorExaProvider(ctx.getAppConfig);
+  // Conditional mount of local-obo tier — only when at least one source is enabled
+  if (ctx.localOboRegistryPath && localOboTierEnabled(ctx.localOboRegistryPath)) {
+    deps.localOboProvider = createLocalOboProvider({ registryPath: ctx.localOboRegistryPath });
+  } else if (!ctx.localOboRegistryPath && localOboTierEnabled()) {
+    deps.localOboProvider = createLocalOboProvider();
+  }
   return createResolveSpine(deps);
 }
 

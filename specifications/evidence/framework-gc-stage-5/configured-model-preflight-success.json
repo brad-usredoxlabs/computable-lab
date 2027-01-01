@@ -1,0 +1,41 @@
+{
+  "prompt": "I saved the standard. Now I want to compare multiple samples!",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "phase": "responded",
+  "requestId": "chat-5c4b155272ddc3154a8fafd19ee165987aa2c6632f2cc79d4d07429976c147b1",
+  "delivery": {
+    "deliveryId": "msg-1795725320643-yz3b-reply",
+    "prompt": "I saved the standard. Now I want to compare multiple samples!",
+    "result": {
+      "success": true,
+      "componentTransition": {
+        "transitionId": "compare-multiple-samples"
+      },
+      "notes": [
+        "Opened Compare multiple samples using saved inputs. Current edits and pending reviews are retained."
+      ],
+      "usage": {
+        "promptTokens": 23030,
+        "completionTokens": 311,
+        "totalTokens": 23341,
+        "turns": 1,
+        "toolCalls": 0
+      }
+    }
+  },
+  "nativeReadBack": {
+    "conversationId": "CNV-9229cf8b91517f0fc7c19251c967d2f5ecb730a22adb0bdacdb8097f80961d15",
+    "taskId": "TASK-5e702fca-e142-4225-8804-e35481b6e84b",
+    "component": "gc-analysis",
+    "standardRef": {
+      "kind": "record",
+      "id": "GCSTD-EBBEB546A4E566C06259BB21",
+      "type": "gc-annotated-standard",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-9B5F108A9BB13C346AEDD27D9116A25D"
+      }
+    }
+  }
+}

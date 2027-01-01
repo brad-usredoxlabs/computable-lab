@@ -9,6 +9,7 @@
  */
 
 import type { SelectionContextValue } from '../../context/SelectionContext'
+import type { VendorExaHit } from '../../api/client'
 
 export type SlashCommandKind = 'material' | 'labware' | 'protocol' | 'source' | 'target' | 'tube' | 'equipment'
 
@@ -35,6 +36,9 @@ export interface SlashSuggestionDetail {
 
 /** A suggestion shown in the menu and inserted as a mention on select. */
 export interface SlashSuggestion {
+  /** A vendor selection is ingested and reviewed before canonical materialization. */
+  vendorCandidate?: VendorExaHit
+  catalogProduct?: {title:string; vendor:string; catalog:string; url:string}
   /** Stable key for React lists + dedupe across resolvers. */
   key: string
   label: string
@@ -87,12 +91,27 @@ export interface SlashSuggestion {
    */
   consequence?: string
   /**
+   * L2-MATERIAL-SELECTION-POLICY-1 u2fix3: the resolver's declared selection
+   * policy already narrowed this list to the single legal row (an `only` policy
+   * collapsed the ranked list to exactly one candidate). When present, the
+   * picker must NOT re-expand the list with streamed ontology/vendor tiers or
+   * the mint floor.
+   */
+  policyCollapsed?: boolean
+  /**
    * L2-CLARIFY-PICKER-1 P1: the presentation label of the CONTAINS section this
    * row collapsed under (the data-declared `contains_section_label` template,
    * e.g. `contains "DMEM" (9)`). Present ONLY on the first row of a contains
    * band; a row in the equality band or the below-contains band carries none.
    */
   sectionLabel?: string
+  /**
+   * L2-MATERIAL-SELECTION-POLICY-1: a selection policy (`only` or `default`)
+   * selected this row as the designated pick. `only` collapses to exactly one
+   * row with `preselected: true`; `default` marks the single designated row
+   * while leaving all candidates visible.
+   */
+  preselected?: boolean
 }
 
 /**
@@ -147,7 +166,11 @@ export type SlashMention =
  * Promise resolves (used by /m to show local hits immediately and merge
  * remote-ontology hits in as they arrive).
  */
+export type VendorSearchStatus = 'searching' | 'ready' | 'disabled' | 'not_configured' | 'key_rejected' | 'request_failed'
+
 export interface SlashResolverContext {
+  /** Vendor capability and request state, independent of local/ontology results. */
+  onVendorStatus?: (status: VendorSearchStatus) => void
   selection: SelectionContextValue | null
   signal: AbortSignal
   /**

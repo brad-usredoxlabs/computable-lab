@@ -178,6 +178,57 @@ describe('requires_signature guard (engine == compiled advisory mirror)', () => 
   })
 })
 
+// Plan 4 (M1.2): distinct 21 CFR 11.50 meanings — the engine and the compiled
+// advisory mirror must agree that 'released_effective' is a DISTINCT action
+// from 'approved' (a released_effective signature never satisfies an approved
+// gate, and vice versa).
+describe('Plan 4 M1.2 — released_effective is a distinct signature action (engine == compiled mirror)', () => {
+  const releaseSpec: LifecycleSpec = {
+    lifecycleVersion: 1,
+    id: 'guard-release',
+    states: [{ id: 'approved', initial: true }, { id: 'effective' }],
+    transitions: [
+      {
+        from: 'approved',
+        to: 'effective',
+        role: 'approver',
+        label: 'Make effective',
+        guards: [{ type: 'requires_signature', signatureAction: 'released_effective' }],
+      },
+    ],
+  }
+
+  function makeReleaseEngine(): LifecycleEngine {
+    const engine = new LifecycleEngine()
+    engine.loadLifecycle(releaseSpec)
+    return engine
+  }
+
+  const { guards } = compileLifecycle(releaseSpec)
+  const releaseGuard = guards['guard_approved_effective_MAKE_EFFECTIVE']!
+
+  const releasedSig = { id: 'SIG-R', action: 'released_effective', subjectRecordId: 'DOC-1', signedBy: 'P-1' }
+  const approvedSig = { id: 'SIG-A', action: 'approved', subjectRecordId: 'DOC-1', signedBy: 'P-1' }
+
+  it('accepts a released_effective signature on both paths', () => {
+    const context = ctx('P-1', { presentedSignatures: [releasedSig] })
+    expect(makeReleaseEngine().canTransition('guard-release', 'approved', 'MAKE_EFFECTIVE', context)).toBe(true)
+    expect(releaseGuard({ context })).toBe(true)
+  })
+
+  it('blocks an approved-action signature on the released_effective gate on both paths', () => {
+    const context = ctx('P-1', { presentedSignatures: [approvedSig] })
+    expect(makeReleaseEngine().canTransition('guard-release', 'approved', 'MAKE_EFFECTIVE', context)).toBe(false)
+    expect(releaseGuard({ context })).toBe(false)
+  })
+
+  it('blocks with no signature presented on both paths', () => {
+    const context = ctx('P-1')
+    expect(makeReleaseEngine().canTransition('guard-release', 'approved', 'MAKE_EFFECTIVE', context)).toBe(false)
+    expect(releaseGuard({ context })).toBe(false)
+  })
+})
+
 describe('extractRoleAssignments', () => {
   it('extracts a generic <role>Ref assignment', () => {
     expect(extractRoleAssignments({ stewardRef: { id: 'P-9' } })).toEqual({ steward: 'P-9' })

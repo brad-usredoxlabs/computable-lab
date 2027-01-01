@@ -1,0 +1,49 @@
+version: 1
+featureVersion: graph-queries-v2
+scope: Composable queries over disposable Git/native fixtures and actual HTTP, MCP, native and browser clients; no live scientific writes or biological certification.
+performanceFile: query-performance.json
+fingerprintRoots: [server/src, app/src, schema, config, test-prompts, scripts/provenance, scripts/queries, scripts/gc, scripts/qualification]
+serverSuites:
+  - src/graph-query
+  - src/retrieval
+  - src/provenance
+  - src/agent-runtime/SourceNativeDiscussion.test.ts
+  - src/agent-runtime/SourceCaptureAdmission.test.ts
+  - src/api/handlers/GraphSearchHandlers.test.ts
+  - src/jsonld/JsonLdProjector.test.ts
+  - src/schema/portableSchema.test.ts
+  - src/schema/ProvenanceRetrievalContracts.test.ts
+  - src/security/ReadBudget.test.ts
+  - src/index/MetadataRestart.test.ts
+  - src/index/ProjectionWatermark.test.ts
+appSuites:
+  - src/graph-search
+  - src/shared/provenance/HistoryAndSources.test.tsx
+  - src/shared/api/graphSearchClient.identity.test.ts
+  - src/shared/api/errors.test.ts
+  - src/agent/HarnessChatPane.sourcesChrome.test.tsx
+  - src/agent/HarnessChatPane.test.tsx
+  - src/agent/HarnessChatPane.threadPicker.test.tsx
+  - src/agent/SurfaceChatSession.test.tsx
+browserCampaigns:
+  - {id: query-browser, script: scripts/queries/qualify-ui.mts, arguments: []}
+  - {id: sources-browser, script: scripts/provenance/qualify-browser.ts, arguments: []}
+limits: {testTimeoutMs: 30000, processTimeoutMs: 1800000, workers: 2, baselineLatencyRatio: 10}
+benchmarks:
+  - {id: small, branches: 8}
+  - {id: fanout, branches: 96, anchorBranch: true}
+cases:
+  - {id: standard-three-samples, suites: [VersionedSources, GcActionProvenance]}
+  - {id: exact-protocol-revision, suites: [VersionedSources, QuestionPlanning]}
+  - {id: contextual-biology, suites: [VersionedSources]}
+  - {id: duplicates-optional-grouping, suites: [ComposableEngine, VersionedSources, query-browser]}
+  - {id: negation-incomplete-coverage, suites: [ComposableEngine, QuestionPlanning, query-browser]}
+  - {id: private-request-shared-result, suites: [ComposableTransport, VersionedSources, SourceAgentTools]}
+  - {id: concurrent-edits-revocation, suites: [ComposableTransport, VersionedSources, QuestionPlanning]}
+  - {id: actual-client-parity, suites: [ComposableTransport, SourceNativeDiscussion, QueryReleaseQualification, query-browser]}
+  - {id: planner-fidelity, suites: [QuestionPlanning, NLPlanner]}
+  - {id: source-instructions, suites: [QuestionPlanning, SourceNativeDiscussion]}
+  - {id: bounded-performance, suites: [QueryReleaseQualification, SourceReleaseQualification]}
+  - {id: durability-catchup, suites: [SourceStartup, MetadataRestart, IncrementalRetrieval]}
+  - {id: compatible-rollback, suites: [QueryAdmission, QueryReleaseQualification, SourceRollout]}
+  - {id: coherent-ui-continuity, suites: [GraphQueryWorkspace, ContextualGraphQuery, query-browser, sources-browser]}

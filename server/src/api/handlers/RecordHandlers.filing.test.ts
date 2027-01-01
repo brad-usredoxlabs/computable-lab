@@ -124,7 +124,7 @@ describe('RecordHandlers creation-time filing (OWN-8)', () => {
           },
           studyId: 'STU-MITO',
         },
-        headers: {},
+        headers: {'x-user-id':'USR-BRAD'},
       }),
       reply1,
     );
@@ -162,7 +162,7 @@ describe('RecordHandlers creation-time filing (OWN-8)', () => {
           },
           studyId: 'STU-MITO',
         },
-        headers: {},
+        headers: {'x-user-id':'USR-BRAD'},
       }),
       reply1,
     );
@@ -195,7 +195,7 @@ describe('RecordHandlers creation-time filing (OWN-8)', () => {
           },
           studyId: 'STU-MITO',
         },
-        headers: {},
+        headers: {'x-user-id':'USR-BRAD'},
       }),
       reply1,
     );

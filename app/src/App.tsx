@@ -1,3 +1,7 @@
+import { CllAuthor } from "./cll/CllAuthor"
+import { CllInspector } from "./cll/CllInspector"
+import { useEffect } from "react"
+import { resumeTransfers } from "./ingestion/documentTransfers"
 /**
  * App.tsx — root router.
  *
@@ -24,18 +28,22 @@
  */
 
 import { Suspense, lazy } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { ErrorBoundary } from './shell/ErrorBoundary'
 import { SelectionProvider } from './shared/context/SelectionContext'
-import { ThemeProvider } from './shared/shell'
+import { AppShell, ThemeProvider } from './shared/shell'
 import { OpenTabsProvider } from './shared/shell/OpenTabsContext'
 import { useMentionNavigation } from './shared/taptab/slashMenu'
 import { Slot } from './extensions'
 import { useRecordHistory } from './shared/shell/useRecordHistory'
-import { useSessionSync } from './shared/session/useSessionSync'
+import { SessionSyncProvider } from './shared/session/SessionSyncProvider'
 import { TabUrlSync } from './shared/shell/TabUrlSync'
+import { SurfaceChatSessionProvider } from './agent/SurfaceChatSession'
+import { AgentTaskProvider } from './agent/AgentTaskProvider'
+import { ComponentInspectionPage } from './agent/ComponentInspectionPage'
 import './shared/styles/tokens.css'
 
+const FormulationJourneyPage = lazy(async () => import('./editor/material/FormulationJourneyPage').then(m => ({default:m.FormulationJourneyPage})))
 const EventEditorPage = lazy(async () => import('./event-editor/EventEditorPage').then((m) => ({ default: m.EventEditorPage })))
 const ProjectWorkspacePage = lazy(async () => import('./event-editor/projects/ProjectWorkspacePage').then((m) => ({ default: m.ProjectWorkspacePage })))
 const Governance = lazy(() => import('./governance/Governance'))
@@ -43,6 +51,7 @@ const SettingsRoute = lazy(async () => import('./settings/SettingsRoute').then((
 const LegacyModeRedirect = lazy(async () => import('./event-editor/projects/LegacyModeRedirect').then((m) => ({ default: m.LegacyModeRedirect })))
 const LiteraturePage = lazy(async () => import('./literature/LiteraturePage').then((m) => ({ default: m.LiteraturePage })))
 const CreateStudyPage = lazy(async () => import('./welcome/CreateStudyPage').then((m) => ({ default: m.CreateStudyPage })))
+const PiAnalysisPage = lazy(() => import('./agent/AnalysisPage'))
 const RunWorkspacePage = lazy(async () => import('./run/RunWorkspacePage').then((m) => ({ default: m.RunWorkspacePage })))
 // Phase 1: collection view stubs
 const ProjectCollectionView = lazy(async () => import('./collections/ProjectCollectionView').then((m) => ({ default: m.ProjectCollectionView })))
@@ -59,12 +68,17 @@ const GcEvidenceRunPage = lazy(async () => import('./run/gc/GcEvidenceRunPage').
 const LabEntityWorkspace = lazy(async () => import('./lab/LabEntityWorkspace').then((m) => ({ default: m.LabEntityWorkspace })))
 const IngestionPage = lazy(async () => import('./ingestion/IngestionPage').then((m) => ({ default: m.IngestionPage })))
 const ProtocolReviewHostPage = lazy(async () => import('./ingestion/ProtocolReviewHostPage').then((m) => ({ default: m.ProtocolReviewHostPage })))
+const GcReviewPage = lazy(async () => import('./run/gc/GcReviewPage').then(m=>({default:m.GcReviewPage})))
+const ProtocolWorkbenchPage = lazy(async () => import('./ingestion/ProtocolWorkbenchPage').then((m) => ({ default: m.ProtocolWorkbenchPage })))
+const ProtocolHandoffPage = lazy(async () => import('./ingestion/ProtocolHandoffPage').then((m) => ({ default: m.ProtocolHandoffPage })))
 const IntakeTreeListPage = lazy(async () => import('./intake/IntakeTreeListPage').then((m) => ({ default: m.IntakeTreeListPage })))
 const IntakeTreeDetailPage = lazy(async () => import('./intake/IntakeTreeDetailPage').then((m) => ({ default: m.IntakeTreeDetailPage })))
+const WorkspacePage = lazy(() => import('./workspace/WorkspacePage'))
 const SplashRoute = lazy(async () => import('./shared/shell/SplashRoute').then((m) => ({ default: m.SplashRoute })))
 const HomeRedirect = lazy(async () => import('./shared/shell/HomeRedirect').then((m) => ({ default: m.HomeRedirect })))
 // Phase 2a: standalone artifact viewer routes
 const ArtifactHostPage = lazy(async () => import('./shared/shell/ArtifactHostPage').then((m) => ({ default: m.ArtifactHostPage })))
+const SequenceLibraryPage = lazy(async () => import('./sequences/SequenceLibraryPage').then(m => ({default:m.SequenceLibraryPage})))
 const RecordHostPage = lazy(async () => import('./shared/shell/RecordHostPage').then((m) => ({ default: m.RecordHostPage })))
 // QMS7-1: /registry hosted in the unified workspace shell (shell + tab strip +
 // right pane around the registry list+editor).
@@ -76,13 +90,23 @@ const ExtractionDraftsListPage = lazy(async () => import('./extraction/Extractio
 const ExtractionReviewPage = lazy(async () => import('./extraction/ExtractionReviewPage').then((m) => ({ default: m.ExtractionReviewPage })))
 const GraphSearchPage = lazy(async () => import('./graph-search/GraphSearchPage').then((m) => ({ default: m.GraphSearchPage })))
 const SequencesPage = lazy(async () => import('./sequences/SequencesPage').then(m => ({ default: m.SequencesPage })))
+const DNAAlignmentPage = lazy(async () => import('./sequences/DNAAlignmentPage').then(m => ({ default: m.DNAAlignmentPage })))
+const OligoComparisonPage = lazy(async () => import('./sequences/OligoComparisonPage').then(m => ({ default: m.OligoComparisonPage })))
+const SpecificityPage=lazy(async()=>import('./sequences/SpecificityPage').then(m=>({default:m.SpecificityPage})))
+const PrimerDesignPage=lazy(async()=>import('./sequences/PrimerDesignPage').then(m=>({default:m.PrimerDesignPage})))
+const ConservationPage = lazy(async () => import('./sequences/ConservationPage').then(m => ({ default: m.ConservationPage })))
 const AnalysisPage = lazy(async () => import('./analysis/AnalysisPage').then((m) => ({ default: m.AnalysisPage })))
 const ChatPage = lazy(async () => import('./chat/ChatPage').then((m) => ({ default: m.ChatPage })))
+const LabMaterialNewPage = lazy(async () => import('./collections/LabMaterialNewPage').then((m) => ({ default: m.LabMaterialNewPage })))
+const LabLabwareNewPage = lazy(async () => import('./collections/LabLabwareNewPage').then((m) => ({ default: m.LabLabwareNewPage })))
+// u6binddoor: role binding surface — mounts RunEditorRouter on /runs/:runId/bindings
+const RunEditorRouter = lazy(async () => import('./graph/RunEditorRouter').then((m) => ({ default: m.RunEditorRouter })))
+const LabwareEditorRoutePage = lazy(async () => import('./graph/LabwareEditorRoutePage').then((m) => ({ default: m.LabwareEditorRoutePage })))
 // QMS-5: record registry (multi-kind QMS browser). QMS7-1: the page itself is
 // now imported by RegistryHostPage (the shell host), not routed directly.
 
 function DeferredRoute({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<div style={{ padding: '1rem' }}>Loading...</div>}>{children}</Suspense>
+  return <Suspense fallback={<AppShell brand="Loading" layout="workspace" leftPane={<p role="status">Loading…</p>} />}>{children}</Suspense>
 }
 
 /** Renders nothing; wires the document-level mention-click handler. Must
@@ -98,34 +122,12 @@ function RecordHistoryListener(): null {
   return null
 }
 
-/** Attaches the tab store to the persisted, cross-device workspace session. */
-function SessionSync(): null {
-  const navigate = useNavigate()
-  const location = useLocation()
-  // UCX-2 (OQ3): an explicit ?ws= deep link outranks the server-session BOOT
-  // adopt — the URL wins at boot. ATTACH-on-focus adopt is unchanged.
-  const hasExplicitWorkspaceLink = new URLSearchParams(window.location.search).has('ws')
-  useSessionSync({
-    ...(hasExplicitWorkspaceLink ? { skipBootPull: true } : {}),
-    onAdopt: (path) => {
-      // Attached to a session from another device (or from storage) — go where
-      // that session is, UNLESS the user is already on an explicit deep link:
-      // opening /runs/X from a bookmark or a shared URL must not be yanked away
-      // to whatever another device left open.
-      if (!path) return
-      const isLanding = location.pathname === '/' || location.pathname === '/splash'
-      if (isLanding && path !== location.pathname) navigate(path)
-    },
-  })
-  return null
-}
-
 function NotFoundRoute() {
   return (
-    <main style={{ padding: '2rem' }} data-testid="not-found-route">
+    <AppShell brand="Page not found"><main style={{ padding: '2rem' }} data-testid="not-found-route">
       <h1>404</h1>
       <p>That route is not part of this appliance UI.</p>
-    </main>
+    </main></AppShell>
   )
 }
 
@@ -137,28 +139,40 @@ function RunWorkspaceRedirect() {
 }
 
 export function App() {
+  useEffect(resumeTransfers, [])
   return (
     <ErrorBoundary>
       <ThemeProvider>
         <SelectionProvider>
           <OpenTabsProvider>
             <BrowserRouter>
+              <SessionSyncProvider>
+              <AgentTaskProvider>
+              <SurfaceChatSessionProvider>
               <MentionNavigator />
               <RecordHistoryListener />
-              <SessionSync />
               <TabUrlSync />
               <Routes>
+              <Route path="/cll" element={<CllInspector />} />
+              <Route path="/cll/author" element={<CllAuthor />} />
+              <Route path="/agent/inspect/:conversationId/:taskId/:actionId" element={<ComponentInspectionPage />} />
               {/* Phase 1: `/` redirects to `/projects` (WelcomePage subsumed
                   by the ProjectCollectionView). */}
               <Route path="/" element={<DeferredRoute><HomeRedirect /></DeferredRoute>} />
 
               {/* Phase 1: collection views */}
+              {import.meta.env.VITE_PI_WEB === '1' && <Route path="/pi-analysis/:analysisId?" element={<DeferredRoute><PiAnalysisPage /></DeferredRoute>} />}
               <Route path="/projects" element={<DeferredRoute><ProjectCollectionView /></DeferredRoute>} />
+              <Route path="/lab/formulations/new" element={<DeferredRoute><FormulationJourneyPage /></DeferredRoute>} />
               <Route path="/runs" element={<DeferredRoute><RunCollectionView /></DeferredRoute>} />
               <Route path="/claims" element={<DeferredRoute><ClaimCollectionView /></DeferredRoute>} />
               <Route path="/claims/:claimId" element={<DeferredRoute><ClaimWorkspace /></DeferredRoute>} />
               <Route path="/lab" element={<DeferredRoute><LabCollectionView /></DeferredRoute>} />
               <Route path="/lab/:category" element={<DeferredRoute><LabCollectionView /></DeferredRoute>} />
+              {/* Unit 1: material creation entry point */}
+              <Route path="/lab/materials/new" element={<DeferredRoute><LabMaterialNewPage /></DeferredRoute>} />
+              {/* L2-SPEC-SHEET-INGEST-1: labware creation entry point (spec-sheet ingest) */}
+              <Route path="/lab/labware/new" element={<DeferredRoute><LabLabwareNewPage /></DeferredRoute>} />
               <Route path="/lab/:category/:entityId" element={<DeferredRoute><LabEntityWorkspace /></DeferredRoute>} />
               <Route path="/ingestion" element={<DeferredRoute><IngestionPage /></DeferredRoute>} />
               <Route path="/ingestion/:tab" element={<DeferredRoute><IngestionPage /></DeferredRoute>} />
@@ -174,6 +188,7 @@ export function App() {
                   ExtractionDraftsListPage. (Legacy LiteratureBody also uses these.) */}
               <Route path="/extraction" element={<DeferredRoute><ExtractionDraftsListPage /></DeferredRoute>} />
               <Route path="/extraction/review/:recordId" element={<DeferredRoute><ExtractionReviewPage /></DeferredRoute>} />
+              <Route path="/workspace" element={<DeferredRoute><WorkspacePage /></DeferredRoute>} />
               <Route path="/splash" element={<DeferredRoute><SplashRoute /></DeferredRoute>} />
 
               {/* Creation-entry-points spec §4.1: project creation needs a
@@ -189,12 +204,17 @@ export function App() {
               <Route path="/event-editor/fixit" element={<DeferredRoute><Slot name="event-editor.fix-it-route" /></DeferredRoute>} />
               <Route path="/event-editor/:eventGraphId" element={<DeferredRoute><EventEditorPage /></DeferredRoute>} />
               <Route path="/runs/:runId/event-editor" element={<DeferredRoute><EventEditorPage /></DeferredRoute>} />
+              {/* u6binddoor: role binding surface — mounts RunEditorRouter on
+                  /runs/:runId/bindings (BindingModeEditor for planned-run,
+                  LabwareEventEditor as fallback). */}
+              <Route path="/runs/:runId/bindings" element={<DeferredRoute><RunEditorRouter /></DeferredRoute>} />
 
               {/* Phase 11: legacy global endpoints redirect into the workspace's
                   mode dispatcher. Each preserves its query string so deep-links
                   to ?view=foundry / ?type=material / etc. survive. */}
               <Route path="/browser" element={<DeferredRoute><LegacyModeRedirect mode="browser" /></DeferredRoute>} />
               <Route path="/protocols" element={<DeferredRoute><LegacyModeRedirect mode="protocols" /></DeferredRoute>} />
+              <Route path="/literature/paper-intake" element={<DeferredRoute><LiteraturePage /></DeferredRoute>} />
               <Route path="/literature" element={<DeferredRoute><LiteraturePage /></DeferredRoute>} />
               {/* Standalone Protocol Builder page */}
               {/* D2 (protocol-worldview): authoring happens in the review tab; the
@@ -205,6 +225,10 @@ export function App() {
                   to /runs/:runId. Old route redirects for one release cycle. */}
               <Route path="/project/:studyId/run/:runId" element={<RunWorkspaceRedirect />} />
               <Route path="/runs/:runId" element={<DeferredRoute><RunWorkspacePage /></DeferredRoute>} />
+              <Route path="/runs/:runId/analysis" element={<DeferredRoute><AnalysisPage /></DeferredRoute>} />
+              <Route path="/runs/:runId/gc" element={<DeferredRoute><GcReviewPage /></DeferredRoute>} />
+              <Route path="/runs/:runId/protocol" element={<DeferredRoute><ProtocolWorkbenchPage /></DeferredRoute>} />
+              <Route path="/runs/:runId/protocol/handoff" element={<DeferredRoute><ProtocolHandoffPage /></DeferredRoute>} />
               {/* GC-13 gate-fix (D5, gate G7): a reciprocal claim ->
                   analysis-run link lands on the GC evidence surface (the
                   run's evidence/claim back-links), never the Run·Design
@@ -226,6 +250,14 @@ export function App() {
                   browser-back like every other shell page. */}
               <Route path="/find" element={<DeferredRoute><GraphSearchPage /></DeferredRoute>} />
               <Route path="/sequences" element={<DeferredRoute><SequencesPage /></DeferredRoute>} />
+              <Route path="/sequences/library" element={<DeferredRoute><SequenceLibraryPage /></DeferredRoute>} />
+              <Route path="/ingestion/dna" element={<DeferredRoute><DNAAlignmentPage /></DeferredRoute>} />
+              <Route path="/ingestion/dna/:studyId" element={<DeferredRoute><DNAAlignmentPage /></DeferredRoute>} />
+              <Route path="/sequences/oligo-comparison/:alignmentRunId" element={<DeferredRoute><OligoComparisonPage /></DeferredRoute>} />
+              <Route path="/sequences/specificity/:designId" element={<DeferredRoute><SpecificityPage /></DeferredRoute>} />
+              <Route path="/sequences/design/:regionSetId" element={<DeferredRoute><PrimerDesignPage /></DeferredRoute>} />
+              <Route path="/sequences/regions/:alignmentRunId" element={<DeferredRoute><ConservationPage /></DeferredRoute>} />
+              <Route path="/sequences/oligo-comparison/:alignmentRunId/intake" element={<DeferredRoute><OligoComparisonPage /></DeferredRoute>} />
               <Route path="/lab/sequences" element={<DeferredRoute><SequencesPage /></DeferredRoute>} />
               <Route path="/analysis" element={<DeferredRoute><AnalysisPage /></DeferredRoute>} />
               {/* Standalone ChatGPT-style chat against the local AI model. */}
@@ -236,9 +268,21 @@ export function App() {
               <Route path="/governance/:section?" element={<DeferredRoute><Governance /></DeferredRoute>} />
               <Route path="/my-access" element={<DeferredRoute><Governance personal /></DeferredRoute>} />
               <Route path="/settings" element={<DeferredRoute><SettingsRoute /></DeferredRoute>} />
+              <Route path="/labware-editor" element={<DeferredRoute><LabwareEditorRoutePage /></DeferredRoute>} />
+              {/* u1resultsroute: the editor's own mode switcher (LabwareEventEditor.tsx:6267)
+                  navigates to /runs/<runId>/editor/<mode> for every mode, but no such route was
+                  registered, so it fell through to the 404 catch-all. Register the ONE missing
+                  route — the SAME LabwareEditorRoutePage as /labware-editor (no second routing
+                  mechanism, no copy of the Attach capability) — so results/readouts/biology/...
+                  are reachable. The editor reads its mode from the :mode param and ?id= from the
+                  query string, which this route preserves. */}
+              <Route path="/runs/:runId/editor/:mode" element={<DeferredRoute><LabwareEditorRoutePage /></DeferredRoute>} />
               {/* Phase 7: retired legacy URLs do not redirect. */}
               <Route path="*" element={<NotFoundRoute />} />
               </Routes>
+              </SurfaceChatSessionProvider>
+              </AgentTaskProvider>
+              </SessionSyncProvider>
             </BrowserRouter>
           </OpenTabsProvider>
         </SelectionProvider>

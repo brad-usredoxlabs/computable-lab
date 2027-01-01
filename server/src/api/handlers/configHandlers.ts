@@ -14,6 +14,7 @@ import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { stringify as stringifyYaml } from 'yaml';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { exaSearch, ExaRequestError, resolveExaConfig } from '../../integrations/exa.js';
 import { testInferenceEndpoint, listInferenceModels } from '../../ai/index.js';
 
 // ---------------------------------------------------------------------------
@@ -106,11 +107,12 @@ export async function writeConfigYaml(
   await rename(tmpPath, configPath);
 }
 
-/** Return `true` when git URL, branch, or auth changed for any repository. */
+/** Repository connections and storage providers are initialized at startup. */
 function checkRestartRequired(
   existing: AppConfig,
   updated: AppConfig,
 ): boolean {
+  if (JSON.stringify(existing.storageDevices ?? []) !== JSON.stringify(updated.storageDevices ?? [])) return true;
   for (const updatedRepo of updated.repositories) {
     const existingRepo = existing.repositories.find(
       (r) => r.id === updatedRepo.id,
@@ -172,6 +174,9 @@ interface AiTestBody {
   baseUrl?: unknown;
   apiKey?: unknown;
   model?: unknown;
+  /** The saved profile being tested. A blank `apiKey` then means "use the key
+   *  stored on THIS profile" rather than the global inference block. */
+  profile?: unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -474,6 +479,48 @@ export class ConfigHandlers {
     });
   }
 
+  async testExaConfig(
+    request: FastifyRequest<{ Body: { apiKey?: string; baseUrl?: string } }>,
+    reply: FastifyReply,
+  ) {
+    const saved = this.appConfig.integrations?.exa;
+    const body = request.body ?? {};
+    const typed = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const baseUrl = (typeof body.baseUrl === 'string' ? body.baseUrl : saved?.baseUrl)?.trim();
+    const fail = (message: string) => reply.send({ ok: false, message });
+    // Never forward the saved key to an address supplied by the caller.
+    if (baseUrl && baseUrl !== 'https://api.exa.ai' && baseUrl !== 'https://api.exa.ai/') {
+      return fail('Connection testing supports only https://api.exa.ai.');
+    }
+    const config = resolveExaConfig({
+      ...this.appConfig,
+      integrations: { exa: {
+        ...saved, enabled: true, baseUrl: 'https://api.exa.ai',
+        ...(typed ? { apiKey: typed } : {}),
+      } },
+    });
+    if (!config || config.apiKey === REDACTED) return fail('Enter an Exa API key first.');
+    if (/^https?:\/\//i.test(config.apiKey)) return fail('Replace the URL with your Exa API key.');
+    try {
+      const result = await exaSearch(
+        config, { query: 'example.com', numResults: 1, searchType: 'auto', contentMode: 'text', maxCharacters: 100 },
+        (url, init) => fetch(url, { ...init, redirect: 'error' }),
+      );
+      if (!result || typeof result !== 'object' || !('results' in result) || !Array.isArray(result.results)) {
+        return fail('Exa returned an unexpected search response.');
+      }
+      return reply.send({ ok: true, message: 'Exa accepted the key and completed a search.' });
+    } catch (error) {
+      // Upstream error bodies can contain secrets.
+      if (error instanceof ExaRequestError) {
+        if (error.status === 401 || error.status === 403) return fail('Exa rejected the key. Check the key and its permissions.');
+        if (error.status === 429) return fail('Exa rate limit reached. Try again later.');
+        return fail('Exa search failed (HTTP ' + error.status + ').');
+      }
+      return fail('Could not reach Exa. Check the connection and try again.');
+    }
+  }
+
   // ---- POST /api/config/ai/test -------------------------------------------
 
   async testAiConfig(
@@ -484,9 +531,22 @@ export class ConfigHandlers {
     const baseUrl = typeof body?.baseUrl === 'string' ? body.baseUrl.trim() : '';
     const model = typeof body?.model === 'string' ? body.model.trim() : '';
     const postedApiKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : undefined;
+    // Resolution order: the key just typed in the form, then the key stored on
+    // the PROFILE under test, then the global inference key. The profile step
+    // is load-bearing: testing a saved profile used to fall straight through
+    // to ai.inference.apiKey — the ACTIVE provider's secret — so a profile
+    // pointing at a different host authenticated with the wrong key and the
+    // remote answered 401 "missing or wrong API key" even though the profile's
+    // own key was stored correctly.
+    const profileName = typeof body?.profile === 'string' ? body.profile.trim() : '';
+    const profileKey = profileName
+      ? this.appConfig.ai?.profiles?.[profileName]?.inference?.apiKey
+      : undefined;
     const apiKey = postedApiKey && postedApiKey.length > 0
       ? postedApiKey
-      : this.appConfig.ai?.inference?.apiKey;
+      : typeof profileKey === 'string' && profileKey.length > 0
+        ? profileKey
+        : this.appConfig.ai?.inference?.apiKey;
     const provider = body?.provider === 'openai' || body?.provider === 'openai-compatible'
       ? body.provider
       : 'openai-compatible';

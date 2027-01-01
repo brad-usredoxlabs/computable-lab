@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "status": "passed",
+  "scope": "Actual Find, contextual query and evidence/source dialogs with shared HTTP/native readers; disposable Git",
+  "widths": [
+    {
+      "width": 1440,
+      "keyboard": true,
+      "evidenceScroll": {
+        "right": 1295,
+        "width": 1440,
+        "scrollable": true,
+        "moved": true
+      },
+      "unsavedPreserved": true,
+      "noPageOverflow": true
+    },
+    {
+      "width": 390,
+      "keyboard": true,
+      "evidenceScroll": {
+        "right": 377,
+        "width": 390,
+        "scrollable": true,
+        "moved": true
+      },
+      "unsavedPreserved": true,
+      "noPageOverflow": true
+    },
+    {
+      "width": 320,
+      "keyboard": true,
+      "evidenceScroll": {
+        "right": 307,
+        "width": 320,
+        "scrollable": true,
+        "moved": true
+      },
+      "unsavedPreserved": true,
+      "noPageOverflow": true
+    }
+  ],
+  "errors": [],
+  "startedAt": "2026-12-03T21:53:07.145Z",
+  "pagination": true,
+  "selection": true,
+  "nativeQueryReopened": true,
+  "reloadReauthorized": true,
+  "scrollRestored": true,
+  "slowCancellation": true,
+  "optionalAndUnits": true,
+  "unsupported": true,
+  "empty": true,
+  "missingInheritanceIsGap": true,
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/search/graph/capabilities"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/graph/capabilities"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/working-history"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/graph/capabilities"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph"
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/graph/capabilities"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/graph/plan"
+    }
+  ],
+  "gitCommitsChanged": false,
+  "additionalConfirmations": 0,
+  "browserVersion": "148.0.7778.96",
+  "finishedAt": "2026-12-03T21:53:21.439Z"
+}

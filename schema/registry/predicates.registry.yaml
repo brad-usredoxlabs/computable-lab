@@ -234,6 +234,14 @@ predicates:
     object_kinds: ["process", "phenotype", "disease", "state"]
     description: "Subject measurement or observation indicates the object state"
 
+  - id: "CL:increases_relative_to_comparator"
+    label: "increases relative to comparator"
+    namespace: "CL"
+    family: "Measurement & Assay"
+    subject_kinds: ["chemical", "intervention"]
+    object_kinds: ["quantity"]
+    description: "A higher quantity under the intervention in a declared comparison. The assertion supplies the experiment and groups."
+
   # ── Association ─────────────────────────────────────────────────────
 
   - id: "SIO:000008"
@@ -259,3 +267,11 @@ predicates:
     subject_kinds: ["chemical", "protein", "antibody", "drug"]
     object_kinds: ["protein", "gene", "pathway", "cell"]
     description: "Subject targets the object (e.g. drug targets protein)"
+
+  - id: "CL:agonist_of"
+    label: "agonist of"
+    namespace: "CL"
+    family: "Association"
+    subject_kinds: ["chemical", "drug"]
+    object_kinds: ["protein", "receptor"]
+    description: "The identified chemical acts as an agonist of the identified receptor."

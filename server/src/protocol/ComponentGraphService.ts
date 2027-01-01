@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 
@@ -82,6 +83,7 @@ export class ComponentGraphService {
     tags?: string[];
     notes?: string;
   }): Promise<RecordEnvelope> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ComponentGraphService.createDraft'},async()=>{
     if (typeof input.title !== 'string' || input.title.trim().length === 0) {
       throw new ComponentGraphError('BAD_REQUEST', 'title is required', 400);
     }
@@ -116,6 +118,8 @@ export class ComponentGraphService {
       throw new ComponentGraphError('CREATE_FAILED', created.error ?? 'Failed to create component', 400);
     }
     return created.envelope;
+
+    });
   }
 
   async updateDraft(componentId: string, patch: {
@@ -128,6 +132,7 @@ export class ComponentGraphService {
     notes?: string;
     state?: ComponentState;
   }): Promise<RecordEnvelope> {
+    return recordDecision(this.ctx.store,{input:{componentId,patch},message:'ComponentGraphService.updateDraft'},async()=>{
     const existing = await this.ctx.store.get(componentId);
     if (!existing) {
       throw new ComponentGraphError('NOT_FOUND', `Component not found: ${componentId}`, 404);
@@ -150,9 +155,12 @@ export class ComponentGraphService {
       throw new ComponentGraphError('UPDATE_FAILED', updated.error ?? 'Failed to update component', 400);
     }
     return updated.envelope;
+
+    });
   }
 
   async publish(componentId: string, input?: { version?: string; notes?: string }): Promise<{ component: RecordEnvelope; version: RecordEnvelope }> {
+    return recordDecision(this.ctx.store,{input:{componentId,input},message:'ComponentGraphService.publish'},async()=>{
     const component = await this.ctx.store.get(componentId);
     if (!component) {
       throw new ComponentGraphError('NOT_FOUND', `Component not found: ${componentId}`, 404);
@@ -206,6 +214,8 @@ export class ComponentGraphService {
       component: updatedComponent.envelope,
       version: createdVersion.envelope,
     };
+
+    });
   }
 
   async get(componentId: string): Promise<RecordEnvelope> {
@@ -236,6 +246,7 @@ export class ComponentGraphService {
     renderMode?: 'collapsed' | 'expanded';
     notes?: string;
   }): Promise<RecordEnvelope> {
+    return recordDecision(this.ctx.store,{input:{componentId,input},message:'ComponentGraphService.instantiate'},async()=>{
     const component = await this.get(componentId);
     const componentPayload = component.payload as Record<string, unknown>;
     const latestVersionRef = componentPayload['latestVersionRef'];
@@ -284,6 +295,8 @@ export class ComponentGraphService {
       throw new ComponentGraphError('CREATE_FAILED', created.error ?? 'Failed to create component instance', 400);
     }
     return created.envelope;
+
+    });
   }
 
   async instanceStatus(instanceId: string): Promise<{
@@ -313,6 +326,7 @@ export class ComponentGraphService {
   }
 
   async upgradeInstance(instanceId: string): Promise<RecordEnvelope> {
+    return recordDecision(this.ctx.store,{input:{instanceId},message:'ComponentGraphService.upgradeInstance'},async()=>{
     const status = await this.instanceStatus(instanceId);
     if (!status.latestVersionRef) {
       throw new ComponentGraphError('BAD_REQUEST', 'Component has no latest version reference', 400);
@@ -339,6 +353,8 @@ export class ComponentGraphService {
       throw new ComponentGraphError('UPDATE_FAILED', updated.error ?? 'Failed to upgrade instance', 400);
     }
     return updated.envelope;
+
+    });
   }
 
   async suggestFromEventGraph(input: { eventGraphId: string; minOccurrences?: number }): Promise<{

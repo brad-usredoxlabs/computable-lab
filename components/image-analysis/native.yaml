@@ -1,0 +1,11 @@
+id: image-analysis
+implemented: false
+owner: CC-14
+discovery:
+  version: 1.0.0
+  title: Image analysis
+  purpose: Review image/channel mapping and a defined native image-analysis operation.
+  useWhen:
+    - Review image/channel mapping and a defined native image-analysis operation.
+  limitations:
+    - Conversation Controller adoption is not installed. Existing standalone native features do not make this interaction available; CC-14 owns adoption.

@@ -1,3 +1,4 @@
+import {useCreationField} from '../../collections/useCreationField'
 /**
  * RecordCreatePanel — generic TapTab-first creation surface for the
  * study / experiment / run spine (specifications/creation-entry-points.md).
@@ -90,6 +91,7 @@ import {
 } from '../../editor/taptab'
 import type { EditorProjectionResponse } from '../../types/uiSpec'
 import type { JsonSchema } from '../../types/kernel'
+import { generateSpineRecordId, slugify } from './spineIdentity'
 import { deriveSchemaNode, type SchemaNode } from '../../browser/SchemaTree'
 import './RecordCreatePanel.css'
 
@@ -128,49 +130,28 @@ const SPINE_LABELS: Record<SpineKind, string> = {
 }
 
 /**
- * Spine recordId prefix convention — the panel's EXISTING id-minting
- * mechanism, SPINE-ONLY (GC-16 FIX RUN 2, adversarial defect 4; provisional
- * default D-A, pending the id-mint ruling): the knowledge kinds get NO
- * client-minted id. The previous FIX RUN 1 extended this table to
- * claim/assertion/evidence — a new TypeScript copy of domain vocabulary keyed
- * by schema kind, which the repo's own OQ-3 ruling (RecordRegistryPage.tsx
- * "The Hard Boundary") names the anti-pattern. Knowledge ids are now the
- * AUTHOR's: the form exposes the schema-declared `id` field and the server's
- * required-check (Ajv) speaks. The spine keeps its pre-existing client-side
- * recordId mint (the spine is the panel's original authoring surface and its
- * behavior is unchanged by this fix).
+ * L2-ONTSRC (idmintreadonly7): the mint for a PROJECTION-marked readonly
+ * identity slot — `REC-` + 8 UPPERCASE hex characters (the g4 RED pin
+ * requires ^REC-[0-9A-F]{8}$ exactly). Deliberately distinct from
+ * generateSpineRecordId (4 lowercase base36 chars — the spine's own shape):
+ * reused, it would fail the pin. Minted once per submit (never on mount),
+ * so the header preview does not churn and the created record's identity is
+ * stable (AC3 — the record is re-read at the minted id, not re-minted per
+ * render).
  */
-const SPINE_ID_PREFIXES: Record<SpineKind, string> = {
-  study: 'STU',
-  experiment: 'EXP',
-  run: 'RUN',
-}
-
-/** Slug a title for use inside a recordId / shortSlug. */
-function slugify(title: string, max: number): string {
-  return title
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .substring(0, max)
-}
-
-/**
- * recordId = PREFIX-slug-rand (e.g. EXP-dose-response-k3f2) — the spine's
- * EXISTING client-side recordId mint, following the records tree's STU-/EXP-
- * style. The random suffix is fixed per panel mount so typing the title
- * doesn't churn the id. SPINE-ONLY (GC-16 FIX RUN 2, defect 4, provisional
- * D-A): returns null for a non-spine kind — knowledge records get no
- * client-fabricated id; the author supplies the schema-declared `id`.
- */
-function generateSpineRecordId(nodeType: SpineKind, title: string, rand: string): string {
-  const prefix = SPINE_ID_PREFIXES[nodeType]
-  const slug = slugify(title, 24) || 'untitled'
-  return `${prefix}-${slug}-${rand}`
+function mintReadonlyIdentity(): string {
+  let hex = ''
+  for (let i = 0; i < 8; i++) {
+    hex += Math.floor(Math.random() * 16).toString(16)
+  }
+  return `REC-${hex.toUpperCase()}`
 }
 
 export interface RecordCreatePanelProps {
+  creationAttempt?:string
+  nativeRecordId?:string
+  nativeEditablePaths?:string[]
+  onSave?:(payload:Record<string,unknown>)=>Promise<void>
   /**
    * The record kind to create. Spine kinds ('study'|'experiment'|'run') keep
    * their original behavior; any other kind is resolved against the served
@@ -184,6 +165,14 @@ export interface RecordCreatePanelProps {
   experimentId?: string
   /** Optional title prefill (e.g. carried from the picker's search query). */
   draftTitle?: string
+  /**
+   * u3defprefill: the noun the record-create door was opened with
+   * (?prefillName=, read once in RecordHostPage). Seeded ONLY into the
+   * non-spine kind's SCHEMA-DECLARED label slot (resolved from the served
+   * schema/projection — never a key the schema does not declare). The spine's
+   * title/shortSlug seed is `draftTitle` and stays untouched.
+   */
+  prefillLabel?: string
   onCreated: (recordId: string, title: string) => void
   onCancel?: () => void
 }
@@ -193,8 +182,13 @@ export function RecordCreatePanel({
   studyId,
   experimentId,
   draftTitle,
+  prefillLabel,
   onCreated,
   onCancel,
+  creationAttempt,
+  nativeRecordId,
+  nativeEditablePaths,
+  onSave,
 }: RecordCreatePanelProps) {
   const isSpine = nodeType === 'study' || nodeType === 'experiment' || nodeType === 'run'
   // The identity field the schema declares: the spine uses `recordId` (the
@@ -208,7 +202,7 @@ export function RecordCreatePanel({
   )
   const [projectionError, setProjectionError] = useState<string | null>(null)
   const [loadingSpec, setLoadingSpec] = useState(true)
-  const [formData, setFormData] = useState<Record<string, unknown>>({})
+  const [formData, setFormData] = useCreationField<Record<string,unknown>>(creationAttempt,'record.fields',{})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // GC-16 FIX RUN 2 (adversarial defect 4; provisional D-A): honest note for
@@ -266,15 +260,29 @@ export function RecordCreatePanel({
   const unserved = registryNodes !== null && resolvedNode === null && !(registryError !== null && isSpine)
   const registryUnavailable = registryError !== null && resolvedNode === null
 
+  // L2-ONTSRC (idmintreadonly7): the submit-time mint discriminator is the
+  // SERVED projection's `readOnly` flag on the identity slot — never the kind
+  // name (D16 stays correct for assertion/claim: the author supplies the id).
+  // Uses the RAW projection.slots — the `slots` memo below force-sets
+  // readOnly on parent-path slots and is a different array. A missing
+  // projection or a missing slot means NO mint (strict === true).
+  const identitySlotReadOnly =
+    Boolean(nativeRecordId)||!isSpine &&
+    projection?.slots.find((s) => s.path === `$.${idField}`)?.readOnly === true
+
   // GC-16 FIX RUN 2 (adversarial defect 4; provisional D-A): honest note for
   // a SERVED non-spine kind — the client mints no id; the form exposes the
   // schema-declared `id` field for the author to fill (the server's
   // required-check speaks). Spine kinds carry no note (the client mints
-  // recordId as before).
+  // recordId as before). L2-ONTSRC (idmintreadonly7): a projection-marked
+  // readonly identity slot flips the note to the mint statement — the D16
+  // writable-identity text is byte-identical to pre-idmintreadonly7.
   const idNote =
     isSpine || registryNodes === null || resolvedNode === null
       ? null
-      : `Supply a stable id before saving — the client does not mint knowledge ids; the schema requires one (server validation is the authority).`
+      : identitySlotReadOnly
+        ? `An identifier is minted when you save — the UI spec marks it read-only.`
+        : `Supply a stable id before saving — the client does not mint knowledge ids; the schema requires one (server validation is the authority).`
 
   const label =
     resolvedNode?.title ?? (isSpine ? SPINE_LABELS[nodeType as SpineKind] : nodeType)
@@ -309,6 +317,40 @@ export function RecordCreatePanel({
   // (nothing declared → the shortSlug-deletion branch is correct there,
   // and their required fields come from the author, not a client stamp).
   const [schemaDocFailed, setSchemaDocFailed] = useState(false)
+  // u3defprefill: the label slot resolved ONCE from the settled schema doc
+  // (non-spine kinds only — the spine's title/shortSlug seed stays in the seed
+  // effect, byte-identical). Resolution order: the served schema's declared
+  // `title`, else `display_name`; if neither is declared, null (seed NOTHING —
+  // never invent a key the schema does not declare; additionalProperties:false
+  // would 422 a fabricated one).
+  const [prefillLabelField, setPrefillLabelField] = useState<string | null>(null)
+  useEffect(() => {
+    setPrefillLabelField(null)
+    if (isSpine || !schemaDoc || schemaDocFor !== schemaId) return
+    const declared =
+      schemaDoc.properties && typeof schemaDoc.properties === 'object'
+        ? schemaDoc.properties
+        : null
+    const field =
+      declared && 'title' in declared
+        ? 'title'
+        : declared && 'display_name' in declared
+          ? 'display_name'
+          : declared&&'name' in declared?'name':null
+    setPrefillLabelField(field)
+  }, [schemaDoc, schemaDocFor, schemaId, isSpine])
+  // u3defprefill: seed the prefilled noun into the RESOLVED label slot.
+  // Runs AFTER the schema doc settles (the resolution effect above), merging
+  // into the current formData so the spine seed (kind / id / state / status /
+  // parent) and any other slot are preserved — only the one resolved key is
+  // set. Gated on `prefillLabelField` (null until a non-spine doc has settled
+  // and declared a slot) so an empty/missing prefill and the spine seed
+  // NOTHING. A kind that declares neither `title` nor `display_name` resolves
+  // to null → nothing is seeded and no key is invented.
+  useEffect(() => {
+    if (isSpine || !prefillLabel || !prefillLabelField) return
+    setFormData((prev) => ({ ...prev, [prefillLabelField!]: prev[prefillLabelField!]||prefillLabel }))
+  }, [isSpine, prefillLabel, prefillLabelField])
   useEffect(() => {
     if (!schemaId) {
       setSchemaDoc(null)
@@ -365,6 +407,7 @@ export function RecordCreatePanel({
     schemaDoc?.properties && 'shortSlug' in (schemaDoc.properties as Record<string, unknown>),
   )
   const schemaRequiresTitle = Boolean(schemaDoc?.required?.includes('title'))
+  const schemaRequiresId = !isSpine && Boolean(schemaDoc?.required?.includes(idField))
 
   const parentPaths = useMemo(() => {
     const paths: string[] = []
@@ -416,7 +459,8 @@ export function RecordCreatePanel({
       initial.title = draftTitle
       if (schemaDeclaresShortSlug) initial.shortSlug = slugify(draftTitle, 30)
     }
-    setFormData(initial)
+    if(nativeRecordId)initial[idField]=nativeRecordId
+    setFormData(previous=>creationAttempt?{...initial,...previous,...(nativeRecordId?{[idField]:nativeRecordId}:{})}:initial)
 
     setLoadingSpec(true)
     apiClient
@@ -440,14 +484,18 @@ export function RecordCreatePanel({
   const slots = useMemo(() => {
     if (!projection) return []
     return projection.slots.map((slot) =>
-      parentPaths.includes(slot.path.replace(/^\$./, ''))
+      parentPaths.includes(slot.path.replace(/^\$./, ''))||Boolean(nativeRecordId&&slot.path===`$.${idField}`)
         ? { ...slot, readOnly: true }
-        : slot,
+        : nativeRecordId&&nativeEditablePaths?.includes(slot.path)?{...slot,readOnly:false}:slot,
     )
-  }, [projection, parentPaths])
+  }, [projection, parentPaths,nativeRecordId,nativeEditablePaths,idField])
 
   const handleFormChange = useCallback(
     (next: Record<string, unknown>) => {
+      // g7form C-3 (gate g7-legA-20261113T091102:132-135): the banner describes
+      // the SUBMITTED state; an author edit makes it stale. Clear on EDIT only
+      // (not on validity — real refusals must stay until the author acts).
+      if (error !== null) setError(null)
       if (
         next.title &&
         typeof next.title === 'string' &&
@@ -466,7 +514,7 @@ export function RecordCreatePanel({
       }
       setFormData(next)
     },
-    [formData.title, nodeType, idField, isSpine, schemaDeclaresShortSlug],
+    [formData.title, nodeType, idField, isSpine, schemaDeclaresShortSlug, error],
   )
 
   const handleEditorUpdate = useCallback(
@@ -492,6 +540,20 @@ export function RecordCreatePanel({
       if (schemaRequiresTitle && !titleOk) {
         setError('Title is required')
         return
+      }
+      // GC-16 FIX RUN 2 (adversarial defect 9/4; D-A): client-side id gate applies
+      // ONLY when the served schema's `required` names `id` AND the slot is a
+      // visible writable author slot (`!identitySlotReadOnly`). Schema doc
+      // unavailable → the gate is skipped and the server speaks. The spine keeps
+      // its pre-existing mint (client never checks an empty field for those);
+      // only non-spine kinds with schema-required `id` get this parity gate.
+      if (schemaRequiresId && !identitySlotReadOnly) {
+        const idVal = formData[idField]
+        const idOk = typeof idVal === 'string' && idVal.trim() !== ''
+        if (!idOk) {
+          setError('An identifier is required before saving')
+          return
+        }
       }
       if (!schemaId) {
         setError(
@@ -573,7 +635,25 @@ export function RecordCreatePanel({
             randRef.current,
           )
         }
+        // L2-ONTSRC (idmintreadonly7): the served projection marks the
+        // identity slot readonly → mint the id at submit (the g4 defect: the
+        // write carried the anchor and NO id, and the server 400'd with
+        // 'payload must contain recordId or id field'). Placed AFTER the
+        // empty-field strip above (a mint before it is deleted again) and
+        // before the kind re-stamp; the spine branch is untouched (its mint
+        // keeps the STU-/EXP-/RUN- shape). recordId is NEVER invented here —
+        // the server derives it from id (RecordEnvelope.ts).
+        // `!payload[idField]` guard (the gc16 D4 pin): the mint is the
+        // fallback for an EMPTY identity slot — an id already in the payload
+        // (the author's, the D16 contract) is never replaced by a client-
+        // fabricated one. A readonly slot renders NO input in the real form,
+        // so the served-readonly path always reaches this with the id
+        // absent — the guard only protects author-supplied values.
+        if (identitySlotReadOnly && !payload[idField]) {
+          payload[idField] = mintReadonlyIdentity()
+        }
         payload.kind = nodeType
+        if(nativeRecordId)payload[idField]=nativeRecordId
         // System provenance is server-owned — never submit it from the client.
         stripSystemProvenance(payload)
         // GC-16 FIX RUN 2 (defect 1): shortSlug is a schema-driven field —
@@ -597,7 +677,8 @@ export function RecordCreatePanel({
             payload.experimentId = experimentId
         }
 
-        await apiClient.createRecord(schemaId, payload)
+        if(onSave)await onSave(payload)
+        else await apiClient.createRecord(schemaId, payload)
         // Let live tree views (Find tab) know the spine changed.
         window.dispatchEvent(new CustomEvent('cl:records-changed'))
         onCreated(String(payload[idField] ?? ''), payload.title as string)
@@ -618,8 +699,12 @@ export function RecordCreatePanel({
       isSpine,
       schemaDeclaresShortSlug,
       schemaRequiresTitle,
+      schemaRequiresId,
       schemaDocFor,
       schemaDocFailed,
+      identitySlotReadOnly,
+      nativeRecordId,
+      onSave,
     ],
   )
 
@@ -678,7 +763,11 @@ export function RecordCreatePanel({
       >
         <div className="record-create-panel__body">
           {error ? (
-            <div className="record-create-panel__error" role="alert">
+            <div
+              className="record-create-panel__error"
+              role="alert"
+              data-testid="record-create-refusal"
+            >
               {error}
             </div>
           ) : null}
@@ -699,6 +788,11 @@ export function RecordCreatePanel({
               disabled={isSubmitting}
               onUpdate={handleEditorUpdate}
               enableOntologyCopilot
+              // g7form C-2 (gate g7-legA-20261113T091102:124-131): a create form
+              // is a form, not prose — ProjectionTapTabEditor defaults to 'prose'
+              // (TapTabEditor.tsx:184) whose sheet suppresses the required asterisk
+              // (taptab.css:451-452). Choose the posture; kind-independent.
+              style="form"
             />
           ) : (
             <div className="record-create-panel__fallback">
@@ -768,7 +862,7 @@ export function RecordCreatePanel({
             disabled={isSubmitting}
             data-testid="record-create-submit"
           >
-            {isSubmitting ? 'Creating…' : `Create ${label}`}
+            {isSubmitting ? 'Saving…' : onSave?'Save and return':`Create ${label}`}
           </button>
         </footer>
       </form>

@@ -1,0 +1,1174 @@
+version: 1
+status: foundation_implemented
+required_cases: all
+controller: Conversation Controller
+plan: .hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md
+baseline_commit: a808e01c336dec157976f99dddd671e418896b5d
+completion_rule: Every required case needs controller browser evidence, scientific read-back and Journey Component
+  Contract conformance on the served revision. Earlier scientific receipts retain their scope and do not certify
+  every family's component adoption; missing or blocked cases prevent full completion.
+protocol_lifecycle:
+  contract: specifications/protocol-lifecycle-contract.md
+  audit: specifications/protocol-lifecycle-audit.yaml
+  required_for_completion: true
+genomics_contract:
+  contract: specifications/cc11-genomics-contract.md
+  audit: specifications/cc11-genomics-audit.yaml
+  required_for_completion: true
+component_contract:
+  contract: specifications/journey-component-contract.md
+  audit: specifications/cc16-component-adoption-audit.yaml
+  required_for_completion: true
+sources:
+  corpus: test-prompts/AI-Chat-Corpus2.md
+  manifest: test-prompts/corpus-manifest.yaml
+  creation: test-prompts/creation-journey.md
+  explicit_refs: test-prompts/easy1.md
+  dna_ingestion: specifications/project-sequence-alignment.md
+  dna_oligos: specifications/oligo-placement.md
+  architecture_map: /mnt/vast/home/brad/git/computable-lab/.hermes/plans/2026-11-16-journey-architecture-map-and-integration-next-steps.md
+  architecture_roles: docs/knowledge-layer-canonical-example.md
+  gc_review: server/src/analysis/GcReview.ts
+  gc_manual: /mnt/vast/gc-fid/manual/2026-workflow-for-GC-FID-data-analysis.md
+  gc_chemstation_manual: /mnt/vast/gc-fid/manual/ChemStation-FAME-Manual.md
+  original_corpus: /mnt/vast/home/brad/git/computable-lab/test-prompts/corpus2.md
+  protocol_lifecycle: specifications/protocol-lifecycle-contract.md
+  journey_component_contract: specifications/journey-component-contract.md
+  journey_component_authoring: specifications/journey-component-authoring.md
+  journey_component_implementation: specifications/journey-component-implementation-20261123.md
+inventory_gaps:
+- id: manifest-drift
+  resolve_in: CC-04
+  finding: Source hash reconciled without changing utterances. Prompt 7 expectations use final 10 mL (9.98 mL carrier
+    + 10 uL of each stock), 3.2 mL delivered, 6.8 mL remaining.
+  status: resolved
+- id: original-dna-prompt
+  resolve_in: CC-16
+  finding: Original separately mentioned DNA prompt/journey-architect.md not found in local checkout, Git tracked
+    paths, or bounded NAS test-prompts inventory. Section 6 of the architecture map and shipped sequence specifications
+    cover the known vignette; original wording remains unavailable. Full-corpus certification remains blocked.
+  status: blocked
+- id: gc-manual-and-fixtures
+  resolve_in: CC-04
+  finding: Manuals and real RES35077-5.D / 20201023-COUNTRYSIDE-BUTTER.D packages located under /mnt/vast/gc-fid;
+    fingerprints recorded below. Configured gc-fid-nas provider browse verified on :5174/:5193; this is not an attachment/analysis
+    PASS.
+  status: resolved
+- id: image-analysis-outcome
+  resolve_in: CC-14
+  finding: Prompt 8 is included in this plan; its old deferred status and actual image-analysis acceptance need
+    explicit resolution.
+  status: blocked
+shared_requirements:
+- stable_root_task_and_thread
+- task_bound_followup_and_revision
+- typed_server_verified_results
+- durable_native_review_and_working_values
+- parent_child_dependency_resume
+- correct_origin_and_original_context
+- no_writes_or_execution_on_navigation_or_reload
+- native_acceptance_and_execution_boundaries
+- desktop_phone_recovery
+- actor_and_source_revision_checks
+- declared_native_component_completion_and_typed_evidence
+- bounded_authorized_read_only_server_facts
+- shared_projection_for_chat_native_boards_and_journey_map
+- independent_completion_execution_freshness_and_current_viewed_position
+- unknown_facts_remain_unknown
+- registered_presentations_and_accessible_board_open_focus
+- installation_distinct_from_readiness_and_authorization
+- native_revision_ownership_consumed_revisions_and_annotation_reuse
+- retain_accepted_history_pending_work_and_selective_descendant_review
+- component_conformance_with_native_fault_evidence_and_inapplicability_reasons
+- contextual_refusals_and_explicit_native_recovery
+faults:
+- reload_before_acceptance
+- server_restart_after_native_save_before_receipt
+- disconnect_after_compilation_before_reply
+- interrupt_after_engine_completion_before_delivery
+- duplicate_accept_or_run_request
+- competing_device_edit
+- changed_or_inaccessible_source
+- reject_revise_cancel_and_defer
+- missing_dependency_while_parent_form_is_dirty
+- followup_chat_while_interaction_is_open
+- unchanged_browser_focus_keeps_form_mounted
+cases:
+- id: prompt-1
+  source: corpus
+  source_section: Prompt 1
+  slices:
+  - CC-05
+  - CC-09
+  - CC-16
+  continues_from: null
+  proof: Generic definition reused; one backed instance and placement; no new definition.
+  owner: CC-05
+  adapters:
+  - labware-creation
+  native_operations:
+  - ordinary labware placement / explicit event preview Apply
+  required_outputs:
+  - labware-definition reference
+  - labware-instance
+  - saved event-graph placement
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 repeats the actual generic-definition placement in the continuous run; one backed instance and unchanged
+      prefix. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-1b
+  source: corpus
+  source_section: Prompt 1b
+  slices:
+  - CC-05
+  - CC-16
+  - CC-09
+  continues_from: null
+  proof: A58941 definition and real product identity return to one instance and original placement preview.
+  owner: CC-05
+  adapters:
+  - labware-creation
+  native_operations:
+  - LabLabwareNewPage ordinary definition/product save
+  - native deck placement Apply
+  required_outputs:
+  - labware-definition
+  - vendor-product
+  - backed labware-instance
+  - saved placement
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 separately verifies native A58941 creation/placement with LWO:0000132 and 16 by 24 addressing. See
+      test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-2
+  source: corpus
+  source_section: Prompt 2
+  slices:
+  - CC-04
+  - CC-09
+  - CC-16
+  continues_from: prompt-1
+  proof: DMEM acquisition resumes all 32 selected wells; accepted identity resolves on subsequent requests.
+  owner: CC-09
+  adapters:
+  - material-acquisition
+  native_operations:
+  - material search / FormDraftService vendor-product-ingestion
+  - native add_material Apply
+  required_outputs:
+  - material identity
+  - vendor-product
+  - 32 persisted additions
+  - accepted name binding
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 actual vendor intake and 32 DMEM additions preserve Sigma D6429-500ML / NCIT:C185409; restart and
+      native continuation verified. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-2a
+  source: corpus
+  source_section: Prompt 2a
+  slices:
+  - CC-06
+  - CC-09
+  - CC-16
+  continues_from: prompt-2
+  proof: Separate clofibrate/DMSO identities; correct formulation, targeted wells and final concentrations.
+  owner: CC-06
+  adapters:
+  - material-acquisition
+  - formulation-preparation
+  native_operations:
+  - FormDraftService material/preparation reviews
+  - native compound add_material Apply
+  required_outputs:
+  - solute reference
+  - solvent reference
+  - material-spec / recipe
+  - composition snapshot in original wells
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 native planned 1 mM clofibrate/DMSO recipe returns 16 one-uL doses to E2:H5. No physical stock is
+      fabricated. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-3
+  source: corpus
+  source_section: Prompt 3
+  slices:
+  - CC-06
+  - CC-08
+  - CC-08a
+  - CC-08b
+  - CC-09
+  - CC-16
+  continues_from: prompt-2a
+  proof: Cell source, density origin, protocol parameter, carrier composition and requested cell count survive all
+    detours.
+  owner: CC-06
+  adapters:
+  - formulation-preparation
+  - protocol-handoff
+  native_operations:
+  - native counted-source preparation
+  - protocol attachment
+  - counted add_material Apply
+  required_outputs:
+  - HepG2 material
+  - stock material-instance and derivation
+  - pinned cell density parameter and protocol
+  - converted volume / counted cells
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 native carrier acquisitions and explicit 483 cells/uL manual result retain actor/time/run/parameter/source
+      pin; 32 additions deliver 10,000 cells each. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-3a
+  source: corpus
+  source_section: Prompt 3a
+  slices:
+  - CC-09
+  - CC-16
+  continues_from: prompt-3
+  proof: Incubation conditions and timeline persist once, with original context and growth provenance.
+  owner: CC-09
+  adapters: []
+  native_operations:
+  - native incubate event preview Apply
+  required_outputs:
+  - 24h / 37C / 5% CO2 saved event
+  - growth-assumption provenance
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 retains saved EQP-INCUBATOR and distinct 24 h / 37 C / 5% CO2 incubation, including cold reload.
+      See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-4
+  source: corpus
+  source_section: Prompt 4
+  slices:
+  - CC-09
+  - CC-16
+  continues_from: prompt-3a
+  proof: Aspirate and two washes preserve adherent cells and declared growth assumptions; targeted wells only.
+  owner: CC-09
+  adapters:
+  - material-acquisition
+  native_operations:
+  - native aspirate / wash preview Apply
+  required_outputs:
+  - two PBS washes
+  - retained adherent cell context
+  - derived growth count
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 native aspiration and two drained PBS washes preserve cells and the explicit 30-hour doubling assumption;
+      85-event prefix verified. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-5
+  source: corpus
+  source_section: Prompt 5
+  slices:
+  - CC-07
+  - CC-09
+  - CC-16
+  continues_from: prompt-4
+  proof: Source, evidence, adherent/live branch and editable procedure restore under the same task.
+  owner: CC-07
+  adapters:
+  - protocol-workbench
+  native_operations:
+  - protocol source acquisition
+  - ProtocolAuthoringSession drafting / native acceptance
+  required_outputs:
+  - saved source evidence
+  - adherent/live branch decisions
+  - accepted procedure and revision
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 acquires the real K2169 PDF, fresh provider extraction, six explicit procedure choices, 23 source-family
+      steps and seven selected steps. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-6
+  source: corpus
+  source_section: Prompt 6
+  slices:
+  - CC-08
+  - CC-09
+  - CC-16
+  continues_from: prompt-5
+  proof: Saved pinned procedure attaches once and is selected in the originating run without altering its graph
+    or lead method.
+  owner: CC-08
+  adapters:
+  - protocol-handoff
+  native_operations:
+  - run protocol attachment / selection ordinary service
+  required_outputs:
+  - pinned procedure
+  - run attachment
+  - active selected protocol
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 chat-driven native attachment selects the reviewed assay while keeping Cell Seeding first, preserving
+      both source pins and the original 85 events. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-7
+  source: corpus
+  source_section: Prompt 7 and 2026-11-18 implementation clarification
+  slices:
+  - CC-05
+  - CC-06
+  - CC-08
+  - CC-08a
+  - CC-08b
+  - CC-09
+  - CC-16
+  continues_from: prompt-6
+  proof: Final 10 mL composition, recorded substitution, one reservoir, 32 eight-channel destinations and 6.8 mL
+    remainder.
+  owner: CC-06
+  adapters:
+  - labware-creation
+  - formulation-preparation
+  - protocol-handoff
+  native_operations:
+  - localized protocol substitution
+  - native preparation
+  - reservoir placement
+  - eight-channel transfer Apply
+  required_outputs:
+  - local procedure revision / substitution evidence
+  - 10mL composed stock
+  - one reservoir instance
+  - 32x100uL transfer
+  - 6.8mL remainder
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 native detours, explicit local substitution/source-selection follow-ups, cold phone recovery, placement/fill/transfer
+      and persisted replay pass for final 10 mL, 32 eight-channel destinations, 3.2 mL delivered and 6.8 mL remaining.
+      This is operator-assisted native proof, not autonomous one-turn model qualification. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: prompt-8
+  source: corpus
+  source_section: Prompt 8
+  slices:
+  - CC-14
+  - CC-16
+  continues_from: prompt-7
+  acceptance_state: scope_definition_needed
+  proof: This run's actual image files, usable agreed image-analysis operation and saved result resume without rerunning.
+  owner: CC-14
+  adapters:
+  - image-analysis
+  native_operations:
+  - configured provider file linking
+  - 'image analysis / Napari integration boundary: unimplemented, outcome undefined'
+  required_outputs:
+  - run-linked data references with reviewed channel/dimension and well/run mappings
+  - agreed analysis artifact and verified source/result revisions, operation still undefined
+  - shared projection separating attachment, reviewed inputs, attempts, saved evidence and freshness
+  - original task and selections retained across declared desktop/phone handoff and recovery
+  verification:
+    implementation: unimplemented
+    deployment: not_verified
+    browser: not_run
+    full_case: blocked_scope
+    note: CC-14 must first agree the real fixture, operation and device boundary, then qualify native analysis and
+      Journey Component Contract admission together. File linking, process launch or a generic Napari link cannot
+      certify analysis completion. No image outcome or component adoption is claimed yet.
+- id: creation-vendor
+  source: creation
+  source_section: Button 1 / vendor result
+  slices:
+  - CC-04
+  - CC-16
+  proof: Native vendor evidence, mappings, ontology roles and accepted product return to the original material question.
+  owner: CC-04
+  adapters:
+  - material-acquisition
+  native_operations:
+  - ProductAcquisitionService
+  - FormDraftService vendor-product-ingestion accept
+  required_outputs:
+  - material concept
+  - vendor-product
+  - saved source evidence and mappings
+  - typed saved MaterialReference
+  verification:
+    implementation: partial
+    deployment: not_verified
+    browser: not_run
+    full_case: not_run
+    note: CC-04 shared material conformance is separate from executing this entire source scenario.
+- id: creation-ontology
+  source: creation
+  source_section: Button 1 / ontology result
+  slices:
+  - CC-04
+  - CC-16
+  proof: Verified ontology-linked concept returns without inventing supplier provenance.
+  owner: CC-04
+  adapters:
+  - material-acquisition
+  native_operations:
+  - material ontology selection / ordinary term materialization
+  - material result binding
+  required_outputs:
+  - ontology-linked material
+  - typed selected MaterialReference
+  verification:
+    implementation: partial
+    deployment: not_verified
+    browser: not_run
+    full_case: not_run
+    note: CC-04 shared material conformance is separate from executing this entire source scenario.
+- id: creation-local-formulation
+  source: creation
+  source_section: Button 2
+  slices:
+  - CC-06
+  - CC-16
+  proof: Recipe/specification and explicitly attested inventory remain distinct and return their proper identities.
+  owner: CC-06
+  adapters:
+  - formulation-preparation
+  native_operations:
+  - native recipe / material-spec / preparation accept
+  required_outputs:
+  - recipe
+  - material-spec
+  - attested material-instance / derivation
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: not_run
+    note: CC-06 native plan and explicitly attested stock creation are browser-verified on laptop/phone, including
+      saved review, child identities, lost Save acknowledgement, API restart and explicit original editor Apply.
+      This is component/family proof; the entire creation dialogue remains for CC-16.
+- id: creation-local-product-sample
+  source: creation
+  source_section: Button 3
+  slices:
+  - CC-06
+  - CC-16
+  variants:
+  - local_product
+  - sample
+  - equipment
+  proof: Correct native record type and provenance; save reports its result to the conversation rather than choosing
+    a library destination.
+  owner: CC-06
+  adapters:
+  - local-record-creation
+  - local-equipment-creation
+  native_operations:
+  - ordinary local product / sample / equipment creation
+  required_outputs:
+  - correctly typed saved local record
+  - provenance / unanchored reason where required
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: not_run
+    note: CC-06 native concept/product/sample forms return correctly typed saved records to the original dialogue,
+      with explicit physical-existence attestation. A live AI equipment proposal completes from its actual native
+      Save, without a competing Apply. Equipment placement and multi-record objectives remain separate; full corpus
+      regression remains CC-16.
+- id: explicit-library-transfer
+  source: explicit_refs
+  slices:
+  - CC-05
+  - CC-09
+  - CC-16
+  continues_from: null
+  proof: Exact source/target labware and aliquot identity, volumes and transfer survive reload.
+  owner: CC-05
+  adapters:
+  - labware-creation
+  native_operations:
+  - native explicit library placement
+  - transfer preview Apply
+  required_outputs:
+  - exact source / target instances
+  - aliquot identity
+  - saved transfer quantities
+  verification:
+    implementation: partial
+    deployment: verified
+    browser: partial
+    full_case: blocked_source
+    note: CC-09 attempts the original easy1 prompt in an empty private run. Both labware records are present; named
+      aliquot ALQ-PR9-TEST-CLO-001 returns 404. Clarification writes no science. Recover the original source and
+      retest the complete exact-reference case; no alternate stock is fabricated. See test-prompts/conversation-controller-cc09-20261121.md.
+- id: dna-ingest-align
+  source: dna_ingestion
+  slices:
+  - CC-10
+  - CC-16
+  continues_from: null
+  proof: Ingest reviewed sequences first, pin collection members, execute real MAFFT once and restore the saved
+    alignment.
+  owner: CC-10
+  adapters:
+  - dna-alignment
+  native_operations:
+  - SequenceService save_sequence / save_collection
+  - native run_mafft / sequenceRuntime
+  required_outputs:
+  - immutable sequence revisions
+  - project membership
+  - pinned collection
+  - successful run and saved alignment artifact
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-10 native import, pinned collection, real MAFFT 7.526, source/coordinate-map read-back and original
+      conversation return pass on :5192, including desktop/390px/320px, API restart and lost import/execution acknowledgements.
+      Navigation is a deterministic fixture; original DNA wording remains a separate inventory gap. See test-prompts/conversation-controller-cc10-20261121.md.
+      JCC-01–05 subsequently qualify the shared genomics projection/boards and original-task recovery on :5174/:5192
+      within the implementation receipt's scope; no additional CC-11 adoption phase is required.
+    receipts:
+    - test-prompts/conversation-controller-cc10-20261121.md
+    - specifications/journey-component-implementation-20261123.md
+- id: dna-oligo-comparison
+  source: dna_oligos
+  slices:
+  - CC-11
+  - CC-11a
+  - CC-11b
+  - CC-11f
+  - CC-16
+  continues_from: dna-ingest-align
+  acceptance_state: scientific_contract_audited
+  proof: Fixed backbone, oligo revisions, contextual roles, both orientations, scores and coordinates remain inspectable.
+  owner: CC-11
+  adapters:
+  - oligo-comparison
+  native_operations:
+  - oligo-placement native form acceptance
+  - MAFFT addfragments keeplength mapout
+  required_outputs:
+  - pinned oligos / backbone
+  - comparison run and artifact
+  - orientation / score / coordinate maps
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-11b–f native and browser receipts qualify the located contracts, including one continuous original
+      task, actual engines, exact scientific read-backs and selective cross-stage revision. Both local instances
+      have the implementation; see test-prompts/conversation-controller-cc11f-20261122.md. Original DNA utterance
+      recovery remains a separate CC-16 gate; live public-search availability and unrestricted model planning are
+      not certified.
+      JCC-01–05 complete component adoption for the located genomics workflow, retaining native revision ownership
+      and later unfinished work; they do not recover the original wording or broaden the scientific claims.
+    receipts:
+    - test-prompts/conversation-controller-cc11f-20261122.md
+    - specifications/journey-component-implementation-20261123.md
+- id: dna-regions-primers-specificity
+  source: architecture_map
+  source_section: Section 6 / Sequences to specificity
+  slices:
+  - CC-11
+  - CC-11a
+  - CC-11c
+  - CC-11d
+  - CC-11e
+  - CC-11f
+  - CC-16
+  continues_from: dna-ingest-align
+  acceptance_state: scientific_contract_audited
+  proof: Actual requested region/design/specificity operations with explicit comparator scope and immutable coordinate/source
+    carry.
+  owner: CC-11
+  adapters:
+  - sequence-regions
+  - primer-design
+  - sequence-specificity
+  native_operations:
+  - conservation policies, native persistence and group discrimination (CC-11c)
+  - actual design computation and create_oligo / save_assay lineage (CC-11d)
+  - run_blastn / run_virtual_pcr
+  required_outputs:
+  - selected intervals and source coordinates
+  - designed primer/assay records with evaluated constraints and region lineage
+  - specificity run / artifact with comparator scope
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: blocked_source
+    note: CC-11b–f native and browser receipts qualify the located contracts, including one continuous original
+      task, actual engines, exact scientific read-backs and selective cross-stage revision. Both local instances
+      have the implementation; see test-prompts/conversation-controller-cc11f-20261122.md. Original DNA utterance
+      recovery remains a separate CC-16 gate; live public-search availability and unrestricted model planning are
+      not certified.
+      JCC-01–05 complete component adoption for the located genomics workflow, retaining native revision ownership
+      and later unfinished work; they do not recover the original wording or broaden the scientific claims.
+    receipts:
+    - test-prompts/conversation-controller-cc11f-20261122.md
+    - specifications/journey-component-implementation-20261123.md
+- id: gc-standard-review
+  source: gc_review
+  request_source: Scientist's attaching data / naming peaks on 35077 request in this conversation
+  slices:
+  - CC-12
+  - CC-16
+  continues_from: null
+  proof: Run-linked acquisition, real integrated trace and reviewed named peaks preserve method/run/artifact identities.
+  owner: CC-12
+  adapters:
+  - gc-review
+  native_operations:
+  - storage acquisition package / entry linking
+  - FormDraftService gc-review
+  - AnalysisRunner integrate-gc / named assignment review
+  required_outputs:
+  - run-linked acquisition / checksums
+  - method revision
+  - successful integration run / artifact
+  - reviewed named peak assignments
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: blocked_scope
+    note: Native controller workflow verified with real NAS bytes, Python integration, CHEBI-linked provisional
+      naming, phone/restart/dropped-ack recovery and pinned return. Current settings produce five flagged candidates
+      rather than the manual expected 36; standard qualification/calibration and full scientific outcome remain
+      CC-13. CC-13 reconciles area units and versions bounded plateau detection; the correct matched manual pair
+      gives 34/43 standard/sample candidates and two explicit provisional correspondences. Complete 36-peak qualification
+      remains unresolved.
+      JCC-01–05 qualify the shared GC projection/boards, selected successful evidence alongside a failed later
+      attempt and read-only historical inspection. This does not qualify the full standard or calibration.
+    receipts:
+    - test-prompts/conversation-controller-cc12-20261120.md
+    - test-prompts/conversation-controller-cc13-20261121.md
+    - specifications/journey-component-implementation-20261123.md
+- id: gc-sample-quantification
+  source: gc_review
+  request_source: Scientist's comparing a sample against 35077 to quantify its peaks request in this conversation
+  slices:
+  - CC-13
+  - CC-16
+  continues_from: gc-standard-review
+  proof: Pinned standard/sample comparison with justified quantities, units, calibration inputs and saved artifact
+    read-back.
+  owner: CC-13
+  adapters:
+  - gc-analysis
+  native_operations:
+  - FormDraftService gc-review comparison/calibration/quantification/result acceptance
+  - AnalysisRunner explicit execution
+  - GC source preparation within the original gc-analysis action
+  required_outputs:
+  - pinned sample and reviewed standard
+  - calibration/response inputs
+  - comparison artifact
+  - quantities / units / preparation provenance
+  verification:
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: blocked_scope
+    note: CC-13 real matched standard/Kerrygold browser flow verifies provisional selected-subset relative response
+      correction, exact source pins, phone/restart/dropped-ack recovery, independent numeric read-back and accepted
+      Analyzed. Absolute lot/vial/sample preparation and complete standard identification remain unresolved; no
+      full-profile or original-butter quantity is certified.
+      The JCC receipt adds shared GC presentation/recovery proof only, without extending quantitative acceptance.
+    receipts:
+    - test-prompts/conversation-controller-cc13-20261121.md
+    - specifications/journey-component-implementation-20261123.md
+- id: readout-scoped-controls
+  source: architecture_map
+  source_section: Section 6 / Plate decoration and readout-scoped controls
+  supporting_source: architecture_roles
+  slices:
+  - CC-15
+  - CC-16
+  continues_from: null
+  proof: Stable group membership, distinct readout-scoped roles and justification; expectations remain separate
+    from observations.
+  owner: CC-15
+  adapters:
+  - readout-controls
+  native_operations:
+  - SemanticsHandlers well-role-assignments
+  - ordinary measurement/context/knowledge records
+  required_outputs:
+  - stable well-group
+  - two readout-scoped role assignments
+  - inspectable context / intended expectation distinct from observed evidence
+  - verified well-group, readout and measurement-context bindings with source revisions
+  - shared projection with native evidence, freshness and explicit descendant review after revision
+  verification:
+    implementation: unimplemented
+    deployment: not_verified
+    browser: not_run
+    full_case: not_run
+    note: CC-15 reuses native semantics/evidence owners and admits the capability through the Journey Component
+      Contract. Qualify scoped scientific read-back, shared projection, revision carry and desktop/phone recovery;
+      a saved role, expectation or prediction is not observed evidence. No implementation or adoption is claimed yet.
+- id: repeat-material-alias
+  source: creation
+  request_source: Repeated DMEM and bezafibrate/clofibrate requests in this conversation
+  slices:
+  - CC-04
+  - CC-06
+  - CC-16
+  proof: Previously accepted lab meaning resolves at the proper concept/product level; no repeat definition without
+    a real ambiguity.
+  owner: CC-04
+  adapters:
+  - material-acquisition
+  native_operations:
+  - accepted material name/synonym update
+  - ordinary resolver / native add_material preview
+  required_outputs:
+  - reused material/product identity
+  - authorized lab alias
+  - new selected wells preserved
+  verification:
+    implementation: partial
+    deployment: not_verified
+    browser: not_run
+    full_case: not_run
+    note: CC-04 shared material conformance is separate from executing this entire source scenario.
+- id: compound-material-and-vendor-review
+  source: creation
+  request_source: Solute/solvent decomposition, grade selection and document evidence issues in this conversation
+  slices:
+  - CC-04
+  - CC-06
+  - CC-16
+  variants:
+  - clofibrate_in_dmso
+  - bezafibrate_in_dmso
+  - conflicting_vendor_grade
+  proof: Distinct ingredient bindings, durable grade choice, primary plus related ontology links and saved source
+    evidence.
+  owner: CC-06
+  adapters:
+  - material-acquisition
+  - formulation-preparation
+  native_operations:
+  - compound intent compiler
+  - FormDraftService vendor-product-ingestion
+  - native preparation
+  required_outputs:
+  - distinct solute / solvent
+  - one chosen grade
+  - primary and related ontology links
+  - source evidence
+  - prepared stock references
+  verification:
+    implementation: unimplemented
+    deployment: not_verified
+    browser: not_run
+    full_case: not_run
+    note: CC-04 shared material conformance is separate from executing this entire source scenario.
+- id: protocol-lifecycle
+  source: protocol_lifecycle
+  source_section: P1–P7 / PS-13
+  slices:
+  - CC-06a
+  - CC-07
+  - CC-08
+  - CC-08a
+  - CC-08b
+  - CC-08c
+  - CC-08d
+  - CC-12
+  - CC-13
+  - CC-15
+  - CC-16
+  owner: CC-16
+  proof: One source PDF becomes a reviewed local method with stable step graphs, cumulative replay and a reusable
+    pinned version, then a planned/actual run with deviations and analyzed contextual evidence.
+  adapters:
+  - protocol-workbench
+  - protocol-handoff
+  - gc-review
+  - gc-analysis
+  - readout-controls
+  native_operations:
+  - native protocol extraction / branch / local method review
+  - step realization / replay / library publication and instantiation
+  - durable execution with timestamps, skips and deviations
+  - actual data attachment / accepted analysis / contextual evidence
+  required_outputs:
+  - stored source and immutable global/local/graph revisions
+  - stable source/local/plan/actual step-event correspondence
+  - published reusable version and pinned run bindings
+  - persisted actual execution and dispositions
+  - stored input files, analysis revision/results and assertion/evidence lineage
+  - component adoption map and native conformance receipts for every participating family
+  - shared projection retaining accepted evidence, unfinished work and exact revision dependencies across the chain
+  verification:
+    implementation: partial
+    deployment: not_verified
+    browser: not_run
+    full_case: not_run
+    note: CC-06a accepts and audits the lifecycle contract only. Existing isolated native tests do not verify PS-13;
+      CC-08a verifies local ownership/effective steps (PS-03) on :5193. CC-08b implements saved-graph inspection;
+      CC-08c verifies native publication and fresh-run instantiation (PS-07/08). CC-08d verifies durable execution
+      and actual-deviation promotion (PS-09/12), including native phone recovery. Analysis, reanalysis and full
+      lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml. CC-16 must adopt remaining
+      participating families through the component contract and prove the continuous chain on the served revision;
+      isolated scientific receipts and completed GC/genomics adoption do not certify this full lifecycle.
+corpus_complete: false
+file_inventory:
+- path: test-prompts/composable-graph-query-contracts.yaml
+  classification: acceptance_manifest
+- path: test-prompts/provenance-retrieval-contracts.yaml
+  classification: acceptance_manifest
+- path: test-prompts/corpus2.md
+  classification: shared_variations
+- path: test-prompts/frictionless-science-policy-proposal-20261114.md
+  classification: policy_proposal
+- path: test-prompts/integration-guidance-20261114.md
+  classification: policy
+- path: specifications/cc16-component-adoption-20261123.md
+  classification: historic_receipt
+- path: specifications/cc16-component-adoption-audit.yaml
+  classification: coverage_ledger
+- path: specifications/journey-component-contract.md
+  classification: canonical
+- path: specifications/journey-component-authoring.md
+  classification: canonical
+- path: specifications/journey-component-implementation-20261123.md
+  classification: historic_receipt
+- path: test-prompts/conversation-controller-cc11e-20261122.md
+  classification: historic_receipt
+- path: test-prompts/conversation-controller-cc11d-20261122.md
+  classification: historic_receipt
+- path: test-prompts/conversation-controller-cc11c-20261122.md
+  classification: historic_receipt
+- path: test-prompts/conversation-controller-cc11b-20261122.md
+  classification: historic_receipt
+- path: specifications/cc11-genomics-contract.md
+  classification: canonical
+- path: specifications/cc11-genomics-audit.yaml
+  classification: coverage_ledger
+- path: test-prompts/conversation-controller-cc11a-20261122.md
+  classification: historic_receipt
+- path: test-prompts/conversation-controller-cc10-20261121.md
+  classification: historic_receipt
+- path: test-prompts/journey-map-integration-20261122.md
+  classification: historic_receipt
+- path: specifications/protocol-lifecycle-contract.md
+  classification: canonical
+- path: test-prompts/AI-Chat-Corpus2.md
+  classification: canonical
+  sha256: f3655b8341e1018ec02e89b9a775b4a8ca6a67419e5d7f1abc4403f4ebd5bc15
+- path: test-prompts/contracts/event-cases.yaml
+  classification: shared_variations
+  sha256: 848ed29393d73f10eb7fb136abc2458b39b7129afda860211896338f4bbf507e
+- path: test-prompts/contracts/field-values.yaml
+  classification: shared_variations
+  sha256: 02dbcac1af9f9a6ea54e985437edd5e01ec681b4eee0007ac9312f02f1d3c04f
+- path: test-prompts/contracts/journey-cases.yaml
+  classification: shared_variations
+  sha256: 66b82199763b6750766e78c1172c58d91faefc0a3252e068dc62f475062c660d
+- path: test-prompts/conversation-controller-rollout.yaml
+  classification: coverage_ledger
+- path: test-prompts/corpus-manifest.yaml
+  classification: acceptance_manifest
+  sha256: 87aff8a2ee55439295ecd38ddb909a393e4cefd516e69c35332d77a63bec4204
+- path: test-prompts/creation-journey-end-to-end-20261118.md
+  classification: historic_receipt
+  sha256: 355c73b1079b37fc35e6382b5ae0a19d8bc7c91f8e723e4c79adab9b0d9df2c8
+- path: test-prompts/creation-journey.md
+  classification: canonical
+  sha256: 52b39a7248253224973b034c47ae9deac6ed7d541d3391be4ded1defd2501401
+- path: test-prompts/easy1.md
+  classification: canonical
+  sha256: f78e2935498b91b238d3ea57b6d4743f6236b605d191b2edb00c6b6c32e43a62
+- path: test-prompts/evidence/generic-labware-20261116/saved-event-graph.yaml
+  classification: historic_receipt
+  sha256: bfeccfcbf96aa90958887ebc08847f8a738b7533ecf2e7d6ba76cd4677e395c1
+- path: test-prompts/evidence/generic-labware-20261116/saved-labware-instance.yaml
+  classification: historic_receipt
+  sha256: 60f623b158dbb149c7bbd99456df7ebe395fb976032dbde07cf3893455a4e7f6
+- path: test-prompts/generic-labware-binding-handoff-20261116.md
+  classification: historic_receipt
+  sha256: d4a1ad63b3b102758ca072d3eee179a56c19884a9be8f7693cfe31dd455c867c
+- path: test-prompts/journey-browser-check-20261118.md
+  classification: historic_receipt
+  sha256: c61e7a8b573698617708c455e42b97693c625f49dfe95ff3b0fa022ad5d6ef53
+- path: test-prompts/lane1-journey-integration-20261118.md
+  classification: historic_receipt
+  sha256: c891d536c933a802739c881a817cd0053cc5b3ad3cec7f4f4b9faae0e0875030
+- path: test-prompts/multi-ingredient-formulation-end-to-end-20261118.md
+  classification: historic_receipt
+  sha256: 0038dbc4449259bf7e11617bc4a85b26528f2ad9b0c30c389d1c082d37be3d99
+- path: test-prompts/north-star.md
+  classification: policy
+  sha256: 7d9cdd09b4318aed1bd20b5e95dcd5b4ed48c09e30de811342f6d32de7985ef8
+- path: test-prompts/prompt-1b-end-to-end-20261118.md
+  classification: historic_receipt
+  sha256: c5006bf1aa42b77231e654629d7c86701aebc39c0b7fee54c1f622002b92ddd5
+- path: test-prompts/prompt-2a-end-to-end-20261118.md
+  classification: historic_receipt
+  sha256: 4a90ec617137552bc07365b527176fdccc267cd021bf53adfc5c19ba216bb6bd
+- path: test-prompts/prompt-3-end-to-end-20261118.md
+  classification: historic_receipt
+  sha256: 27394d7ea52cdd3384921df73aafdca6b30bbc239640ea4de4da4058fd734812
+- path: test-prompts/prompt-3a-end-to-end-20261118.md
+  classification: historic_receipt
+  sha256: c078def8302ff9ca7d99021b1864c00756ebbb16f04c70f2f460c5c5c8097e69
+- path: test-prompts/prompt-4-end-to-end-20261118.md
+  classification: historic_receipt
+  sha256: 317db225894a31034f8d3a274db0b426830a7eea64a02e748c50ce949fdee59a
+- path: test-prompts/prompt-6-protocol-handoff-20261118.md
+  classification: historic_receipt
+  sha256: 69418bbe2dafb338c0531ac502817572fda073937040095b8eb83372cd89b5cc
+- path: test-prompts/prompt-7-staining-mixture-20261118.md
+  classification: historic_receipt
+  sha256: 5fa48fae4eb8e1d4e5a7ec6fb791bc03a1ba60aab106901c80fc44ce78a7ebc0
+- path: test-prompts/protocol-acceptance-slice-3-20261118.md
+  classification: historic_receipt
+  sha256: 658faddc26038abbdb05c3296d72df5beb2a0e08589c334b45a338d8b001d453
+- path: test-prompts/protocol-drafting-slice-2-20261118.md
+  classification: historic_receipt
+  sha256: b5522ba5c138241e6b7ca4a856901f3b74d08e3ee703f8d2eb4f2c27f70c29ae
+- path: test-prompts/protocol-source-slice-1-20261118.md
+  classification: historic_receipt
+  sha256: 951475aa4e771ca6e0ce0309b73bf3c28696782736ad6a3a6efba55b69c4156e
+- path: test-prompts/reset.md
+  classification: policy
+  sha256: b6bffd1538cea9489711c7670a369886ce8ce2574b062ca79d9a4e85509bb324
+- path: test-prompts/shared-journey-contracts-20261118.md
+  classification: historic_receipt
+  sha256: 91b23e0b3ba97770240078a70c5ee3854d8890d5e9dff7676eb55f706197d624
+- path: /mnt/vast/home/brad/git/computable-lab/test-prompts/corpus2.md
+  classification: historic_variation
+  sha256: 2f73168f76fa23dc073e90e11475206ea2a3441536a97c26570a4cc0b67269ab
+  note: Older source retained externally; does not override canonical corpus or establish a new controller PASS.
+- path: /mnt/vast/home/brad/git/computable-lab/test-prompts/integration-guidance-20261114.md
+  classification: policy_proposal
+  sha256: 3550438c532e11deacce904f092c774ed2522a00d8d9373ae2a019d9b4ff27fc
+  note: Older source retained externally; does not override canonical corpus or establish a new controller PASS.
+- path: /mnt/vast/home/brad/git/computable-lab/test-prompts/frictionless-science-policy-proposal-20261114.md
+  classification: policy_proposal
+  sha256: 300c0a1a912a547cf5c3eb126192a67e9a9a48987c07edf7d73b83283cf23ce2
+  note: Older source retained externally; does not override canonical corpus or establish a new controller PASS.
+- path: test-prompts/conversation-controller-cc07-20261120.md
+  classification: historic_receipt
+  sha256: 09c65292b655eccad4525ac2b344b18f8ac11e63bf7c183ad7215a9a75c8b39d
+- path: test-prompts/conversation-controller-cc08-20261120.md
+  classification: historic_receipt
+  sha256: 84e2fbc6be9c004ccfd0b3f8e41af04cd7bab1eada3a18b38508755a4d025374
+- path: test-prompts/conversation-controller-cc08a-20261120.md
+  classification: historic_receipt
+  sha256: 8ffac6f5dbcfad24ee87ea0cb53a9bb3f790267cf680c6824185f9e1aae62403
+- path: test-prompts/conversation-controller-cc08b-20261120.md
+  classification: historic_receipt
+  sha256: 45d79f2f1aeeea3b4883d200b5334ada3281fe39110b6f30b3d21739ab1808d4
+- path: test-prompts/conversation-controller-cc08c-20261120.md
+  classification: historic_receipt
+  sha256: f2c5efaedb06c79da2d6fae7c6426844d6efadc98a1fcc38e37e0f9a7cb31ccd
+- path: test-prompts/conversation-controller-cc08d-20261120.md
+  classification: historic_receipt
+  sha256: 44fcb34fc1e726c621e54fcc235eae37a33f8e25bb7564777c65a6e61b0bc17e
+- path: test-prompts/conversation-controller-cc12-20261120.md
+  classification: historic_receipt
+  sha256: c2bb4d09a8195805d7adebe8bd1a6cd8acc5f1ac557890ba12f8dceea7e32d6a
+- path: test-prompts/conversation-controller-cc13-20261121.md
+  classification: historic_receipt
+  sha256: e5b65ebe6ffe629b045480ee9ffe1d66490b9be8aa82535c79088809f60527e8
+- path: test-prompts/conversation-controller-cc09-20261121.md
+  classification: historic_receipt
+  sha256: 4877af5cb421bebbce63f93b3a377832913f42fd35e6a36f94ba2e722f68950d
+- path: test-prompts/conversation-controller-cc11f-20261122.md
+  classification: historic_receipt
+gc_evidence:
+  root: /mnt/vast/gc-fid
+  provider_binding: gc-fid-nas
+  manual_status: 2026 workflow is a design proposal with synthetic mockups; ChemStation manual describes reference
+    operator workflow, neither is a current app test receipt.
+  files:
+  - path: manual/2026-workflow-for-GC-FID-data-analysis.md
+    bytes: 25560
+    sha256: dcd903ea98478d36a04f03ae18c4c72dfd8355722104cb3c92108a250f8c7273
+  - path: manual/ChemStation-FAME-Manual.md
+    bytes: 40613
+    sha256: e804d59a1fccda910ba5b8754594c78bbd1c12cb8c94a1888240aae65384c609
+  - path: manual/restek35077-compounds.txt
+    bytes: 1898
+    sha256: debb80fe4803182943bb8e8abdc83f0602c97055276d4e7a6987a0b10ff2bf57
+  - path: machine1/RES35077-5.D/6890GC1.INI
+    bytes: 29
+    sha256: ce55cbbb9059ea05c45d90b0c5057390ce828addb5f8f076f15d14e191ffec79
+  - path: machine1/RES35077-5.D/ACQ.M/ACQ.TXT
+    bytes: 1906
+    sha256: 88c22dacafb13dbf9112cae0863c6ba646bd8cc425f63eba37ebd70699c1aa10
+  - path: machine1/RES35077-5.D/ACQ.M/DAMETHOD.REG
+    bytes: 26068
+    sha256: 382d3a3a805e1517f54e7a50ce11e00a8f8e38e912adf2d0be77437eea5e0e9e
+  - path: machine1/RES35077-5.D/ACQ.M/I7673.MTH
+    bytes: 639
+    sha256: b2f55d9f8204452824db49ba07bd85ae95c7b582edb27f901e46c48692b857ab
+  - path: machine1/RES35077-5.D/ACQ.M/INFO.MTH
+    bytes: 430
+    sha256: bb0f112cc42c059f9c22c1d48e64794edf72b818edbae07ad13b1117c8381600
+  - path: machine1/RES35077-5.D/ACQ.M/INJECTOR.MTH
+    bytes: 63
+    sha256: 5528f3a25fd7d9b19bfad001d1b2be1a1cda09a8754bf4bd4f3ae3d8484fda5c
+  - path: machine1/RES35077-5.D/ACQ.M/IQ1.MTH
+    bytes: 6846
+    sha256: 52294b877692daa98a322ebc243f1138fc5b3b193d570866fdc4bec1b8eaca26
+  - path: machine1/RES35077-5.D/ACQ.M/RECALIB.MTH
+    bytes: 22
+    sha256: 67abc9c2d230066ba534f94fc0ed4c5bebda8ad31e52f602354e5832d4835f57
+  - path: machine1/RES35077-5.D/ACQ.M/rpthead.txt
+    bytes: 2808
+    sha256: 31e555f78aeadddee223efe071ba348b781725f8612f049d738acd89631d27d2
+  - path: machine1/RES35077-5.D/ACQRES.REG
+    bytes: 3724
+    sha256: a0089670ed2aac4c34a3e21a0be3d6a782c21a368db20886f7ca839f38a588ec
+  - path: machine1/RES35077-5.D/DA.M/DAMETHOD.REG
+    bytes: 26068
+    sha256: 3daaf7ae719840cc55ec8eeda6044e014ac0b17ee8c742409bfce11e4504c7b1
+  - path: machine1/RES35077-5.D/DA.M/I7673.MTH
+    bytes: 639
+    sha256: b2f55d9f8204452824db49ba07bd85ae95c7b582edb27f901e46c48692b857ab
+  - path: machine1/RES35077-5.D/DA.M/INFO.MTH
+    bytes: 430
+    sha256: bb0f112cc42c059f9c22c1d48e64794edf72b818edbae07ad13b1117c8381600
+  - path: machine1/RES35077-5.D/DA.M/INJECTOR.MTH
+    bytes: 63
+    sha256: 5528f3a25fd7d9b19bfad001d1b2be1a1cda09a8754bf4bd4f3ae3d8484fda5c
+  - path: machine1/RES35077-5.D/DA.M/IQ1.MTH
+    bytes: 6846
+    sha256: 85cf770699c99000d785be1b4330893e976c1edf88d35f6f769f7b0938b398a2
+  - path: machine1/RES35077-5.D/DA.M/RECALIB.MTH
+    bytes: 22
+    sha256: 67abc9c2d230066ba534f94fc0ed4c5bebda8ad31e52f602354e5832d4835f57
+  - path: machine1/RES35077-5.D/DA.M/rpthead.txt
+    bytes: 2808
+    sha256: 31e555f78aeadddee223efe071ba348b781725f8612f049d738acd89631d27d2
+  - path: machine1/RES35077-5.D/FID1A.CH
+    bytes: 123686
+    sha256: 18ffea68b6e2b37b8ebefa9e0f7c1a974277546aa7531173579301c0d4057e0f
+  - path: machine1/RES35077-5.D/RUN.LOG
+    bytes: 3122
+    sha256: 8e5627ae41984e6375b1e73218c5ba201e43804fece1258f99105f0aecdefdc8
+  - path: machine1/RES35077-5.D/SAMPLE.MAC.bak
+    bytes: 300
+    sha256: fbff7540dedbdeb95b5fa8a9afbdaea52fabd2fff7a4c3ca22ca4eb6b84bb40a
+  - path: machine1/RES35077-5.D/SAMPLE.XML
+    bytes: 548
+    sha256: 6dbaed6db522b151a0e9eff8b813da0d386aa2dfb5d3a2a2f51c0ba00c050cfe
+  - path: machine1/RES35077-5.D/SINGLE.B
+    bytes: 1649
+    sha256: 6359184894259ae1e456793111e5acf52debb62db1e86b862ce2c4b8a5cf6e0d
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/ACQ.TXT
+    bytes: 1940
+    sha256: 73b929b13b8ae82b20720ec93ea4a8e557e826fb9b39e211a2ef29c628590701
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/DAMETHOD.REG
+    bytes: 26702
+    sha256: dcb86562bfb62a6bbd72ba737e0c3f3502a9ad277413625f732ec570cedcc841
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/I7673.MTH
+    bytes: 639
+    sha256: b2f55d9f8204452824db49ba07bd85ae95c7b582edb27f901e46c48692b857ab
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/INFO.MTH
+    bytes: 430
+    sha256: bb0f112cc42c059f9c22c1d48e64794edf72b818edbae07ad13b1117c8381600
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/INJECTOR.MTH
+    bytes: 63
+    sha256: 5528f3a25fd7d9b19bfad001d1b2be1a1cda09a8754bf4bd4f3ae3d8484fda5c
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/IQ1.MTH
+    bytes: 6846
+    sha256: 93b5167d62271ac4980b10b5e41f2268a15ea49deef613e70168dca3132d0f5c
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/RECALIB.MTH
+    bytes: 22
+    sha256: 67abc9c2d230066ba534f94fc0ed4c5bebda8ad31e52f602354e5832d4835f57
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQ.M/rpthead.txt
+    bytes: 2808
+    sha256: 31e555f78aeadddee223efe071ba348b781725f8612f049d738acd89631d27d2
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/ACQRES.REG
+    bytes: 3724
+    sha256: dc1785ff6e19325f555260883612806b4930cd245724d01f05f2db8b54446cd0
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/DA.M/DAMETHOD.REG
+    bytes: 26702
+    sha256: d5fb9a0e36060b322c16b3479b926f182d3a321f6d997800930d182e70ef7ebc
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/DA.M/I7673.MTH
+    bytes: 639
+    sha256: b2f55d9f8204452824db49ba07bd85ae95c7b582edb27f901e46c48692b857ab
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/DA.M/INFO.MTH
+    bytes: 430
+    sha256: bb0f112cc42c059f9c22c1d48e64794edf72b818edbae07ad13b1117c8381600
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/DA.M/INJECTOR.MTH
+    bytes: 63
+    sha256: 5528f3a25fd7d9b19bfad001d1b2be1a1cda09a8754bf4bd4f3ae3d8484fda5c
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/DA.M/IQ1.MTH
+    bytes: 6846
+    sha256: d416728891badf93ef22275580b0eeff4859ccc8880f36489572ef9b5683cc11
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/DA.M/RECALIB.MTH
+    bytes: 22
+    sha256: 67abc9c2d230066ba534f94fc0ed4c5bebda8ad31e52f602354e5832d4835f57
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/DA.M/rpthead.txt
+    bytes: 2808
+    sha256: 31e555f78aeadddee223efe071ba348b781725f8612f049d738acd89631d27d2
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/FID1A.CH
+    bytes: 114980
+    sha256: ab3c205c2b9decc8bc7af1039de5a2f2bb9d5332cd6fe6ddafa46f0baeae2392
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/RUN.LOG
+    bytes: 3330
+    sha256: cb1e9e2edc05ba978a171ea473d3f31d216ae25139ac09e02a9cb8b5417abbe5
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/SAMPLE.MAC.bak
+    bytes: 300
+    sha256: fbff7540dedbdeb95b5fa8a9afbdaea52fabd2fff7a4c3ca22ca4eb6b84bb40a
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/SAMPLE.XML
+    bytes: 564
+    sha256: fa68dc78b81ab1022890d41851c061acb76d20a2378baa00120dd4562bdfe263
+  - path: machine1/20201023-COUNTRYSIDE-BUTTER.D/SINGLE.B
+    bytes: 1699
+    sha256: 1f016c8f8f0fefbb4be4cda649bcda7466a5b29a1b1dabe508aa3b3bf228f83d
+  provider_verification: Read-only browse succeeded on :5174 and :5193 for manual, machine1/RES35077-5.D and machine1/20201023-COUNTRYSIDE-BUTTER.D
+    on 2026-11-20. No acquisition or analysis was run.
+foundation_verification:
+  owner: CC-04
+  material_contract: verified
+  server_suite: 147 passing selected server tests
+  ui_suite: 56 passing selected UI tests
+  browser: 8 passing cases on :5193, including live AI follow-up, child resume, real API restart, reload and phone
+    handoff. External vendor extraction is a fixture; five standalone compatibility cases mock backend responses.
+  receipt: specifications/agent-task-runtime.md#cc-04-shared-interaction-contract
+  full_corpus: not_certified
+  deployment:
+    ports:
+    - 5174
+    - 5192
+    - 5193
+    - 5396
+    status: verified
+  tested_code_commit: 1f0d6a150bc7a77b6e6a453988f00f4c0024bf56

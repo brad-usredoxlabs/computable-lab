@@ -72,6 +72,7 @@ function createGuardFunction(guards: Array<{
   disposition?: 'allowed' | 'needs-confirmation' | 'blocked'
   authority?: string
   signatureAction?: string
+  meaningStatement?: string
 }>): (ctx: { context: LifecycleContext }) => boolean {
   const guardFns = guards.map(g => {
     switch (g.type) {

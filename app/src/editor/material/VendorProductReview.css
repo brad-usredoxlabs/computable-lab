@@ -1,0 +1,27 @@
+.vendor-product-review { color:var(--cl-text,#1f2328); }
+.vendor-product-review .material-acquisition__content { overflow-wrap:anywhere; }
+.vendor-product-review label { display:flex; flex-direction:column; gap:4px; margin:10px 0; }
+.vendor-product-review input,.vendor-product-review select,.vendor-product-review textarea { box-sizing:border-box; width:100%; min-height:44px; border:1px solid var(--cl-border-strong,#afb8c1); border-radius:6px; padding:8px; background:var(--cl-bg-elev,#f6f8fa); color:var(--cl-text,#1f2328); }
+.vendor-product-review textarea { resize:vertical; font:inherit; }
+.vendor-product-review__paste { padding:.75rem; margin:.75rem 0; border:1px solid var(--cl-border-strong,#afb8c1); border-radius:6px; }
+.vendor-product-review h3 { margin-top:20px; font-weight:600; }
+.vendor-product-review details { padding:8px 0; }
+.vendor-product-review summary { cursor:pointer; }
+.vendor-product-review pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:300px; overflow:auto; font-size:12px; }
+.vendor-product-review blockquote { border-left:3px solid var(--cl-border-strong,#afb8c1); padding:6px 10px; margin:6px 0; font-size:13px; }
+.vendor-product-review__mapping { border-bottom:1px solid var(--cl-border,#d0d7de); padding:10px 0; }
+.vendor-product-review .material-acquisition__actions p { font-size:12px; }
+.vendor-product-review a,.stored-product-documents a { text-decoration:underline; }
+.product-field-choices fieldset { min-width:0; margin:.8rem 0; padding:.75rem; border:1px solid var(--cl-border-strong,#afb8c1); border-radius:8px; }
+.product-field-choices legend { padding:0 .3rem; font-weight:600; }
+.product-field-choices__candidate { margin:.5rem 0; padding:.25rem .6rem; border:1px solid var(--cl-border,#d0d7de); border-radius:6px; background:var(--cl-bg-elev,#f6f8fa); }
+.product-field-choices__candidate:has(input:checked) { border-color:var(--cl-accent,#0969da); }
+.product-field-choices__option:focus-within { outline:2px solid var(--cl-accent,#0969da); outline-offset:2px; border-radius:4px; }
+.vendor-product-review .product-field-choices__option { flex-direction:row; align-items:center; gap:.6rem; min-height:44px; margin:0; padding:.35rem 0; cursor:pointer; }
+.product-field-choices__option > span { min-width:0; }
+.product-field-choices__option small { display:block; color:var(--cl-text-dim,#656d76); }
+.vendor-product-review .product-field-choices__option input[type='radio'] { flex:0 0 20px; width:20px; height:20px; min-height:20px; margin:0; padding:0; accent-color:var(--cl-accent,#0969da); }
+
+.vendor-product-review .material-acquisition__content > button { margin: .5rem .5rem .5rem 0; }
+.vendor-product-review .material-acquisition__content > p { margin: .5rem 0; }
+.vendor-product-review summary { color: var(--cl-accent); font-weight: 600; }

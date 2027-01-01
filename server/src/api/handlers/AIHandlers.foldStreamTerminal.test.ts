@@ -223,3 +223,43 @@ describe('REVISE-GHOST-1 fix4 — the answer-fold stream must terminate on the e
     expect(model.callCount()).toBe(1);
   });
 });
+
+it.each([false, true])('keeps local model fragments separate from the terminal result (client supports live output=%s)', async enabled => {
+  const handlers = createAIHandlers({
+    async run(input: import('../../ai/types.js').AgentRequest) {
+      input.onLocalModelOutput?.('example fragment')
+      return { success: true, notes: ['Finished'] }
+    },
+  } as never, undefined, async () => 'USR-test')
+  const request = assistRequest({ prompt: 'Test', surface: 'analysis', context: {
+    journeyThread: { endpoint: 'browser', threadId: 'test', messageId: 'one', originRoute: '/' },
+  } })
+  if (enabled) request.headers['x-cl-live-model'] = '1'
+  const { reply, frames } = recordingReply()
+  await handlers.assistStream(request, reply)
+  const events = parseFrames(frames)
+  expect(events.filter(e => e.type === 'thinking')).toEqual(enabled ? [{ type: 'thinking', text: 'example fragment' }] : [])
+  expect(events.at(-1)).toEqual({ type: 'done', result: { success: true, notes: ['Finished'] } })
+})
+
+it.each(['USR-test','USR-other',''])('restricts ephemeral prompt inspection to configured actors (%s)',async allowed=>{
+  vi.stubEnv('CL_PROMPT_INSPECTORS',allowed)
+  try {
+    const handlers=createAIHandlers({
+      async run(input: import('../../ai/types.js').AgentRequest) {
+        input.onPromptInspection?.({id:'test',stage:'Chat',body:'private fixture',sections:[]})
+        return {success:true,notes:['OK']}
+      }
+    } as never,undefined,async()=>'USR-test')
+    const request=assistRequest({prompt:'Test',surface:'analysis',context:{
+      journeyThread:{endpoint:'browser',threadId:'test',messageId:'one',originRoute:'/'}
+    }})
+    request.headers['x-cl-live-model']='1'
+    request.headers['x-cl-prompt-inspection']='1'
+    const {reply,frames}=recordingReply()
+    await handlers.assistStream(request,reply)
+    const events=parseFrames(frames)
+    expect(events.filter(e=>e.type==='prompt_inspection')).toHaveLength(allowed==='USR-test'?1:0)
+    expect(JSON.stringify(events.at(-1))).not.toContain('private fixture')
+  } finally {vi.unstubAllEnvs()}
+})

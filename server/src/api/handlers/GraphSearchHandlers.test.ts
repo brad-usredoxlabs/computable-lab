@@ -7,6 +7,7 @@ import type { GraphQueryService } from '../../graph-query/service.js';
 
 function makeReply() {
   return {
+    header: vi.fn(function header(this:unknown){return this;}),
     status: vi.fn(function status(this: unknown) { return this; }),
     send: vi.fn((payload: unknown) => payload),
   };
@@ -22,6 +23,7 @@ const EMPTY_RESULT = {
 
 function makeSvc(overrides: Partial<GraphQueryService> = {}): GraphQueryService {
   return {
+    identity:{resolveRequestUser:vi.fn(async()=>({userId:'USR-TEST',isSystem:false}))},
     engine: {
       execute: vi.fn(async () => EMPTY_RESULT),
     } as never,

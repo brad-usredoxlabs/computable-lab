@@ -1,0 +1,94 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/natural-language-query.schema.yaml
+title: Meaning-preserving read query planning
+$defs:
+  toolRequest:
+    type: object
+    anyOf:
+    - $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml
+    - $ref: '#/$defs/request'
+  toolResponse:
+    anyOf:
+    - $ref: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml#/$defs/response
+    - $ref: '#/$defs/result'
+  legacyRequest:
+    type: object
+    additionalProperties: false
+    required: [text]
+    properties:
+      text: {type: string, minLength: 1, maxLength: 8000}
+  request:
+    type: object
+    additionalProperties: false
+    required: [queryVersion]
+    properties:
+      queryVersion: {const: 2}
+      text: {type: string, minLength: 1, maxLength: 8000}
+      query: {$ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml}
+      scope: {$ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml#/properties/scope}
+      selectedRecordIds: {type: array, maxItems: 50, uniqueItems: true, items: {type: string, minLength: 1}}
+      sources: {type: array, maxItems: 50, items: {$ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml#/$defs/exactSource}}
+      timeZone: {type: string, minLength: 1, maxLength: 100}
+      execute: {type: boolean, default: true}
+    oneOf:
+    - required: [text]
+      not: {required: [query]}
+    - required: [query]
+      not: {required: [text]}
+  resolution:
+    type: object
+    additionalProperties: false
+    required: [kind, text]
+    properties:
+      kind: {enum: [identity, time, scope]}
+      text: {type: string}
+      id: {type: string}
+      from: {type: string, format: date-time}
+      to: {type: string, format: date-time}
+      timeZone: {type: string}
+      observedAt: {type: string, format: date-time}
+  result:
+    type: object
+    additionalProperties: false
+    required: [queryVersion, status, planningId, resolutions]
+    properties:
+      queryVersion: {const: 2}
+      status: {enum: [ready, clarification, unsupported, unavailable]}
+      planningId: {type: string, minLength: 1}
+      resolutions: {type: array, items: {$ref: '#/$defs/resolution'}}
+      query: {$ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml}
+      explain: {type: string}
+      deterministic: {type: boolean}
+      result: {$ref: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml#/$defs/response}
+      message: {type: string}
+      reason: {type: string}
+      choices:
+        type: array
+        maxItems: 20
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, label, kind]
+          properties:
+            id: {type: string}
+            label: {type: string}
+            kind: {type: string}
+    allOf:
+    - if: {properties: {status: {const: ready}}}
+      then: {required: [query, explain, deterministic]}
+      else:
+        required: [message, reason]
+        not: {anyOf: [{required: [query]}, {required: [result]}]}
+  modelResponse:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required: [status, query]
+      properties:
+        status: {const: ready}
+        query: {$ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml}
+    - type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {const: unsupported}

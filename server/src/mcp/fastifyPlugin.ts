@@ -5,6 +5,8 @@
  * Returns 405 for GET / and DELETE / (no SSE or session teardown in stateless mode).
  */
 
+import {withReadActor,retrievalPolicy} from '../security/SourceReadService.js';
+import type {LocalIdentityService} from '../security/LocalIdentityService.js';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -12,6 +14,8 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 export interface McpPluginOptions extends FastifyPluginOptions {
   mcpServer: McpServer;
+  createServer?:()=>Promise<McpServer>;
+  identity?:Pick<LocalIdentityService,'resolveRequestUser'>;
 }
 
 export async function mcpPlugin(
@@ -32,11 +36,16 @@ export async function mcpPlugin(
 
   // POST / — handle MCP JSON-RPC requests
   fastify.post('/', async (request, reply) => {
+    const actor=await opts.identity?.resolveRequestUser(request,{requireExplicitIdentity:true});
+    const userId=actor?.userId??retrievalPolicy.serviceActor;
+    if(!userId)return reply.code(401).send({error:'An authenticated read actor is required.'});
+    return withReadActor({userId},async()=>{
+    const server=opts.createServer?await opts.createServer():mcpServer;
     // Stateless mode: no session ID generator
     const transport = new StreamableHTTPServerTransport({});
 
     // Cast needed because SDK Transport type doesn't align with exactOptionalPropertyTypes
-    await mcpServer.connect(transport as unknown as Transport);
+    await server.connect(transport as unknown as Transport);
 
     await transport.handleRequest(
       request.raw,
@@ -46,6 +55,8 @@ export async function mcpPlugin(
 
     // Hijack so Fastify doesn't try to send a second response
     reply.hijack();
+    if(opts.createServer)reply.raw.on('close',()=>{void server.close();});
+    });
   });
 
   // GET / and DELETE / — not supported in stateless mode

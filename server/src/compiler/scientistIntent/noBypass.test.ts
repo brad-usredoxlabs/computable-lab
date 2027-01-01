@@ -5,6 +5,7 @@
  * A future bypass is a test failure.
  */
 import { describe, it, expect } from 'vitest';
+import ts from 'typescript';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -61,6 +62,8 @@ describe('W2-7 T7 no-bypass closure (AC5, §6)', () => {
       // unauthorized bypass) is preserved: a declared consumer, not a second
       // compiler. Pipeline modules themselves stay untouched.
       join('ai', 'shorthandChat.ts'),
+      // CLL §6.4 uses the same closed contract and frozen pipeline for preview.
+      join('cll', 'bridge.ts'),
       // WELLSET-RESOLVER-1 (spec Deliverables, sanctioned): the resolve_wellsets
       // pass module — a pipeline module registered IN the frozen pipeline's
       // buildRegistry (the resolve_roles registration precedent), not a second
@@ -76,7 +79,15 @@ describe('W2-7 T7 no-bypass closure (AC5, §6)', () => {
       // resolveWellsetsPass.ts precedent above.
       join('compiler', 'resolution', 'nounCoverage.ts'),
     ]);
-    const unexpected = rel.filter((f) => !known.has(f));
+    // AgentOrchestrator and previewRequirements reference the result type.
+    // Check emitted JS for new consumers so a runtime call in either still fails.
+    const unexpected = rel.filter((f) => !known.has(f)).filter((f) => {
+      const { outputText } = ts.transpileModule(readFileSync(join(SERVER_SRC, f), 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, verbatimModuleSyntax: true },
+      });
+      return outputText.includes('compileScientistIntent');
+    });
+    expect(rel).toContain(join('cll', 'bridge.ts'));
     expect(unexpected).toEqual([]);
     // W2-7's lowerer IS in the set (the only deterministic family->contract emitter).
     expect(rel).toContain(join('compiler', 'scientistIntent', 'realizeScientistIntent.ts'));

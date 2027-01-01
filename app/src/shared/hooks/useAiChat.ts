@@ -1,3 +1,7 @@
+import { useMoveReview } from './useMoveReview'
+import { receivePromptFrame } from '../ai/PromptInspector'
+import { appendLiveOutput, clearLiveOutput } from '../ai/liveOutput'
+import {buildAssistantContent} from '../ai/assistantContent'
 /**
  * useAiChat — Core hook for AI chat panel state management.
  *
@@ -9,7 +13,12 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { streamAssist, getAiHealth } from '../api/aiClient'
+import { recordRevision } from '../../types/kernel'
 import { apiClient } from '../api/client'
+import {agentTaskApi} from '../api/agentTaskClient'
+import type {TaskDelivery,TaskOwner,TaskTurn} from '../../types/agentTask'
+import {useAgentTask} from '../../agent/AgentTaskProvider'
+import {v5 as uuidv5} from 'uuid'
 import {
   appendThreadMessage,
   getThread,
@@ -21,7 +30,7 @@ import { parsePromptMentions } from '../lib/aiPromptMentions'
 import type { PlateEvent } from '../../types/events'
 import type { RecordRef } from '../../types/ref'
 import type { AiContext, FileAttachment } from '../../types/aiContext'
-import { labwareDefinitionRecordToPayload, type LabwareRecordPayload } from '../../types/labware'
+import { labwareDefinitionRecordToEditorLabware, labwareDefinitionRecordToPayload, type LabwareProductBinding, type LabwareRecordPayload } from '../../types/labware'
 import { getLabwareDefinitionById } from '../../types/labwareDefinition'
 import type {
   ChatMessage,
@@ -30,6 +39,8 @@ import type {
   OntologyRefProposal,
   AiConversationMessage,
   AiLabwareAddition,
+  AiAlsoPlace,
+  AiRecordCreation,
   InstrumentApplianceJob,
   PromptMention,
   AiAgentActionEnvelope,
@@ -38,6 +49,7 @@ import type {
   AiClarification,
   AiClarificationRequest,
   AiClarificationAnswer,
+  MaterialJourneyReturn,
 } from '../../types/ai'
 
 const FALLBACK_APPLY_TO_GRAPH_TEXT = 'Apply the protocol to the labware graph.'
@@ -176,17 +188,55 @@ function labwareRecordFallbackPayload(recordId: string): LabwareRecordPayload {
   }
 }
 
-async function resolveLabwareAdditionPayload(addition: AiLabwareAddition): Promise<LabwareRecordPayload> {
-  const definitionPayload = labwareDefinitionRecordToPayload(addition.recordId)
-  if (definitionPayload) return definitionPayload
+async function resolveLabwareAdditionPayload(addition: AiLabwareAddition,requireSavedRecord=false): Promise<LabwareRecordPayload> {
+  let record
   try {
-    const record = await apiClient.getRecord(addition.recordId)
-    if (record?.payload) return record.payload as unknown as LabwareRecordPayload
-  } catch {
-    // Seed/local labware ids are valid editor labware refs even when they are
-    // not backed by /api/records.
+    record = await apiClient.getRecord(addition.recordId)
+  } catch(error) {
+    if(requireSavedRecord)throw error
+    // Some legacy seed aliases exist only in the editor.
+    return labwareDefinitionRecordToPayload(addition.recordId)??labwareRecordFallbackPayload(addition.recordId)
   }
-  return labwareRecordFallbackPayload(addition.recordId)
+  if (!record?.payload) {if(requireSavedRecord)throw new Error('The saved labware definition is unavailable.');return labwareRecordFallbackPayload(addition.recordId)}
+  if (record.payload.kind !== 'vendor-product') {
+    const revision=recordRevision(record)
+    return { ...record.payload, recordId: record.recordId,...(record.payload.kind==='labware-definition'&&revision?{definitionBinding:{definitionId:record.recordId,definitionRevision:revision}}:{}) } as unknown as LabwareRecordPayload
+  }
+
+  const ref = record.payload.labware_definition_ref as { kind?: string; id?: string } | undefined
+  if (ref?.kind !== 'record' || !ref.id) {
+    throw new Error(`Product ${addition.recordId} has no linked labware definition.`)
+  }
+  const definition = await apiClient.getRecord(ref.id)
+  if (definition?.recordId !== ref.id || definition.payload.kind !== 'labware-definition') {
+    throw new Error(`Product ${addition.recordId} does not link to a labware definition.`)
+  }
+  const payload = { ...definition.payload, recordId: ref.id } as unknown as LabwareRecordPayload
+  if (!labwareDefinitionRecordToEditorLabware(payload, ref.id)) {
+    throw new Error(`The linked definition ${ref.id} needs geometry before placement.`)
+  }
+  const productRevision = recordRevision(record)
+  const definitionRevision = recordRevision(definition)
+  if (!productRevision || !definitionRevision) throw new Error('The saved product or labware definition has no observed revision.')
+  return { ...payload, productBinding: { productId: addition.recordId, productRevision, definitionId: ref.id, definitionRevision } }
+}
+
+async function taskLabwareRecords(result:TaskDelivery['result'],owner:TaskOwner|undefined,deliveryId:string,binding?:LabwareProductBinding,origins?:TaskDelivery['originRecordRevisions'],placed:unknown=[]){
+  const records:Record<string,LabwareRecordPayload>={}
+  const deckKeys=new Set((Array.isArray(placed)?placed:[]).map(vessel=>vessel?.labwareId))
+  const offers=[...(result.labwareAdditions??[]),...(result.resolvedLabwares??[]).filter(offer=>!deckKeys.has(offer.recordId))]
+  await Promise.all([...new Set(offers.map(offer=>offer.recordId))].map(async recordId=>{
+    const payload=await resolveLabwareAdditionPayload({recordId},Boolean(owner))
+    if(owner)payload.placementRequestId=uuidv5(JSON.stringify([owner.conversationId,owner.taskId,deliveryId,recordId]),uuidv5.URL)
+    if(origins?.length)payload.placementOriginRevisions=origins
+    records[recordId]=payload
+  }))
+  if(binding){
+    const payload=records[binding.productId],observed=payload?.productBinding
+    if(!observed||observed.productRevision!==binding.productRevision||observed.definitionId!==binding.definitionId||observed.definitionRevision!==binding.definitionRevision||Object.keys(records).length!==1||result.recordCreations?.length)throw new Error('The saved labware product or definition changed. Review the original creation request.')
+    payload.productBinding=binding
+  }
+  return records
 }
 
 const MAX_HISTORY_MESSAGES = 20
@@ -231,9 +281,23 @@ function buildConversationHistory(messages: ChatMessage[]): AiConversationMessag
     }))
 }
 
+/** A committed proposal consumes the handoff. Interrupted or discarded
+ * previews keep it, so the original clarification can recover them. */
+function clearMaterialReturnAfterCommit() {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('materialReturn')) return
+  url.searchParams.delete('materialReturn')
+  url.searchParams.delete('materialReturnRequest')
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+}
+
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
+  projectConversation?: boolean
+  receiveTaskContinuation?: (delivery:TaskDelivery, interaction:TaskOwner,mode?:'dialogue'|'preview')=>Promise<void>
+  /** Prevent a turn from outrunning restoration of its durable conversation. */
+  isThreadLoading?: boolean
   messages: ChatMessage[]
   isStreaming: boolean
   isAccepting: boolean
@@ -251,6 +315,23 @@ export interface UseAiChatReturn {
    * `honestWall` state.
    */
   honestWall: string | null
+  /**
+   * L2-PROSE-SHORTHAND-SALVAGE-1 (browser-gate L2-prose-shorthand-browser-g1
+   * D2, surface half): the drafting transcript's recovery marker. The LAST
+   * status frame's `recoveredFrom` — the server-named driver that salvaged a
+   * draft from the model's text — relayed OPAQUELY (a `string`, never a
+   * client-side driver union). null when the turn was not recovered (or had
+   * no status frame yet); cleared on the same resets that clear the status
+   * surface (a new send, a thread reset, clearHistory). ChatLog renders it as
+   * the inspection-only `data-recovered-from` attribute — no visible text.
+   *
+   * OPTIONAL on the interface only so the hand-rolled legacy stub literals
+   * that predate the marker (e.g. ChatPreviewCard.dropRestore's faithful
+   * chat host) keep typechecking without editing files this unit does not
+   * own. The REAL hook always supplies the key (null on a clean turn), so a
+   * consumer never sees it missing where `useAiChat` produced the chat.
+   */
+  statusRecoveredFrom?: { driver: string } | null
   /**
    * L2-CHAT-1 regatefix2 D1: the adoption REFUSAL the card must show
    * verbatim — set when the `onPreviewAccept` seam THROWS (e.g. the deck
@@ -271,6 +352,8 @@ export interface UseAiChatReturn {
    * vs the bar's "1 new labware, 1 event" over the SAME staged preview).
    */
   previewStagedLabwareCount: number
+  previewMoveIssue?: string
+  previewStagedLabwares?: Record<string, unknown>
   inputText: string
   /**
    * ANSWER-CHANNEL (answer-fold regression): `options.clarificationAnswers`
@@ -284,7 +367,7 @@ export interface UseAiChatReturn {
   sendPrompt: (
     prompt: string,
     attachments?: FileAttachment[],
-    options?: { clarificationAnswers?: AiClarificationAnswer[] },
+    options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose']; fromNavigation?: boolean },
   ) => void
   cancelStream: () => void
   acceptPreview: () => void
@@ -315,8 +398,25 @@ export interface UseAiChatReturn {
   executeInstrumentApplianceJob: (job: InstrumentApplianceJob) => Promise<void>
   aiAvailable: boolean | null
   recheckHealth: () => void
+  chatThinking?: { levels: Record<string, number>; selected: string; select: (name: string) => void }
   thinkingMode: boolean
   setThinkingMode: (value: boolean) => void
+  /**
+   * L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON the pane must
+   * show when a SELECTED thread's hydration GET resolved to ZERO messages —
+   * this tab could not read the thread's messages (thread id + scope named).
+   * One predicate, fed by the hydration result: SET when a user-initiated
+   * `switchThread`'s read resolves empty, CLEARED when a read resolves with
+   * messages and on every thread reset (switch / new / re-key / fresh send).
+   * A fresh mint resolving empty is a NEW conversation (honest blank pane),
+   * NOT a named reason (mint-exempt: the flag is set ONLY by `switchThread`
+   * and cleared on every non-user activation — mount/scope mint, `newThread`).
+   * Optional (absent-not-undefined, exactOptionalPropertyTypes) so hand-rolled
+   * stub literals that predate it keep typechecking; the REAL hook always
+   * supplies the key (null when no reason) — a consumer never sees it missing
+   * where `useAiChat` produced the chat.
+   */
+  threadUnreadable?: { threadId: string; scope: string } | null
   /**
    * L2-THREAD-SCOPED-1: the ACTIVE thread id of the current scope. Only
    * present when the chat is thread-scoped (an `endpoint` is set) — absent
@@ -331,7 +431,7 @@ export interface UseAiChatReturn {
    * the old thread's messages and the stale persisted ids re-post them into
    * the new thread (reviewer bait #11). Absent without an `endpoint`.
    */
-  switchThread?: (threadId: string) => void
+  switchThread?: (threadId: string, source?: 'workspace') => void
   /**
    * Mint a FRESH thread for the current scope ("New thread"). Same reset
    * semantics as `switchThread`. Absent without an `endpoint`.
@@ -344,6 +444,17 @@ export interface UseAiChatReturn {
    * identity). Absent without an `endpoint`.
    */
   listThreads?: () => Promise<ThreadSummary[]>
+  /**
+   * L2-P1-THREAD-RESTORE-1 u4scope: the resolved sessionStorage tab id for
+   * THIS chat's (tab, scope) — the exact key the hook mints/persists under
+   * (`getThreadTabId(activeThread.scope)`, same single mint the wire header
+   * uses; mints nothing new). Present only on thread-scoped chats. The
+   * ThreadPicker resume check MUST read the id THROUGH here, never call
+   * getThreadTabId() bare: the bare read hits the no-scope bucket and never
+   * matches a scoped host's persisted row (r12 legB: run-door reload never
+   * resumes).
+   */
+  tabThreadId?: () => string | undefined
 }
 
 /**
@@ -361,8 +472,14 @@ export type AcceptEventHandler = (event: PlateEvent) => void
  */
 export interface DeckAdoptionOutcome {
   adopted: boolean
-  /** Refused at the ontology sign-off gate: unsigned decisionNeeded terms. */
+  /** Refused before any write: `blocked` names the count (unsigned
+   *  decisionNeeded terms, or placed labwares with no resolvable definition). */
   blocked?: number
+  /** u3ghostfix D3: WHY it was refused — the refusal wording branches on this
+   *  (a ghost-gate refusal is not an ontology sign-off). */
+  reason?: 'ontology-signoff' | 'unplaceable-labware'
+  /** Ghost-gate refusals: the deck keys that could not name a definition. */
+  unplaceable?: string[]
   /** Adopted: the counts of what was ACTUALLY committed (for the summary
    *  line — never "Accepted N events." while labware/placements were
    *  silently dropped). */
@@ -400,12 +517,24 @@ export interface DeckPreviewLike {
 export interface AiProposalDraft {
   events: PlateEvent[]
   labwareAdditions: AiLabwareAddition[]
+  /** Store payloads for the identities selected by the compiler. */
+  labwareRecords?: Record<string, LabwareRecordPayload>
   /**
    * Resolved placement offers (REVISE-GHOST-1 fix3 shape): labware hints the
    * pipeline bound against real inventory records. Ghosted as placements of
    * the EXISTING record (keyed by recordId), never a re-creation.
    */
   resolvedLabwares?: Array<{ hint?: string; recordId: string; title?: string }>
+  /**
+   * L2-P1-CREATE-RECORD-LANDS-1 u1recordsdraft (decision
+   * STARTER-PACK-AND-PROMPT1-l2-20261114 / gate PROMPT1-GATE-20261114T051016Z,
+   * finding R1-13): records the done wants CREATED — carried VERBATIM from
+   * result.recordCreations (conditional spread: ABSENT when the done carried
+   * none — exactOptionalPropertyTypes). Staging writes nothing (Accept is the
+   * one write path; builder forwards them, draftPreview.ts:487).
+   */
+  alsoPlace?: AiAlsoPlace
+  recordCreations?: AiRecordCreation[]
   /** The prompt that produced this draft. */
   prompt: string
   // NOTE (L2-CHAT-1 FIX1 D7): this draft carries NO `revisionHistory` field.
@@ -422,6 +551,9 @@ export interface AiProposalDraft {
 export type AddLabwareFromRecordHandler = (record: Record<string, unknown>, addition?: AiLabwareAddition) => void
 
 export interface UseAiChatOptions {
+  /** Undefined continues to inference. Null means handled, a string is a local question. */
+  routeChatCommand?: (prompt: string, intendedUse?: string) => string | null | undefined
+  prepareProjectEditor?: (prompt: string, signal: AbortSignal) => Promise<void> | undefined
   /** Page-level AI context — determines surface and context payload. */
   aiContext: AiContext
   /**
@@ -511,6 +643,7 @@ export interface UseAiChatOptions {
    * parity — AiTabPanel.tsx previewDraft builder).
    */
   onStagedExtras?: () => {
+    moveReviewGraph?: (events: PlateEvent[]) => object | undefined
     previewLabwares?: Record<string, unknown>
     previewPlacements?: unknown[]
     previewEquipments?: Record<string, unknown>
@@ -533,6 +666,9 @@ export interface UseAiChatOptions {
    * is surfaced as a NAMED system bubble — never swallowed (task verbatim:
    * "missing capability = explicit tested behavior, never a silent no-op").
    */
+  onGcReviewProposal?:(intent:Record<string,unknown>,deliveryId?:string)=>void|Promise<void>
+  onRunExecutionProposal?:(intent:Record<string,unknown>)=>void|Promise<void>
+  onProtocolMethodProposal?: (intent:Record<string,unknown>)=>void|Promise<void>
   onWorkstateProposal?: (intent: Record<string, unknown>) => void
   /**
    * PB-CH-5 repair — the analysis INTENT rides the same discipline: the
@@ -549,7 +685,7 @@ export interface UseAiChatOptions {
    * boundary is the compile, not this stream. With NO callback registered the
    * frame becomes a NAMED system bubble — never swallowed (same rule).
    */
-  onRecordDraftProposal?: (recordDraft: Record<string, unknown>) => void
+  onRecordDraftProposal?: (recordDraft: Record<string, unknown>, target?: {recordId:string;expectedSha:string}) => void
   /**
    * MATRES-CHAIN (OQ-3(a) ratified) — the execute-chain INTENT rides the same
    * discipline: the mount relays it verbatim to POST /api/drafts/compile
@@ -607,13 +743,9 @@ function legacyClarificationFromRequests(
  * extracted as a PURE, exported seam so the union is testable in isolation and
  * byte-stable.
  *
- * Every send of a thread must RE-SEND the requestId-keyed answers the thread
- * has already recorded (the answer user messages, live or rehydrated from
- * `metadata.clarificationAnswers` after a cold reload) UNIONED with this turn's
- * fresh answers, deduped by requestId — a fresh answer supersedes a persisted
- * one for the same requestId. The shipped server drop
- * (`AgentOrchestrator.ts:3085-3098`, P9a-pinned) then closes the re-open leg
- * with ZERO server change.
+ * Callers scope persisted answers to the active instruction. Within that
+ * scope this helper unions rehydrated answers with fresh answers, preserving
+ * request identity and letting a fresh choice supersede an older choice.
  *
  * Invariants the pin locks (defect 6 is closed by these, not by any prose):
  *   - keyed on `requestId` ONLY (never prose / never value): two answers with
@@ -673,7 +805,10 @@ export function unionClarificationAnswers(
     }
     return out
   }
-  const persistedDeduped = dedupeById(persisted)
+  // The task ledger owns CLL answers. Replaying a closed slot would submit
+  // an obsolete decision against the current design revision.
+  const designAnswer = (answer: AiClarificationAnswer) => /^cll-[a-f0-9]{64}-/.test(answer.requestId)
+  const persistedDeduped = fresh.some(designAnswer) ? [] : dedupeById(persisted.filter(a => !designAnswer(a)))
   const freshDeduped = dedupeById(fresh)
 
   // A fresh answer with a requestId supersedes the persisted answer for that
@@ -697,7 +832,7 @@ export function unionClarificationAnswers(
   return out
 }
 
-export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
+export function useAiChat({ routeChatCommand, prepareProjectEditor, aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [isAccepting, setIsAccepting] = useState(false)
@@ -709,6 +844,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // REPORTED failure in plain language, owned by its turn. AiTabPanel's
   // `honestWall` state ported to the generic stack.
   const [honestWall, setHonestWall] = useState<string | null>(null)
+  // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the drafting
+  // lineage's recovery marker. Owned by the LAST status frame of a turn and
+  // cleared on the same resets as the status surface — never sticky across
+  // turns. `?? null` keeps the state shape (a clean frame writes null).
+  const [statusRecoveredFrom, setStatusRecoveredFrom] = useState<{ driver: string } | null>(null)
   // L2-CHAT-1 regatefix2 D1 — the adoption REFUSAL the card renders as a
   // visible honest wall (the onPreviewAccept seam threw; e.g. the deck lock
   // conflict). Null when the last apply attempt succeeded or was not yet
@@ -723,10 +863,44 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // The staged draft's own source prompt + staging time (set by the done
   // handler); joined into the trail when the NEXT send revises it.
   const stagedSourceRef = useRef<{ prompt: string; createdAt: string } | null>(null)
+  const taskController=useAgentTask(),taskObserver=useRef(taskController?.observe);taskObserver.current=taskController?.observe
+  const prepareTaskTurn=useRef(taskController?.prepareTurn);prepareTaskTurn.current=taskController?.prepareTurn
+  const taskDeliveryRef=useRef<TaskOwner|null>(null)
+  const taskSourcesRef=useRef<TaskDelivery['originRecordRevisions']>(undefined)
+  const deliveryGeneration = useRef(0)
+  const restoringTasks=useRef(new Map<string,Promise<void>>())
+  const deliveredTasks=useRef(new Set<string>())
+  const taskSettlement=useRef<Promise<void>>(Promise.resolve())
+  const pendingSettlement=useRef<(()=>Promise<void>)|null>(null)
+  const settleTask=useCallback((outcome:'accepted'|'rejected')=>{
+    const task=taskDeliveryRef.current
+    if(!task)return taskSettlement.current
+    taskDeliveryRef.current=null
+    const acknowledge=async()=>{
+      const next=await agentTaskApi.settle(task.conversationId,task.taskId,outcome)
+      if(next?.state)taskObserver.current?.(next)
+      if(pendingSettlement.current===acknowledge)pendingSettlement.current=null
+    }
+    pendingSettlement.current=acknowledge
+    const pending=taskSettlement.current.catch(()=>{}).then(acknowledge)
+    taskSettlement.current=pending
+    void pending.catch(error=>console.warn('Task acknowledgement is pending; the next send retries it',error))
+    return taskSettlement.current
+  },[])
   const [unresolvedRefs, setUnresolvedRefs] = useState<OntologyRefProposal[]>([])
   const [executingApplianceJobIds, setExecutingApplianceJobIds] = useState<Set<string>>(() => new Set())
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null)
   const [inputText, setInputText] = useState('')
+
+  const [levels, setLevels] = useState<Record<string, number>>({})
+  const [level, setLevel] = useState(() => {
+    try { return sessionStorage.getItem('cl-chat-thinking-level') ?? '' } catch { return '' }
+  })
+  const selectedLevel = Object.prototype.hasOwnProperty.call(levels, level) ? level : ''
+  const selectLevel = (value: string) => {
+    setLevel(value)
+    try { sessionStorage.setItem('cl-chat-thinking-level', value) } catch { /* in-memory only */ }
+  }
 
   // Thinking-mode toggle — persisted in localStorage, default off.
   const [thinkingMode, _setThinkingMode] = useState<boolean>(() => {
@@ -801,8 +975,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // of the host's editor preview (the same data the deck bar reads);
   // `?? EMPTY_STAGED_LABWARES` keeps the dep STABLE (a frozen shared object)
   // when no seam is registered, so non-deck surfaces don't churn the memo.
-  const stagedPreviewLabwares =
-    onStagedExtrasRef.current?.()?.previewLabwares ?? EMPTY_STAGED_LABWARES
+  const staged = onStagedExtrasRef.current?.()
+  const stagedPreviewLabwares = staged?.previewLabwares ?? EMPTY_STAGED_LABWARES
+  const previewMoveIssue = useMoveReview(staged?.moveReviewGraph?.(
+    previewEvents.filter(e => previewEventStates.get(e.eventId) !== 'rejected'),
+  ))
   const previewStagedLabwareCount = useMemo(() => {
     const staged = Object.keys(stagedPreviewLabwares).length
     if (staged > 0) return staged
@@ -820,6 +997,9 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // sendPrompt is memoized, so reading the callbacks directly would capture
   // the FIRST render's versions (e.g. a flow whose registry seam had not
   // loaded yet). The refs keep the latest host callbacks live.
+  const gcReviewRef=useRef(onGcReviewProposal);gcReviewRef.current=onGcReviewProposal
+  const runExecutionRef=useRef(onRunExecutionProposal);runExecutionRef.current=onRunExecutionProposal
+  const protocolMethodRef=useRef(onProtocolMethodProposal);protocolMethodRef.current=onProtocolMethodProposal
   const workstateProposalRef = useRef(onWorkstateProposal)
   workstateProposalRef.current = onWorkstateProposal
   // PB-CH-5 repair: same stable-ref convention for the analysis INTENT.
@@ -862,7 +1042,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
    * hydratedRef.current = true without any setState, so a turn that completed
    * during the hold against an empty thread was never POSTed. */
   const [hydrationSeq, setHydrationSeq] = useState(0)
-  /** The last (scope, threadId) key the hydration effect ran for (reset-on-re-key). */
+  /** The last (endpoint, scope, threadId) hydration binding (reset-on-re-key). */
   const lastThreadKeyRef = useRef<string | null>(null)
   // L2-CHAT-UI-1 LEG F (in-flight-turn guard): TRUE from the moment a send
   // mints its messages until the stream settles. The re-key reset below is
@@ -881,11 +1061,19 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const turnInFlightRef = useRef(false)
   // LEG F fix run 1 (advc D1): the thread scope the SYNC effect persists
   // into. Tracks the hydration effect's last ADVANCED binding — during a
-  // guarded re-key that binding stays the turn's minted (pre-flip) scope,
-  // so a surviving turn's whole persistence destination never splits
+  // guarded re-key that binding stays the turn's minted (pre-flip) scope, so
+  // a surviving turn's whole persistence destination never splits
   // across two server threads. Equals `activeThread.scope` whenever no
   // turn is in flight.
   const persistedScopeRef = useRef<string>('')
+  // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: the id twin of the binding above —
+  // the thread id the SYNC effect persists into. The wire identity is a
+  // record id (never a name, never "the tab's current mint"): the sync's
+  // threadOpts ride this so a deferred in-flight re-key (LEG F) keeps
+  // POSTing the surviving turn into the SAME (scope, id) pair the hydration
+  // bound — a post-flip id with the pre-flip scope would split the turn
+  // across two server threads (the cross-scope split, id axis).
+  const activeThreadIdRef = useRef<string | null>(null)
   // LEG F fix run 1 (advc D1): TRUE while the hydration effect has DEFERRED
   // a re-key because a turn was in flight. The binding (lastThreadKeyRef +
   // persistedScopeRef) is held on the turn's minted thread until the turn's
@@ -904,21 +1092,59 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // LEG F fix run 1 (advc D1): stable-ref view of activeThread for the
   // send-time deferred-re-key resume (sendPrompt is memoized on [isStreaming,
   // previewEvents, messages]; the ref keeps the CURRENT pair live).
+  const [planningThread, setPlanningThread] = useState<string | null>(null)
+  const projectConversation = !!activeThread && scope === activeThread.scope &&
+    planningThread === `${endpoint}\u0000${activeThread.scope}\u0000${activeThread.id}`
   const activeThreadRef = useRef(activeThread)
   activeThreadRef.current = activeThread
+  // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON state (one
+  // predicate, fed by the hydration result — never re-derived from the list's
+  // messageCount). `userSwitchRef` marks that the current activation is a
+  // USER-initiated `switchThread`, so a read resolving EMPTY is a "could not
+  // read" state (not a fresh-mint new conversation — the honest blank pane).
+  const [threadUnreadable, setThreadUnreadable] = useState<{ threadId: string; scope: string } | null>(null)
+  const userSwitchRef = useRef(false)
+  // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: a user selection that lands
+  // DURING the scope's PROVISIONAL hold (switchThread below). The hold's
+  // effects (lazy-mint, hydration, sync) RETURN EARLY — C-2. The defect
+  // this ref closes: the pre-fix early `return` SILENTLY DROPPED the
+  // selection (recon R1-8, shots 83/86 — the picker moved, the wire read
+  // the tab's own minted id, the pane stayed blank). The selection is
+  // HELD here (a ref: the lazy-mint effect's settle re-run reads it) and
+  // applied THERE — the map entry is written AT APPLY, never during the
+  // hold (threadTabIds stays the single mint; the selection is not a
+  // mint). No IO during the hold (C-2): the wipe + the user-switch mark
+  // ride the hold, the hydration GET fires on the settle re-run with the
+  // SELECTED id.
+  const heldSelectionRef = useRef<string | null>(null)
 
   // L2-THREADSCOPE-FLIP-1 unit 2 (C-2/C-4): scope-DECISION status
   // (absent / 'settled' = default). While provisional the lazy-mint and
   // hydration effects RETURN EARLY — nothing persists under the provisional
   // no-scope bucket (persistence is activation-keyed: the sync effect's
-  // `!activeThread` guard, :1112). The ref keeps the status readable from
-  // the hydration effect WITHOUT joining its deps (a settle flip must not
-  // re-run hydration — C-3). Mid-session widening holds IO ONLY (C-4).
+  // `!activeThread` guard, :1112). The ref keeps imperative callbacks on the
+  // current decision. Hydration observes settle changes and skips bindings
+  // already restored. Mid-session widening holds IO ONLY (C-4).
   const scopeStatusRef = useRef<'settled' | 'provisional'>(scopeStatus ?? 'settled')
   scopeStatusRef.current = scopeStatus ?? 'settled'
 
   const resetChatState = useCallback(() => {
+    deliveryGeneration.current++
+    abortRef.current?.abort()
+    setIsStreaming(false)
     setMessages([])
+    // L2-PROSE-SHORTHAND-SALVAGE-1: a transcript wipe (switchThread /
+    // newThread / re-key) also drops the recovery marker — it belonged to the
+    // turn whose messages just left the screen.
+    setStatusRecoveredFrom(null)
+    // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the named-reason belongs to the
+    // read that produced it — a wipe (switch / new / re-key) drops it.
+    setThreadUnreadable(null)
+    // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render2: the named-reason RODE the
+    // honest-wall channel (its text is in paneRelevantSignature — the bump
+    // that re-renders the SIBLING pane); the wipe drops it too, the same
+    // idiom as the recovery marker above it.
+    setHonestWall(null)
     persistedIdsRef.current = new Set()
     hydratedRef.current = false
     // LEG F: a USER-initiated wipe (switchThread / newThread) also drops the
@@ -932,11 +1158,27 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   }, [])
 
   const switchThread = useCallback(
-    (id: string) => {
+    (id: string, source?: 'workspace') => {
       if (!endpoint) return
-      if (scopeStatusRef.current === 'provisional') return
-      writeTabThreadMapEntry(scope, id)
+      // A listed thread should have messages. Report an empty read for that picker.
+      // An unused workspace can legitimately have an empty transcript.
+      userSwitchRef.current = source !== 'workspace'
       resetChatState()
+      // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: the scope's PROVISIONAL hold
+      // makes the lazy-mint / hydration / sync effects RETURN EARLY (C-2).
+      // The pre-fix `return` SILENTLY DROPPED the selection here (recon
+      // R1-8, shots 83/86 — the picker moved, the wire read the tab's own
+      // minted id, the pane stayed blank). No IO and NO map write during the
+      // hold (C-2; threadTabIds stays the single mint — a selection is not a
+      // mint): HOLD the selection in a ref; the lazy-mint effect's settle
+      // re-run APPLIES it (map write + activation + the hydration GET
+      // carrying the SELECTED id). Settled: apply it now.
+      if (scopeStatusRef.current === 'provisional') {
+        heldSelectionRef.current = id
+        return
+      }
+      heldSelectionRef.current = null
+      writeTabThreadMapEntry(scope, id)
       setActiveThread({ scope: scope ?? '', id })
     },
     [endpoint, scope, resetChatState],
@@ -945,7 +1187,15 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const newThread = useCallback(() => {
     if (!endpoint) return
     if (scopeStatusRef.current === 'provisional') return
+    // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: a fresh mint is the user
+    // ABANDONING any held selection — drop it so the settle re-run does not
+    // resurrect a thread the user just chose to leave.
+    heldSelectionRef.current = null
     const id = mintTabThreadEntry(scope)
+    // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render2: a fresh mint is a NEW
+    // conversation — its empty read must stay an honest blank pane, never a
+    // stale "could not read" reason from a prior unreadable selection.
+    userSwitchRef.current = false
     resetChatState()
     setActiveThread({ scope: scope ?? '', id })
   }, [endpoint, scope, resetChatState])
@@ -974,26 +1224,62 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   useEffect(() => {
     if (!endpoint) return
     if (scopeStatus === 'provisional') return
-    const id = resolveTabThreadId(scope)
+    // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: a selection that landed DURING
+    // the hold is APPLIED at the settle re-run — the map write + activation
+    // (the hydration GET then fires with the SELECTED id; the user-switch
+    // mark switchThread set is NOT cleared, so an empty read still shows
+    // the named reason). Cleared BEFORE the stable-pair return so a same-pair
+    // settle re-run cannot leave the held id dangling for a later flip.
+    const held = heldSelectionRef.current
+    if (held) {
+      heldSelectionRef.current = null
+      // u3selectid: the held selection is APPLIED at the settle — persist it
+      // to the tab map (so a RELOAD keeps it, AC4) exactly as the settled
+      // switchThread branch would. This is a selection WRITE (not a mint):
+      // threadTabIds stays the single mint site.
+      writeTabThreadMapEntry(scope, held)
+    }
+    const id = held ?? resolveTabThreadId(scope)
     const next = { scope: scope ?? '', id }
     // Stable activation (C-3): a settle re-run that resolves to the
     // ALREADY-ACTIVE pair does not re-activate → the hydration effect
     // (keyed on activeThread) does not re-run (no double-fetch).
     const prev = activeThreadRef.current
     if (prev && prev.scope === next.scope && prev.id === next.id) return
+    // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render2: this activation is NOT a
+    // user-initiated switchThread (mount mint, scope-change mint, settle
+    // re-run) — its empty read is a new conversation (honest blank pane),
+    // never a "could not read" named reason. Cleared on the activation, not
+    // before the stable-pair early return, so a same-pair settle re-run
+    // cannot drop an in-flight user switch's flag. (The held-selection
+    // branch above is the switchThread re-application: ITS flag — set by
+    // switchThread during the hold — must survive, so the clear is skipped.)
+    if (!held) userSwitchRef.current = false
     setActiveThread(next)
   }, [endpoint, scope, scopeStatus])
+
+  // L2-P1-THREAD-RESTORE-1 u4scope: the resolved (tab, scope) tab id the
+  // ThreadPicker resume check reads. THE pane's load closure is stale by
+  // construction (it captures the first-render chat — see the pane's
+  // activeIdRef comment), so the accessor reads the STABLE ref at CALL time
+  // (one render after the lazy-mint resolves the pair, the ref is current)
+  // and keeps a stable identity (useCallback on the ref) so the pane's
+  // load-dep array never re-fires on accessor churn. Absent until the
+  // lazy-mint has run (activeThread null → undefined).
+  const tabThreadId = useCallback(
+    () => (activeThreadRef.current ? resolveTabThreadId(activeThreadRef.current.scope) : undefined),
+    [activeThreadRef],
+  )
 
   useEffect(() => {
     if (!endpoint) {
       hydratedRef.current = true
       return
     }
-    // L2-THREADSCOPE-FLIP-1 unit 2 (C-2): PROVISIONAL HOLD — via the ref
-    // (OUT of the deps array so a settle flip never re-runs this effect and
-    // double-hydrates). No (scope, id) pair to hydrate while undecided;
-    // `!activeThread` below covers the held-activation path, this is the
-    // explicit IO gate for mid-session widening.
+    // A scope can become provisional after activation but before this effect
+    // runs. Settling must retry the held hydration even when its binding is
+    // unchanged. The completed-binding guard below avoids refetching a thread
+    // that was already restored before the hold.
     if (scopeStatusRef.current === 'provisional') return
     // The tab thread resolves in the lazy-mint effect (one render later) —
     // skip until then so the hydration GET carries the resolved (scope, id)
@@ -1005,7 +1291,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     // navigation, where the lazy-mint effect resolves the new scope's id) —
     // clears the chat so the new thread REHYDRATES (fresh persisted ids; no
     // stale-message carryover; no re-post into the new thread).
-    const threadKey = `${activeThread.scope}\u0000${activeThread.id}`
+    const threadKey = `${endpoint}\u0000${activeThread.scope}\u0000${activeThread.id}`
+    if (lastThreadKeyRef.current === threadKey && hydratedRef.current) return
     const reKeyed =
       lastThreadKeyRef.current !== null && lastThreadKeyRef.current !== threadKey
     // LEG F in-flight-turn guard (advc D1 sharpened): while a turn is in
@@ -1029,10 +1316,22 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     } else {
       if (reKeyed) {
         setMessages([])
+        // L2-PROSE-SHORTHAND-SALVAGE-1 fix1 (advc c1 D1): the re-key wipe
+        // drops the transcript, so it drops the recovery marker with it —
+        // matching resetChatState (:947) and the send reset (:1265). Without
+        // this a fresh EMPTY transcript rendered the previous turn's marker.
+        setStatusRecoveredFrom(null)
+        // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the re-key wipe drops the
+        // named-reason too (it belonged to the read it preceded).
+        setThreadUnreadable(null)
         persistedIdsRef.current = new Set()
       }
       lastThreadKeyRef.current = threadKey
       persistedScopeRef.current = activeThread.scope
+      // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: the id twin of the binding —
+      // the sync effect persists into the pair the hydration bound (the
+      // deferred in-flight re-key holds the minted id; see the ref).
+      activeThreadIdRef.current = activeThread.id
       // A resolved run (idle re-key, user switch, or plain mount/mint) is
       // the binding landing on the current thread — any pending deferral is
       // satisfied here, not just by the send-time resume.
@@ -1040,17 +1339,65 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     }
     let cancelled = false
     hydratedRef.current = false
-    const threadOpts = { ...(activeThread.scope ? { scope: activeThread.scope } : {}) }
+    // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: the SELECTED thread's id rides
+    // the wire (identity is a record id, never a name — the picker's title
+    // only pre-selects the candidate). ABSENT-NOT-UNDEFINED: the id key is
+    // spread in only when activeThread holds a non-empty id, else the key is
+    // absent and the client's single header site falls back to the tab's own
+    // minted id (the single mint site — the tab's OWN thread, byte-unchanged
+    // contract).
+    const threadOpts = {
+      ...(activeThread.scope ? { scope: activeThread.scope } : {}),
+      ...(activeThread.id ? { threadId: activeThread.id } : {}),
+    }
+    setPlanningThread(null)
     getThread(endpoint, threadOpts)
       .then((thread) => {
         if (cancelled) return
+        if (thread.capabilities?.projectPlanning) setPlanningThread(threadKey)
+        // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON predicate,
+        // fed by the hydration result (ONE source — never the list's
+        // messageCount). A non-empty read is readable: clear the reason. An
+        // EMPTY read is a named reason ONLY when the activation is a
+        // USER-initiated switchThread (userSwitchRef) — a fresh mint (or the
+        // mount-time restore of a minted thread) resolving empty is a NEW
+        // conversation: the honest blank pane, not a "could not read" claim.
+        // The reason RIDES `honestWall` (the pane-relevant, transcript-region
+        // honest-failure channel): `honestWall` is in
+        // AiPanelContext.paneRelevantSignature, so setting/clearing it bumps
+        // the registration store and re-renders the pane in the production
+        // SIBLING topology (the pane is not a child of the hook owner). The
+        // pane renders the distinct `thread-unreadable` state off the
+        // STRUCTURED `threadUnreadable` predicate (this effect is the single
+        // writer — the wording never claims the thread is empty, only that
+        // this tab's read of it returned no messages).
         if (thread.messages.length > 0) {
+          setThreadUnreadable(null)
+          setHonestWall(null)
+          userSwitchRef.current = false
+        } else {
+          const pair = activeThreadRef.current
+          if (userSwitchRef.current && pair) {
+            setThreadUnreadable({ threadId: pair.id, scope: pair.scope })
+            setHonestWall(
+              `This tab could not read the messages for thread ${pair.id} (scope ${pair.scope || 'default'}). The selected listed thread's read returned no messages to show here.`,
+            )
+          }
+        }
+        if (thread.messages.length > 0) {
+          // L2-P1-R16D1-RELOAD-1 u1: the applied-result record is persisted as
+          // a `system` message and must ride the hydration filter back so a
+          // cold reload shows what was already applied (gate r16 D1 high).
+          // `tool` is still dropped — it has no ChatMessage role and no
+          // rendering surface here (the read-side complement of the sync
+          // persistence above; same single authority, no second one).
           const hydrated: ChatMessage[] = thread.messages
-            .filter((m) => m.role === 'user' || m.role === 'assistant')
+            .filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'system')
             .map((m, idx) => ({
-              id: `persisted-${idx}-${m.createdAt}`,
-              role: m.role as 'user' | 'assistant',
+              id: typeof m.metadata?.clarificationTurnId === 'string' ? m.metadata.clarificationTurnId : `persisted-${idx}-${m.createdAt}`,
+              role: m.role as ChatMessage['role'],
               content: m.content,
+              ...(typeof m.metadata?.materialSelectionLabel === 'string' ? { materialSelectionLabel: m.metadata.materialSelectionLabel } : {}),
               ...(m.metadata?.sequenceProposal ? { sequenceProposal: m.metadata.sequenceProposal as Record<string, unknown> } : {}),
               ...(typeof m.metadata?.sequenceProposalRequest === 'string' ? { sequenceProposalRequest: m.metadata.sequenceProposalRequest } : {}),
               // A clarifier survives a reload WITH its answering surface: the
@@ -1061,6 +1408,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // L2-CHAT-UI-1 LEG A (A3): ride the shorthand back so the
               // intent card survives a reload (key ABSENT when never
               // persisted — never undefined).
+              ...(Array.isArray(m.metadata?.sourceCitations)?{sourceCitations:m.metadata.sourceCitations as ChatMessage['sourceCitations']}:{}),
+              ...(isCllDesign(m.metadata?.cllDesign) ? { cllDesign: m.metadata.cllDesign } : {}),
               ...(typeof m.metadata?.shorthand === 'string' ? { shorthand: m.metadata.shorthand } : {}),
               // L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2 persist leg,
               // read side): ride the requestId-keyed structured answers back so
@@ -1073,6 +1422,17 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // persisted (the conditional-spread idiom), never `undefined`.
               ...(Array.isArray(m.metadata?.clarificationAnswers) && m.metadata.clarificationAnswers.length > 0
                 ? { clarificationAnswers: m.metadata.clarificationAnswers as AiClarificationAnswer[] }
+                : {}),
+              // L2-P1-RELOAD-CLARIFIER-1 / u2surviveriders (hydrate leg): ride the
+              // TYPED clarification requests back VERBATIM (the persist leg above
+              // wrote them) so a cold reload mid-clarification restores the SAME
+              // grouped card — same request ids, prompts and offered options —
+              // from the persisted document, NEVER re-derived on hydrate and never
+              // re-asked. Key ABSENT when never persisted (conditional-spread
+              // idiom), never `undefined`. The grouped-card arm (ChatLog.tsx:538)
+              // is NOT gated on `restored`, so no render change is needed.
+              ...(Array.isArray(m.metadata?.clarificationRequests) && m.metadata.clarificationRequests.length > 0
+                ? { clarificationRequests: m.metadata.clarificationRequests as AiClarificationRequest[] }
                 : {}),
               // L2-SUITE-A-uifix3 [D3-CHROME] (regate-5 defect 3, chrome slice):
               // mark the RESTORED message. Its answer inputs (the picker's
@@ -1088,7 +1448,13 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               timestamp: Date.parse(m.createdAt) || Date.now(),
             }))
           hydrated.forEach((m) => persistedIdsRef.current.add(m.id))
-          setMessages((prev) => (prev.length > 0 ? prev : hydrated))
+          setMessages(prev => {
+            // A native acknowledgement can arrive before this read finishes.
+            // Keep its live version while restoring the earlier conversation.
+            const live = new Map(prev.map(message => [message.id, message]))
+            const storedIds = new Set(hydrated.map(message => message.id))
+            return [...hydrated.map(message => live.get(message.id) ?? message), ...prev.filter(message => !storedIds.has(message.id))]
+          })
         }
       })
       .catch((err) => {
@@ -1107,7 +1473,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [endpoint, activeThread?.scope, activeThread?.id])
+  }, [endpoint, activeThread?.scope, activeThread?.id, scopeStatus])
 
   useEffect(() => {
     if (!endpoint || !hydratedRef.current || !activeThread) return
@@ -1120,13 +1486,31 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     // POST to the same server thread. Identical to `activeThread.scope`
     // whenever no guard is active.
     const persistScope = persistedScopeRef.current
-    const threadOpts = { ...(persistScope ? { scope: persistScope } : {}) }
+    // L2-P1-TAB2-TRANSCRIPT-1 / u3selectid: the wire identity is a record id
+    // (never a name). The sync rides the binding the hydration effect last
+    // ADVANCED — both its scope (LEG F) and its id (u3selectid): a deferred
+    // in-flight re-key keeps POSTing the surviving turn into the SAME
+    // (scope, id) pair the hydration bound, so the turn's persistence never
+    // splits across two server threads (the cross-scope split, id axis).
+    const persistThreadId = activeThreadIdRef.current
+    const threadOpts = {
+      ...(persistScope ? { scope: persistScope } : {}),
+      ...(persistThreadId ? { threadId: persistThreadId } : {}),
+    }
     const unsynced = messages.filter(
       (m) => !persistedIdsRef.current.has(m.id) && !m.isStreaming,
     )
     if (unsynced.length === 0) return
     for (const m of unsynced) {
-      if (m.role === 'system') continue
+      // L2-P1-R16D1-RELOAD-1 u1: system messages are NO LONGER skipped. The
+      // applied-result record ("Accepted N event… commit <sha>") is pushed as
+      // a `system` message (the adoption arm) and MUST persist so a cold
+      // reload shows what was already applied (gate r16 D1 high). The server
+      // thread-messages endpoint accepts role `system` (ThreadRole includes
+      // it; the store `append` has no role whitelist) — the single authority
+      // for message persistence, no second authority added. Idempotency is
+      // preserved by persistedIdsRef below (each id posts exactly once), so
+      // two sync passes never duplicate a system message.
       persistedIdsRef.current.add(m.id)
       // Phase 5: persist the full message shape so promoted `conversation`
       // records carry preview events, labware additions, clarifications,
@@ -1134,6 +1518,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // body. The schema's `messages[].metadata` accepts an open object;
       // we forward every structured field that isn't already a primitive.
       const metadata: Record<string, unknown> = {}
+      metadata.clarificationTurnId = m.id
       if (m.sequenceProposal) metadata.sequenceProposal = m.sequenceProposal
       if (m.sequenceProposalRequest) metadata.sequenceProposalRequest = m.sequenceProposalRequest
       if (m.events && m.events.length > 0) metadata.events = m.events
@@ -1148,9 +1533,21 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // prompt message persists byte-identically.
       if (m.clarificationAnswers && m.clarificationAnswers.length > 0)
         metadata.clarificationAnswers = m.clarificationAnswers
+      // L2-P1-RELOAD-CLARIFIER-1 / u2surviveriders (persist leg): persist the
+      // TYPED clarification requests the live done arm rode on the message so a
+      // cold reload mid-clarification restores the SAME grouped card (same
+      // request ids, prompts, offered options) — restored from persisted
+      // message metadata, never re-derived or re-asked. Conditional write: the
+      // key is ABSENT (never `undefined`) when the turn carried no requests, so
+      // a plain turn persists byte-identically.
+      if (m.clarificationRequests && m.clarificationRequests.length > 0)
+        metadata.clarificationRequests = m.clarificationRequests
       // L2-CHAT-UI-1 LEG A (A3): persist the shorthand so the intent card
       // survives a reload (the hydration ride below reads it back).
+      if (m.sourceCitations?.length) metadata.sourceCitations=m.sourceCitations
+      if (m.cllDesign) metadata.cllDesign = m.cllDesign
       if (m.shorthand) metadata.shorthand = m.shorthand
+      if (m.materialSelectionLabel) metadata.materialSelectionLabel = m.materialSelectionLabel
       if (m.executionScalePlan) metadata.executionScalePlan = m.executionScalePlan
       if (m.instrumentApplianceJobs && m.instrumentApplianceJobs.length > 0)
         metadata.instrumentApplianceJobs = m.instrumentApplianceJobs
@@ -1158,6 +1555,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       if (m.attachments && m.attachments.length > 0)
         metadata.attachments = m.attachments
       appendThreadMessage(endpoint, {
+        idempotencyKey: m.id,
         message: {
           role: m.role,
           content: m.content,
@@ -1196,6 +1594,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const checkHealth = useCallback(() => {
     getAiHealth().then((h: AiHealthStatus) => {
       setAiAvailable(h.available)
+      setLevels(h.chatThinkingBudgets ?? {})
     })
   }, [])
 
@@ -1220,13 +1619,81 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // ------------------------------------------------------------------
   // Send a prompt
   // ------------------------------------------------------------------
+  const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
+    activeThread.scope !== (scope ?? '') || !hydratedRef.current))
+  useEffect(()=>{
+    deliveredTasks.current.clear()
+    taskDeliveryRef.current=null
+    return () => { deliveryGeneration.current++ }
+  },[endpoint,scope,activeThread?.id])
+  const receiveTaskContinuation=useCallback((delivery:TaskDelivery,interaction:TaskOwner,mode:'dialogue'|'preview'='preview')=>{
+    const generation = deliveryGeneration.current
+    const thread = activeThreadRef.current
+    const current = () => generation === deliveryGeneration.current && thread === activeThreadRef.current
+    const key=[generation,interaction.conversationId,interaction.taskId,delivery.deliveryId].join(':')
+    const pending=restoringTasks.current.get(key);if(pending)return pending
+    const operation=(async()=>{
+    if(isThreadLoading||isStreaming)throw new Error('The original conversation is still loading.')
+    if(deliveredTasks.current.has(delivery.deliveryId))return
+    const submittedScope=proposalScopeRef.current
+    const result=delivery.result
+    if(result.workstateProposal&&mode!=='dialogue'){if(!workstateProposalRef.current)throw new Error('This surface cannot review the saved workspace request.');await workstateProposalRef.current(result.workstateProposal);if(!current())return}
+    if(result.gcReviewProposal){if(!gcReviewRef.current)throw new Error('Open the conversation-owned GC review before changing its fields.');await gcReviewRef.current(result.gcReviewProposal,delivery.deliveryId);if(!current())return}
+    if(result.runExecutionProposal&&mode!=='dialogue'){if(!runExecutionRef.current)throw new Error('This surface cannot review execution observations.');await runExecutionRef.current(result.runExecutionProposal);if(!current())return}
+    if(result.protocolMethodProposal&&mode!=='dialogue'){if(!protocolMethodRef.current)throw new Error('This surface cannot review a reusable method operation.');await protocolMethodRef.current(result.protocolMethodProposal);if(!current())return}
+    const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
+    const hasProposal=mode!=='dialogue'&&result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
+    if(hasProposal&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
+    if(hasProposal){
+      const labwareRecords=await taskLabwareRecords(result,interaction,delivery.deliveryId,delivery.labwareBinding,delivery.originRecordRevisions??delivery.labwareBinding?.checkpoint?.originRecordRevisions,aiContextRef.current.surfaceContext.labwares)
+      if(!current())return
+      if(submittedScope!==proposalScopeRef.current)throw new Error('The original working context changed while restoring its preview.')
+      onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(Object.keys(labwareRecords).length?{labwareRecords}:{}),...(result.resolvedLabwares?{resolvedLabwares:result.resolvedLabwares}:{}),...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),...(result.alsoPlace?{alsoPlace:result.alsoPlace}:{}),prompt:delivery.prompt})
+      stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
+    }
+    if(mode!=='dialogue'){
+      setPreviewEvents(events);setPreviewLabwareAdditions(result.labwareAdditions??[])
+      setPreviewEventStatesMap(new Map(events.map(event=>[event.eventId,'pending'] as const)))
+      setUnresolvedRefs(result.unresolvedRefs??[]);setAdoptionError(null);setHonestWall(null)
+    }
+    const answerId=delivery.deliveryId+'-answer',answer=delivery.answer
+    if(answer)persistedIdsRef.current.add(answerId)
+    persistedIdsRef.current.add(delivery.deliveryId)
+    const observation:ChatMessage|undefined=answer?{id:answerId,role:'user',content:`Use ${answer.label}.`,materialSelectionLabel:answer.label,clarificationAnswers:[answer],timestamp:Date.now()}:undefined
+    const proposal:ChatMessage={...(result.sourceCitations?.length?{sourceCitations:result.sourceCitations}:{}),id:delivery.deliveryId,role:'assistant',content:result.error||result.clarificationNeeded||result.notes?.join('\n')||'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.cllDesign?{cllDesign:result.cllDesign}:{}),...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
+    setMessages(previous=>{
+      const messages=previous.map(message=>observation&&message.id===answerId?observation:message.id===delivery.deliveryId?proposal:message)
+      if(observation&&!messages.some(message=>message.id===answerId))messages.push(observation)
+      if(!messages.some(message=>message.id===delivery.deliveryId))messages.push(proposal)
+      return messages
+    })
+    if(mode!=='dialogue')taskDeliveryRef.current=interaction;deliveredTasks.current.add(delivery.deliveryId)
+    })()
+    restoringTasks.current.set(key,operation)
+    void operation.finally(()=>restoringTasks.current.delete(key)).catch(()=>{})
+    return operation
+  },[isThreadLoading,isStreaming])
   const sendPrompt = useCallback(
     async (
       prompt: string,
       attachments?: FileAttachment[],
-      options?: { clarificationAnswers?: AiClarificationAnswer[] },
+      options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose']; fromNavigation?: boolean },
     ) => {
-      if (isStreaming) return
+      if (isStreaming || isAcceptingRef.current) return
+      if (isThreadLoading) {
+        setHonestWall('The conversation is still loading. Wait for it to finish, then send your request.')
+        return
+      }
+      // Run before adding messages, rejecting a staged proposal or binding a
+      // task. Navigation alone never becomes a model turn.
+      if (routeChatCommand && !options?.fromNavigation && !attachments?.length && !options?.clarificationAnswers?.length &&
+          !options?.materialReturn && !options?.labwareReturn && (!options?.taskPurpose || options.taskPurpose === 'revise')) {
+        const result = routeChatCommand(prompt, options?.intendedUse)
+        if (result !== undefined) {
+          setHonestWall(result)
+          return
+        }
+      }
       const submittedProposalScope = proposalScopeRef.current
 
       // L2-CHAT-1: a new send starts a new turn — the honest-failure wall
@@ -1234,6 +1701,13 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // synchronously (before any await) so the fresh turn never renders the
       // prior turn's wall.
       setHonestWall(null)
+      // L2-PROSE-SHORTHAND-SALVAGE-1: a new send starts a new turn — the
+      // prior turn's recovery marker must not survive onto it.
+      setStatusRecoveredFrom(null)
+      // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: a new send is the user acting
+      // on the thread — the prior read's named-reason must not survive onto
+      // the fresh turn (the composer is live, the conversation is resumable).
+      setThreadUnreadable(null)
 
       // LEG F fix run 1 (advc D1): RESUME a deferred re-key at the START of
       // a new turn. If the thread scope flipped while the previous turn was
@@ -1246,7 +1720,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // wipes; the O2 carry).
       const resumeThread = activeThreadRef.current
       if (resumeThread && deferredReKeyRef.current) {
-        lastThreadKeyRef.current = `${resumeThread.scope}\u0000${resumeThread.id}`
+        lastThreadKeyRef.current = `${endpoint}\u0000${resumeThread.scope}\u0000${resumeThread.id}`
         persistedScopeRef.current = resumeThread.scope
         deferredReKeyRef.current = false
       }
@@ -1256,12 +1730,28 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // staged draft's source prompt joins the revision trail and rides back
       // to the server as `draftRevision.revisionHistory` (AiTabPanel's
       // round-trip). The CURRENT prompt is the new request, not history.
-      const revising = previewEvents.length > 0 || previewLabwareAdditions.length > 0
+      const revising = options?.taskPurpose!=='new-task'&&(previewEvents.length > 0 || previewLabwareAdditions.length > 0)
+      let boundTurn:TaskTurn|undefined
+      const boundThread=activeThreadRef.current
+      const generation = deliveryGeneration.current
+      const stillSelected = () => generation === deliveryGeneration.current && boundThread === activeThreadRef.current
+      // A deck Apply can publish its graph before its conversation task is
+      // completed. Do not bind the next request to that finishing task.
+      try{await taskSettlement.current}catch{
+        try{if(pendingSettlement.current){taskSettlement.current=pendingSettlement.current();await taskSettlement.current}}
+        catch{setHonestWall('The previous task is still finishing. Try sending again when the API is available.');return}
+      }
+      if(endpoint&&boundThread&&!options?.materialReturn&&!options?.labwareReturn){
+        try{boundTurn=await prepareTaskTurn.current?.({endpoint,threadId:boundThread.id,...(boundThread.scope?{scope:boundThread.scope}:{})},options?.taskPurpose)}
+        catch(cause){setHonestWall((cause as Error).message);return}
+      }
+      if (!stillSelected()) return
+      let turnMode:'dialogue'|'preview'=boundTurn&&boundTurn.purpose!=='new-task'&&(boundTurn.actionId||boundTurn.purpose==='continue')?'dialogue':'preview'
       // L2-CHAT-1 FIX1 D3: the staged draft's source prompt rides back as
       // `currentPreviewDraft.sourcePrompt` (the legacy pane's shape) — captured
       // here, before the staged source is consumed below.
       const revisingSource = revising ? stagedSourceRef.current : null
-      if (revising) {
+      if (revising&&!boundTurn) {
         // L2-CHAT-1 FIX1 D3: the revision trail sent on THIS request is the
         // staged draft's OWN trail (already held in revisionTrailRef since the
         // prior done, legacy AiTabPanel.tsx:642-647 semantics) — the first
@@ -1281,11 +1771,15 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         // mislabeled the outcome — the revision context is the honest record.
       }
 
+      const materialBinding = options?.materialReturn
+      const acceptedId = materialBinding?.preparation?.instanceId ?? materialBinding?.productId ?? materialBinding?.materialId
+      const materialAnswer = materialBinding && options?.clarificationAnswers?.find(answer => answer.ref?.id === acceptedId)
       const userMsg: ChatMessage = {
         id: generateMessageId(),
         role: 'user',
         content: prompt,
         timestamp: Date.now(),
+        ...(materialAnswer?.label ? { materialSelectionLabel: materialAnswer.label } : {}),
         ...(attachments && attachments.length > 0
           ? {
               attachments: attachments.map((a) => ({
@@ -1310,8 +1804,13 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           : {}),
       }
 
-      const assistantId = generateMessageId()
-      const initialStatus = 'Prompt received. Starting compiler pipeline...'
+      clearLiveOutput()
+      const assistantId = endpoint && activeThreadRef.current ? userMsg.id+'-reply' : generateMessageId()
+      // The server owns this terminal message, even if the stream disappears
+      // before its ownership frame arrives. A local error bubble must not win
+      // the durable reply's delivery key while inference is still running.
+      if(taskObserver.current&&endpoint&&activeThreadRef.current&&!options?.materialReturn&&!options?.labwareReturn)persistedIdsRef.current.add(assistantId)
+      const initialStatus = 'Preparing response…'
       const assistantMsg: ChatMessage = {
         id: assistantId,
         role: 'assistant',
@@ -1337,14 +1836,37 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // context builders below run inside it, so a rejection there settles
       // the turn (flag cleared in the finally) instead of leaking the flag
       // and permanently suppressing every re-key reset.
-      try {
       const controller = new AbortController()
+      try {
       abortRef.current = controller
 
+      if (!options?.clarificationAnswers?.length && !options?.materialReturn && !options?.labwareReturn && !boundTurn?.actionId) {
+        const opening = !options?.fromNavigation && prepareProjectEditor?.(prompt, controller.signal)
+        if (opening) await opening
+      }
       await waitForNextPaint()
+      if (!stillSelected()) return
+      controller.signal.throwIfAborted()
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
+      if (options?.intendedUse)
+        contextPayload.intendedUse=options.intendedUse
+      if(boundTurn)contextPayload.agentTaskTurn=boundTurn
+      const thread = activeThreadRef.current
+      if (endpoint && thread) {
+        contextPayload.journeyThread = {
+          endpoint, threadId: thread.id, ...(thread.scope ? { scope: thread.scope } : {}),
+          messageId: userMsg.id, originRoute: window.location.pathname + window.location.search + window.location.hash,
+          messageMetadata: {
+            ...(userMsg.attachments ? {attachments:userMsg.attachments} : {}),
+            ...(userMsg.clarificationAnswers ? {clarificationAnswers:userMsg.clarificationAnswers} : {}),
+            ...(userMsg.materialSelectionLabel ? {materialSelectionLabel:userMsg.materialSelectionLabel} : {}),
+          },
+        }
+      }
+      if (options?.labwareReturn) contextPayload.journeyReturn = options.labwareReturn
+      if (options?.materialReturn) contextPayload.materialReturn = options.materialReturn
       // L2-CHAT-1: the revision trail round-trip. A revise turn (send while a
       // preview was staged) carries the staged draft + the accumulated
       // revision history back as structured `draftRevision` context — the
@@ -1418,6 +1940,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // done branch uses it to keep the empty-success bubble from contradicting
       // the card the same turn already produced.
       let handledProposalFrame = false
+      let deferredWorkstate:Record<string,unknown>|null=null
 
       const files = attachments?.map((a) => a.file)
 
@@ -1429,19 +1952,36 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // proposed" — the same delivered-change arm as deckLayoutDelivered.
       let navActionDelivered = false
 
-      // L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2 re-send leg): every
-      // send of this thread RE-SENDS the requestId-keyed answers the thread has
-      // already recorded (the answer user messages, live or rehydrated from
-      // `metadata.clarificationAnswers` after a cold reload), UNIONED with this
-      // turn's fresh answers — deduped by requestId, fresh-supersedes-persisted.
-      // The pure, exported seam (unionClarificationAnswers above) owns the
-      // dedup; an empty result is the byte-identical fresh-ask wire shape. The
-      // shipped server drop (`AgentOrchestrator.ts:3085-3098`, P9a-pinned) then
-      // closes the re-open leg with ZERO server change — the follow-up
-      // re-derives the fact and the drop removes it because its requestId is on
-      // the wire again.
+      // L2-P1-EMPTY-TURN-CARD-1 u1 (c3): whether THIS turn's record-draft
+      // INTENT frame was relayed to the host (the record_draft_proposal block
+      // below). The relay is a HANDLING signal, not a MOUNT report — the host
+      // callback returns void, so the done branch cannot know the card mounted.
+      // A relayed frame that left the turn with NO delivered channel (the
+      // no-channel arm in the done branch) is a "record draft that did not
+      // mount": the turn-scoped relayed flag is the only evidence of the
+      // frame's channel, and the wall names it instead of settling with the
+      // "No events generated." narration alone (gate PROMPT1-GATE-
+      // 20261114T133918Z draw 1: same sentence, draw 1 narration-only with
+      // cardCount 0).
+      let relayedRecordDraft = false
+
+      // Preserve answer identity across partial replies and reloads, within
+      // the active instruction. The pure union owns ordering and deduplication.
       const freshAnswers = options?.clarificationAnswers ?? []
-      const persistedAnswers = messages.flatMap((m) => m.clarificationAnswers ?? [])
+      // Answers belong to an instruction, not to every later operation in the
+      // thread. Keep history intact, and re-send prior answers only while
+      // answering/revising the current instruction. A fresh prompt starts a
+      // fresh scope; this also survives hydration because the anchor is the
+      // user message without a structured clarification answer.
+      let instructionStart = messages.length - 1
+      while (instructionStart >= 0) {
+        const message = messages[instructionStart]!
+        if (message.role === 'user' && !message.clarificationAnswers?.length) break
+        instructionStart--
+      }
+      const persistedAnswers = freshAnswers.length || revisingSource
+        ? messages.slice(instructionStart + 1).flatMap(message => message.clarificationAnswers ?? [])
+        : []
       const resendAnswers = unionClarificationAnswers(persistedAnswers, freshAnswers)
 
         for await (const event of streamAssist(
@@ -1458,8 +1998,52 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           // (defect 6: the union above re-sends the thread's answered ids so
           // the server drop survives a cold reload.)
           resendAnswers,
+          ...(selectedLevel ? [selectedLevel] as const : []),
         )) {
+          if (!stillSelected()) return
+          if (event.type === 'prompt_inspection') {
+            receivePromptFrame(assistantId, event.frame)
+            continue
+          }
+          if (event.type === 'thinking') {
+            if (event.text) appendLiveOutput(assistantId, event.text)
+            continue
+          }
+          if(event.type==='agent_task'){
+            const binding = event.view.state.binding
+            if (boundThread && (binding.threadId !== boundThread.id || binding.endpoint !== endpoint ||
+                (binding.scope ?? '') !== boundThread.scope)) continue
+            persistedIdsRef.current.add(assistantId)
+            taskObserver.current?.(event.view)
+            const owned=event.view.state.tasks.find(task=>task.taskId===event.view.state.activeTaskId)
+            if (taskObserver.current && owned?.currentActionId && owned.actions.some(action =>
+              action.actionId === owned.currentActionId && action.adapterId && action.status === 'pending'
+            )) handledProposalFrame = true
+            const ownedTurn=owned?.turns?.find(turn=>turn.messageId===userMsg.id)??owned?.chatTurn
+            taskSourcesRef.current=ownedTurn?.sources?.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))
+            if(ownedTurn?.mode)turnMode=ownedTurn.mode
+            if(Array.isArray(owned?.context.nativeCreationRequests)&&owned.context.nativeCreationRequests.length)turnMode='dialogue'
+            const delivery=ownedTurn?.delivery
+            if(delivery){
+              if(delivery.result.workstateProposal&&turnMode!=='dialogue'&&!deliveredTasks.current.has(delivery.deliveryId)){if(!workstateProposalRef.current)throw new Error('This surface cannot review the saved workspace request.');await workstateProposalRef.current(delivery.result.workstateProposal);deferredWorkstate=null}
+              if(delivery.result.gcReviewProposal&&!deliveredTasks.current.has(delivery.deliveryId)){if(!gcReviewRef.current)throw new Error('Open the conversation-owned GC review before changing its fields.');await gcReviewRef.current(delivery.result.gcReviewProposal,delivery.deliveryId)}
+              if (!stillSelected()) return
+              deliveredTasks.current.add(delivery.deliveryId)
+              if(turnMode!=='dialogue')taskDeliveryRef.current={conversationId:event.view.state.conversationId,taskId:owned!.taskId}
+              persistedIdsRef.current.add(delivery.deliveryId)
+            }
+            continue
+          }
           accumulated.push(event)
+
+          // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the status
+          // frame is where the server names the recovery driver. Record the
+          // LAST frame's marker — a plain status frame (no `recoveredFrom`)
+          // clears it, keeping the marker one-turn-scoped. Opaque relay: the
+          // driver rides as a plain string, no client-side driver union.
+          if (event.type === 'status') {
+            setStatusRecoveredFrom(event.recoveredFrom ?? null)
+          }
 
           const content = buildAssistantContent(accumulated)
 
@@ -1472,6 +2056,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           )
 
           if (event.type === 'pipeline_diagnostics') {
+            if (taskObserver.current) continue
             const lines = event.diagnostics
               .map((d) => `- ${d.pass_id}.${d.code} (${d.severity}): ${d.message}`)
               .join('\n')
@@ -1495,7 +2080,16 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           // continues. With NO callback registered the frame becomes a NAMED
           // system bubble — a missing capability is visible, never a silent
           // no-op control.
+          if(event.type==='gc_review_proposal'){handledProposalFrame=true;continue}
+          if(event.type==='run_execution_proposal'){handledProposalFrame=true;if(runExecutionRef.current)await runExecutionRef.current(event.runExecution);else throw new Error('This surface cannot review execution observations.');continue}
+          if(event.type==='protocol_method_proposal'){
+            handledProposalFrame=true;
+            if(protocolMethodRef.current)await protocolMethodRef.current(event.protocolMethod)
+            else setMessages(previous=>[...previous,{id:generateMessageId(),role:'system',content:'This surface cannot review reusable method operations. Nothing was written.',timestamp:Date.now()}])
+            continue
+          }
           if (event.type === 'workstate_proposal') {
+            if(contextPayload.journeyThread&&!contextPayload.materialReturn&&!contextPayload.journeyReturn){handledProposalFrame=true;deferredWorkstate=event.workstate;continue}
             if (workstateProposalRef.current) {
               try {
                 workstateProposalRef.current(event.workstate)
@@ -1573,8 +2167,10 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           if (event.type === 'record_draft_proposal') {
             if (recordDraftProposalRef.current) {
               try {
-                recordDraftProposalRef.current(event.recordDraft)
+                if(event.target)recordDraftProposalRef.current(event.recordDraft,event.target)
+                else recordDraftProposalRef.current(event.recordDraft)
                 handledProposalFrame = true
+                relayedRecordDraft = true
               } catch (err: unknown) {
                 setMessages((prev) => [
                   ...prev,
@@ -1686,6 +2282,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
           if (event.type === 'done') {
             const result = event.result
+            if(deferredWorkstate&&turnMode!=='dialogue'){await workstateProposalRef.current?.(deferredWorkstate);deferredWorkstate=null}
+            if(turnMode==='dialogue'){
+              setMessages(previous=>previous.map(message=>message.id===assistantId?{...message,content:result.error||result.clarificationNeeded||result.notes?.join('\n')||content,streamEvents:[...accumulated],isStreaming:false}:message))
+              break
+            }
             if (result.sequenceProposal && submittedProposalScope === proposalScopeRef.current) sequenceProposalRef.current?.(result.sequenceProposal, prompt)
             const isConfirm = result.assurance?.decision === 'CONFIRM'
             const normalizedPreviewEvents = isConfirm
@@ -1695,20 +2296,16 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                   promptMentions,
                   result.labwareAdditions ?? [],
                 )
-            setPreviewEvents(normalizedPreviewEvents)
-            setPreviewLabwareAdditions(isConfirm ? [] : (result.labwareAdditions ?? []))
-            // Initialize preview event states to 'pending' for all new events
-            const nextStates = new Map<string, PreviewEventState>()
-            normalizedPreviewEvents.forEach((e: PlateEvent) => {
-              nextStates.set(e.eventId, 'pending')
-            })
-            setPreviewEventStatesMap(nextStates)
             // L2-CHAT-1 FIX1 D3: the staged preview carries (source, trail) —
             // legacy AiTabPanel.tsx:642-647 semantics: a REVISE draft's trail is
             // the previous preview's trail + THIS draft's prompt, so the FIRST
             // draft's prompt rides as currentPreviewDraft.sourcePrompt and is
             // never in the trail (the trail starts at the 2nd draft).
-            if (normalizedPreviewEvents.length > 0 && !isConfirm) {
+            if ((normalizedPreviewEvents.length > 0 || (result.recordCreations?.length ?? 0) > 0) && !isConfirm) {
+              if(!deliveredTasks.current.has(assistantId))settleTask('rejected')
+              // L2-P1-CREATE-RECORD-LANDS-1 u1recordsdraft: a records-only turn
+              // (zero events) ALSO reaches the deck's proposal review — SAME
+              // seam, SAME data path. No onProposalDrafted => non-deck arm below.
               revisionTrailRef.current = revising
                 ? [...revisionTrailRef.current, { prompt, createdAt: new Date().toISOString() }]
                 : []
@@ -1717,10 +2314,28 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // deck (event editor) receives the event-bearing proposal here
               // and mounts it as ghosts on the editor state (the port of
               // AiTabPanel's buildPreviewFromDraft seam, AiTabPanel.tsx:608-669).
+              let labwareRecords: Record<string, LabwareRecordPayload> = {}
+              if (onProposalDraftedRef.current) {
+                labwareRecords=await taskLabwareRecords(result,deliveredTasks.current.has(assistantId)?taskDeliveryRef.current??undefined:undefined,assistantId,options?.labwareReturn,taskSourcesRef.current,aiContextRef.current.surfaceContext.labwares)
+              }
+              const expected = options?.labwareReturn
+              if (expected) {
+                const payload = labwareRecords[expected.productId]
+                const actual = payload?.productBinding
+                if (!payload || !actual || actual.productRevision !== expected.productRevision ||
+                    actual.definitionId !== expected.definitionId || actual.definitionRevision !== expected.definitionRevision ||
+                    Object.keys(labwareRecords).length !== 1 || result.recordCreations?.length)
+                  throw new Error('The new preview does not match the reviewed product and definition. Reopen the creation request.')
+                payload.productBinding = expected
+              }
+              if (controller.signal.aborted) return
               onProposalDraftedRef.current?.({
                 events: normalizedPreviewEvents,
                 labwareAdditions: result.labwareAdditions ?? [],
+                ...(Object.keys(labwareRecords).length > 0 ? { labwareRecords } : {}),
                 ...(result.resolvedLabwares ? { resolvedLabwares: result.resolvedLabwares } : {}),
+                ...(result.alsoPlace ? { alsoPlace: result.alsoPlace } : {}),
+                ...(result.recordCreations?.length ? { recordCreations: result.recordCreations } : {}),
                 prompt,
               })
             } else {
@@ -1729,6 +2344,19 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               revisionTrailRef.current = []
               stagedSourceRef.current = null
             }
+            // The browser transcript received the turn but has no deck.
+            // Keep task ownership through settlement checks above, then allow
+            // the run editor to stage this delivery once its handlers mount.
+            if (endpoint === 'browser' && normalizedPreviewEvents.length && !onProposalDraftedRef.current)
+              deliveredTasks.current.delete(assistantId)
+            setPreviewEvents(normalizedPreviewEvents)
+            setPreviewLabwareAdditions(isConfirm ? [] : (result.labwareAdditions ?? []))
+            // Initialize preview event states to 'pending' for all new events
+            const nextStates = new Map<string, PreviewEventState>()
+            normalizedPreviewEvents.forEach((e: PlateEvent) => {
+              nextStates.set(e.eventId, 'pending')
+            })
+            setPreviewEventStatesMap(nextStates)
             const pending = (result.unresolvedRefs ?? []).filter(
               (p) => p?.ref?.id && !resolvedCache.current.has(p.ref.id)
             )
@@ -1749,7 +2377,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                 m.id === assistantId
                   ? {
                       ...m,
-                      content: result.error ?? (result.sequenceProposal ? 'Proposal ready for review in the sequence workspace.' : result.clarification?.prompt ?? result.clarificationNeeded ?? content),
+                      content: result.error ?? (result.sequenceProposal ? 'Proposal ready for review in the sequence workspace.' : result.clarificationNeeded ?? result.clarification?.prompt ?? content),
                       streamEvents: [...accumulated],
                       ...(result.sequenceProposal ? { sequenceProposal: result.sequenceProposal, sequenceProposalRequest: prompt } : {}),
                       events: normalizedPreviewEvents,
@@ -1778,12 +2406,14 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                       executionScalePlan: result.executionScalePlan,
                       instrumentApplianceJobs: result.instrumentApplianceJobs,
                       usage: result.usage,
+                      ...(result.sourceCitations?.length?{sourceCitations:result.sourceCitations}:{}),
                       // L2-CHAT-UI-1 LEG A (A3): the done payload ALREADY
                       // carries result.shorthand (server AgentResult.shorthand,
                       // same POST /ai/assist/stream) — ride it verbatim so the
                       // assistant turn renders the intent card. Conditional
                       // spread: key ABSENT when the turn carried no shorthand,
                       // never undefined.
+                      ...(result.cllDesign ? { cllDesign: result.cllDesign } : {}),
                       ...(result.shorthand !== undefined ? { shorthand: result.shorthand } : {}),
                       isStreaming: false,
                       docDiscussion:
@@ -1824,6 +2454,15 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             // "produced something" because the LEGACY pane renders them; it is
             // jurisdiction-correct for AiTabPanel, not for this stack.
             const hasEvents = (result.events?.length ?? 0) > 0
+            // L2-P1-CREATE-RECORD-LANDS-1 u1recordsdraft: a records-only done
+            // the deck just STAGED (draft carrying recordCreations handed to
+            // onProposalDrafted above — SAME per-turn shape as
+            // handledProposalFrame, :1635/:1801). Only when a draft WAS handed
+            // AND recordCreations carried; else the wall still fires.
+            const recordDraftStaged =
+              (result.recordCreations?.length ?? 0) > 0 &&
+              onProposalDraftedRef.current !== undefined
+            if (recordDraftStaged || result.inquiryProposal) handledProposalFrame = true
             // SEQ-ANSWER-CONTRACT-1 D4: derive whether the turn streamed
             // answer text (visible to the user) from accumulated text_delta
             // frames. A whitespace-only delta is NOT an answer — trim before
@@ -1861,7 +2500,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                 deckLayoutDelivered = false
               }
             }
-            if (result.success && !result.sequenceProposal && !isConfirm && !hasEvents) {
+            if (result.success && !result.cllDesign && !result.sequenceProposal && !isConfirm && !hasEvents) {
               // A turn that asked a question or surfaced an error delivered
               // something the pane shows — the wall ("asked no questions")
               // must not fire beside it. L2-CHAT-1 FIX3 D4b: typed
@@ -1872,6 +2511,23 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                 Boolean(result.clarificationNeeded?.trim()) ||
                 (result.clarificationRequests?.length ?? 0) > 0
               const surfacedError = Boolean(result.error?.trim())
+              // onevoice (L2-P1-CREATE-RECORD-LANDS-1): records-to-create is a
+              // DELIVERY the wall names ("it delivered only records to create").
+              // It is a staged draft — nothing is written before an accept (the
+              // §2.5 proposal≠commitment line) — so the applied-truth ("nothing
+              // was applied") stays true, but the wall must not DENY the
+              // delivery it just named ("Nothing was proposed …"), and the
+              // "did not propose any changes" bubble must not contradict it in
+              // the same turn. The two emptiness gates key on this ONE fact.
+              const recordCreationsDelivered = (result.recordCreations?.length ?? 0) > 0
+              // L2-P1-EMPTY-TURN-CARD-1 u1 (c3): a relayed record-draft frame
+              // whose draft did not STAGE through the deck seam (recordDraftStaged
+              // above — requires recordCreations) is a HANDLING signal, not a
+              // delivery: the universal done arm has no mount arm for the frame
+              // alone, so the turn can end with nothing mounted. The
+              // no-channel arm below (when no other delivered channel fired)
+              // names this channel instead of suppressing the wall.
+              const relayedDraftUnstaged = relayedRecordDraft && !recordDraftStaged
               // Lane-1 GATE-FIX-1 D1 carried through the merge: when this turn's
               // intent frame was HANDLED by a proposal relay, the card the host
               // renders IS the proposal — the wall must not say nothing was
@@ -1882,9 +2538,37 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                 // "nothing" was proposed when it proposed unmountable things.
                 const notesDelivered = (result.notes?.length ?? 0) > 0
                 const labwareOnly = (result.labwareAdditions?.length ?? 0) > 0
+                // L2-P1-DECK-ACTION-ROUTE-1 u1deckmount (DECK-ACTIONS-ARE-THE-OPERATION clause 1):
+                // a labware-only done MOUNTS through the existing deck action — same invocation shape as
+                // the legacy per-event apply (:2504-2505); !hasEvents wall context only, so the event-bearing
+                // adoption path is untouched. Clause 3: a payload-resolution THROW keeps the named wall.
+                // No handler wired: behavior unchanged.
+                let labwareMountedCount = 0
+                let labwareUnresolvedCount = 0
+                if (labwareOnly && addLabwareFromRecordRef.current !== undefined) {
+                  for (const addition of result.labwareAdditions ?? []) {
+                    try {
+                      const payload = await resolveLabwareAdditionPayload(addition)
+                      addLabwareFromRecordRef.current?.(payload as unknown as Record<string, unknown>, addition)
+                      labwareMountedCount++
+                    } catch {
+                      labwareUnresolvedCount++
+                    }
+                  }
+                  if (labwareMountedCount > 0) {
+                    setMessages((prev) => [
+                      ...prev,
+                      { id: generateMessageId(), role: 'system', content: `Placed ${labwareMountedCount} new labware${labwareMountedCount === 1 ? '' : 's'} on the deck.`, timestamp: Date.now() },
+                    ])
+                  }
+                }
+                // The wall names only what was NOT mounted (no handler: base wording).
+                const labwareWallCount = addLabwareFromRecordRef.current === undefined
+                  ? (result.labwareAdditions?.length ?? 0)
+                  : labwareUnresolvedCount
                 const unmountable = [
-                  labwareOnly
-                    ? `proposed ${result.labwareAdditions?.length} new labware, which this surface cannot mount without events`
+                  labwareWallCount > 0
+                    ? `proposed ${labwareWallCount} new labware, which this surface cannot mount without events`
                     : null,
                   (result.equipmentRequirements?.length ?? 0) > 0 ? 'bench-equipment requirements' : null,
                   (result.recordCreations?.length ?? 0) > 0 ? 'records to create' : null,
@@ -1913,7 +2597,19 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                   // on reload (gate D1: freeform in session, Single SBS
                   // Plate after reload, same wall text). Scope it to the view.
                   ? ' The deck layout was applied to this view.'
-                  : ' Nothing was proposed and nothing was applied.'
+                  // onevoice (L2-P1-CREATE-RECORD-LANDS-1): the wall just NAMED
+                  // the records it delivered ("it delivered only records to
+                  // create"), so appending "Nothing was proposed …" would deny
+                  // the delivery it just named — the same contradiction the
+                  // bubble gate below guards. Keep the applied-truth (a staged
+                  // record-creation is not an applied/mounted change, so
+                  // "nothing was applied" stays true) and drop the false
+                  // "nothing was proposed."
+                  : recordCreationsDelivered
+                    ? ' Nothing was applied.'
+                    : labwareMountedCount > 0
+                      ? ` Placed ${labwareMountedCount} new labware${labwareMountedCount === 1 ? '' : 's'} on the deck.`
+                      : ' Nothing was proposed and nothing was applied.'
                 setHonestWall(
                   `Draft produced no events${
                     unmountable.length > 0
@@ -1923,6 +2619,86 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                         : ''
                   } and asked no questions.${closing}`,
                 )
+              }
+              // L2-P1-EMPTY-TURN-CARD-1 u1 (c3): the terminal else-arm INSIDE
+              // the zero-events block — the gate PROMPT1-GATE-20261114T133918Z
+              // draw 1 defect. A relayed record-draft frame sets
+              // handledProposalFrame (the relay block) while NOTHING mounted
+              // (the host callback returns void — a handling signal, not a
+              // mount report), so BOTH gates above can skip: the wall gate on
+              // !handledProposalFrame, the bubble gate the same way. The turn
+              // then settles with only the "No events generated." narration
+              // and cardCount 0 — the forbidden silently-empty turn. This arm
+              // fires the honest wall when the zero-events arm completes with
+              // NO delivered channel: it is the one statement (the bubble's
+              // "nothing was proposed" is false beside it — onevoice) and it
+              // NAMES the channel that did not mount plus the next step (the
+              // unknown-noun route when the payload carries an unresolved ref
+              // with that reason — the same "Create local term" route the
+              // RefPicker mint row offers; the wall points at it, never
+              // creates a term). recordCreationsDelivered stays a delivery the
+              // first gate names — untouched.
+              const noChannelDelivered = !result.inquiryProposal &&
+                !askedQuestion &&
+                !surfacedError &&
+                !answerDelivered &&
+                !navActionDelivered &&
+                !deckLayoutDelivered &&
+                !recordCreationsDelivered &&
+                !((result.labwareAdditions?.length ?? 0) > 0 ||
+                  (result.instrumentApplianceJobs?.length ?? 0) > 0)
+              if (noChannelDelivered) {
+                // L2-P1-EMPTY-TURN-CARD-1 u2fix (advc D2): resolve the
+                // unknown-noun entry against BOTH shipped unresolvedRefs
+                // shapes, never throwing. Reading order — flat FIRST,
+                // then nested, coalesced with `??`:
+                //   (a) flat: normalizeScientistIntent.ts pushes
+                //       { kind, label, reason } directly onto the array
+                //       (no `ref` field — server/src/ai/
+                //       normalizeScientistIntent.ts:1176-1180);
+                //   (b) nested: OntologyRefProposal (server/src/ai/
+                //       types.ts) carries `ref: { kind, id, namespace,
+                //       label, uri? }` — no `reason` field on `ref`.
+                // Every access is optional-chained and string-checked:
+                // a flat entry has no `ref` (nested reads yield
+                // undefined, not a TypeError) and a nested entry has no
+                // flat `reason` (flat reads yield undefined). An entry
+                // that is neither shape is skipped, not thrown on.
+                const refReason = (p: { ref?: { reason?: unknown } }) => {
+                  const entry = p as { reason?: unknown } & { ref?: { reason?: unknown } }
+                  const reason = entry.reason ?? entry.ref?.reason
+                  return typeof reason === 'string' ? reason : null
+                }
+                const unknownNoun = (result.unresolvedRefs ?? []).find(
+                  (p) => refReason(p as { ref?: { reason?: unknown } }) === 'unknown-noun',
+                )
+                const parts: string[] = []
+                if (relayedDraftUnstaged) parts.push('a record draft that did not mount')
+                if (unknownNoun) {
+                  const entry = unknownNoun as unknown as {
+                    label?: unknown
+                    ref?: { label?: unknown }
+                  }
+                  const refLabel =
+                    typeof entry.label === 'string'
+                      ? entry.label
+                      : typeof entry.ref?.label === 'string'
+                        ? entry.ref.label
+                        : null
+                  parts.push(
+                    `an unresolved reference (${
+                      typeof refLabel === 'string' && refLabel.length > 0 ? refLabel : 'unknown-noun'
+                    }, unknown-noun)`,
+                  )
+                }
+                if (parts.length > 0) {
+                  const nextStep = unknownNoun
+                    ? ' Next step: create a local term for the unresolved reference (the "Create local term" route), then resend the prompt.'
+                    : ' Next step: the proposal channel could not be mounted on this surface — review the preserved draft or resend the prompt.'
+                  setHonestWall(
+                    `Draft produced no events — it delivered only ${parts.join(' and ')} and asked no questions.${nextStep}`,
+                  )
+                }
               }
               // L2-SUITE-A-uifix1 D3+D1 (+ F4 fix1): the bubble claims NOTHING
               // was proposed. It is false when the turn asked a question (the
@@ -1947,10 +2723,17 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // additions and appliance jobs ARE proposals, so the "did not propose
               // any changes" bubble would contradict them. The wall above already
               // names them in plain language; the bubble stays silent for them.
+              // onevoice (L2-P1-CREATE-RECORD-LANDS-1): recordCreations too — the
+              // honest wall above NAMES "records to create" this turn, so the
+              // bubble would be a SECOND statement contradicting the delivery it
+              // just named (today both fired on one screen). Extending this same
+              // suppression set keeps the two gates mutually exclusive: when the
+              // wall fired for a records-only turn, the bubble must not also fire.
               const labwareOrApplianceDelivered =
                 (result.labwareAdditions?.length ?? 0) > 0 ||
-                (result.instrumentApplianceJobs?.length ?? 0) > 0
-              if (!askedQuestion && !deckLayoutDelivered && !navActionDelivered && !answerDelivered && !labwareOrApplianceDelivered && !handledProposalFrame) {
+                (result.instrumentApplianceJobs?.length ?? 0) > 0 ||
+                recordCreationsDelivered
+              if (!askedQuestion && !deckLayoutDelivered && !navActionDelivered && !accumulated.some(frame => frame.type === 'agent_action') && !answerDelivered && !labwareOrApplianceDelivered && !handledProposalFrame) {
                 setMessages((prev) => [
                   ...prev,
                   {
@@ -1979,6 +2762,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           }
         }
       } catch (err: unknown) {
+        if (!stillSelected()) return
         if ((err as Error).name === 'AbortError') {
           setMessages((prev) =>
             prev.map((m) =>
@@ -2001,14 +2785,14 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           )
         }
       } finally {
-        setIsStreaming(false)
-        abortRef.current = null
-        // LEG F: the turn has settled (done / error / cancel) — re-key
-        // resets regain their full pre-fix behavior from here on.
-        turnInFlightRef.current = false
+        if (abortRef.current === controller) {
+          setIsStreaming(false)
+          abortRef.current = null
+          turnInFlightRef.current = false
+        }
       }
     },
-    [isStreaming, previewEvents, messages]
+    [isStreaming, isThreadLoading, endpoint, previewEvents, messages, selectedLevel, thinkingMode, prepareProjectEditor, routeChatCommand]
   )
 
   // ------------------------------------------------------------------
@@ -2167,6 +2951,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           })
         : null
       if (adoption?.adopted) {
+        try{await settleTask('accepted')}catch{setHonestWall('Your change was saved. Its conversation acknowledgement is pending; sending again retries it.')}
+        clearMaterialReturnAfterCommit()
         // A successful adoption IS the commit — the editor's commit_preview
         // already merged previewLabwares/previewPlacements and nulled the
         // ghost (one adopter stays one: a later deck-bar commit is a
@@ -2184,33 +2970,84 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         const adoptedEvents = adoption.eventCount ?? 0
         const adoptedLabware = adoption.labwareCount ?? 0
         const adoptedPlacements = adoption.placementCount ?? 0
+        // L2-P1-RETURN-LEG-1 u4 (LEG B): the applied note NAMES the definition
+        // the placed labware used. The staged labwares are in hand at this
+        // same call site (stagedExtras.previewLabwares) — each entry's
+        // definitionId names the definition its committed entry binds. The
+        // display name is resolved from the labware-definition RECORD STORE
+        // (the single authority — the same read the deck's View-changes row
+        // uses; the static map does not carry registry-bound ids, and a name
+        // is never invented). Names are de-duped (many entries may bind one
+        // definition); the counts wording is kept. A definition whose id does
+        // not resolve is NAMED BY ITS ID — never dropped, never fabricated.
+        // Resolution runs AFTER the adopter returned, so the applied note
+        // names the definition without delaying the adopt.
+        const stagedLabwares = (stagedExtras?.previewLabwares as Record<string, unknown> | undefined) ?? {}
+        const adoptedDefinitionNames = [...new Set(
+          Object.values(stagedLabwares)
+            .map((entry) => {
+              const definitionId = (entry as { definitionId?: unknown })?.definitionId
+              return typeof definitionId === 'string' && definitionId.length > 0 ? definitionId : undefined
+            })
+            .filter((id): id is string => id !== undefined),
+        )]
         const adoptedCommitSha =
           typeof adoption.commitSha === 'string' && adoption.commitSha.length > 0
             ? adoption.commitSha
             : undefined
-        const adoptedSummary = [
-          `Accepted ${adoptedEvents} event${adoptedEvents === 1 ? '' : 's'}`,
-          adoptedLabware > 0 ? `plus ${adoptedLabware} new labware${adoptedLabware === 1 ? '' : 's'}` : null,
-          adoptedPlacements > 0 ? `plus ${adoptedPlacements} placement${adoptedPlacements === 1 ? '' : 's'}` : null,
-          adoptedCommitSha ? `commit ${adoptedCommitSha}` : null,
-        ]
-          .filter(Boolean)
-          .join(' ')
-        setMessages((prev) => [
-          ...prev,
-          { id: generateMessageId(), role: 'system', content: adoptedSummary, timestamp: Date.now() },
-        ])
+        const buildAdoptedSummary = (definitionLabels: Record<string, string>) => {
+          const definitionNames = adoptedDefinitionNames
+            .map((id) => definitionLabels[id] ?? id)
+            .filter((name, index, all) => all.indexOf(name) === index)
+          return [
+            `Accepted ${adoptedEvents} event${adoptedEvents === 1 ? '' : 's'}`,
+            adoptedLabware > 0 ? `plus ${adoptedLabware} new labware${adoptedLabware === 1 ? '' : 's'}` : null,
+            definitionNames.length > 0 ? `using ${definitionNames.join(', ')}` : null,
+            adoptedPlacements > 0 ? `plus ${adoptedPlacements} placement${adoptedPlacements === 1 ? '' : 's'}` : null,
+            adoptedCommitSha ? `commit ${adoptedCommitSha}` : null,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        }
+        if (adoptedDefinitionNames.length > 0) {
+          let labels: Record<string, string> = {}
+          try {
+            const resolutions = await Promise.all(
+              adoptedDefinitionNames.map(async (id) => [id, await apiClient.getLabwareDefinitionDisplay(id)] as const),
+            )
+            for (const [id, display] of resolutions) labels[id] = display
+          } catch {
+            labels = {} // the note names the ids verbatim — never dropped
+          }
+          setMessages((prev) => [
+            ...prev,
+            { id: generateMessageId(), role: 'system', content: buildAdoptedSummary(labels), timestamp: Date.now() },
+          ])
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            { id: generateMessageId(), role: 'system', content: buildAdoptedSummary({}), timestamp: Date.now() },
+          ])
+        }
         return
       }
       if (adoption) {
-        // Refused at the ontology sign-off gate (NOT bypassable): VISIBLE in
-        // the conversation; the ghost STAYS mounted and the staged state
-        // stays (the scientist signs off in the changes panel and retries).
-        // Never silently materialize.
+        // Refused BEFORE any write: VISIBLE in the conversation; the ghost
+        // STAYS mounted and the staged state stays (the scientist resolves it
+        // and retries). Never silently materialize. u3ghostfix D3: the wording
+        // follows the REFUSAL's reason — a ghost-gate refusal is not an
+        // ontology sign-off, and telling the user to sign off terms would be a
+        // false instruction.
         const blocked = adoption.blocked ?? 0
+        const unplaceable = adoption.unplaceable ?? []
+        const named = unplaceable.length > 0 ? unplaceable.join(', ') : `${blocked} placed labware`
+        const content =
+          adoption.reason === 'unplaceable-labware'
+            ? `${named} ${blocked === 1 ? 'was' : 'were'} placed without a resolvable labware definition record — nothing was applied; the ghost stays on the deck.`
+            : `${blocked} ontology terms need sign-off in the changes panel — nothing was applied.`
         setMessages((prev) => [
           ...prev,
-          { id: generateMessageId(), role: 'system', content: `${blocked} ontology terms need sign-off in the changes panel — nothing was applied.`, timestamp: Date.now() },
+          { id: generateMessageId(), role: 'system', content, timestamp: Date.now() },
         ])
         return
       }
@@ -2320,7 +3157,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         {
           id: generateMessageId(),
           role: 'system',
-          content: `Apply failed — ${message} Nothing was written; the proposed preview stays staged.`,
+          content: `Apply failed — ${message} The proposed preview stays staged. Saved intermediate records will be reused on retry.`,
           timestamp: Date.now(),
         },
       ])
@@ -2352,6 +3189,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         const combined = resolvedCache.current
         const handler = onAcceptEventRef.current
         if (handler) {
+          // Legacy callbacks provide no durable save receipt. The controller
+          // reconciles completion from the saved graph instead.
           for (const event of eventsToAccept) {
             handler(rewriteEventRefs(event, combined))
           }
@@ -2400,6 +3239,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // Reject preview events
   // ------------------------------------------------------------------
   const rejectPreview = useCallback(() => {
+    settleTask('rejected')
     const count = previewEvents.length
     setPreviewEvents([])
     setPreviewLabwareAdditions([])
@@ -2497,6 +3337,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // staged state — one adopter, one clear (the one-adopter invariant
       // holds either way).
       if (previewEvents.length === 0 && previewLabwareAdditions.length === 0) return
+      settleTask('accepted')
+      clearMaterialReturnAfterCommit()
       flushSync(() => {
         setPreviewEvents([])
         setPreviewLabwareAdditions([])
@@ -2530,6 +3372,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // ------------------------------------------------------------------
   const clearHistory = useCallback(() => {
     setMessages([])
+    setStatusRecoveredFrom(null)
     setPreviewEvents([])
     setPreviewLabwareAdditions([])
     setPreviewEventStatesMap(new Map())
@@ -2553,8 +3396,10 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   )
 
   return {
+    projectConversation,
     messages,
     isStreaming,
+    isThreadLoading,
     isAccepting,
     previewEvents,
     previewLabwareAdditions,
@@ -2563,10 +3408,15 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     hasPreview: previewEvents.length > 0,
     unresolvedRefs,
     honestWall,
+    statusRecoveredFrom,
+    threadUnreadable,
     adoptionError,
     previewStagedLabwareCount,
+    previewStagedLabwares: stagedPreviewLabwares,
+    ...(previewMoveIssue ? {previewMoveIssue} : {}),
     inputText,
     sendPrompt,
+    receiveTaskContinuation,
     cancelStream,
     acceptPreview,
     acceptPreviewWithResolutions,
@@ -2580,7 +3430,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     executeInstrumentApplianceJob,
     aiAvailable,
     recheckHealth: checkHealth,
-    thinkingMode,
+    chatThinking: { levels, selected: selectedLevel, select: selectLevel },
+    thinkingMode: selectedLevel ? Boolean(levels[selectedLevel]) : thinkingMode,
     setThinkingMode,
     // L2-THREAD-SCOPED-1: thread-scoped chat fields — present ONLY on
     // thread-scoped chats (an `endpoint` is set). Conditionally spread: the
@@ -2593,6 +3444,10 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           switchThread: switchThread,
           newThread: newThread,
           listThreads: listThreadsForChat,
+          // L2-P1-THREAD-RESTORE-1 u4scope: the resolved (tab, scope) tab id
+          // for the ThreadPicker's resume check (reads the stable ref at
+          // call time — the pane's load closure is stale by construction).
+          tabThreadId: tabThreadId,
         }
       : {}),
   }
@@ -2601,67 +3456,6 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 // =============================================================================
 // Helpers
 // =============================================================================
-
-/**
- * Build human-readable assistant content from accumulated SSE events.
- */
-function buildAssistantContent(events: AiStreamEvent[]): string {
-  let modelText = ''
-  const parts: string[] = []
-
-  for (const ev of events) {
-    switch (ev.type) {
-      case 'text_delta':
-        modelText += ev.delta
-        break
-      case 'status':
-        parts.push(ev.message)
-        break
-      case 'thinking':
-        break
-      case 'tool_call':
-        break
-      case 'tool_result':
-        break
-      case 'draft':
-        parts.push(
-          `Drafted ${ev.events.length} event${ev.events.length !== 1 ? 's' : ''}${
-            ev.notes?.length ? ': ' + ev.notes.join('; ') : ''
-          }`
-        )
-        break
-      case 'done':
-        if (ev.result.error) {
-          parts.push(`Error: ${ev.result.error}`)
-        }
-        if ((ev.result.notes ?? []).length) {
-          parts.push((ev.result.notes ?? []).join('\n'))
-        }
-        if ((ev.result.clarificationNeeded ?? '').trim().length > 0 && modelText.length === 0) {
-          // Plain-text answer that didn't come through as streaming chunks
-          // (e.g. doc-discussion turn). Surface it as the message body.
-          modelText = ev.result.clarificationNeeded ?? ''
-        }
-        if (!ev.result.error && (ev.result.events ?? []).length === 0 && modelText.length === 0 && (ev.result.notes ?? []).length === 0) {
-          parts.push('No events generated.')
-        }
-        break
-      case 'error':
-        parts.push(`Error: ${ev.message}`)
-        break
-      case 'pipeline_diagnostics':
-        // Diagnostics are rendered as a separate system message, not appended here.
-        break
-    }
-  }
-
-  // Model text (streamed) comes first; summary lines after.
-  const sections: string[] = []
-  if (modelText.length > 0) sections.push(modelText)
-  if (parts.length > 0) sections.push(parts.join('\n'))
-
-  return sections.join('\n\n') || 'Thinking...'
-}
 
 function normalizePreviewEvents(
   events: PlateEvent[],
@@ -2906,4 +3700,12 @@ function rewriteEventRefs(event: PlateEvent, resolutions: Map<string, RecordRef>
   }
 
   return changed ? { ...event, details: detailsCopy as PlateEvent['details'] } : event
+}
+
+function isCllDesign(value: unknown): value is NonNullable<ChatMessage['cllDesign']> {
+  const draft = value as ChatMessage['cllDesign']
+  return draft?.version === 1 && draft.applied === false && typeof draft.source === 'string'
+    && draft.statement?.kind === 'design' && typeof draft.statement.name === 'string'
+    && Array.isArray(draft.decisions) && draft.decisions.every(d => typeof d?.field === 'string')
+    && Array.isArray(draft.diagnostics)
 }

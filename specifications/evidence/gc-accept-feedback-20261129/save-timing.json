@@ -1,0 +1,20 @@
+{
+  "draftId": "DRAFT-c9307e1d17472978e0e343b572e7f388",
+  "saveRequestMs": 136970.815,
+  "plannedRecords": 147,
+  "plannedByKind": {
+    "data-reference": 115,
+    "acquisition-package": 5,
+    "gc-method": 5,
+    "measurement": 5,
+    "record-revision": 16,
+    "gc-sample-collection": 1
+  },
+  "sourceReads": 75,
+  "sourceBytes": 5383906,
+  "dataRecordCommits": 147,
+  "policyCommits": 147,
+  "firstDataCommitUTC": "2026-11-29T14:54:09+00:00",
+  "lastDataCommitUTC": "2026-11-29T14:56:10+00:00",
+  "dataCommitSpanSeconds": 121
+}

@@ -13,6 +13,9 @@ export interface AppConfig {
   server: ServerConfig;
   schemas: SchemaConfig;
   repositories: RepositoryConfig[];
+  transactions?: { publicationMode?: 'enabled' | 'read-only' };
+  provenanceRetrieval?: {stage?:string;featureVersion?:string;readerEnabled?:boolean;indexEnabled?:boolean;historicalReaderEnabled?:boolean};
+  graphQueries?: {stage?:string;featureVersion?:string;readerEnabled?:boolean;operators?:string[]};
   /**
    * External storage devices (S3 bucket/NAS, or local mount such as a USB
    * stick). Large raw instrument data lives here, referenced from git records.
@@ -42,6 +45,7 @@ export interface AppConfig {
  * today.
  */
 export interface AnalysisConfig {
+  workflowVersions?: Record<string,string>;
   /**
    * Declared analysis interpreter path (e.g. a provisioned venv's python).
    * CONFIG DATA — the venv path itself is gitignored and never a code literal.
@@ -222,8 +226,10 @@ export interface AIConfig {
  * meaningful when the inference provider is a llama.cpp server.
  */
 export interface WarmupConfig {
-  /** Master switch (default false). */
+  /** Enable graph warming and supply the default for chatEnabled. Defaults to false. */
   enabled?: boolean;
+  /** Override memory-only next-turn warming for a qualified local chat backend. */
+  chatEnabled?: boolean;
   /** Quiet period after a graph mutation before warming fires (default 2000). */
   debounceMs?: number;
   /** Persist warmed contexts via llama.cpp --slot-save-path (default false). */
@@ -311,6 +317,14 @@ export interface InferenceConfig {
   apiKey?: string;
   /** Per-completion timeout in ms (default 120_000) */
   timeoutMs?: number;
+  /** Opt in to a live-only feed from the local Qwen endpoint. */
+  liveQwenOutput?: boolean;
+  /** Connection-only response and validation diagnostics. */
+  liveModelOutput?: boolean;
+  /** Set false for text-only JSON generation. Strict schemas remain strict. */
+  supportsJsonObject?: boolean;
+  /** Named reasoning budgets advertised to chat. Zero disables thinking. */
+  chatThinkingBudgets?: Record<string, number>;
   /** Max tokens per completion (default 4096) */
   maxTokens?: number;
   /** Temperature for generation (default 0.1) */
@@ -372,7 +386,7 @@ export interface AgentConfig {
   historyTurns?: number;
   /** Draft request flow (default 'forced-tool'); see DraftFlowMode. */
   draftFlowMode?: DraftFlowMode;
-  /** Path to system prompt template (default "prompts/event-graph-agent.md") */
+  /** Optional template for the specialized knowledge extraction job */
   systemPromptPath?: string;
   /**
    * SH-QC-1S R1 — override path for the forced-tool compliance policy DATA
@@ -415,6 +429,8 @@ export interface ServerConfig {
    * surface in DEFAULT_CONFIG.
    */
   revisionOnEditKinds?: string[];
+  /** Kinds that also preserve the new edit snapshot with its acting author. */
+  revisionAfterEditKinds?: string[];
 }
 
 /**
@@ -559,14 +575,16 @@ export const DEFAULT_CONFIG: AppConfig = {
     // never an edit). 'sample-receipt' is deliberately NOT added here:
     // tightening an existing unenforced kind is a scope+audit decision for
     // its own item (its lint sample-receipt-truth-recorded stays untouched).
-    appendOnlyKinds: ['audit-event', 'signature', 'attestation', 'material-receiving'],
-    revisionOnEditKinds: ['extraction-draft'],
+    appendOnlyKinds: ['run-prediction', 'dataset-definition', 'dataset-export', 'analysis-decision', 'audit-event', 'signature', 'attestation', 'material-receiving', 'conservation-analysis-declaration', 'conservation-interval', 'conservation-region-set', 'sequence-search-snapshot', 'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision', 'specificity-scope', 'specificity-decision'],
+    revisionOnEditKinds: ['extraction-draft', 'study', 'run'],
+    revisionAfterEditKinds: ['study', 'run'],
   },
   schemas: {
     source: 'bundled',
     bundledDir: './schema',
   },
   repositories: [],
+  transactions: { publicationMode: 'enabled' },
   storageDevices: [],
   execution: {
     mode: 'local',

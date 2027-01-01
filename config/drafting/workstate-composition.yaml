@@ -14,5 +14,10 @@
 #                  via the full event-graph-agent template and its prefix stays
 #                  token-cheap. Membership is data — it can be added later.
 rules:
-  surfaces: [analysis, literature, protocol-builder]
+  surfaces: [analysis, literature, protocol-builder, run-workspace, ingestion]
   file: prompts/workstate-compose-rules.md
+intentBindings:
+  protocolHandoff:
+    surfaces: [ingestion]
+    sourcePath: [workstateBindings, protocolHandoff]
+    targetSurfaces: [run-plan, run-design, run-execute]

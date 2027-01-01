@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { initializeApp } from '../server.js';
@@ -84,6 +84,9 @@ describe('ExecutionTaskService', () => {
     await writeFile(resolve(testDir, 'schema/instrument-log.schema.yaml'), instrumentLogSchema);
 
     await setupTestWorkspace(testDir);
+    const configPath=resolve(testDir,'config.yaml');
+    await writeFile(configPath, 'server:\n  dataDir: '+resolve(testDir,'data')+'\nrepositories: []\nextraction: { enabled: false, runner: { enabled: false } }\n');
+    vi.stubEnv('CONFIG_PATH',configPath);
     ctx = await initializeApp(testDir, {
       schemaDir: 'schema',
       recordsDir: 'records',
@@ -110,6 +113,7 @@ describe('ExecutionTaskService', () => {
   });
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await rm(testDir, { recursive: true, force: true });
   });
 

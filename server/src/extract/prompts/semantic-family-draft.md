@@ -1,6 +1,8 @@
 ---
 target_kind: protocol
 version: "1"
+schema_refs:
+  - 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/$defs/IntentStep'
 description: >-
   W2-6 semantic family draft: turn the FULL vendor-protocol-candidate record
   into a protocol payload of intent steps. Prompt text is DATA — editing it
@@ -27,10 +29,12 @@ Rules:
 2. Each step is an INTENT step: it carries an `intent` object and NO literal
    vendor execution parameters (no volumes, no temperatures, no well lists).
    `intent` contains:
-   - `semanticVerb`: a verb-definition record ref
-     `{ "ref": { "kind": "record", "type": "verb-definition", "id": "VERB-..." }, "canonical": "<verb>" }`
-     naming what the step MEANS (lyse, bind, wash, elute, incubate, ...).
-   - `materialNeeds` (optional): symbolic role needs only.
+   - `semanticVerb`: `{ "canonical": "<verb>" }` naming what the step MEANS
+     (lyse, bind, wash, elute, incubate, ...). Include a record `ref` ONLY if
+     its real ID was supplied in the input. Never invent VERB-* record IDs.
+   - `materialNeeds` (optional): an array of OBJECTS, e.g. `[{"need":"mat-buffer"}]`.
+     Each `need` is an exact ID from the input materials/labware/equipment
+     arrays, never a new role. Never emit bare strings in this array.
    - `constraints` (optional): typed constraints copied from the input's own
      quantities (class + bindingKind + typed bound).
    - `provenance` (optional): evidence anchors into the SAID — see rule 3.
@@ -52,3 +56,8 @@ Rules:
    tables, materials, equipment, labware, notes, outputs, per-step provenance,
    confidences and uncertainty are all present and all may inform the intent
    steps. Do not summarize or filter them.
+
+6. Follow the supplied registered schema fragments exactly. Quantity bounds
+   include their declared `dimension`; bindingKind uses the declared enum.
+   When no justified typed constraint can be formed, omit it and keep the
+   copied source anchor. Never invent a field or quantity to satisfy a schema.

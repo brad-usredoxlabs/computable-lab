@@ -1,0 +1,35 @@
+.step-plan:not(:empty) {
+  margin: 4px 6px 10px 20px;
+  padding-left: 8px;
+  border-left: 2px solid var(--cl-accent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.step-plan summary {
+  cursor: pointer;
+  color: var(--cl-accent);
+  padding: 4px 0;
+}
+.step-plan label,
+.step-plan small {
+  display: block;
+  margin: 6px 0;
+}
+.step-plan input:not([type]),
+.step-plan select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px;
+}
+.step-plan fieldset {
+  min-width: 0;
+  margin: 6px 0;
+  border: 1px solid var(--cl-border);
+}
+.step-plan ol {
+  padding-left: 18px;
+}
+.step-plan p {
+  margin: 4px 0;
+}

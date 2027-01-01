@@ -1,3 +1,5 @@
+import { contentHash } from '../../revisions/RecordRevisionService.js';
+import { recordDecision, recoverRecordDecision, assertDispatchReady } from '../../transactions/recordOperation.js';
 /**
  * ReportReleaser — release orchestration for one sample + one report.
  *
@@ -57,11 +59,16 @@ export class ReportReleaser {
     reportRecordId: string,
   ): Promise<{ eventId: string; recordIds: string[] }> {
     const { store, now } = this.deps
+    assertDispatchReady(store,'Report artifact delivery')
 
     // --- 1. The report must be approved, with a revision ---
     const report = await store.get(reportRecordId)
     if (!report) throw new Error(`release: report record ${reportRecordId} not found`)
     const reportPayload = asPayload(report.payload)
+    const revision = typeof reportPayload.revision === 'number' ? reportPayload.revision : undefined
+    const operation={operationId:'lab-sync/release/'+reportRecordId+'/'+revision,input:{sampleRecordId,reportRecordId,revision},message:'Release report and queue delivery'}
+    const recovered=await recoverRecordDecision<{event_id:string}>(store,operation)
+    if(recovered.found){await this.deps.pusher.pushPending();return {eventId:recovered.value.event_id,recordIds:[reportRecordId]}}
     const status = reportPayload.status
     if (status === 'released') {
       throw new Error(`release: report ${reportRecordId} is already released`)
@@ -71,7 +78,6 @@ export class ReportReleaser {
         `release: report ${reportRecordId} must be approved before release (status: ${String(status)})`,
       )
     }
-    const revision = typeof reportPayload.revision === 'number' ? reportPayload.revision : undefined
     if (revision === undefined) {
       throw new Error(`release: report ${reportRecordId} has no revision to release`)
     }
@@ -103,6 +109,9 @@ export class ReportReleaser {
       await this.deps.artifacts.uploadFile(file.id, file.bytes, bundle.document.sample_id)
     }
 
+    const wire=await recordDecision(store,operation,async()=>{
+    const currentReport=await store.get(reportRecordId),currentOrder=await store.get(orderRecordId);
+    if(!currentReport||!currentOrder||contentHash(currentReport.payload)!==contentHash(report.payload)||contentHash(currentOrder.payload)!==contentHash(order.payload))throw new Error('Release sources changed during artifact delivery. Review before retrying.');
     // --- 4a. Advisory order ladder: testing_complete -> reported ONLY.
     // Report release is sample-scoped; if the order sits anywhere else on
     // the tyf-order ladder, leave it untouched and release anyway.
@@ -135,10 +144,12 @@ export class ReportReleaser {
       barcode: bundle.document.barcode,
       evidence: bundle.document as unknown as Record<string, unknown>,
     })
-    const wire = await this.deps.minter.mint(
+    return this.deps.minter.mint(
       REPORT_RELEASED_EVENT_TYPE,
       payload as unknown as Record<string, unknown>,
     )
+
+    });
 
     // --- 6. Push immediately; a failed push leaves the mirror pending ---
     // (outbox + the report.released unknown-retry rule handle redelivery).

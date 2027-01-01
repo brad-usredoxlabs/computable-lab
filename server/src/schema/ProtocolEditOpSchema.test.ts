@@ -1,8 +1,8 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeAll } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createSchemaRegistry } from './SchemaRegistry.js';
-import { loadSchemasFromContent } from './SchemaLoader.js';
+import { loadAllSchemas } from './SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import type { ValidationResult } from '../types/common.js';
 
@@ -19,7 +19,7 @@ import type { ValidationResult } from '../types/common.js';
  * realization artifact and an object for `settings` must be REJECTED.
  *
  * Harness style copied from ProtocolProseFieldsSchema.test.ts
- * (SchemaRegistry + loadSchemasFromContent + createValidator over schema/).
+ * (SchemaRegistry + loadAllSchemas + createValidator over schema/).
  */
 const ENVELOPE_ID =
   'https://computable-lab.com/schema/computable-lab/protocol-edit-op.schema.yaml';
@@ -27,22 +27,11 @@ const ENVELOPE_ID =
 describe('Protocol edit-op envelope schema', () => {
   let validator: ReturnType<typeof createValidator>;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const registry = createSchemaRegistry();
     validator = createValidator({ strict: false });
     const schemaRoot = join(process.cwd(), '..', 'schema');
-    const paths = [
-      'workflow/protocol-edit-op.schema.yaml',
-      'workflow/setting.schema.yaml',
-      // PROTO-AI-9: the step_insert payloads $ref the two shared datatypes the
-      // record kind payloads use (mirrored in protocolEditValidation.ts
-      // ENVELOPE_FILES).
-      'core/datatypes/concentration.schema.yaml',
-      'core/datatypes/reference-ratio.schema.yaml',
-    ];
-    const contents = new Map<string, string>();
-    for (const path of paths) contents.set(path, await readFile(join(schemaRoot, path), 'utf8'));
-    const result = loadSchemasFromContent(contents);
+    const result = await loadAllSchemas({basePath:schemaRoot,recursive:true});
     expect(result.errors).toEqual([]);
     registry.addSchemas(result.entries);
     for (const id of registry.getTopologicalOrder()) {

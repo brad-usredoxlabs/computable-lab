@@ -196,6 +196,12 @@ properties:
       $ref: "../../datatypes/ref.schema.yaml"
     description: "Culture-system/condition term refs (term.kind: condition) defining the material's culture context (anoxic, organ-on-a-chip, low-saline, ...). Orthogonal to biological type. Persisted to the material instance/derivation for provenance."
 
+  counter_density_origin:
+    type: string
+    enum: [assumed, reported, measured]
+  cell_growth_mode:
+    type: string
+    enum: [adherent, suspension, unknown]
   counter_density:
     $ref: "../../datatypes/concentration.schema.yaml"
     description: "Optional source/counter density (count_per_volume, e.g. cells/uL) used to derive suspension volume = count / density and top-up = final − suspension."

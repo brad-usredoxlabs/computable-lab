@@ -298,19 +298,12 @@ describe('L2-DEGEN-RETRY-1 — degenerate forced-tool-call defense', () => {
     expect(model.callCount()).toBe(2);
     expect(model.completeCalls()).toBe(0);
 
-    // History UNMUTATED (fix1, DEFECT 1): compare the DEEP SNAPSHOTS taken
-    // at call time, NOT the captured requests — completionReq carries the
-    // same live `messages` array reference every turn, so a captured[i] vs
-    // captured[j] compare is a tautology: a push between the two calls
-    // mutates both sides at once. Snapshot 2 must equal snapshot 1: the
-    // dead assistant turn never rode back into the retry prompt.
+    // Every inference attempt receives an isolated copy of the same history.
     expect(model.captured).toHaveLength(2);
     expect(model.messageSnapshots).toHaveLength(2);
     expect(JSON.stringify(model.messageSnapshots[1])).toBe(JSON.stringify(model.messageSnapshots[0]));
-    // Reference-identity evidence (the reviewer's probe, now load-bearing):
-    // the two requests DO share the live array — which is exactly why the
-    // snapshot taken at call time is the only guard that can fail.
-    expect(model.captured[1]!.messages).toBe(model.captured[0]!.messages);
+    expect(model.captured[1]!.messages).not.toBe(model.captured[0]!.messages);
+    expect(model.captured[1]!.messages).toEqual(model.captured[0]!.messages);
 
     // The turn completed with a proposal (never the empty-draft error).
     expect(result.success).toBe(true);

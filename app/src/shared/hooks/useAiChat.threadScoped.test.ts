@@ -135,6 +135,31 @@ beforeEach(() => {
 const readMap = (): Record<string, string> => JSON.parse(sessionStorage.getItem(TAB_ID_KEY) ?? '{}')
 
 describe('useAiChat — per-tab thread identity (L2-THREAD-SCOPED-1)', () => {
+  it('waits for conversation restoration before accepting a journey request', async () => {
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/api/ai/threads/') && (init?.method ?? 'GET') === 'GET') await pending
+      return fetchMock(input, init)
+    })
+    vi.mocked(streamAssist).mockClear()
+    const { result, unmount } = renderHook(() => useAiChat({ aiContext, endpoint: 'browser' }))
+    try {
+      expect(result.current.isThreadLoading).toBe(true)
+      await act(async () => { result.current.sendPrompt('Place the requested plate.') })
+      expect(streamAssist).not.toHaveBeenCalled()
+      expect(result.current.messages).toEqual([])
+      await act(async () => { release() })
+      await waitFor(() => expect(result.current.isThreadLoading).toBe(false))
+      await act(async () => { result.current.sendPrompt('Place the requested plate.') })
+      await waitFor(() => expect(streamAssist).toHaveBeenCalled())
+    } finally {
+      release()
+      unmount()
+      vi.stubGlobal('fetch', fetchMock)
+    }
+  })
+
   it('MINT-TWICE: two getThread round-trips in one tab reuse ONE minted id', async () => {
     const { result } = renderHook(() => useAiChat({ aiContext, endpoint: 'browser' }))
     await waitFor(() => expect(getThreadCalls()).toHaveLength(1))

@@ -1,0 +1,94 @@
+{
+  "width": 1440,
+  "fixture": {
+    "independent": {
+      "conversationId": "CNV-be3a98d2d183282d5d29c1af7c20b199edd782c46bf2685d5fa5005e5c1625d0",
+      "taskId": "TASK-f6f407dd-ce76-4244-87cc-e021087f90ea"
+    },
+    "actor": "USR-STAGE5-B1-1440",
+    "runId": "RUN-stage5-B1-1440",
+    "foreignRunId": "RUN-stage5-B1-1440-foreign",
+    "methodId": "GCM-stage5-B1-1440",
+    "threadId": "stage5-B1-1440",
+    "conversationId": "CNV-a75961af9214e2ba73f8a9a3f45ee2d85ca9901a29560506bfa257959a9a7595",
+    "taskId": "TASK-a29fda9e-8928-4fc2-8bcf-33f6e81563a7",
+    "width": 1440,
+    "saved": {
+      "measurementId": "MSR-GC-6E79827E7663FC631C108FB7",
+      "analysisRunId": "ANR-GC-B2D2BABD544B68AF523A7480"
+    },
+    "parameters": {
+      "baseline_correction": "vertical_drop",
+      "baseline_window_s": 12,
+      "peak_width_s": 12,
+      "slope_sensitivity": 0.001,
+      "min_width_factor": 0.2,
+      "max_width_factor": 3,
+      "saturated_top_fraction_of_max": 0.005,
+      "saturated_min_plateau_points": 250,
+      "backend": "stdlib",
+      "area_reject_pa_min": 0,
+      "height_reject_pa": 0,
+      "manual_splits": [],
+      "timed_events": []
+    }
+  },
+  "modelAttempts": [
+    {
+      "prompt": "I saved the standard. Now I want to compare multiple samples!",
+      "configuredModel": "deepseek/deepseek-v4.1-flash-1017",
+      "status": "failed",
+      "transitionId": "compare-multiple-samples",
+      "nativeReadBack": false,
+      "error": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"gc-\u001b[7manalysis\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"gc-\u001b[7mreview\u001b[27m\"\u001b[39m\n\nCall Log:\n- Timeout 240000ms exceeded while waiting on the predicate",
+      "response": "You\nCopy prompt JSON\n\nReview my GC standard\n\nAssistant\n\nThe request is ready for review.\n\nYou\nCopy prompt JSON\n\nI saved the standard. Now I want to compare multiple samples!\n\nAssistant\n\nChoose a ready declared component transition. No task was changed.\n\nContinue using saved inputs. Working edits and pending reviews are retained.\n\nVersioned reviewed peak identities, measured retention times and pinned integration evidence.: GCSTD-2601150D69103AF6496693B7 · REV-39CAECEB2A950886038440829CE44B15\nCompare multiple samples\nMessage\nHistory\n+\nExport JSON\nSend"
+    }
+  ],
+  "checks": [
+    "lost-transition-response-same-consumer"
+  ],
+  "standard": {
+    "ref": {
+      "kind": "record",
+      "id": "GCSTD-2601150D69103AF6496693B7",
+      "type": "gc-annotated-standard",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-39CAECEB2A950886038440829CE44B15"
+      }
+    },
+    "analysisRunId": "ANR-GC-3D608E99787666128B3FC7D0",
+    "measurementId": "MSR-GC-275906180989FE6209BF088B",
+    "peakId": "AOUT-000029",
+    "rows": [
+      {
+        "peak": 1,
+        "rt_min": 0.9997332888814803,
+        "height_pa": 2.604166802484542,
+        "area_pa_min": 0.32631451018936375,
+        "width_min": 0.1253047653775629,
+        "area_percent": 58.143210044819426,
+        "symmetry": 0.9909393502149437,
+        "saturated": false,
+        "flags": [],
+        "start_min": 0.8149024837472912,
+        "end_min": 1.1853892315385899
+      },
+      {
+        "peak": 2,
+        "rt_min": 2.99986664444074,
+        "height_pa": 1.5625000814907253,
+        "area_pa_min": 0.23491097071859737,
+        "width_min": 0.15034301341890316,
+        "area_percent": 41.85678995518059,
+        "symmetry": 0.9962471577739074,
+        "saturated": false,
+        "flags": [],
+        "start_min": 2.786156026004334,
+        "end_min": 3.213577262877146
+      }
+    ]
+  },
+  "errors": []
+}

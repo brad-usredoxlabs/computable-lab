@@ -1,3 +1,8 @@
+import { StepPlanPanel } from '../../protocol/StepPlanPanel'
+import {getCurrentUserId} from '../../../shared/api/base'
+import type { AssistAttachedProtocol } from '../ai/assistStream'
+import { ProcedureList, type Evidence } from '../../../run/ProcedureList'
+import {LocalMethodSummary} from '../../../shared/protocol/LocalMethodSummary'
 /**
  * ProtocolNavPanel — the left navigation rail of the three-pane agent harness.
  *
@@ -11,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useProtocolSelection } from '../../protocol/ProtocolSelectionContext'
 import type { LabwareBindingMap, ProtocolRoleSummary, ProtocolStepSummary } from '../../protocol/ProtocolSelectionContext'
 import { AttachProtocolPanel } from './AttachProtocolPanel'
@@ -23,6 +29,10 @@ import './AttachProtocolPanel.css'
 import './ProtocolNavPanel.css'
 
 export interface ProtocolNavPanelProps {
+  reference?: AssistAttachedProtocol
+  referenceTitle?: string
+  workingStepId?: string | undefined
+  evidence?:Evidence | undefined
   /** Surface label to lead the rail (e.g. the run title). */
   title?: string
   /** The run this rail belongs to — needed to attach a protocol when none is. */
@@ -39,10 +49,12 @@ interface StepTip {
   y: number
 }
 
-export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProps) {
-  const sel = useProtocolSelection()
-  const steps = sel?.steps ?? []
-  const resources = sel?.resources ?? { labwares: [], equipment: [] }
+export function ProtocolNavPanel({ title, runId, studyId, evidence, reference, referenceTitle, workingStepId }: ProtocolNavPanelProps) {
+  const navigate = useNavigate()
+  const selection = useProtocolSelection()
+  const sel = reference ? undefined : selection
+  const steps: ProtocolStepSummary[] = reference?.steps ?? sel?.steps ?? []
+  const resources = sel?.resources ?? { labwares: reference?.labwareRoles ?? [], equipment: reference?.instrumentRoles ?? [] }
   // What THIS run bound to the declared labware roles (read-only, PROTO-AI-10).
   // Empty in protocol-only context — the rail then shows role identities only.
   const labwareBindings = sel?.labwareBindings ?? {}
@@ -51,15 +63,37 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
   // header with its count is visible at a glance and one click away.
   const [labwareOpen, setLabwareOpen] = useState(false)
   const [equipmentOpen, setEquipmentOpen] = useState(false)
-  const focusedStep = sel?.focusedStep
-  const setFocusedStep = sel?.setFocusedStep ?? (() => {})
+  const [reading, setReading] = useState<ProtocolStepSummary | null>(null)
+  // A dashboard return can mount the run before the conversation restores.
+  // Remember only the reading position, never a binding or preview.
+  const identity = reference ?? sel?.protocol
+  const pin = identity?.revisionRef?.id ?? identity?.sha
+  const positionKey = runId && identity && pin
+    ? JSON.stringify(['protocol-position',getCurrentUserId(),runId,identity.recordId,pin]) : undefined
+  const [position, setPosition] = useState<{key:string;stepId:string} | null>(null)
+  useEffect(() => {
+    if (!positionKey) return
+    try {
+      if (workingStepId) sessionStorage.setItem(positionKey, workingStepId)
+      const stepId = sessionStorage.getItem(positionKey)
+      setPosition(stepId ? {key:positionKey,stepId} : null)
+    } catch { /* The current task still works without storage. */ }
+  }, [positionKey,workingStepId])
+  const workingId = workingStepId ?? (position?.key === positionKey ? position?.stepId : undefined)
+  const working = steps.find(step => step.stepId === workingId)
+  const focusedStep = (reference ? reading : sel?.focusedStep) ?? working
+  const setFocusedStep = sel?.setFocusedStep ?? setReading
+  const activeRow = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (workingId) activeRow.current?.scrollIntoView?.({block:'nearest'})
+  }, [workingId, evidence?.[workingId ?? '']?.quote])
   const stepGraphs = sel?.stepGraphs ?? {}
   const visibleSteps = sel?.visibleSteps ?? new Set<string>()
   const [tip, setTip] = useState<StepTip | null>(null)
   // The rail owns BOTH attach (empty state) and change (footer, D4) — the
   // right-pane Protocol tab's picker is retired, so this is the only place a
   // protocol can be swapped once one is attached.
-  const canChange = Boolean(runId && studyId)
+  const canChange = Boolean(!reference && runId && studyId && !sel?.protocol?.revisionRef)
   const [changing, setChanging] = useState(false)
   const [editingStep, setEditingStep] = useState<{ step: ProtocolStepSummary; mode: 'edit' | 'before' | 'after' } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -99,6 +133,23 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
     hideTip()
     setStepError(null)
     setEditingStep({ step, mode })
+  }
+
+  /**
+   * "Bind step graph" (M2 protocol-spine seams): focus the step's realization
+   * on the deck through the EXISTING focus channel and open the step's
+   * investigation surface — the one existing picker/write path that pins the
+   * step's subGraphRef ('cl:protocol-step-bind' → ProtocolTabPanel expands it).
+   * No second writer is added here.
+   */
+  function bindStepGraph(step: ProtocolStepSummary) {
+    if (!sel) return
+    hideTip()
+    setFocusedStep(step)
+    sel.setActiveStepId(step.stepId)
+    window.dispatchEvent(new CustomEvent('cl:protocol-step-bind', {
+      detail: { runId, protocolId: sel.protocol?.recordId, stepId: step.stepId },
+    }))
   }
 
   function publishSteps(next: ProtocolStepSummary[]) {
@@ -151,6 +202,55 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
   }
 
   if (steps.length === 0) {
+    // The rail has no step concepts to render. A protocol record requires at
+    // least one step (schema/workflow/protocol.schema.yaml:320 minItems: 1), so
+    // "identity known AND steps empty" can ONLY mean the steps are still in
+    // flight or their read failed — never a genuinely step-less protocol. The
+    // attach surface is therefore reserved for runs with NO known protocol; a
+    // run that already carries a protocol must not show a live "Attach to run"
+    // that could replace it (G3-D3).
+    const proto = sel?.protocol
+    if (!proto && sel?.stepsPending) {
+      // Resolve window (d1railpending2): the loader published the pending flag
+      // before its first await, so identity is still unknown while resolution
+      // runs. "No identity and no steps" can ONLY be resolving — the rail must
+      // not claim "no protocol" (or expose a live attach door) mid-resolve.
+      return (
+        <aside className="protocol-nav" data-testid="protocol-nav">
+          {title ? <header className="protocol-nav__head">{title}</header> : null}
+          <p className="protocol-nav__empty" data-testid="protocol-nav-pending">
+            Resolving this run's protocol…
+          </p>
+        </aside>
+      )
+    }
+    if (proto && sel?.stepsPending) {
+      return (
+        <aside className="protocol-nav" data-testid="protocol-nav">
+          {title ? <header className="protocol-nav__head">{title}</header> : null}
+          <div className="protocol-nav__identity">
+            <ProtocolIdentity protocolId={proto.recordId} fallbackTitle={proto.title ?? null} />
+          </div>
+          <p className="protocol-nav__empty" data-testid="protocol-nav-pending">
+            Loading steps for {proto.title ?? proto.recordId}…
+          </p>
+        </aside>
+      )
+    }
+    if (proto) {
+      return (
+        <aside className="protocol-nav" data-testid="protocol-nav">
+          {title ? <header className="protocol-nav__head">{title}</header> : null}
+          <div className="protocol-nav__identity">
+            <ProtocolIdentity protocolId={proto.recordId} fallbackTitle={proto.title ?? null} />
+          </div>
+          <p className="protocol-nav__error" data-testid="protocol-nav-read-error">
+            The attached protocol's steps could not be read — open the run
+            workspace to retry.
+          </p>
+        </aside>
+      )
+    }
     // No protocol on this run → the rail has nothing to rail. This is the ONE
     // place a biologist can attach one from the run workspace (the right-pane
     // Protocol tab that used to host the picker is not rendered by the
@@ -159,6 +259,19 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
       return (
         <aside className="protocol-nav" data-testid="protocol-nav">
           {title ? <header className="protocol-nav__head">{title}</header> : null}
+          {/* The lifecycle starts here: a run with no protocol yet can IMPORT
+              one from a source (vendor PDF, …) through the protocol workbench
+              — a visible door, not a URL the biologist would have to know. */}
+          <button
+            type="button"
+            className="protocol-nav__change"
+            data-testid="protocol-nav-import"
+            style={{ marginBottom: 8, width: '100%' }}
+            onClick={() => navigate(`/runs/${encodeURIComponent(runId)}/protocol`)}
+            title="Import a protocol from a source document (PDF, …) into this run"
+          >
+            Import a protocol from a source…
+          </button>
           <AttachProtocolPanel
             runId={runId}
             studyId={studyId}
@@ -202,19 +315,21 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
   }
 
   return (
-    <aside className="protocol-nav" data-testid="protocol-nav">
+    <aside className={reference ? 'protocol-nav journey-reference' : 'protocol-nav'} data-testid="protocol-nav">
+      {reference && <strong>{referenceTitle}</strong>}
       {title ? <header className="protocol-nav__head">{title}</header> : null}
       {/* WHICH protocol this is: the run's attached protocol by name, with its
           record metadata (ID, parent artifact, created…) on hover. The header
           above names the RUN; this names the protocol being realized. */}
       {sel?.protocol ? (
         <div className="protocol-nav__identity">
-          <ProtocolIdentity
+          {sel.protocol.revisionRef ? <span>{sel.protocol.title ?? sel.protocol.recordId} <a href={`/record/${encodeURIComponent(sel.protocol.revisionRef.id)}`}>Saved revision</a></span> : <ProtocolIdentity
             protocolId={sel.protocol.recordId}
             fallbackTitle={sel.protocol.title ?? null}
-          />
+          />}
         </div>
       ) : null}
+      {sel?.protocol?.localMethod&&<LocalMethodSummary method={sel.protocol.localMethod} />}
       {stepError ? <p className="protocol-nav__error" role="alert">{stepError}</p> : null}
       {undo ? <div className="protocol-nav__notice" role="status">Step deleted.{' '}
         <button type="button" disabled={saving} onClick={() => void undoDelete()}>Undo</button>
@@ -234,40 +349,79 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
         open={equipmentOpen}
         onToggle={() => setEquipmentOpen((o) => !o)}
       />
-      <ol className="protocol-nav__list" data-testid="protocol-nav-list">
-        {steps.map((step) => {
+      {reference?.sourceContext?.text && <details className="protocol-nav__source"><summary>View source</summary><div>{reference.sourceContext.text}</div></details>}
+      <details className="protocol-readiness">
+        <summary>Readiness</summary>
+        {steps.map(step=>{
+          const realization=sel?.inspection?.steps.find(row=>row.stepId===step.stepId)
+          const documentationOnly=step.realizationMode==='documentation-only'
+          const stepStatus = documentationOnly ? 'Documentation-only' : step.bound ? 'Executable (bound)' : 'Executable (unbound)'
+          return <div key={step.stepId}>{step.ordinal}. {step.label}
+
+                <span
+                  className={`protocol-nav__step-status protocol-nav__step-status--${documentationOnly ? 'doc' : step.bound ? 'bound' : 'unbound'}`}
+                  data-testid={`protocol-nav-status-${step.stepId}`}
+                >
+                  {stepStatus}
+                </span>
+                {realization&&<small className="protocol-nav__readiness">{realization.status.replace(/-/g,' ')}</small>}
+          </div>
+        })}
+      </details>
+      <ProcedureList attached steps={steps} evidence={evidence} focused={focusedStep?.stepId} render={(step) => {
           const focused = focusedStep?.stepId === step.stepId
-          const hasRealization = Boolean(stepGraphs[step.stepId])
-          const visible = visibleSteps.has(step.stepId)
+          const realization=sel?.inspection?.steps.find(row=>row.stepId===step.stepId)
+          const hasRealization = realization?realization.status==='reviewed':Boolean(stepGraphs[step.stepId])
+          const visible = !!reference || visibleSteps.has(step.stepId)
+          // M2 spine badge: the step's realization STATE, straight from the step
+          // record (declared realizationMode + pinned subGraphRef). Never inferred
+          // from inspection status — that stays the separate readiness chip.
+          const documentationOnly = step.realizationMode === 'documentation-only'
+          const source = evidence?.[step.stepId]
+          const tip = source && focused ? undefined : source ? 'Page '+source.page+' · '+source.quote : step.description?.trim()
           return (
-            <li key={step.stepId} className={focused ? 'protocol-nav__item protocol-nav__item--active' : 'protocol-nav__item'}>
+            <>
               <button
                 type="button"
                 className="protocol-nav__step"
                 data-testid={`protocol-nav-step-${step.stepId}`}
                 data-stepid={step.stepId}
+                ref={focused ? activeRow : null}
+                aria-current={focused ? 'step' : undefined}
                 aria-pressed={focused}
-                aria-describedby="protocol-nav-tooltip"
+                aria-describedby={tip ? "protocol-nav-tooltip" : undefined}
                 onMouseEnter={(e) => {
-                  const desc = step.description?.trim()
+                  const desc = tip
                   if (desc) showTip(e.currentTarget, desc)
                 }}
                 onMouseLeave={hideTip}
                 onFocus={(e) => {
-                  const desc = step.description?.trim()
+                  const desc = tip
                   if (desc) showTip(e.currentTarget, desc)
                 }}
                 onBlur={hideTip}
-                onClick={() => handleStepClick(step)}
-                title={`Focus step ${step.ordinal} on the deck`}
+                onClick={() => { hideTip(); handleStepClick(step) }}
+                onKeyDown={event=>{if(event.key==='Escape')hideTip()}}
               >
                 <span className="protocol-nav__ordinal">{step.ordinal}</span>
                 <span className="protocol-nav__label">{step.label}</span>
                 {hasRealization ? <span className="protocol-nav__realized" title="Has a committed realization">✓</span> : null}
                 {!visible ? <span className="protocol-nav__hidden" title="Hidden from deck">⊘</span> : null}
               </button>
-              {sel?.protocol ? (
+
+              {focused && runId && sel?.protocol?.revisionRef && <StepPlanPanel key={JSON.stringify([runId,sel.protocol.recordId,sel.protocol.revisionRef.id,step.stepId])} protocol={sel.protocol} step={step} steps={steps} runId={runId} />}
+              {sel?.protocol && !sel.protocol.revisionRef ? (
                 <div className="protocol-nav__actions">
+                {!documentationOnly && !step.bound ? (
+                  <button type="button" className="protocol-nav__action protocol-nav__action--bind"
+                    data-testid={`protocol-nav-bind-${step.stepId}`}
+                    aria-label={`Bind step graph for step ${step.ordinal}`}
+                    title="Focus this step on the deck and open its graph-binding surface"
+                    disabled={saving}
+                    onClick={() => bindStepGraph(step)}>
+                    Bind step graph
+                  </button>
+                ) : null}
                 <button type="button" className="protocol-nav__action"
                   data-testid={`protocol-nav-edit-${step.stepId}`}
                   aria-label={`Edit step ${step.ordinal}`}
@@ -295,10 +449,9 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
                 </button>
                 </div>
               ) : null}
-            </li>
+            </>
           )
-        })}
-      </ol>
+        }} />
       {editingStep && sel?.protocol ? (
         <ProtocolStepEditModal protocolId={sel.protocol.recordId} step={editingStep.step} mode={editingStep.mode}
           onClose={() => setEditingStep(null)}
@@ -324,7 +477,7 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
           </button>
         </footer>
       ) : null}
-      {tip ? (
+      {tip && !(tip.stepId === focusedStep?.stepId && evidence?.[tip.stepId]) ? (
         <div
           id="protocol-nav-tooltip"
           role="tooltip"

@@ -1,0 +1,56 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/component-transition.schema.yaml
+title: Explicit component ownership transitions
+$ref: '#/$defs/command'
+$defs:
+  source:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId]
+    properties:
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      consumerActionId: {type: string, minLength: 1}
+  proposal:
+    type: object
+    additionalProperties: false
+    required: [transitionId]
+    properties:
+      transitionId: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+  command:
+    type: object
+    additionalProperties: false
+    required: [taskId, sourceActionId, transitionId, expectedRevision, commandId, contractHash, evidenceHash, disposition]
+    properties:
+      taskId: {type: string, minLength: 1}
+      sourceActionId: {type: string, minLength: 1}
+      transitionId: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+      expectedRevision: {type: integer, minimum: 0}
+      commandId: {type: string, minLength: 1, maxLength: 160}
+      contractHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      evidenceHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      disposition: {const: keep-working-values}
+  resume:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision, commandId, disposition]
+    properties:
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedRevision: {type: integer, minimum: 0}
+      commandId: {type: string, minLength: 1, maxLength: 160}
+      disposition: {const: keep-working-values}
+  metadata:
+    type: object
+    additionalProperties: false
+    required: [sourceActionId, transitionId, contractHash, evidenceHash, inputs, sources, outputs]
+    properties:
+      sourceActionId: {type: string, minLength: 1}
+      transitionId: {type: string, minLength: 1}
+      contractHash: {type: string}
+      evidenceHash: {type: string}
+      inputs: {type: object}
+      sources: {$ref: component-continuation.schema.yaml#/$defs/sources}
+      outputs:
+        type: object
+        additionalProperties: {$ref: component-continuation.schema.yaml#/$defs/output}

@@ -8,22 +8,14 @@
  */
 
 import { lazy, Suspense, useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { AiPanelProvider, useRegisterAiChat } from '../shared/context/AiPanelContext'
-import { useAiChat } from '../shared/hooks/useAiChat'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
 import type { AiContext } from '../types/aiContext'
 
 const LiteratureExplorer = lazy(() =>
   import('../knowledge/LiteratureExplorer').then((m) => ({ default: m.LiteratureExplorer })),
 )
-const IngestionPage = lazy(() =>
-  import('../ingestion/IngestionPage').then((m) => ({ default: m.IngestionPage })),
-)
-const ExtractionDraftsListPage = lazy(() =>
-  import('../extraction/ExtractionDraftsListPage').then((m) => ({
-    default: m.ExtractionDraftsListPage,
-  })),
-)
+const PaperDrafts = lazy(() => import('./paper/PaperDrafts'))
 const ExtractionReviewPage = lazy(() =>
   import('../extraction/ExtractionReviewPage').then((m) => ({
     default: m.ExtractionReviewPage,
@@ -33,8 +25,11 @@ const PdfProtocolBuilder = lazy(() =>
   import('./PdfProtocolBuilder').then((m) => ({ default: m.PdfProtocolBuilder })),
 )
 
-export type LiteratureView = 'explore' | 'ingest' | 'drafts' | 'review' | 'build'
-const KNOWN_VIEWS: LiteratureView[] = ['explore', 'ingest', 'drafts', 'review', 'build']
+const PaperIntake = lazy(() => import('./paper/PaperIntake'))
+const PaperReader = lazy(() => import('./paper/PaperReader'))
+
+export type LiteratureView = 'explore' | 'ingest' | 'drafts' | 'review' | 'build' | 'paper' | 'claims'
+const KNOWN_VIEWS: LiteratureView[] = ['explore', 'ingest', 'drafts', 'review', 'build', 'paper', 'claims']
 
 export function resolveLiteratureView(raw: string | null): LiteratureView {
   if (raw && KNOWN_VIEWS.includes(raw as LiteratureView)) return raw as LiteratureView
@@ -43,15 +38,14 @@ export function resolveLiteratureView(raw: string | null): LiteratureView {
 
 export function LiteratureBody() {
   return (
-    <AiPanelProvider>
-      <LiteratureBodyInner />
-    </AiPanelProvider>
+    <LiteratureBodyInner />
   )
 }
 
 function LiteratureBodyInner() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const view = resolveLiteratureView(searchParams.get('view'))
+  const location=useLocation(), navigate=useNavigate()
+  const view = location.pathname==='/literature/paper-intake' ? 'claims' : resolveLiteratureView(searchParams.get('view'))
   const recordId = searchParams.get('recordId')
 
   const aiContext = useMemo<AiContext>(
@@ -70,26 +64,28 @@ function LiteratureBodyInner() {
     }),
     [view, recordId],
   )
-  const aiChat = useAiChat({ aiContext, endpoint: 'literature' })
-  useRegisterAiChat(aiChat)
+  useSurfaceChat({ aiContext, endpoint: 'literature' }, 0)
 
   const setView = (next: LiteratureView) => {
     const params = new URLSearchParams(searchParams)
     params.set('view', next)
     // Drop `recordId` when leaving the review facet — it's only meaningful there.
     if (next !== 'review') params.delete('recordId')
-    setSearchParams(params, { replace: false })
+    if(next==='claims'||location.pathname==='/literature/paper-intake')navigate((next==='claims'?'/literature/paper-intake':'/literature')+'?'+params.toString())
+    else setSearchParams(params, { replace: false })
   }
 
   return (
     <div className="cl-literature">
+      {view !== 'claims' && <>
       <div className="cl-literature__chips" role="tablist" aria-label="Literature view">
         {([
           ['explore', 'Explore'],
-          ['ingest', 'Ingest'],
-          ['drafts', 'Drafts'],
-          ['review', 'Review'],
-          ['build', 'Build'],
+          ['paper', 'Paper PDF'],
+          ['claims', 'Paper Intake'],
+          ['drafts', 'Paper drafts'],
+          ['review', 'Protocol review'],
+          ['build', 'Protocol builder'],
         ] as Array<[LiteratureView, string]>).map(([key, label]) => (
           <button
             key={key}
@@ -103,10 +99,14 @@ function LiteratureBodyInner() {
           </button>
         ))}
       </div>
+      <a href="/find?q=My%20knowledge">My knowledge</a>
+      </>}
       <Suspense fallback={<div className="cl-literature__loading">Loading…</div>}>
         {view === 'explore' && <LiteratureExplorer />}
-        {view === 'ingest' && <IngestionPage />}
-        {view === 'drafts' && <ExtractionDraftsListPage />}
+        {view === 'ingest' && <Navigate replace to={'/literature/paper-intake?' + searchParams.toString()} />}
+        {view === 'paper' && <PaperReader />}
+        {view === 'claims' && <PaperIntake />}
+        {view === 'drafts' && <PaperDrafts />}
         {view === 'review' && <ExtractionReviewPage />}
         {view === 'build' && <PdfProtocolBuilder />}
       </Suspense>

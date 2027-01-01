@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { request } from '../shared/api/client'
 import { API_BASE, getSessionToken } from '../shared/api/base'
-import type { Workspace } from '../../../server/src/governance/WorkspaceTypes'
-import type { Association } from '../../../server/src/governance/use/Journal'
+import type { Workspace, UseAssociation } from '../../../server/src/governance/WorkspaceTypes'
+type Association = UseAssociation<{source:string; destination_field:string; passage?:string}>
 
 const path = '/governance/library'
 const send = <T,>(value: object) => request<T>(path, { method: 'POST', body: JSON.stringify(value) })

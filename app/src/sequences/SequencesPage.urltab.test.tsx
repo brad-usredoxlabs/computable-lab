@@ -41,12 +41,15 @@ vi.mock('./api', () => ({
 
 vi.mock('../shared/surfaces/registry', () => ({
   loadSurfaceRegistry: async () => [],
+  // AppShell now renders WorkspaceContextHost, which reads the registry hook;
+  // null means "not loaded" and every consumer null-guards it.
+  useSurfaceRegistry: () => null,
 }))
 
 vi.mock('../shared/hooks/useAiChat', () => ({
   useAiChat: (opts: Record<string, unknown>) => {
     chatCapture.opts = opts
-    return { sendPrompt: () => {}, messages: [] }
+    return { sendPrompt: () => {}, messages: [], previewEvents: [], previewLabwareAdditions: [], unresolvedRefs: [] }
   },
 }))
 
@@ -54,6 +57,7 @@ vi.mock('../agent/HarnessChatPane', () => ({
   HarnessChatPane: () => null,
 }))
 
+vi.mock('../shared/ai/useWorkstateProposalFlow', () => ({ useWorkstateProposalFlow: () => ({ card: null }) }))
 import { SequencesPage } from './SequencesPage'
 import { AiPanelProvider } from '../shared/context/AiPanelContext'
 import { OpenTabsProvider } from '../shared/shell/OpenTabsContext'

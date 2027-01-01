@@ -2,8 +2,8 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/assay-definition.schema.yaml"
 title: "Assay Definition"
 description: >
-  Reusable assay-level measurement definition. Provides biologist-facing assay intent,
-  recommended readouts, and expected role classes for semantic role assignment.
+  Reusable assay-level measurement definition. Provides biologist-facing assay intent, recommended readouts, and
+  expected role classes for semantic role assignment.
 
 type: object
 unevaluatedProperties: false
@@ -55,9 +55,9 @@ properties:
       type: object
       additionalProperties: false
       required:
-        - name
-        - readout_def_ref
-        - panel_role
+      - name
+      - readout_def_ref
+      - panel_role
       properties:
         name:
           type: string
@@ -87,9 +87,9 @@ properties:
     items:
       type: object
       additionalProperties: false
-      required: [role, oligoRef]
+      required: [ role, oligoRef ]
       properties:
-        role: {type: string, enum: [forward_primer, reverse_primer, probe]}
+        role: { type: string, enum: [ forward_primer, reverse_primer, probe ] }
         oligoRef:
           $ref: "./datatypes/ref.schema.yaml"
         readoutRef:
@@ -99,3 +99,9 @@ properties:
     minimum: 1
   referenceCollectionRef:
     $ref: "./datatypes/ref.schema.yaml"
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.

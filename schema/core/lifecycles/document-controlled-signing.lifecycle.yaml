@@ -55,6 +55,7 @@ transitions:
     denialMessage: "This transition requires a different person than the author. As the author you may not perform it — the document's state did not change."
   - type: requires_signature
     signatureAction: approved
+    meaningStatement: "Approved — the reviewer accepts this document as correct and complete."
 - from: in_review
   to: draft
   role: reviewer
@@ -65,7 +66,8 @@ transitions:
   label: "Make effective"
   guards:
   - type: requires_signature
-    signatureAction: approved
+    signatureAction: released_effective
+    meaningStatement: "Released as Effective — the approver makes this document the current effective version."
 - from: effective
   to: superseded
   role: author

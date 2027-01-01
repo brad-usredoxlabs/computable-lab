@@ -1,0 +1,64 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/component-adoption-audit.schema.yaml
+title: Journey component adoption audit
+type: object
+additionalProperties: false
+required: [version, contract, implementation_receipt, adoption_complete, families, gaps]
+properties:
+  version: {const: 1}
+  contract: {type: string, minLength: 1}
+  implementation_receipt: {type: string, minLength: 1}
+  adoption_complete: {type: boolean}
+  families:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, required, owner, implementation, native, projection, browser, note, evidence]
+      properties:
+        id: {type: string, minLength: 1}
+        required: {type: boolean}
+        owner: {type: string, minLength: 1}
+        definition: {type: string, minLength: 1}
+        implementation: {enum: [unimplemented, partial, implemented]}
+        native: {enum: [not_run, verified]}
+        projection: {enum: [not_run, verified]}
+        browser: {enum: [not_run, partial, verified]}
+        note: {type: string, minLength: 1}
+        evidence: {type: array, items: {type: string, minLength: 1}}
+      allOf:
+      - if: {properties: {required: {const: false}}}
+        then: {properties: {note: {type: string, minLength: 1}}}
+  gaps:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, owner, status, detail]
+      properties:
+        id: {type: string, minLength: 1}
+        owner: {type: string, minLength: 1}
+        status: {enum: [blocked, pending, resolved]}
+        detail: {type: string, minLength: 1}
+allOf:
+- if: {properties: {adoption_complete: {const: true}}}
+  then:
+    properties:
+      gaps:
+        type: array
+        items: {type: object, properties: {status: {const: resolved}}}
+      families:
+        type: array
+        items:
+          type: object
+          allOf:
+          - if: {properties: {required: {const: true}}}
+            then:
+              required: [definition]
+              properties:
+                implementation: {const: implemented}
+                native: {const: verified}
+                projection: {const: verified}
+                browser: {const: verified}
+                evidence: {type: array, minItems: 1}

@@ -262,3 +262,25 @@ export function computeAssertionOutcome(
     reason: `unknown scope: ${assertion.scope}`,
   };
 }
+
+/** Evaluate the frozen comparison only in the conditions it declares. */
+export function assessPrediction(
+  value: number,
+  expected: 'above' | 'below' | 'equal',
+  threshold: number,
+  qc: string,
+  mismatches: string[],
+) {
+  if (qc !== 'passed' || mismatches.length)
+    return {
+      outcome: 'inconclusive' as const,
+      reason: [...(qc !== 'passed' ? ['QC ' + qc] : []), ...mismatches.map((k) => 'Different ' + k)].join(
+        ', ',
+      ),
+    };
+  const actual = value > threshold ? 'above' : value < threshold ? 'below' : 'equal';
+  return {
+    outcome: actual === expected ? ('supports' as const) : ('refutes' as const),
+    reason: `Observed ${value} against the frozen criterion ${expected} ${threshold}.`,
+  };
+}

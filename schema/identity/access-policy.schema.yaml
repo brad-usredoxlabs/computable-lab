@@ -49,6 +49,9 @@ properties:
       additionalProperties: false
       required: [ principalType, principalId, role ]
       properties:
+        paperShare: {type: string, pattern: '^[a-f0-9]{64}$'}
+        requiresRead: {type: array, maxItems: 3, uniqueItems: true, items: {type: string, minLength: 1}}
+        originalPdf: {type: string, pattern: '^[a-f0-9]{64}$'}
         principalType:
           type: string
           enum: [ user, group, project ]

@@ -1,0 +1,111 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "https://computable-lab.com/schema/computable-lab/deviation.schema.yaml"
+title: "Deviation"
+description: >
+  QMS deviation record (Controls & QMS Plan 5). A deviation records an
+  OBSERVED departure from the planned/expected result — drafted from failed
+  control evidence (EVD-* with assessment 'refutes') or an expired
+  calibration finding (CAL-*), pinned to the exact record revisions it
+  stands on. The draft is evidence-derived, never a fabricated root cause:
+  missing facts stay explicit entries in `gaps` (§6.2 of
+  specifications/controls-and-empirical-qms.md). State advances ONLY via the
+  deviation-control lifecycle (open → under_review → closed); closure is
+  signature-gated and independent of the author.
+
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+
+required:
+- kind
+- id
+- evidence_refs
+- context_ref
+- observable_summary
+- summary
+- disposition
+- lifecycleId
+- state
+
+properties:
+  kind:
+    const: "deviation"
+
+  id:
+    type: string
+    pattern: "^DEV-[A-Z0-9][A-Z0-9_-]*$"
+
+  # The run whose planned result departed from the observed one. Optional at
+  # the schema floor because a deviation drafted from an expired CAL-* finding
+  # may not resolve a run; an unresolved run is an explicit `gaps` entry,
+  # never a fabricated reference.
+  source_run_ref:
+    $ref: "./datatypes/ref.schema.yaml"
+
+  # The evidence this deviation records (pinned EVD-* / CAL-* records). The
+  # lint spec (deviation.lint.yaml) requires EVERY entry to carry an exact
+  # REV- revisionRef pin — a deviation over a mutable head proves nothing.
+  evidence_refs:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items:
+      $ref: "./datatypes/ref.schema.yaml"
+
+  # The biological/measurement context the departure stands on (CTX-* /
+  # MCTX-*). Required: a deviation over a WHERE without a WHY is exactly the
+  # conflation the knowledge layer forbids.
+  context_ref:
+    $ref: "./datatypes/ref.schema.yaml"
+
+  # Records whose results are affected by the departure (each with an exact
+  # REV- pin — lint-enforced). Optional: an unresolved impact set is a gap.
+  affected_record_refs:
+    type: array
+    uniqueItems: true
+    items:
+      $ref: "./datatypes/ref.schema.yaml"
+
+  # Plain-English statement of what was OBSERVED, derived strictly from the
+  # pinned evidence/context facts. No inference beyond the observed data.
+  observable_summary:
+    type: string
+    minLength: 1
+
+  # Root-cause hypothesis. NEVER fabricated by the drafter: present only when
+  # a person supplies it. Absence is the honest default (§6.2).
+  suspected_cause:
+    type: string
+    minLength: 1
+
+  # Explicit missing facts (§6.2). The drafter records what it could NOT
+  # resolve instead of inventing it.
+  gaps:
+    type: array
+    items:
+      type: string
+      minLength: 1
+
+  # Plain-English summary of the deviation (review-card headline).
+  summary:
+    type: string
+    minLength: 1
+
+  # Disposition vocabulary — controlled, not free text. The accepting person
+  # chooses; the drafter's default ('investigate') is a draft starting point,
+  # not a decision.
+  disposition:
+    type: string
+    enum: [ investigate, repeat-run, invalidate-result, accept-with-justification ]
+
+  lifecycleId:
+    type: string
+    const: "deviation-control"
+    description: "Lifecycle governing this record's state transitions."
+
+  state:
+    type: string
+    enum: [ open, under_review, closed ]
+    default: open
+    description: "Current lifecycle state. Mirrors deviation-control states exactly. Advanced ONLY via lifecycle-gated record updates, never as a free-form form field."

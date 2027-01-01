@@ -93,7 +93,7 @@ function orchestratorDeps() {
 
 const RUN_CHAT_REQUEST = {
   prompt: 'add 100 uL of test reagent to A1:A12',
-  surface: 'workspace.deck' as const,
+  surface: 'run-workspace' as const,
   forceDraftTool: true,
   context: {
     labwares: [{ labwareId: 'LAB-plate-1', labwareType: 'plate', name: 'Plate' }],

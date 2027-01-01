@@ -90,4 +90,11 @@ describe('assistStream — record_draft_proposal frame (QMS7-7 transport mirror)
     expect(source).toContain("case 'record_draft_proposal'")
     expect(source).toContain('default:')
   })
+  it('retains the source revision on a guarded field-edit proposal', async () => {
+    const target = { recordId: 'RUN-NOTES', expectedSha: 'observed-revision' }
+    const recordDraft = { operation: 'edit-record-fields', fields: { design: 'A design' } }
+    const events = await collect([frame({ type: 'record_draft_proposal', recordDraft, target })])
+    expect(events).toContainEqual({ type: 'record_draft_proposal', recordDraft, target })
+  })
+
 })

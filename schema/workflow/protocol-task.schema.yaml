@@ -1,0 +1,13 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/protocol-task.schema.yaml
+title: Protocol source conversation interaction
+type: object
+additionalProperties: false
+required:
+- taskOwner
+- review
+properties:
+  taskOwner:
+    $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+  review:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review

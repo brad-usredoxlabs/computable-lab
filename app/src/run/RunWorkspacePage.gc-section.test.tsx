@@ -15,6 +15,12 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { apiClient } from '../shared/api/client'
 import { RunWorkspacePage } from './RunWorkspacePage'
+vi.mock('./ProtocolInspectionSession', () => ({ ProtocolInspectionSession: () => null }))
+vi.mock('./RunDeckPersistence', () => ({ RunDeckPersistence: () => null }))
+vi.mock('./RunPlanGraphBuild', () => ({ RunPlanGraphBuild: () => null }))
+vi.mock('../event-editor/deck/DeckChatSlice', () => ({ DeckChatSlice: () => null }))
+vi.mock('../shared/shell/SurfaceChatBridge', () => ({ SurfaceChatBridge: () => null }))
+vi.mock('./RunExecutionSurface', () => ({ RunExecutionSurface: () => null }))
 
 // The deck stack is OUT of scope for the gate test: mock the heavy providers
 // to inert elements (the page's OWN getRecord stays real — that is the gate
@@ -84,7 +90,7 @@ vi.mock('../event-editor/focus/FocusModalsProvider', () => ({
 
 vi.mock('../shared/api/client', () => ({
   apiClient: {
-    getRecord: vi.fn(),
+    getRecordWithUI: vi.fn(),
     listRecordsByKind: vi.fn().mockResolvedValue({ records: [], total: 0 }),
     getAnalysisRun: vi.fn(),
     getConfig: vi.fn().mockResolvedValue({ storageDevices: [] }),
@@ -113,9 +119,8 @@ beforeEach(() => {
 
 describe('RunWorkspacePage — the GC section gate (D1, bait #2)', () => {
   it('a kind-run record mounts the GC run-sheet section (additive)', async () => {
-    vi.mocked(apiClient.getRecord).mockResolvedValue({
-      recordId: 'RUN-GC12-P1',
-      payload: { kind: 'run', recordId: 'RUN-GC12-P1', title: 'GC page run', status: 'planned' },
+    vi.mocked(apiClient.getRecordWithUI).mockResolvedValue({
+      record: { recordId: 'RUN-GC12-P1', payload: { kind: 'run', recordId: 'RUN-GC12-P1', title: 'GC page run', status: 'planned' } },
     } as never)
     renderPage('RUN-GC12-P1')
     // The page shell renders (the gate input resolved).
@@ -129,18 +134,17 @@ describe('RunWorkspacePage — the GC section gate (D1, bait #2)', () => {
     // byte-identical.
     expect(screen.queryByTestId('gc-run-sheet')).toBeNull()
     // The gate fired on the page's SINGLE mount fetch (no extra getRecord).
-    expect(apiClient.getRecord).toHaveBeenCalledTimes(1)
+    expect(apiClient.getRecordWithUI).toHaveBeenCalledTimes(1)
   })
 
   it('a non-run record NEVER mounts the section (the gate is kind, not just "record exists")', async () => {
-    vi.mocked(apiClient.getRecord).mockResolvedValue({
-      recordId: 'ISEQ-NOT-A-RUN',
-      payload: { kind: 'instrument-sequence', id: 'ISEQ-NOT-A-RUN', title: 'a sequence' },
+    vi.mocked(apiClient.getRecordWithUI).mockResolvedValue({
+      record: { recordId: 'ISEQ-NOT-A-RUN', payload: { kind: 'instrument-sequence', id: 'ISEQ-NOT-A-RUN', title: 'a sequence' } },
     } as never)
     renderPage('ISEQ-NOT-A-RUN')
     expect(await screen.findByTestId('rwp-shell')).toBeDefined()
     await waitFor(() => {
-      expect(apiClient.getRecord).toHaveBeenCalled()
+      expect(apiClient.getRecordWithUI).toHaveBeenCalled()
     })
     // No section probe fired (the section never mounted) — the DNA byte-
     // identical surface.
@@ -149,10 +153,10 @@ describe('RunWorkspacePage — the GC section gate (D1, bait #2)', () => {
   })
 
   it('a failed record fetch NEVER mounts the section', async () => {
-    vi.mocked(apiClient.getRecord).mockRejectedValue(new Error('404: not found'))
+    vi.mocked(apiClient.getRecordWithUI).mockRejectedValue(new Error('404: not found'))
     renderPage('RUN-GONE-1')
-    // The page falls back to the scratch study and renders the shell.
-    expect(await screen.findByTestId('rwp-shell')).toBeDefined()
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load this run')
+    expect(screen.queryByTestId('rwp-shell')).toBeNull()
     expect(apiClient.listRecordsByKind).not.toHaveBeenCalled()
     expect(screen.queryByTestId('gc-run-sheet')).toBeNull()
   })

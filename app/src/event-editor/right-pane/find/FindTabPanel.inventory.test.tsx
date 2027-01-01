@@ -6,14 +6,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { WorkspaceProvider, useWorkspace } from '../../workspace/WorkspaceContext'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { WorkspaceProvider } from '../../workspace/WorkspaceContext'
 import { defaultWorkspaceState } from '../../workspace/types'
 
 const listRecordsByKind = vi.fn()
 const getStudyInventoryUsage = vi.fn()
 vi.mock('../../../shared/api/client', () => ({
   apiClient: {
+    getProtocolContext: async () => ({ projectTemplates: [], experimentProtocols: [] }),
     listRecordsByKind: (...args: unknown[]) => listRecordsByKind(...args),
     getStudyInventoryUsage: (...args: unknown[]) => getStudyInventoryUsage(...args),
   },
@@ -35,10 +36,8 @@ function env(recordId: string, kind: string, name: string) {
   return { recordId, schemaId: kind, meta: { kind }, payload: { kind, name } }
 }
 
-// Surfaces the open workspace tabs so a test can assert a record-edit tab opened.
-function TabsProbe() {
-  const ws = useWorkspace()
-  return <div data-testid="tabs">{ws.state.tabs.map((t) => `${t.kind}:${t.id}`).join(' ')}</div>
+function LocationProbe() {
+  return <div data-testid="location">{useLocation().pathname}</div>
 }
 
 function renderFind() {
@@ -51,7 +50,7 @@ function renderFind() {
         saveFn={async (_id, s) => ({ state: s })}
       >
         <FindTabPanel />
-        <TabsProbe />
+        <LocationProbe />
       </WorkspaceProvider>
     </MemoryRouter>,
   )
@@ -112,11 +111,10 @@ describe('FindTabPanel — project inventory & protocol libraries', () => {
     expect(anchors.textContent).toContain('Exp A / Run 2')
   })
 
-  it('clicking a row opens an in-workspace record-edit tab (no navigation)', async () => {
+  it('clicking a row opens the inventory record', async () => {
     renderFind()
     const row = await screen.findByTestId('find-tab-inv-LBW-1')
     fireEvent.click(row)
-    // A record-edit tab keyed on the record id is opened in the same workspace.
-    expect(screen.getByTestId('tabs').textContent).toContain('record-edit:record:LBW-1')
+    expect(screen.getByTestId('location').textContent).toBe('/record/LBW-1')
   })
 })

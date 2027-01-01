@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { ProtocolSelectionProvider, useProtocolSelection } from '../../protocol/ProtocolSelectionContext'
 import { ProtocolNavPanel } from './ProtocolNavPanel'
 import { apiClient } from '../../../shared/api/client'
@@ -16,10 +17,10 @@ const steps = [
 const payload = { kind: 'protocol', state: 'draft', steps }
 const record = { recordId: 'PRT-1', schemaId: 'protocol', meta: { contentSha: 'initial' }, payload }
 
-function Seed() {
+function Seed({ pinned = false }: { pinned?: boolean }) {
   const sel = useProtocolSelection()
   useEffect(() => {
-    sel?.setProtocol({ recordId: 'PRT-1' })
+    sel?.setProtocol({ recordId: 'PRT-1', ...(pinned ? { title: 'Saved instructions', revisionRef: { id: 'REV-saved' } } : {}) })
     sel?.setSteps(steps)
     sel?.setFocusedStep(steps[0]!)
     sel?.setVisibleSteps(['s1', 's2'])
@@ -37,7 +38,11 @@ function mount() {
   // in this suite's render tree (ProtocolNavPanel and its unmocked children
   // consume no AiPanelContext). Provider-free is the honest test posture
   // here; nothing in the tree needs one.
-  render(<ProtocolSelectionProvider><Seed /><ProtocolNavPanel /></ProtocolSelectionProvider>)
+  render(
+    <MemoryRouter>
+      <ProtocolSelectionProvider><Seed /><ProtocolNavPanel /></ProtocolSelectionProvider>
+    </MemoryRouter>,
+  )
 }
 beforeEach(() => {
   vi.clearAllMocks()
@@ -51,6 +56,17 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('step actions', () => {
+  it('shows pinned instructions and prevents editing a newer head from the saved rail', () => {
+    render(
+      <MemoryRouter>
+        <ProtocolSelectionProvider><Seed pinned /><ProtocolNavPanel /></ProtocolSelectionProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Saved instructions')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Saved revision' }).getAttribute('href')).toBe('/record/REV-saved')
+    expect(screen.queryByRole('button', { name: 'Edit step 1' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete step 1' })).toBeNull()
+  })
   it.each(['before', 'after'] as const)('opens the add-%s editor with a labeled icon', mode => {
     mount()
     const button = screen.getByRole('button', { name: `Add step ${mode} step 1` })

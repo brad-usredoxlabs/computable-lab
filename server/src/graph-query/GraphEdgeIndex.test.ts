@@ -27,7 +27,7 @@ describe('GraphEdgeIndex', () => {
     const treatment = 'treatment:EVG-1:plate1:MAT-rotenone';
     idx.addEdge({ source: well, verb: 'treated_with', target: treatment });
     expect(idx.out(well)).toEqual([
-      { source: well, verb: 'treated_with', target: treatment },
+      { source: well, verb: 'treated_with', target: treatment, provenance:{recordId:well} },
     ]);
     expect(idx.out(well, { verb: 'measured_at' })).toEqual([]);
     expect(idx.out(well, { verb: 'treated_with' }).length).toBe(1);
@@ -39,7 +39,7 @@ describe('GraphEdgeIndex', () => {
     const treatment = 'treatment:EVG-1:plate1:MAT-rotenone';
     idx.addEdge({ source: well, verb: 'treated_with', target: treatment });
     expect(idx.in(treatment)).toEqual([
-      { source: well, verb: 'treated_with', target: treatment },
+      { source: well, verb: 'treated_with', target: treatment, provenance:{recordId:well} },
     ]);
     expect(idx.in(well)).toEqual([]);
   });
@@ -51,8 +51,8 @@ describe('GraphEdgeIndex', () => {
     idx.addEdge({ source: well, verb: 'measured_at', target: meas });
     idx.addEdge({ source: meas, verb: 'generated_by', target: result });
     expect(idx.path(well, result, 5)).toEqual([
-      { source: well, verb: 'measured_at', target: meas },
-      { source: meas, verb: 'generated_by', target: result },
+      { source: well, verb: 'measured_at', target: meas,provenance:{recordId:well} },
+      { source: meas, verb: 'generated_by', target: result,provenance:{recordId:meas} },
     ]);
   });
 

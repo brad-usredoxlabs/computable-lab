@@ -1,3 +1,4 @@
+import {retrievalPolicy,withReadActor} from './security/SourceReadService.js';
 /**
  * MCP stdio transport entry point.
  *
@@ -10,6 +11,8 @@ import { initializeApp } from './server.js';
 import { createMcpServer } from './mcp/index.js';
 
 async function main() {
+  if(!retrievalPolicy.serviceActor)throw new Error('Configure a restricted graph-retrieval serviceActor before using the unauthenticated stdio transport.');
+
   const basePath = process.argv[2] || process.env.APP_BASE_PATH || process.cwd();
 
   // Redirect console output to stderr so stdout stays clean for MCP JSON-RPC
@@ -29,7 +32,7 @@ async function main() {
   const mcpServer = await createMcpServer(ctx);
 
   const transport = new StdioServerTransport();
-  await mcpServer.connect(transport);
+  await withReadActor({userId:retrievalPolicy.serviceActor},()=>mcpServer.connect(transport));
 
   console.log('MCP server connected via stdio');
 }

@@ -129,7 +129,8 @@ describe('u4fix6 — add_material emission is schema-valid', () => {
       // ref.schema.yaml §52-55: type is record-specific; §73-77: kind=record requires id+type
       expect(mr!.kind).toBe('record');
       expect(mr!.id).toBe('MAT-dmem-1');
-      expect(mr!.type).toBe('material'); // schema enum member, not domain knowledge
+      expect(mr!.type).toBe('material');
+      expect(mr!.label).toBe('DMEM'); // schema enum member, not domain knowledge
 
       // (b) composition_snapshot validates against the REAL schema files
       const snapshot = details!.composition_snapshot as Array<Record<string, unknown>> | undefined;

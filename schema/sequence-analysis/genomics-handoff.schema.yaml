@@ -1,0 +1,96 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml
+title: Versioned genomics component handoffs
+description: Scientific input contracts, not permission or execution receipts. Native owners verify referenced kinds, lineage and access.
+type: object
+oneOf:
+- $ref: '#/$defs/library'
+- $ref: '#/$defs/alignment'
+- $ref: '#/$defs/regions'
+- $ref: '#/$defs/assay'
+- $ref: '#/$defs/specificity'
+- $ref: '#/$defs/material'
+- $ref: '#/$defs/runEvidence'
+$defs:
+  pin:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+  pins:
+    type: array
+    uniqueItems: true
+    items: {$ref: '#/$defs/pin'}
+  oligos:
+    type: object
+    additionalProperties: false
+    required: [forward_primer, reverse_primer]
+    properties:
+      forward_primer: {$ref: '#/$defs/pin'}
+      reverse_primer: {$ref: '#/$defs/pin'}
+      probe: {$ref: '#/$defs/pin'}
+  library:
+    type: object
+    additionalProperties: false
+    required: [handoffType, collectionRef]
+    properties:
+      handoffType: {const: library}
+      collectionRef: {$ref: '#/$defs/pin'}
+  alignment:
+    type: object
+    additionalProperties: false
+    required: [handoffType, runRef, artifactRef, collectionRef]
+    properties:
+      handoffType: {const: alignment}
+      runRef: {$ref: '#/$defs/pin'}
+      artifactRef: {$ref: '#/$defs/pin'}
+      collectionRef: {$ref: '#/$defs/pin'}
+  regions:
+    type: object
+    additionalProperties: false
+    required: [handoffType, regionSetRef]
+    properties:
+      handoffType: {const: regions}
+      regionSetRef: {$ref: '#/$defs/pin'}
+  assay:
+    type: object
+    additionalProperties: false
+    required: [handoffType, origin, assayRef, oligoRefs]
+    properties:
+      handoffType: {const: assay}
+      origin: {enum: [designed, imported]}
+      assayRef: {$ref: '#/$defs/pin'}
+      oligoRefs: {$ref: '#/$defs/oligos'}
+      designDecisionRef: {$ref: '#/$defs/pin'}
+      evidenceRefs: {$ref: '#/$defs/pins'}
+    allOf:
+    - if:
+        properties:
+          origin: {const: designed}
+      then:
+        required: [designDecisionRef]
+  specificity:
+    type: object
+    additionalProperties: false
+    required: [handoffType, decisionRef, assayRef, scopeRef]
+    properties:
+      handoffType: {const: specificity}
+      decisionRef: {$ref: '#/$defs/pin'}
+      assayRef: {$ref: '#/$defs/pin'}
+      scopeRef: {$ref: '#/$defs/pin'}
+  material:
+    type: object
+    additionalProperties: false
+    required: [handoffType, oligoRef, materialSpecRef]
+    properties:
+      handoffType: {const: material}
+      oligoRef: {$ref: '#/$defs/pin'}
+      materialSpecRef: {$ref: '#/$defs/pin'}
+      instanceRef: {$ref: '#/$defs/pin'}
+  runEvidence:
+    type: object
+    additionalProperties: false
+    required: [handoffType, runRef, assayRef, materialRefs, evidenceRefs]
+    properties:
+      handoffType: {const: run-evidence}
+      runRef: {$ref: '#/$defs/pin'}
+      assayRef: {$ref: '#/$defs/pin'}
+      materialRefs: {$ref: '#/$defs/pins'}
+      evidenceRefs: {$ref: '#/$defs/pins'}

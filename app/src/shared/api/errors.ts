@@ -8,6 +8,7 @@ export interface ApiErrorData {
   code: string
   message: string
   details?: unknown
+  transaction?: { status: string; [key: string]: unknown }
   validation?: {
     valid: boolean
     errors: Array<{ path: string; message: string; keyword?: string }>
@@ -22,6 +23,7 @@ export class ApiError extends Error {
   public readonly status: number
   public readonly code: string
   public readonly details?: unknown
+  public readonly transaction?: ApiErrorData['transaction']
   public readonly validation?: ApiErrorData['validation']
   public readonly lint?: ApiErrorData['lint']
 
@@ -31,6 +33,7 @@ export class ApiError extends Error {
     this.status = data.status
     this.code = data.code
     this.details = data.details
+    this.transaction = data.transaction
     this.validation = data.validation
     this.lint = data.lint
   }
@@ -48,6 +51,13 @@ export class ApiError extends Error {
     }
 
     const bodyObj = body as Record<string, unknown> | null
+
+    // Versioned query errors retain their canonical repair instructions through
+    // the same authenticated request path as every other API response.
+    if(bodyObj?.queryVersion===2&&bodyObj.error&&typeof bodyObj.error==='object'){
+      const queryError=bodyObj.error as {code?:string;message?:string}
+      return new ApiError({status:response.status,code:queryError.code??`HTTP_${response.status}`,message:queryError.message??'Query unavailable.',details:bodyObj})
+    }
     
     // Server returns 'error' field for error messages
     const errorCode = bodyObj?.error as string | undefined
@@ -71,6 +81,7 @@ export class ApiError extends Error {
       code: bodyObj?.code as string || `HTTP_${response.status}`,
       message,
       details: bodyObj?.details,
+      transaction: bodyObj?.transaction as ApiErrorData['transaction'],
       validation,
       lint: bodyObj?.lint as ApiErrorData['lint'],
     }
@@ -102,6 +113,9 @@ export function describeApiError(err: unknown): string {
     if (err.status === 403) {
       return "You don't have edit access here — this project belongs to another user. Switch user (top-right) or ask the owner to share it with you."
     }
+    if (err.status === 401 && (err.code === 'IDENTITY_REQUIRED' || err.message.startsWith('IDENTITY_REQUIRED'))) {
+      return 'A verified login is required. Open the user menu at the top right and choose Log in. Copy any unsaved text first because logging in reloads the page.'
+    }
     if (err.status === 401) {
       return 'Your user could not be identified. Pick a user from the switcher (top-right) and try again.'
     }
@@ -127,4 +141,23 @@ export class NetworkError extends Error {
   static isNetworkError(error: unknown): error is NetworkError {
     return error instanceof NetworkError
   }
+}
+
+/**
+ * Classify the server's 400 refusal for non-planned-run records.
+ * Server source: PlannedRunHandlers.ts 400 arm (payload.kind !== 'planned-run')
+ * returns `{ error: 'NOT_A_PLANNED_RUN', message: "Record '…' is not a planned-run" }`.
+ *
+ * Honours two shapes (mirroring the isReauthFailure pattern):
+ *  1. `code === 'NOT_A_PLANNED_RUN'` — if the server ever emits the token as code.
+ *  2. `message.includes('NOT_A_PLANNED_RUN')` — the actual wire shape: code degrades
+ *     to `HTTP_400` (fromResponse builds it from the absent body.code), so the
+ *     token lands in message.
+ */
+export function isPlannedRunKindRefusal(error: unknown): boolean {
+  return (
+    ApiError.isApiError(error) &&
+    error.status === 400 &&
+    (error.code === 'NOT_A_PLANNED_RUN' || error.message.includes('NOT_A_PLANNED_RUN'))
+  )
 }

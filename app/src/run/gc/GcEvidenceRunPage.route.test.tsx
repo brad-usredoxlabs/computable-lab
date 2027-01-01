@@ -32,6 +32,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
+import { AiPanelProvider } from '../../shared/context/AiPanelContext'
 
 // The Slot import pulls the cla-ai-overlay VIRTUAL module (a pre-existing
 // trunk suite-load debt: 'virtual:cla-ai-overlay' is not resolvable in the
@@ -110,7 +111,7 @@ function visit(url: string) {
   // Seed the jsdom URL (the stateless mock factory above reads
   // window.location.pathname at mount — see the react-router-dom mock).
   window.history.replaceState({}, '', url)
-  return render(<App />)
+  return render(<AiPanelProvider><App /></AiPanelProvider>)
 }
 
 afterEach(() => {

@@ -447,6 +447,14 @@ export function protocolEditDiffFrom(
         })
         break
       }
+      case 'step_move': {
+        const stepId=asString(op.stepId),anchor=asString(op.beforeStepId??op.afterStepId);if(!stepId||!anchor)break;
+        const step=stepById(stepId);ops.push({op:'modify',target:{type:'step',stepId},...(step?{before:stepSide(step,{}, {inheritKind:true}),after:stepSide(step,{}, {inheritKind:true})}:{}),position:{anchorStepId:anchor,relative:op.beforeStepId?'before':'after'}});break;
+      }
+      case 'step_replace': {
+        const stepId=asString(op.stepId),replacement=asDict(op.replacement);if(!stepId||!replacement)break;const step=stepById(stepId);
+        ops.push({op:'modify',target:{type:'step',stepId},...(step?{before:stepSide(step,{}, {inheritKind:true})}:{}),after:stepSide({label:''},replacement)});break;
+      }
       case 'step_delete': {
         const stepId = asString(op.stepId)
         if (!stepId) break

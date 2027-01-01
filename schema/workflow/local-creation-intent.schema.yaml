@@ -1,0 +1,57 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml
+title: Native local record creation
+type: object
+additionalProperties: false
+required:
+- operation
+- owner
+- kind
+- recordId
+- payload
+properties:
+  operation:
+    const: create-local-record
+  owner:
+    type: string
+  kind:
+    type: string
+  recordId:
+    type: string
+    minLength: 1
+  payload:
+    type: object
+  attested:
+    const: true
+  requestId:
+    type: string
+$defs:
+  save:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - actionId
+    - expectedRevision
+    - input
+    properties:
+      taskId:
+        type: string
+      actionId:
+        type: string
+      expectedRevision:
+        type: integer
+        minimum: 0
+      input:
+        type: object
+        additionalProperties: false
+        required:
+        - phase
+        - payload
+        properties:
+          phase:
+            const: create
+          payload:
+            type: object
+          attested:
+            type: boolean

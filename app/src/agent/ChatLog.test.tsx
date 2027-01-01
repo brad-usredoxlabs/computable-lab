@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../types/ai'
+import { apiClient } from '../shared/api/client'
+import { labwareCreationRequest, labwareCreationIds } from './labwareCreation'
+import { appendLiveOutput, clearLiveOutput } from '../shared/ai/liveOutput'
 import { ChatLog } from './ChatLog'
 
 // ChatLog reuses the exported clarificationAnswerPrompt from AiTabPanel, whose
@@ -27,6 +30,39 @@ function setup() {
 }
 
 describe('sequence conversation scrolling', () => {
+  it('keeps the final answer below the trace, activity and passage inspector when streaming ends', () => {
+    const { rerender, log, grow } = setup()
+    const reply: ChatMessage = {
+      ...message('reply', 'assistant', 'Preparing response…'),
+      sourceCitations: [{
+        citationId: 'first', usage: 'retrieved-context', excerptHash: 'hash', meaning: 'document', sourceState: 'current',
+        locator: {
+          kind: 'record-commit', recordId: 'DOC-1', commit: 'abc', repositoryId: 'repo', path: 'docs/ferry.yaml',
+          schemaId: 'doc', blobHash: 'blob', fieldPath: '$.pages[6]', textHash: 'hash', adapter: { id: 'pdf', version: '1' },
+          anchor: { kind: 'page', pageNumber: 7, quality: 'observed' },
+        },
+      }],
+      streamEvents: [{ type: 'status', message: 'Starting' }, { type: 'status', message: 'Checking' }],
+    }
+    appendLiveOutput(reply.id, 'Trace text')
+    try {
+      rerender(<ChatLog {...props} isStreaming messages={[{ ...reply, isStreaming: true }]} />)
+      const trace = screen.getByText('Trace text')
+      expect(trace.closest('details')?.open).toBe(true)
+      grow()
+      rerender(<ChatLog {...props} messages={[{ ...reply, isStreaming: false, content: 'Final answer' }]} />)
+      const answer = screen.getByText('Final answer')
+      expect(screen.getByText('Trace text')).toBe(trace)
+      for (const detail of [trace, screen.getByText('Activity details'), screen.getByText('Inspect passages (1)')]) {
+        expect(detail.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      }
+      expect(log.scrollTop).toBe(log.scrollHeight)
+    } finally {
+      cleanup()
+      clearLiveOutput()
+    }
+  })
+
   it('keeps the originating user request when an older proposal is reviewed again', () => {
     const proposal={operation:'create_oligo',sequence:{residues:'AATGGCATGACTGAGTCGATG'}}
     const onReview=vi.fn()
@@ -222,7 +258,7 @@ describe('L2-CHAT-UI-1 LEG A — the universal chat standard', () => {
     expect(assistantRow.textContent).toContain('assistant words')
   })
 
-  it('(3) an ANSWERED legacy-block clarification (a following user turn) is compacted: BOTH bulky arms GONE from the DOM, one compact row with answer + question', () => {
+  it('(3) an ANSWERED legacy-block clarification (an explicit submission) is compacted: BOTH bulky arms GONE from the DOM, one compact row with answer + question', () => {
     const question = 'Which enzyme should cut this?'
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Cut the plasmid'),
@@ -230,7 +266,7 @@ describe('L2-CHAT-UI-1 LEG A — the universal chat standard', () => {
         id: 'clar-1', prompt: question, entityType: 'sequence',
         options: [{ id: 'opt-1', label: 'EcoRI' }, { id: 'opt-2', label: 'BamHI' }],
       } },
-      message('answer', 'user', 'Use EcoRI for sequence.'),
+      { ...message('answer', 'user', 'Use EcoRI for sequence.'), clarificationAnswers: [{requestId:'clar-1',value:'selected'}] },
       message('after', 'assistant', 'Done with EcoRI.'),
     ]} />)
     // The bulky arm is ABSENT, not hidden — asserts GONE.
@@ -253,7 +289,7 @@ describe('L2-CHAT-UI-1 LEG A — the universal chat standard', () => {
       message('u0', 'user', 'Draft the formulation'),
       { ...message('clar', 'assistant', question), clarificationRequests: [request],
         clarification: { id: 'req-1', prompt: question, entityType: 'material', menuProvider: '/m', query: 'clofibrate', allowCreateLocal: true, options: [] } },
-      message('answer', 'user', 'Use clofibrate for req-1.'),
+      { ...message('answer', 'user', 'Use clofibrate for req-1.'), clarificationAnswers: [{requestId:'req-1',value:'selected'}] },
     ]} />)
     // The typed arm's card (its pinned testid) is gone, the picker is gone,
     // the legacy block is gone — one compact row instead of both arms.
@@ -553,7 +589,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'),
+      { ...message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
       message('after', 'assistant', 'Added 100 ul of DMEM to A1.'),
     ]} />)
     const row = screen.getByTestId('chat-log-clarification-answered')
@@ -566,7 +602,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use [[material-spec:MSP-DRAFT-EVG_CELLROX-01|DMEM + FBS]] for material.'),
+      { ...message('answer', 'user', 'Use [[material-spec:MSP-DRAFT-EVG_CELLROX-01|DMEM + FBS]] for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
     ]} />)
     const row = screen.getByTestId('chat-log-clarification-answered')
     expect(row.textContent).not.toMatch(/\[\[material/)
@@ -579,7 +615,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use the DMEM from the stock fridge for material.'),
+      { ...message('answer', 'user', 'Use the DMEM from the stock fridge for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
     ]} />)
     const row = screen.getByTestId('chat-log-clarification-answered')
     expect(row).toHaveTextContent('Use the DMEM from the stock fridge for material.')
@@ -599,7 +635,7 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     const view = render(<ChatLog {...props} messages={[
       message('u0', 'user', 'Add 100 ul of DMEM'),
       { ...message('clar', 'assistant', question), clarificationRequests: [materialRequest] },
-      message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'),
+      { ...message('answer', 'user', 'Use [[material:MAT-dmem-ykg0|DMEM]] for material.'), clarificationAnswers: [{requestId:'req-dmem',value:'selected'}] },
     ]} />)
     // The user bubble shows the sentence, not the raw token.
     expect(view.baseElement.textContent).toContain('Use DMEM (material record MAT-dmem-ykg0) for material.')
@@ -609,4 +645,279 @@ describe('L2-CLARIFY-PICKER-1 (P2) — answered-row sentence (W5 wiki-markup lea
     // The answered-row sentence too.
     expect(screen.getByTestId('chat-log-clarification-answered')).toHaveTextContent('DMEM (material record MAT-dmem-ykg0)')
   })
+})
+
+/**
+ * L2-P1-ABSENCE-SINGLE-ARM-1 (u1singlearm) — RULING 1 (the decision
+ * ABSENCE-RENDERING-AND-PROBE-TIERS-l2-20261114): "the clarification card
+ * (or its absence branch) must mount when ANY request carries an absence
+ * payload, independent of request count. The single-request path keeps its
+ * immediate one-click behaviour AND gains the absence statement plus the
+ * create affordance."
+ *
+ * The measured defect: ChatLog.tsx:604 mounts ChatClarificationCard — the
+ * ONLY renderer that understands request.absence — only when
+ * clarificationRequests.length > 1. With length === 1,
+ * renderTypedClarification rendered the PICKER (menuProvider '/l' makes
+ * requestHasPicker true) and the absence payload was never shown. These legs
+ * assert the single-request absence case DIRECTLY, so the request count can
+ * never be load-bearing again (the forbidden "synthetic second request" fix
+ * is pinned out by leg 2).
+ */
+describe('L2-P1-ABSENCE-SINGLE-ARM-1 (u1singlearm) — the single absence request owns its absence arm (RULING 1)', () => {
+  // The EXACT shape the server's empty-turn guard emits
+  // (server/src/ai/clarifications.ts:347-381): ONE request, id
+  // 'empty-turn-absence-1', kind 'labware', menuProvider '/l', options: [],
+  // absence: { mention, reason }.
+  const mention = '96-well plate'
+  const reason = "Not in this lab's records: 96-well plate"
+  const question = 'The draft names "96-well plate" and the lab spine could not bind it (unknown-noun). Choose what it is, or create a local term.'
+  const absenceRequest = {
+    id: 'empty-turn-absence-1', kind: 'labware' as const, prompt: question, entityType: 'labware' as const,
+    menuProvider: '/l' as const, options: [] as { id: string; label: string }[],
+    absence: { mention, reason },
+  }
+  const renderSingleAbsence = (onClarificationPick = vi.fn()) =>
+    render(<ChatLog {...props} onClarificationPick={onClarificationPick} messages={[
+      { ...message('clar-absent', 'assistant', question), clarificationRequests: [absenceRequest] },
+    ]} />)
+
+  it('previews the verbatim original turn with the returned product only after checking both revisions', async () => {
+    const prompt = 'Place a Thermo Optical-Quality Imaging Plate, 384-well, black-walled, clear bottom (catalog number A58941) on the deck.'
+    const attempt = labwareCreationRequest(mention, 'clar-absent', absenceRequest.id)
+    const { definitionId, productId } = labwareCreationIds(attempt)
+    const pick = vi.fn()
+    const read = vi.spyOn(apiClient, 'getRecord').mockImplementation(async id => ({
+      recordId: id, schemaId: 'fixture', meta: { contentSha: 'r2' },
+      payload: id === productId ? { kind: 'vendor-product', name: 'Thermo A58941', labware_definition_ref: { kind: 'record', id: definitionId } } : {
+        kind: 'labware-definition', display_name: 'Test plate',
+        topology: { addressing: 'grid', rows: 16, columns: 24 }, capacity: { max_well_volume_uL: 100 },
+      },
+    }))
+    const previous = window.location.href
+    try {
+      history.replaceState(null, '', `/runs/R/event-editor?labwareReturn=${attempt}&definitionRevision=r1&productRevision=r2`)
+      const show = () => render(<ChatLog {...props} onClarificationPick={pick} messages={[
+        message('origin', 'user', prompt), { ...message('clar-absent', 'assistant', question), clarificationRequests: [absenceRequest] },
+      ]} />)
+      show()
+      fireEvent.click(screen.getByRole('button', { name: 'Preview original instruction' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('changed')
+      expect(pick).not.toHaveBeenCalled()
+      cleanup()
+      history.replaceState(null, '', `/runs/R/event-editor?labwareReturn=${attempt}&definitionRevision=r2&productRevision=r2`)
+      show()
+      expect(pick).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Preview original instruction' }))
+      await waitFor(() => expect(pick).toHaveBeenCalledWith(prompt, expect.objectContaining({
+        requestId: absenceRequest.id, ref: { kind: 'record', type: 'vendor-product', id: productId },
+      }), absenceRequest, { productId, definitionId, productRevision: 'r2', definitionRevision: 'r2', creationRequest: attempt }))
+    } finally {
+      read.mockRestore()
+      history.replaceState(null, '', previous)
+    }
+  })
+  it('offers the original returned placement again when an answered preview was interrupted before graph commit', async () => {
+    const prompt = 'Place the test imaging plate on the deck.'
+    const attempt = labwareCreationRequest(mention, 'clar-absent', absenceRequest.id)
+    history.replaceState(null, '', `/runs/R/event-editor?labwareReturn=${attempt}&definitionRevision=r1&productRevision=r1`)
+    const pick = vi.fn()
+    render(<ChatLog {...props} onClarificationPick={pick} messages={[
+      message('origin', 'user', prompt), { ...message('clar-absent', 'assistant', question), clarificationRequests: [absenceRequest] },
+      message('answer', 'user', prompt), message('preview', 'assistant', 'Placement preview compiled.'),
+    ]} />)
+    expect(await screen.findByRole('button', { name: 'Recover placement preview' })).toBeEnabled()
+  })
+  it('(1) ONE absence request (options: [], menuProvider \'/l\') renders the absence statement + the create affordance inside .chat-log-clarification — NO picker shadow, exactly ONE create link', () => {
+    renderSingleAbsence()
+    // The single-request card mounts (the card owns the prompt <p> as in the
+    // pinned D1 behaviour — the bubble is suppressed because content ===
+    // prompt) and is the .chat-log-clarification node.
+    const card = screen.getByTestId('chat-log-request-empty-turn-absence-1')
+    expect(card.classList.contains('chat-log-clarification')).toBe(true)
+    // The absence statement: the server's ONE sentence VERBATIM (the card's
+    // absence arm mirrors ChatClarificationCard.tsx:214-224 — same classes,
+    // same testid, same href shape).
+    const reasonP = card.querySelector('.chat-clarification-card__absent-reason')
+    expect(reasonP).not.toBeNull()
+    expect(reasonP).toHaveTextContent(reason)
+    // The create affordance: href = /lab/labware/new?prefillName=<mention>,
+    // the door that prefills the create form with the missing noun.
+    const create = screen.getByTestId('chat-clarification-absent-create')
+    const href = create.getAttribute('href') ?? ''
+    expect(href).toContain('/lab/labware/new?prefillName=')
+    expect(href).toContain(encodeURIComponent(mention))
+    // NO ClarificationPicker shadow on this request: the picker (the defect)
+    // is ABSENT from the card and from the whole log.
+    expect(card.querySelector('.message-log__clarification-picker')).toBeNull()
+    expect(screen.queryByTestId('clarification-identity-search')).toBeNull()
+    // NO option list (options: []) and exactly ONE create affordance in the
+    // whole log (never a second surface for the same request).
+    expect(card.querySelector('.chat-log-clarification-options')).toBeNull()
+    expect(screen.getAllByTestId('chat-clarification-absent-create')).toHaveLength(1)
+  })
+
+  it('(2) RULING 1 non-regression pin: the single absence request produces exactly ONE chat-log-request node — the count is NOT load-bearing (the forbidden synthetic second request would add a node and fail here)', () => {
+    renderSingleAbsence()
+    const nodes = Array.from(document.querySelectorAll('[data-testid^="chat-log-request-"]'))
+    expect(nodes).toHaveLength(1)
+    expect(nodes[0]?.getAttribute('data-testid')).toBe('chat-log-request-empty-turn-absence-1')
+    // The ruling's "or its absence branch": the grouped card never mounts for
+    // length === 1 (the :604 gate is untouched), so the single arm itself owns
+    // the statement + the affordance INSIDE that one node.
+    const node = nodes[0] as HTMLElement
+    expect(node.querySelector('.chat-clarification-card__absent')).not.toBeNull()
+    expect(node.querySelector('[data-testid="chat-clarification-absent-create"]')).not.toBeNull()
+  })
+})
+
+describe('Editable grouped clarification answers', () => {
+  it('keeps text visible, deduplicates request IDs, and submits the latest trimmed values once in question order', () => {
+    const submit = vi.fn()
+    const requests = ['First?', 'Second?', 'Third?'].map((prompt, i) => ({
+      id: 'q' + i,
+      kind: 'parameter' as const,
+      prompt,
+      menuProvider: 'choice' as const,
+      options: [],
+    }))
+    const turn = {
+      ...message('reply', 'assistant', 'First?'),
+      clarificationRequests: [...requests, requests[0]!],
+      clarification: { id: 'q0', prompt: 'First?', entityType: 'parameter', options: [] },
+    }
+    const view = render(<ChatLog {...props} messages={[turn]} onClarificationSubmit={submit} />)
+    expect(screen.getAllByTestId('parameter-answer-input')).toHaveLength(3)
+    expect(screen.queryByText('Use this answer')).toBeNull()
+    const button = screen.getByRole('button', { name: 'Submit answers' }) as HTMLButtonElement
+    const type = (question: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(question), { target: { value } })
+    type('Third?', 'three')
+    type('First?', 'one')
+    type('Second?', 'two')
+    expect(button.disabled).toBe(false)
+    type('First?', '  ')
+    expect(button.disabled).toBe(true)
+    type('First?', ' revised ')
+    fireEvent.keyDown(screen.getByLabelText('First?'), { key: 'Enter' })
+    expect((screen.getByLabelText('First?') as HTMLInputElement).value).toBe(' revised ')
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![1]).toEqual(
+      ['revised', 'two', 'three'].map((value, i) => ({ requestId: 'q' + i, value, label: value })),
+    )
+    view.rerender(<ChatLog {...props} messages={[{ ...turn, id: 'next' }]} onClarificationSubmit={submit} />)
+    expect((screen.getByLabelText('First?') as HTMLInputElement).value).toBe('')
+    expect((screen.getByTestId('chat-clarification-submit') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('distinguishes identical quantity questions by step and contents without accepting untouched defaults', () => {
+    const submit = vi.fn()
+    const requests = [1, 2].map((actionIndex) => ({
+      id: 'qty' + actionIndex,
+      kind: 'general' as const,
+      prompt: 'How much?',
+      options: [],
+      menuProvider: 'choice' as const,
+      unresolvedFact: {
+        label: 'volume',
+        reason: 'missing-required-argument',
+        actionLocation: { actionIndex, action: 'add_material' },
+      },
+      clarifyControl: {
+        kind: 'quantity' as const,
+        label: 'volume',
+        value: 100,
+        unit: 'uL',
+        source: 'test',
+        question: 'How much?',
+      },
+    }))
+    const turn: ChatMessage = {
+      ...message('reply', 'assistant', 'How much?'),
+      clarificationRequests: requests,
+      streamEvents: [
+        {
+          type: 'done',
+          result: {
+            success: true,
+            events: [],
+            notes: [],
+            requirementsReview: {
+              operation: 'project-preview',
+              intendedUse: 'design',
+              requirements: [],
+              containers: [
+                {
+                  id: 'one',
+                  label: 'plate',
+                  mentions: ['Blue', 'Green'].map((contents, i) => ({
+                    actionIndex: i + 1,
+                    action: 'add_material',
+                    contents,
+                    role: 'labware' as const,
+                    positions: [],
+                    unresolved: [],
+                  })),
+                },
+              ],
+            },
+          },
+        },
+      ],
+    }
+    render(<ChatLog {...props} messages={[turn]} onClarificationSubmit={submit} />)
+    const button = screen.getByTestId('chat-clarification-submit') as HTMLButtonElement
+    const first = screen.getByLabelText(/Action 2 .*Blue/)
+    const second = screen.getByLabelText(/Action 3 .*Green/)
+    fireEvent.change(first, { target: { value: '20' } })
+    expect(button.disabled).toBe(true)
+    fireEvent.change(second, { target: { value: '30' } })
+    expect(button.disabled).toBe(false)
+    fireEvent.change(second, { target: { value: '' } })
+    expect(button.disabled).toBe(true)
+    fireEvent.change(second, { target: { value: '40' } })
+    fireEvent.click(button)
+    expect(submit.mock.calls[0]![1]).toMatchObject([
+      { requestId: 'qty1', value: '20' },
+      { requestId: 'qty2', value: '40' },
+    ])
+  })
+})
+
+it('keeps prose in the conversation and exposes the structured controls only on demand', () => {
+  const questions = ['Which container?', 'Which label?'].map(prompt => ({
+    prompt, id:prompt, kind:'parameter' as const, menuProvider:'choice' as const, options:[],
+  }))
+  const assistant = {...message('a','assistant','The original request is ready for review.'),clarificationRequests:questions}
+  const submit=vi.fn()
+  const onSend=vi.fn()
+  const input={...props,conversational:true,onSend,onClarificationSubmit:submit,prompt:'Use A. What labels are available?'}
+  const {rerender}=render(<ChatLog {...input} messages={[assistant]}/>)
+  for (const {prompt} of questions) expect(screen.getByText((_, node) => node?.textContent === prompt, {selector:'.chat-question p'})).toBeVisible()
+  expect(screen.getByText('Submit answers')).not.toBeVisible()
+  fireEvent.click(screen.getByText('Show fields and tools'))
+  expect(screen.getByText('Submit answers')).toBeVisible()
+  fireEvent.click(screen.getByText('Send'))
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(submit).not.toHaveBeenCalled()
+  rerender(<ChatLog {...input} messages={[assistant,message('b','user',input.prompt)]}/>)
+  expect(screen.queryByText(/Answered:/)).toBeNull()
+  for (const {prompt} of questions) expect(screen.getByText((_, node) => node?.textContent === prompt, {selector:'.chat-question p'})).toBeVisible()
+})
+
+it('lets the browser insert the first newline and sends the original draft on the next Enter', () => {
+  const onSend = vi.fn()
+  const {rerender} = render(<ChatLog {...props} messages={[]} prompt="hello" onSend={onSend}/>)
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', {name: 'Message'})
+  editor.setSelectionRange(5, 5)
+  expect(fireEvent.keyDown(editor, {key:'Enter'})).toBe(true)
+  expect(onSend).not.toHaveBeenCalled()
+  fireEvent.input(editor, {target:{value:'hello\n'}, inputType:'insertLineBreak'})
+  rerender(<ChatLog {...props} messages={[]} prompt={'hello\n'} onSend={onSend}/>)
+  editor.setSelectionRange(6, 6)
+  expect(fireEvent.keyDown(editor, {key:'Enter'})).toBe(false)
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(onSend).toHaveBeenCalledWith('hello')
 })

@@ -35,6 +35,7 @@
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { withFileLock } from '../repo/withFileLock.js';
 import {
   isApplianceEndpoint,
   type AiThread,
@@ -132,6 +133,7 @@ export class AiThreadStore {
       const parsed = JSON.parse(raw) as Partial<AiThread>;
       return {
         conversationId,
+        ...(Array.isArray(parsed.deliveryKeys) ? { deliveryKeys: parsed.deliveryKeys } : {}),
         endpoint: (parsed.endpoint ?? 'event-editor') as ApplianceEndpoint,
         userId: parsed.userId ?? '',
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
@@ -164,6 +166,7 @@ export class AiThreadStore {
       return {
         endpoint,
         userId,
+        ...(Array.isArray(parsed.deliveryKeys) ? { deliveryKeys: parsed.deliveryKeys } : {}),
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         mentions: Array.isArray(parsed.mentions) ? parsed.mentions : [],
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date(0).toISOString(),
@@ -190,6 +193,18 @@ export class AiThreadStore {
     scope: string | undefined,
     threadId: string,
   ): Promise<AiThread> {
+    const path = input.conversationId ? this.conversationPath(input.conversationId) : this.threadPath(userId, endpoint, scope, threadId);
+    await mkdir(dirname(path), { recursive: true });
+    return withFileLock(`${path}.lock`, () => this.appendLocked(userId, endpoint, input, scope, threadId));
+  }
+
+  private async appendLocked(
+    userId: string,
+    endpoint: ApplianceEndpoint,
+    input: AppendMessageInput,
+    scope: string | undefined,
+    threadId: string,
+  ): Promise<AiThread> {
     // Stable-conversation addressing: when a conversationId is supplied, the
     // append lands on THAT conversation regardless of the current endpoint
     // surface, so a permanent chat survives route/tab changes under one id.
@@ -205,6 +220,8 @@ export class AiThreadStore {
           updatedAt: new Date(0).toISOString(),
         }
       : await this.getThread(userId, endpoint, scope, threadId);
+    if (input.idempotencyKey && thread.deliveryKeys?.includes(input.idempotencyKey)) return thread;
+    if (input.idempotencyKey) thread.deliveryKeys = [...(thread.deliveryKeys ?? []), input.idempotencyKey];
     const message: ThreadMessage = {
       ...input.message,
       createdAt: input.message.createdAt ?? new Date().toISOString(),
@@ -240,7 +257,9 @@ export class AiThreadStore {
     threadId: string,
   ): Promise<void> {
     const thread = emptyThread(userId, endpoint);
-    await this.writeAtomic(userId, endpoint, scope, threadId, thread);
+    const path = this.threadPath(userId, endpoint, scope, threadId);
+    await mkdir(dirname(path), { recursive: true });
+    await withFileLock(`${path}.lock`, () => this.writeAtomic(userId, endpoint, scope, threadId, thread));
   }
 
   /**

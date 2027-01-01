@@ -1,3 +1,5 @@
+import { recordDecision, assertDispatchReady } from '../transactions/recordOperation.js';
+import { token } from '../revisions/RecordRevisionService.js';
 import type { AppContext } from '../server.js';
 import { ExecutionControlService } from './ExecutionControlService.js';
 import { ExecutionError } from './ExecutionOrchestrator.js';
@@ -238,6 +240,7 @@ export class ExecutionPoller {
         continue;
       }
 
+      assertDispatchReady(this.ctx.store,'Poll device status');
       const status = await this.controlService.getRobotPlanStatus(robotPlanId);
       const normalized = status['normalizedStatus'];
       const nextStatus = normalized === 'completed'
@@ -295,6 +298,9 @@ export class ExecutionPoller {
             })()
           : {}),
       };
+      await recordDecision(this.ctx.store,{input:{executionRunId:env.recordId,status},message:'Publish polled execution milestone'},async()=>{
+      const current=await this.ctx.store.get(env.recordId);
+      if(!current||token(current)!==token(env))throw new Error('Execution state changed while polling. Poll again.');
       const res = await this.ctx.store.update({
         envelope: {
           recordId: env.recordId,
@@ -313,15 +319,12 @@ export class ExecutionPoller {
       if (nextStatus === 'completed') {
         completed += 1;
         if (!payload.materializedEventGraphId) {
-          try {
-            await this.materializer.materializeFromExecutionRun(env.recordId);
-          } catch {
-            // Keep polling resilient; materialization can retry on next cycle.
-          }
+          await this.materializer.materializeFromExecutionRun(env.recordId);
         }
       } else if (nextStatus === 'failed') {
         failed += 1;
       }
+      });
     }
 
     const summary = {

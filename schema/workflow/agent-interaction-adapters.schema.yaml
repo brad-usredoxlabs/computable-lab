@@ -1,0 +1,554 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml
+title: Conversation Controller interaction adapters
+type: object
+additionalProperties: false
+required:
+- version
+- adapters
+- discovery
+properties:
+  version:
+    const: 1
+  discovery:
+    type: object
+    additionalProperties: false
+    required:
+    - title
+    - guidance
+    - composition
+    properties:
+      title:
+        type: string
+        minLength: 1
+      guidance:
+        type: string
+        minLength: 1
+      composition:
+        type: object
+        additionalProperties: false
+        required:
+        - implemented
+        - owner
+        - maxSteps
+        - maxOutputTokens
+        - plannerGuidance
+        properties:
+          implemented:
+            const: true
+          owner:
+            const: CC-05b
+          maxSteps:
+            type: integer
+            minimum: 1
+            maximum: 16
+          maxOutputTokens:
+            description: Optional explicit completion cap including reasoning. Null uses the advertised model allowance, or leaves the limit to the provider when metadata is unavailable.
+            type: [integer, 'null']
+            minimum: 1
+          plannerGuidance:
+            type: string
+            minLength: 1
+          sourceLinks:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required:
+              - contextField
+              - recordPath
+              properties:
+                contextField:
+                  type: string
+                  pattern: ^[A-Za-z_][A-Za-z0-9_]*$
+                recordPath:
+                  type: string
+                  pattern: ^[A-Za-z_][A-Za-z0-9_.]*$
+          origins:
+            type: object
+            minProperties: 1
+            additionalProperties:
+              type: string
+              minLength: 1
+  adapters:
+    type: object
+    propertyNames:
+      pattern: ^[a-z][a-z0-9-]*$
+    additionalProperties:
+      $ref: '#/$defs/adapter'
+$defs:
+  registryPolicy:
+    description: >
+      The single shared policy file, config/agent/interaction-adapters.yaml.
+      Component declarations live one per file at components/<id>/native.yaml
+      and are never duplicated here.
+    type: object
+    additionalProperties: false
+    required:
+    - version
+    - discovery
+    properties:
+      version:
+        const: 1
+      discovery:
+        $ref: '#/properties/discovery'
+  qualificationTests:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items:
+      type: string
+      pattern: '^src/[A-Za-z0-9_./-]+\.test\.(ts|tsx)$'
+  path:
+    type: string
+    pattern: ^(selected|accepted)(\.[A-Za-z_][A-Za-z0-9_-]*)+$
+  adapter:
+    type: object
+    additionalProperties: false
+    required:
+    - implemented
+    - owner
+    properties:
+      discovery:
+        $ref: '#/$defs/component'
+      implemented:
+        type: boolean
+      owner:
+        type: string
+        minLength: 1
+      capability:
+        type: string
+        minLength: 1
+      surface:
+        type: string
+        minLength: 1
+      nativeReviewAdapter:
+        type: string
+        minLength: 1
+      restoration:
+        type: string
+        minLength: 1
+      startInputSchema:
+        type: string
+        pattern: ^https://computable-lab.com/schema/
+      resultType:
+        type: string
+        minLength: 1
+      selectionKinds:
+        type: array
+        minItems: 0
+        uniqueItems: true
+        items:
+          type: string
+          minLength: 1
+      outputs:
+        type: object
+        minProperties: 1
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required:
+          - recordKind
+          - required
+          - accepted
+          - selection
+          - schema
+          - meaning
+          properties:
+            schema:
+              type: string
+              pattern: ^https://computable-lab.com/schema/
+            meaning:
+              type: string
+              minLength: 1
+            recordKind:
+              type: string
+              minLength: 1
+            required:
+              type: boolean
+            requiredFor:
+              $ref: '#/$defs/textList'
+            accepted:
+              $ref: '#/$defs/path'
+            selection:
+              type: object
+              additionalProperties:
+                $ref: '#/$defs/path'
+      relations:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - from
+          - path
+          - to
+          properties:
+            from:
+              type: string
+              minLength: 1
+            path:
+              type: string
+              pattern: ^[A-Za-z_][A-Za-z0-9_.]*$
+            to:
+              type: string
+              minLength: 1
+      dependencies:
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required:
+          - adapter
+          - resultType
+          - invalidatesReview
+          properties:
+            adapter:
+              type: string
+              minLength: 1
+            resultType:
+              type: string
+              minLength: 1
+            invalidatesReview:
+              type: boolean
+    allOf:
+    - if:
+        properties:
+          implemented:
+            const: true
+      then:
+        required:
+        - capability
+        - surface
+        - nativeReviewAdapter
+        - restoration
+        - startInputSchema
+        - resultType
+        - selectionKinds
+        - outputs
+        - discovery
+        properties:
+          discovery:
+            type: object
+            required:
+            - inputs
+            - prerequisites
+            - operations
+            - recovery
+            anyOf:
+            - required:
+              - composition
+            - required:
+              - workspaceEntry
+            - required: [chatEntry]
+            - required:
+              - continuationEntry
+  component:
+    type: object
+    additionalProperties: false
+    allOf:
+    - if: {required: [interactionPolicy]}
+      then:
+        required: [workflow, operations]
+        properties:
+          operations:
+            type: array
+            items:
+              type: object
+              required: [consequences]
+    - if: {required: [conformanceProfile]}
+      then:
+        required: [aiContext, nativeProposal, qualification, operations, recovery]
+    - if: {required: [nativeProposal]}
+      then: {required: [conformanceProfile]}
+    required:
+    - version
+    - title
+    - purpose
+    - useWhen
+    - limitations
+    properties:
+      interactionPolicy:
+        $ref: operation-consent.schema.yaml#/$defs/interactionPolicy
+      workflow:
+        $ref: operation-consent.schema.yaml#/$defs/workflow
+      continuation:
+        $ref: component-continuation.schema.yaml#/$defs/declaration
+      conformanceProfile:
+        const: native-ai-v1
+      qualification:
+        type: object
+        additionalProperties: false
+        required: [server, app]
+        properties:
+          experience: {const: scientist-first-v1}
+          server: {$ref: '#/$defs/qualificationTests'}
+          app: {$ref: '#/$defs/qualificationTests'}
+          journeys:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+      nativeProposal:
+        type: object
+        additionalProperties: false
+        required: [operations, instruction, readyMessage]
+        properties:
+          operations: {$ref: '#/$defs/textList'}
+          instruction: {type: string, minLength: 1}
+          readyMessage: {type: string, minLength: 1}
+          contextSources:
+            type: array
+            uniqueItems: true
+            items: {enum: [protocolLibrary, runExecution]}
+      provenance:
+        type: object
+        additionalProperties: false
+        required: [origin, capture, inputs, outputs, sourceAccess, retrieval]
+        properties:
+          origin: {const: server-owned}
+          capture: {const: shared-action-context}
+          inputs: {const: observed-native-versions}
+          outputs: {const: native-transaction-receipts}
+          sourceAccess: {const: current-source-acl}
+          retrieval: {enum: [authorized-sources, none]}
+      sourceRetrieval:
+        type: object
+        additionalProperties: false
+        required: [tools, scope]
+        properties:
+          tools: {$ref: "#/$defs/textList"}
+          scope: {const: authorized-sources}
+      aiContext:
+        type: object
+        additionalProperties: false
+        required: [schema, selection, readTools]
+        properties:
+          schema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+          selection: {const: displayed-sources-at-observed-revisions}
+          readTools:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [name, effect, scope]
+              properties:
+                name: {type: string, minLength: 1}
+                effect: {const: read-only}
+                scope: {const: displayed-sources}
+      version:
+        type: string
+        minLength: 1
+      title:
+        type: string
+        minLength: 1
+      purpose:
+        type: string
+        minLength: 1
+      useWhen:
+        $ref: '#/$defs/textList'
+      limitations:
+        $ref: '#/$defs/textList'
+      inputs:
+        type: object
+        minProperties: 1
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required:
+          - schema
+          - meaning
+          - required
+          - phase
+          properties:
+            schema:
+              type: string
+              pattern: ^https://computable-lab.com/schema/
+            meaning:
+              type: string
+              minLength: 1
+            required:
+              type: boolean
+            phase:
+              enum:
+              - start
+              - review
+      prerequisites:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - description
+          - checkedBy
+          properties:
+            id:
+              type: string
+              minLength: 1
+            description:
+              type: string
+              minLength: 1
+            checkedBy:
+              enum:
+              - native-start
+              - native-save
+              - native-owner
+              - native-engine
+      operations:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - requestSchema
+          - effects
+          - acceptance
+          - completion
+          - produces
+          properties:
+            consequences:
+              $ref: operation-consent.schema.yaml#/$defs/classification
+            interactionPolicy:
+              $ref: operation-consent.schema.yaml#/$defs/interactionPolicy
+            id:
+              type: string
+              minLength: 1
+            requestSchema:
+              type: string
+              pattern: ^https://computable-lab.com/schema/
+            payloadSchema:
+              type: string
+              pattern: ^https://computable-lab.com/schema/
+            phase:
+              type: string
+              minLength: 1
+            effects:
+              type: array
+              uniqueItems: true
+              items:
+                enum:
+                - read
+                - external_disclosure
+                - workflow_state_change
+                - domain_mutation
+                - compute_submission
+                - deployment
+                - physical_execution
+                - destructive_write
+                - automatic_entity_creation
+            acceptance:
+              enum:
+              - scientist-selection
+              - native-save
+              - native-run
+              - user-request
+            completion:
+              enum:
+              - selected
+              - saved
+              - queued
+              - succeeded
+            produces:
+              type: array
+              uniqueItems: true
+              items: {type: string, minLength: 1}
+      recovery:
+        type: object
+        additionalProperties: false
+        required:
+        - workingValues
+        - nativeReview
+        - retry
+        - staleInputs
+        - completionEvidence
+        properties:
+          completedSurfaceFor:
+            type: string
+            minLength: 1
+          workingValues:
+            const: conversation-action
+          nativeReview:
+            enum: [form-draft, working-draft, reviewed-selection]
+          retry:
+            const: reuse-native-review-and-receipt
+          staleInputs:
+            const: require-review
+          completionEvidence:
+            enum:
+            - saved-records-at-observed-revisions
+            - successful-run-and-artifacts
+      composition:
+        type: object
+        additionalProperties: false
+        required:
+        - requestKind
+        - doorId
+        - completionOutputs
+        - completionStages
+        properties:
+          requestKind:
+            type: string
+          doorId:
+            type: string
+          completionOutputs:
+            $ref: '#/$defs/textList'
+          completionStages:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              enum:
+              - selected
+              - saved
+              - queued
+              - succeeded
+          coverageArguments:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+      directCreationKinds:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+      chatEntry: {const: compiled-surface}
+      workspaceEntry:
+        type: object
+        additionalProperties: false
+        required:
+        - reviewAdapter
+        - tabKind
+        - scopeField
+        properties:
+          admission:
+            enum: [native-review, projection]
+          reviewAdapter:
+            type: string
+            minLength: 1
+          tabKind:
+            type: string
+            minLength: 1
+          scopeField:
+            type: string
+            minLength: 1
+      continuationEntry:
+        type: object
+        additionalProperties: false
+        required:
+        - adapter
+        properties:
+          adapter:
+            type: string
+            minLength: 1
+  textList:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items:
+      type: string
+      minLength: 1

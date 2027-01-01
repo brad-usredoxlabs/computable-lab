@@ -1,3 +1,6 @@
+import { fetchApi } from '../shared/api/client';
+import { useOptionalCurrentUser } from '../shared/identity/CurrentUserProvider';
+import { getCurrentUserId } from '../shared/api/base';
 import { useEffect, useState, useRef, type JSX, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../shared/shell';
@@ -30,6 +33,10 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
 ];
 
 export function ExtractionDraftsListPage(): JSX.Element {
+  const identity=useOptionalCurrentUser();
+  return <DraftView key={identity?.currentUserId ?? getCurrentUserId()} />;
+}
+function DraftView(): JSX.Element {
   const [drafts, setDrafts] = useState<ExtractionDraft[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +59,7 @@ export function ExtractionDraftsListPage(): JSX.Element {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch('/api/records?kind=extraction-draft')
+    fetchApi('/records?kind=extraction-draft')
       .then((r) => {
         if (!r.ok) {
           throw new Error(`HTTP ${r.status}: ${r.statusText}`);
@@ -102,7 +109,7 @@ export function ExtractionDraftsListPage(): JSX.Element {
 
     try {
       const base64 = await readFileAsBase64(file);
-      const response = await fetch('/api/extract/upload', {
+      const response = await fetchApi('/extract/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

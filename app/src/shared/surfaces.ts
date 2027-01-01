@@ -6,6 +6,23 @@ import type { SurfaceId } from './context/SurfaceContext'
 
 export interface SurfaceSpec {
   id: SurfaceId
+  aliases?: string[]
+  chatNavigation?: {
+    names?: string[]
+    views?: Record<string, string[]>
+    viewParam?: string
+    eventReviewView?: string
+    scopeField?: string
+    commands?: string[]
+    editorNames?: string[]
+    localEditorNames?: string[]
+    workPrefixes?: string[]
+    editorWorkPrefixes?: string[]
+    recordPrefix?: string
+    contextQuery?: Record<string, string>
+    entryPath?: string
+    query?: string
+  }
   label: string
   path: string
   /**
@@ -17,6 +34,9 @@ export interface SurfaceSpec {
   objectTypes: string[]
   selectableKinds: string[]
   aiRole?: string
+  taskAdapter?: string
+  navigationReview?: { returnSurface?: string; scopeField?: string }
+  scopedSurface?: { scopeField: string; surface: string }
 }
 
 export interface SurfacesDocument {

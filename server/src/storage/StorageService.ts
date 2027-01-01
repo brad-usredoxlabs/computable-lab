@@ -4,7 +4,8 @@
  * Built once from `config.storageDevices[]` at app init. Owns the device
  * list (safe, public shape) and routes `browse`/provider access by device id.
  */
-import { StorageError, type StorageDeviceConfig, type StorageEntry, type StorageProvider } from './types.js';
+import { createHash } from 'node:crypto';
+import { assertSafeRelativePath, StorageError, type StorageDeviceConfig, type StorageEntry, type StorageProvider } from './types.js';
 import { createStorageProvider } from './createStorageProvider.js';
 
 /**
@@ -20,6 +21,15 @@ export interface PublicStorageDevice {
 }
 
 export type { StorageEntry };
+
+const paperRoot = '.cl-private-papers';
+
+function sharedPath(path: string): string {
+  assertSafeRelativePath(path);
+  const first = path.replaceAll('\\', '/').split('/').find(Boolean);
+  if (first === paperRoot) throw new StorageError('ACCESS_DENIED', 'Private paper storage.');
+  return path;
+}
 
 export class StorageService {
   private readonly providers = new Map<string, StorageProvider>();
@@ -65,12 +75,40 @@ export class StorageService {
     return this.devices;
   }
 
-  getProvider(id: string): StorageProvider {
+  private device(id: string): StorageProvider {
     const provider = this.providers.get(id);
     if (!provider) {
       throw new StorageError('NOT_FOUND', `storage device not found: ${id}`);
     }
     return provider;
+  }
+
+  /** Raw device operations available to general storage callers. */
+  getProvider(id: string): StorageProvider {
+    const device = this.device(id);
+    return {
+      kind: device.kind,
+      list: async path => (await device.list(sharedPath(path))).filter(e => e.name !== paperRoot),
+      stat: async path => device.stat(sharedPath(path)),
+      read: async path => device.read(sharedPath(path)),
+      write: async (path, stream) => device.write(sharedPath(path), stream),
+      delete: async path => {
+        if (!path.replace(/[/\\]/g, '')) throw new StorageError('ACCESS_DENIED', 'Cannot delete a device root.');
+        return device.delete(sharedPath(path));
+      },
+    };
+  }
+
+  /** A single actor-scoped immutable PDF. Callers must authorize its source revision first. */
+  paperFile(deviceId: string, owner: string, digest: string) {
+    if (!owner || !/^[a-f0-9]{64}$/.test(digest)) throw new Error('Invalid paper storage key.');
+    const userKey = createHash('sha256').update(owner).digest('hex');
+    const key = [paperRoot, userKey, digest + '.pdf'].join('/');
+    const device = this.device(deviceId);
+    return {
+      read: () => device.read(key),
+      write: (bytes: NodeJS.ReadableStream) => device.write(key, bytes),
+    };
   }
 
   async browse(id: string, path = ''): Promise<StorageEntry[]> {

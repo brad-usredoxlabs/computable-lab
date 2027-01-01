@@ -1,0 +1,35 @@
+.plate-workspace__bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--cl-border);
+  background: var(--cl-bg-elev);
+}
+.plate-workspace__bar > button {
+  flex: none;
+  padding: 4px 9px;
+  background: var(--cl-bg);
+  color: var(--cl-text);
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--cl-border);
+  border-radius: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.plate-workspace__bar > button:hover { border-color: var(--cl-accent); }
+.plate-workspace__bar > button span { font-size: 16px; line-height: 1; vertical-align: -1px; }
+.plate-workspace__bar > .plate-workspace__step {
+  flex: 0 1 auto;
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--cl-accent);
+}
+.plate-workspace__tools { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; }
+.plate-workspace__tools > * { flex-shrink: 0; }
+.plate-workspace .cl-workspace__pane[data-panel-size="0.0"] { visibility: hidden; }
+.plate-workspace__mobile { display: grid; min-height: 0; grid-template: minmax(0,1fr) / minmax(0,1fr); }
+.plate-workspace__mobile > :not([hidden]) { display: flex; flex-direction: column; overflow: auto; }

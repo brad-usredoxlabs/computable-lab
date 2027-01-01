@@ -1,3 +1,4 @@
+import { jobMessages } from '../ai/universalPrompt.js';
 /**
  * AnalysisAuthoringService — AI-authored analysis methods.
  *
@@ -210,11 +211,7 @@ export class AnalysisAuthoringService {
         temperature: this.options.inferenceConfig?.temperature ?? 0,
         max_tokens: Math.max(this.options.inferenceConfig?.maxTokens ?? DEFAULT_MAX_TOKENS, 4096),
         response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemWithExamples },
-          {
-            role: 'user',
-            content: [
+        messages: jobMessages(systemWithExamples, [
               `Author an analysis method for: ${opts.prompt}`,
               declared.length > 0
                 ? `\nAvailable datasets you may read via ctx.input:\n${declared.map((d) => `- ${d.name} (${d.dataKind})${d.label ? `: ${d.label}` : ''}`).join('\n')}`
@@ -222,9 +219,7 @@ export class AnalysisAuthoringService {
               attemptErrors.length > 0
                 ? `\nYour previous attempt failed. Fix these:\n${attemptErrors[attemptErrors.length - 1]}`
                 : '',
-            ].join('\n').trim(),
-          },
-        ],
+            ].join('\n').trim()),
       });
       const content = response.choices?.[0]?.message?.content ?? '';
       const raw = parseDraftJson(content);

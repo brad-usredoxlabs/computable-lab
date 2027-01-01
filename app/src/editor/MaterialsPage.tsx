@@ -5,8 +5,7 @@ import { MaterialDetailDrawer } from './material/MaterialDetailDrawer'
 import { AliquotSplitModal } from './material/AliquotSplitModal'
 import { MaterialAiCreator } from './material/MaterialAiCreator'
 import { MaterialSmartSearch } from './material/MaterialSmartSearch'
-import { useAiChat } from '../shared/hooks/useAiChat'
-import { useRegisterAiChat } from '../shared/context/AiPanelContext'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
 import type { AiContext } from '../types/aiContext'
 
 const CATEGORY_OPTIONS = [
@@ -43,8 +42,7 @@ export function MaterialsPage() {
   }), [search, category, selectedMaterialId, items.length])
   // Phase 2: persist the chat thread to /api/ai/threads/browser so it
   // survives a page reload. MaterialsPage folds into /browser in Phase 3.
-  const aiChat = useAiChat({ aiContext, endpoint: 'browser' })
-  useRegisterAiChat(aiChat)
+  useSurfaceChat({ aiContext, endpoint: 'browser' })
 
   async function load() {
     setLoading(true)

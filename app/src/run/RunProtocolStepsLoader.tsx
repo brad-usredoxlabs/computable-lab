@@ -1,3 +1,4 @@
+import { sourceSections } from '../event-editor/protocol/stepPlan'
 /**
  * RunProtocolStepsLoader — eagerly publish a run's protocol step CONCEPTS to
  * the shared ProtocolSelectionContext so the left navigation rail is usable
@@ -11,13 +12,15 @@
  */
 
 import { useEffect, useState } from 'react'
+import { protocolRefsOf as readRunProtocolRefs } from './runProtocolRefs'
 import { apiClient } from '../shared/api/client'
 import { useProtocolSelection } from '../event-editor/protocol/ProtocolSelectionContext'
 import type { LabwareBindingMap, ProtocolStepSummary } from '../event-editor/protocol/ProtocolSelectionContext'
-import { protocolResourceSummaries } from '../event-editor/right-pane/protocol/protocolStepEditing'
+import { pinsRealization, protocolResourceSummaries, realizationModeOf } from '../event-editor/right-pane/protocol/protocolStepEditing'
 
 export interface RunProtocolStepsLoaderProps {
   runId: string
+  activeProtocolId?: string
 }
 
 /** The run's attached protocol: what to name/identify it by, and where its steps live. */
@@ -33,6 +36,19 @@ interface ResolvedRunProtocol {
   /** roleId → concrete bound instance from the PLR's `bindings.labware`
    *  (read-only display, PROTO-AI-10). Empty when the run binds nothing. */
   labwareBindings: LabwareBindingMap
+  pinned?: boolean
+  local?: boolean
+}
+
+/** The rail's step-status inputs: the step's declared realization mode and
+ *  whether it pins a concrete realization. Both come straight from the step
+ *  record via the shared readers — no inference, no second source of truth. */
+function executionFields(step: Record<string, unknown>): Pick<ProtocolStepSummary, 'realizationMode' | 'bound'> {
+  const mode = realizationModeOf(step)
+  return {
+    ...(mode ? { realizationMode: mode } : {}),
+    bound: pinsRealization(step.subGraphRef),
+  }
 }
 
 /** Read a `core/datatypes/ref.schema.yaml` node (or bare id string) into a
@@ -74,58 +90,104 @@ function labwareBindingsFromPayload(pp: Record<string, unknown>): LabwareBinding
 /** Resolve run → plannedRunRef (PLR) → protocolRef → protocol record. */
 async function resolveRunProtocol(runId: string): Promise<ResolvedRunProtocol | null> {
   try {
-    const runEnv = await apiClient.getRecord(runId)
-    const rp = (runEnv?.payload ?? runEnv) as Record<string, unknown> | null
+    // Both the run envelope and the PLR are tree-store records: /api/records/:id 404s
+    // for them, only /ui/record/:id serves them (advc-c1 D2 — the read threw before
+    // the PLR arm ran, so the role surface never mounted).
+    const runResp = await apiClient.getRecordWithUI(runId)
+    const rp = (runResp.record?.payload ?? null) as Record<string, unknown> | null
     const plr = rp?.plannedRunRef as { id?: string } | undefined
-    if (!plr?.id) return null
-    const plrEnv = await apiClient.getRecord(plr.id)
-    const pp = (plrEnv?.payload ?? plrEnv) as Record<string, unknown> | null
+    const direct=readRunProtocolRefs(rp)[0]
+    const plrResp = !direct && typeof plr?.id==='string' ? await apiClient.getRecordWithUI(plr.id) : null
+    const pp = (plrResp?.record?.payload ?? rp ?? null) as Record<string, unknown> | null
     // The PLR payload is in hand exactly here — its `bindings.labware` say
     // WHICH concrete plate this run bound to each declared role (PROTO-AI-10).
     const labwareBindings = pp ? labwareBindingsFromPayload(pp) : {}
-    const protoRef = (pp?.protocolRef ?? pp?.sourceRef) as { id?: string; kind?: string; label?: string } | undefined
+    // A specialized run's PLR names the LOCAL protocol it was specialized into under
+    // `localProtocolRef`; `protocolRef`/`sourceRef` are the universal arms.
+    const rawRefs = [...(Array.isArray(rp?.localProtocolRefs) ? rp.localProtocolRefs : []), rp?.localProtocolRef, rp?.protocolRef, rp?.sourceRef]
+    const directRef = direct ? rawRefs.find(value => refIdentity(value)?.id === direct.id) : undefined
+    const protoRef = (directRef ?? direct ?? pp?.protocolRef ?? pp?.localProtocolRef ?? pp?.sourceRef) as
+      { id?: string; kind?: string; label?: string; type?: string; revisionRef?: unknown } | undefined
     if (typeof protoRef?.id !== 'string') return null
     const attachedId = protoRef.id
     const label = typeof protoRef.label === 'string' ? protoRef.label : null
-    const kind = typeof protoRef.kind === 'string' ? protoRef.kind : (pp?.kind as string | undefined)
-    if (kind === 'local-protocol') {
-      try {
-        const lpEnv = await apiClient.getRecord(attachedId)
-        const lp = (lpEnv?.payload ?? lpEnv) as Record<string, unknown> | null
-        const inh = lp?.inherits_from as { id?: string } | undefined
-        const lpSha = (lpEnv as { meta?: { contentSha?: string; commitSha?: string } } | undefined)?.meta?.contentSha
-          ?? (lpEnv as { meta?: { commitSha?: string } } | undefined)?.meta?.commitSha
-        if (typeof inh?.id === 'string') {
-          return { attachedId, stepsId: inh.id, label, labwareBindings, ...(lpSha ? { sha: lpSha } : {}) }
-        }
-        return { attachedId, stepsId: attachedId, label, labwareBindings, ...(lpSha ? { sha: lpSha } : {}) }
-      } catch {
-        // fall through — an LPR without a resolvable parent still shows steps
-        // by its own id, and the identity is still the local protocol.
-      }
-    }
-    return { attachedId, stepsId: attachedId, label, labwareBindings }
+    if (protoRef.revisionRef !== undefined) return { attachedId, stepsId: attachedId, label, labwareBindings, pinned: true }
+    // Discriminate a local protocol: the key is `localProtocolRef`, or
+    // the ref carries `type:'local-protocol'` (served shape has
+    // `kind:'record'` as envelope tag — never use kind for this).
+    // Keep `kind === 'local-protocol'` for legacy fixtures.
+    const isLocal = pp?.localProtocolRef === protoRef
+      || protoRef.type === 'local-protocol'
+      || protoRef.kind === 'local-protocol'
+    return {attachedId,stepsId:attachedId,label,labwareBindings,...(isLocal?{local:true}:{})}
   } catch {
     return null
   }
 }
 
-export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
+export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolStepsLoaderProps) {
   const sel = useProtocolSelection()
   // Bumped when a protocol is attached to this run (ProtocolSelector dispatches
   // 'cl:records-changed'), so the rail refills instead of staying empty.
   const [refreshKey, setRefreshKey] = useState(0)
+  const [selectionError, setSelectionError] = useState<string | null>(null)
 
   useEffect(() => {
     const onRecordsChanged = () => setRefreshKey((n) => n + 1)
+    const onMethodSaved=(event:Event)=>{if((event as CustomEvent).detail?.runId===runId)onRecordsChanged()}
     window.addEventListener('cl:records-changed', onRecordsChanged)
-    return () => window.removeEventListener('cl:records-changed', onRecordsChanged)
-  }, [])
+    window.addEventListener('cl:protocol-method-saved', onMethodSaved)
+    return () => {window.removeEventListener('cl:records-changed', onRecordsChanged);window.removeEventListener('cl:protocol-method-saved', onMethodSaved)}
+  }, [runId])
 
   useEffect(() => {
     let cancelled = false
     const doLoad = async () => {
-      const resolved = await resolveRunProtocol(runId)
+      // Publish the pending flag BEFORE the first await (d1railpending2): until
+      // resolveRunProtocol returns, the run's protocol identity is unknown — the
+      // rail must read "resolving", never the live "No protocol attached /
+      // Attach to run" door that could replace a protocol still resolving (D-1).
+      sel?.setStepsPending(true)
+      setSelectionError(null)
+      const resolved = activeProtocolId ? null : await resolveRunProtocol(runId)
+      if (cancelled) return
+      const selectedProtocolId = activeProtocolId ?? (resolved?.pinned||resolved?.local ? resolved.attachedId : undefined)
+      // Publish one protocol view into the shared selection context.
+      const publishView = async (protocolId: string): Promise<boolean> => {
+        sel?.setProtocol(null)
+        try {
+          const view = await apiClient.getRunProtocolView(runId, protocolId)
+          if (cancelled) return true
+          const payload = view.protocol.payload
+          const sha = view.readOnly ? undefined : view.protocol.meta?.contentSha ?? view.protocol.meta?.commitSha
+          sel?.setProtocol({ ...(view.inspection?{scopeKey:view.inspection.scopeKey,runId}:{}),recordId: view.protocolId, title: String(payload.title ?? protocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(view.sourceContext ? {sourceContext:view.sourceContext}:{}), ...(view.localMethod?{localMethod:view.localMethod}:{}), ...(sha ? { sha } : {}) })
+          sel?.setLabwareBindings(labwareBindingsFromPayload({ bindings: view.bindings }))
+          sel?.setResources(protocolResourceSummaries(payload))
+          const steps = (Array.isArray(payload.steps) ? payload.steps : []) as Array<Record<string, unknown>>
+          const summaries = steps.map((step, i) => ({ ...sourceSections(step), procedure:view.procedures?.find(child=>child.parentStepId===step.stepId), stepId: String(step.stepId), label: String(step.label ?? step.stepId), ordinal: typeof step.ordinal === 'number' ? step.ordinal : i + 1,
+            ...(typeof step.description === 'string' ? { description: step.description } : {}), ...(typeof step.kind === 'string' ? { kind: step.kind } : {}), ...executionFields(step) }))
+          sel?.setSteps(summaries); sel?.setVisibleSteps(summaries.map(step => step.stepId))
+          if(view.inspection)sel?.setInspection(view.inspection)
+          return true
+        } catch (reason) { if (!cancelled) setSelectionError(reason instanceof Error ? reason.message : 'Selected protocol is unavailable'); return false }
+      }
+      if (selectedProtocolId) {
+        const ok = await publishView(selectedProtocolId)
+        // F3/run-31 regression: a stale cross-run selection (URL ?protocol= or a
+        // tab carried over from another run) is NOT attached to this run — the
+        // probe 409s PROTOCOL_VIEW_UNAVAILABLE. Instead of re-probing the stale
+        // id on every refresh, resolve the run's ACTUAL attachment once and show
+        // it, with a visible note naming what happened.
+        if (!ok && activeProtocolId) {
+          const actual = await resolveRunProtocol(runId)
+          if (!cancelled && actual && (actual.pinned || actual.local) && actual.attachedId !== activeProtocolId) {
+            const recovered = await publishView(actual.attachedId)
+            if (!cancelled && recovered) setSelectionError('The previously selected method is not attached to this run — showing the method this run is actually attached to.')
+          }
+        }
+        if (!cancelled) sel?.setStepsPending(false)
+        return
+      }
       const stepsId = resolved?.stepsId ?? runId
       if (cancelled) return
       // Publish WHICH protocol this run executes (the nav rail names it on
@@ -151,15 +213,16 @@ export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
         // steps so the rail's resource sections are filled on load too.
         void (async () => {
           try {
-            const env = await apiClient.getRecord(stepsId)
+            // The steps record is a tree-store record too — same /ui/record arm.
+            const env = await apiClient.getRecordWithUI(stepsId)
             if (cancelled) return
-            const payload = ((env as { payload?: unknown })?.payload ?? env) as Record<string, unknown>
+            const payload = (env.record?.payload ?? {}) as Record<string, unknown>
             sel?.setResources(protocolResourceSummaries(payload))
             // The attached record's content sha rides in the identity once the
             // record lands (protocol_edit staleness anchor, PROTO-AI-6). Only
             // when the STEPS record IS the attached record (universal attach);
             // the LPR branch captured its own sha in resolveRunProtocol.
-            const meta = (env as { meta?: { contentSha?: string; commitSha?: string } })?.meta
+            const meta = env.record?.meta as { contentSha?: string; commitSha?: string } | undefined
             const sha = resolved && stepsId === resolved.attachedId
               ? meta?.contentSha ?? meta?.commitSha
               : undefined
@@ -175,6 +238,11 @@ export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
           }
         })()
 
+        // A run whose protocol attachment did not resolve has no steps record:
+        // /protocols/<runId>/steps would answer 400 NOT_A_PROTOCOL and log a
+        // console resource error for a request that can never succeed. The
+        // ProtocolTabPanel covers the no-attachment case.
+        if (!resolved) return
         const res = await fetch(`/api/protocols/${encodeURIComponent(stepsId)}/steps`)
         if (!res.ok) return
         const data = await res.json() as Record<string, unknown>
@@ -189,6 +257,7 @@ export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
               ? { description: s.description as string }
               : {}),
             ...(typeof s.kind === 'string' && s.kind ? { kind: s.kind } : {}),
+            ...executionFields(s),
           }))
           .filter((s) => s)
         // Publish non-empty steps idempotently. We NEVER clear the shared
@@ -200,6 +269,9 @@ export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
         }
       } catch {
         // loader is best-effort — ProtocolTabPanel covers fallbacks
+      } finally {
+        // Settle on success, !res.ok, and throw — a superseded load must not clear a newer load's flag.
+        if (!cancelled) sel?.setStepsPending(false)
       }
     }
     void doLoad()
@@ -207,7 +279,7 @@ export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, refreshKey])
+  }, [runId, activeProtocolId, refreshKey])
 
-  return null
+  return selectionError ? <p role="alert">{selectionError}</p> : null
 }

@@ -7,7 +7,8 @@
  * the root is blocked (assertSafeRelativePath + resolved-path containment).
  */
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import {
@@ -116,9 +117,16 @@ export class LocalMountStorageProvider implements StorageProvider {
   async write(path: string, stream: NodeJS.ReadableStream): Promise<StorageWriteResult> {
     const abs = this.resolvePath(path);
     await mkdir(dirname(abs), { recursive: true });
-    await pipeline(stream as unknown as import('node:stream').Readable, createWriteStream(abs));
-    const s = await stat(abs);
-    return { sizeBytes: s.size };
+    // Publish a complete file so concurrent reads and interrupted retries never expose partial bytes.
+    const staging = join(dirname(abs), '.cl-write-' + randomUUID());
+    try {
+      await pipeline(stream as import('node:stream').Readable, createWriteStream(staging, { flags: 'wx' }));
+      const { size } = await stat(staging);
+      await rename(staging, abs);
+      return { sizeBytes: size };
+    } finally {
+      await rm(staging, { force: true });
+    }
   }
 
   async delete(path: string): Promise<void> {

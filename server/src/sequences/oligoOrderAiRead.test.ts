@@ -5,7 +5,7 @@
  * Stub client ONLY — zero model calls, zero network. The arms pin:
  *  (a) a schema-valid draft is lowered by the REAL lowerer (one compiler,
  *      two producers), the model is forwarded verbatim, the response_format
- *      is present, and the system message IS the prompt file (prompt-as-DATA);
+ *      is present, and the current job includes the prompt file (prompt-as-DATA);
  *  (b) prose twice -> exactly TWO calls, never a third, honest refusal;
  *  (c) invalid draft -> the ONE repair re-ask QUOTES the validation diagnostic;
  *  (d) fabricated shape -> refused by Ajv via the pinned $id, the error quotes
@@ -80,7 +80,7 @@ const GARBLED_ROW_DRAFT = {
 };
 
 describe('oligo AI read producer (oligoOrderAiRead)', () => {
-  it('(a) lowers a schema-valid draft through the REAL lowerer, forwards the model verbatim, and sends the prompt file as the system message', async () => {
+  it('(a) lowers a schema-valid draft through the REAL lowerer, forwards the model verbatim, and sends the prompt file as scoped input', async () => {
     const promptText = readFileSync(join(REPO_ROOT, 'server', 'prompts', 'oligo-order-draft.md'), 'utf8');
     expect(promptText.length).toBeGreaterThan(0);
     expect(promptText).toContain('oligo-order-draft');
@@ -109,11 +109,12 @@ describe('oligo AI read producer (oligoOrderAiRead)', () => {
     expect(req.model).toBe('test-model');
     // Schema-constrained completion is requested (OQ1: json_object shipped).
     expect(req.response_format).toBeDefined();
-    // Prompt-as-DATA: the system message IS the prompt file content.
+    // Prompt-as-DATA: the current job includes the prompt file content.
     expect(req.messages[0]?.role).toBe('system');
-    expect(req.messages[0]?.content).toBe(promptText);
+    expect(req.messages[0]?.content).not.toContain(promptText);
+    expect(req.messages[1]?.content).toContain(promptText);
     // maxContextChars truncates the document excerpt.
-    expect(req.messages[1]!.content!.length).toBeLessThan(300);
+    expect(req.messages[1]!.content!.slice(promptText.length).length).toBeLessThan(300);
   });
 
   it('(b) prose twice: exactly TWO calls (never a third), rows empty, honest refusal', async () => {

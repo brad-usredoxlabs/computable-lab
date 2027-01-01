@@ -5,6 +5,7 @@ version: 1
 verbs:
 - seed
 - incubate
+- move_labware
 - mix
 - resuspend
 - dilute
@@ -35,3 +36,4 @@ verbs:
 - source_wells_to_duplicate_target_columns
 - repeat_rows
 - bead_beat
+- aspirate

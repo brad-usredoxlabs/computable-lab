@@ -1,3 +1,4 @@
+import { jobMessages } from '../../ai/universalPrompt.js';
 /**
  * Handlers for AI-assisted record draft endpoint.
  * Route: POST /api/ai/draft-record
@@ -42,7 +43,7 @@ export function createAiRecordDraftHandlers(schemaRegistry: SchemaRegistry, uiSp
       const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(inferenceConfig.apiKey ? { 'Authorization': `Bearer ${inferenceConfig.apiKey}` } : {}) };
       let response: Response;
       try {
-        response = await fetch(`${inferenceConfig.baseUrl}/chat/completions`, { method: 'POST', headers, body: JSON.stringify({ model: inferenceConfig.model, messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }], temperature: inferenceConfig.temperature ?? 0.2, max_tokens: inferenceConfig.maxTokens ?? 4096 }) });
+        response = await fetch(`${inferenceConfig.baseUrl}/chat/completions`, { method: 'POST', headers, body: JSON.stringify({ model: inferenceConfig.model, messages: jobMessages(systemPrompt, prompt), temperature: inferenceConfig.temperature ?? 0.2, max_tokens: inferenceConfig.maxTokens ?? 4096 }) });
       } catch (err) {
         request.log.error(err, 'Inference endpoint failed');
         reply.status(503);

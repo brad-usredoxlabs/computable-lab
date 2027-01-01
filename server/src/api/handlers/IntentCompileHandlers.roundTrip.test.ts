@@ -360,29 +360,21 @@ describe('SH-QB-1 T3 — body WITHOUT deckLabwares keeps the pre-change response
 // ---------------------------------------------------------------------------
 
 describe('SH-QB-1 T4 — a one-value edit changes exactly that value', () => {
-  it("no-edit vs volume-edited events differ ONLY in the edited event's volume fields", async () => {
+  it("no-edit vs volume-edited events differ ONLY in the expanded events' volume fields", async () => {
     const noEdit = (await postCompile({ intent: NO_EDIT_MIXTURE_DOC, deckLabwares: DECK })).payload;
     const edited = (await postCompile({ intent: EDITED_VOLUME_DOC, deckLabwares: DECK })).payload;
 
     const before = normalizeIncidentalIds(noEdit.terminalArtifacts?.events ?? []);
     const after = normalizeIncidentalIds(edited.terminalArtifacts?.events ?? []);
-    expect(before.length).toBeGreaterThan(0);
-    expect(after.length).toBe(before.length);
-
-    const changed = before.filter((ev, i) => JSON.stringify(ev) !== JSON.stringify(after[i])).length;
-    expect(changed).toBe(1);
-
-    const changedEvent = before.findIndex((ev, i) => JSON.stringify(ev) !== JSON.stringify(after[i]));
-    const dBefore = (before[changedEvent]!.details ?? {}) as Record<string, unknown>;
-    const dAfter = (after[changedEvent]!.details ?? {}) as Record<string, unknown>;
-    expect(dBefore.volumeUl).toBe(100);
-    expect(dAfter.volumeUl).toBe(250);
-    // The volume carrier is BOTH the bare number and the declared quantity
-    // object (the expander's two arms) — both move, nothing else does.
-    expect(dBefore.volume).toEqual({ value: 100, unit: 'uL' });
-    expect(dAfter.volume).toEqual({ value: 250, unit: 'uL' });
-    // Every other field of the edited event is untouched.
-    expect({ ...dAfter, volumeUl: dBefore.volumeUl, volume: dBefore.volume }).toEqual(dBefore);
+    // One source action covers eight positions. Check the entire projection,
+    // including stable ordering and all fields outside the edited quantity.
+    expect(before).toHaveLength(8);
+    expect(after).toEqual(before.map(event => {
+      const details = event.details as Record<string, unknown>;
+      expect(details.volumeUl).toBe(100);
+      expect(details.volume).toEqual({ value: 100, unit: 'uL' });
+      return { ...event, details: { ...details, volumeUl: 250, volume: { value: 250, unit: 'uL' } } };
+    }));
   });
 });
 

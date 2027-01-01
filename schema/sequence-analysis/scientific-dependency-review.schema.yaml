@@ -1,0 +1,47 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/sequence-analysis/scientific-dependency-review.schema.yaml
+title: Affected scientific dependencies
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
+required:
+- kind
+- id
+- upstreamFrom
+- upstreamToId
+- status
+- affected
+properties:
+  kind:
+    const: scientific-dependency-review
+  id:
+    type: string
+    minLength: 1
+  upstreamFrom: &id001
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+  upstreamToId:
+    type: string
+    minLength: 1
+  status:
+    const: needs-review
+  affected:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - recordId
+      - revisionRef
+      - paths
+      - reason
+      properties:
+        recordId:
+          type: string
+        revisionRef: *id001
+        paths:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string

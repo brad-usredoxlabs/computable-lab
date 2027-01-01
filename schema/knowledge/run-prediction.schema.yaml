@@ -1,0 +1,32 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/run-prediction.schema.yaml
+title: Prospective run prediction
+type: object
+additionalProperties: false
+required: [id, kind, run, mechanism, assertion, claim, evidence, referenceObservation, definition, target, expected, intervention, comparator, timepoint, specimen, readout, frozenAt]
+properties:
+  id: {type: string}
+  kind: {const: run-prediction}
+  run: &pin {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+  mechanism: *pin
+  assertion: *pin
+  claim: *pin
+  evidence: *pin
+  referenceObservation: *pin
+  definition: *pin
+  target: {enum: [mechanism, edge]}
+  edgeId: {type: string, minLength: 1}
+  edgeClaim: *pin
+  expected: {enum: [above, below, equal]}
+  threshold: {type: number, minimum: 0}
+  intervention: &text {type: string, minLength: 1}
+  comparator: *text
+  timepoint: *text
+  specimen: *text
+  readout: *text
+  frozenAt: {type: string, format: date-time}
+allOf:
+  - required: [threshold]
+  - if: {properties: {target: {const: edge}}}
+    then: {required: [edgeId, edgeClaim]}
+    else: {not: {anyOf: [{required: [edgeId]}, {required: [edgeClaim]}]}}

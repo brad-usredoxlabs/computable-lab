@@ -1,3 +1,4 @@
+import {FormProposalField} from '../shared/ai/FormProposal'
 /**
  * ParameterForm — schema-driven parameter entry form (lane deliverable A).
  * A generic, closed-set renderer that turns an `analysis-revision.parameterSchema`
@@ -28,6 +29,7 @@ export interface ParameterFormProps {
   onChange(next: Record<string, unknown>): void
   disabled?: boolean
   testIdPrefix: string
+  proposalPath?: string
 }
 
 type SchemaNode = Record<string, unknown>
@@ -420,7 +422,7 @@ function NodeRenderer(props: {
   )
 }
 
-export function ParameterForm({ schema, value, onChange, disabled, testIdPrefix }: ParameterFormProps): React.ReactNode {
+export function ParameterForm({ schema, value, onChange, disabled, testIdPrefix, proposalPath }: ParameterFormProps): React.ReactNode {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return null
   const props_ = asRecord(schema.properties) ?? {}
   const reqArr = asStringArray(schema.required) ?? []
@@ -428,8 +430,8 @@ export function ParameterForm({ schema, value, onChange, disabled, testIdPrefix 
   return (
     <div className="paramform">
       {Object.entries(props_).map(([name, node]) => (
+        <FormProposalField key={name} path={proposalPath?proposalPath+'.'+name:''} value={value[name]}>
         <NodeRenderer
-          key={name}
           testIdPrefix={testIdPrefix}
           path={name}
           name={name}
@@ -440,6 +442,7 @@ export function ParameterForm({ schema, value, onChange, disabled, testIdPrefix 
           defaults={rootDefaults}
           onSet={(seg, next) => onChange({ ...value, [seg]: next })}
         />
+        </FormProposalField>
       ))}
     </div>
   )

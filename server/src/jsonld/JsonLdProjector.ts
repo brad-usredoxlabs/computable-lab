@@ -1,3 +1,4 @@
+import {retrievalPolicy} from '../security/SourceReadService.js';
 /**
  * JsonLdProjector — Flatten a `RecordEnvelope` into an `IndexableDoc` shape
  * suitable for the JSON-LD index.
@@ -42,7 +43,7 @@ const DEFAULT_VOCAB = 'https://computable-lab.com/vocab/';
 const REF_PROPERTY_PATTERNS = [/Id$/, /Ids$/, /Ref$/, /Refs$/];
 
 /** Properties to exclude from full-text + facet derivation. */
-const EXCLUDED_PROPERTIES = new Set(['$schema', 'schemaId', '@context', '@id', '@type']);
+const EXCLUDED_PROPERTIES = new Set(['$schema', 'schemaId', '@context', '@id', '@type',...retrievalPolicy.projection.excludedKeys]);
 
 export interface JsonLdProjectorOptions {
   namespace?: string;
@@ -58,6 +59,7 @@ export interface JsonLdProjectorOptions {
 }
 
 export class JsonLdProjector {
+  lastReferencesTruncated=false;
   private readonly namespace: string;
   private readonly vocab: string;
   private readonly getUiSpec: (schemaId: string) => UISpec | undefined;
@@ -112,7 +114,7 @@ export class JsonLdProjector {
     const out: Record<string, FacetValue[]> = {};
     if (!spec || !spec.list || !Array.isArray(spec.list.columns)) return out;
     for (const column of spec.list.columns) {
-      if (!column.path) continue;
+      if (!column.path || column.path.split('.').some(part=>EXCLUDED_PROPERTIES.has(part))) continue;
       const values = readPath(payload, column.path);
       const facetValues: FacetValue[] = [];
       for (const v of values) {
@@ -128,29 +130,37 @@ export class JsonLdProjector {
     return out;
   }
 
-  private deriveRefs(
+  private deriveRefs(payload:Record<string,unknown>):Array<{recordId:string;kind?:string}>{
+    const entries=new Map<string,{recordId:string;kind?:string}>();
+    for(const {path,...ref} of this.referencePaths(payload))entries.set((ref.kind??'')+'::'+ref.recordId,ref);
+    return [...entries.values()];
+  }
+  referencePaths(
     payload: Record<string, unknown>,
-  ): Array<{ recordId: string; kind?: string }> {
-    const out: Array<{ recordId: string; kind?: string }> = [];
+  ): Array<{ recordId: string; kind?: string; path:string }> {
+    const out: Array<{ recordId: string; kind?: string; path:string }> = [];
     const seen = new Set<string>();
+    let visited=0;this.lastReferencesTruncated=false;
 
-    const visit = (value: unknown, key?: string): void => {
-      if (value === null || value === undefined) return;
+    const visit = (value: unknown, key?: string,path='$'): void => {
+      if(value===null||value===undefined)return;if(++visited>retrievalPolicy.projection.maxVisitedValues){this.lastReferencesTruncated=true;return;}
       if (typeof value === 'string') {
         if (key && REF_PROPERTY_PATTERNS.some((p) => p.test(key))) {
-          push(value);
+          push(value,undefined,path);
         }
         return;
       }
       if (Array.isArray(value)) {
-        for (const item of value) visit(item, key);
+        if(typeof value[0]==='number')return;
+        if(value.length>retrievalPolicy.projection.maxVisitedValues-visited)this.lastReferencesTruncated=true;
+        for (const [index,item] of value.slice(0,retrievalPolicy.projection.maxVisitedValues-visited).entries()) visit(item,key,sourcePathChild(path,String(index)));
         return;
       }
       if (typeof value === 'object') {
         const obj = value as Record<string, unknown>;
         // Shape: { recordId: ..., kind?: ... } — looks like a ref payload.
         if (typeof obj.recordId === 'string') {
-          push(obj.recordId, typeof obj.kind === 'string' ? obj.kind : undefined);
+          push(obj.recordId, typeof obj.kind === 'string' ? obj.kind : undefined,path+'.recordId');
         }
         // computable-lab Ref shape: { kind: 'record'|'ontology', id, type?, ... }
         // (server/src/types/ref.ts RecordRef/OntologyRef). The previous branch
@@ -159,22 +169,22 @@ export class JsonLdProjector {
         const refKey = key !== undefined && REF_PROPERTY_PATTERNS.some((p) => p.test(key));
         const refKind = obj.kind === 'record' || obj.kind === 'ontology';
         if (refKey && typeof obj.id === 'string') {
-          push(obj.id, typeof obj.kind === 'string' ? obj.kind : undefined);
+          push(obj.id, typeof obj.kind === 'string' ? obj.kind : undefined,path+'.id');
         } else if (refKind && typeof obj.id === 'string') {
-          push(obj.id);
+          push(obj.id,undefined,path+'.id');
         }
-        for (const [k, v] of Object.entries(obj)) {
+        for (const k of Object.keys(obj)) {
           if (EXCLUDED_PROPERTIES.has(k)) continue;
-          visit(v, k);
+          visit(obj[k], k,sourcePathChild(path,k));
         }
       }
     };
 
-    const push = (recordId: string, kind?: string): void => {
-      const dedupeKey = `${kind ?? ''}::${recordId}`;
+    const push = (recordId: string, kind:string|undefined,path:string): void => {
+      const dedupeKey = `${kind ?? ''}::${recordId}::${path}`;
       if (seen.has(dedupeKey)) return;
       seen.add(dedupeKey);
-      const entry: { recordId: string; kind?: string } = { recordId };
+      const entry: {recordId:string;kind?:string;path:string}={recordId,path};
       if (kind !== undefined) entry.kind = kind;
       out.push(entry);
     };
@@ -223,26 +233,24 @@ function dedupe<T extends FacetValue>(values: T[]): T[] {
   return out;
 }
 
-function collectStrings(value: unknown, out: string[]): void {
-  if (value === null || value === undefined) return;
-  if (typeof value === 'string') {
-    if (value.length > 0 && value.length <= 4000) out.push(value);
-    return;
+function collectStrings(value:unknown,out:string[]):void {
+ let visited=0,characters=0;
+ const visit=(value:unknown):void=>{
+  if(value===null||value===undefined||++visited>retrievalPolicy.projection.maxVisitedValues||characters>=retrievalPolicy.projection.maxTextCharacters)return;
+  if(typeof value==='string'||typeof value==='number'||typeof value==='boolean'){
+   const text=String(value).slice(0,retrievalPolicy.projection.maxTextCharacters-characters);
+   if(text.length<=4000){out.push(text);characters+=text.length;}return;
   }
-  if (typeof value === 'number' || typeof value === 'boolean') {
-    out.push(String(value));
-    return;
+  if(Array.isArray(value)){
+   if(typeof value[0]==='number')return;
+   for(const item of value.slice(0,retrievalPolicy.projection.maxVisitedValues-visited))visit(item);return;
   }
-  if (Array.isArray(value)) {
-    for (const item of value) collectStrings(item, out);
-    return;
+  if(typeof value==='object')for(const key of Object.keys(value)){
+   if(EXCLUDED_PROPERTIES.has(key))continue;
+   visit((value as Record<string,unknown>)[key]);
   }
-  if (typeof value === 'object') {
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (EXCLUDED_PROPERTIES.has(k)) continue;
-      collectStrings(v, out);
-    }
-  }
+ };
+ visit(value);
 }
 
 /**
@@ -283,3 +291,6 @@ export function readPath(payload: unknown, path: string): unknown[] {
 export function createJsonLdProjector(options?: JsonLdProjectorOptions): JsonLdProjector {
   return new JsonLdProjector(options);
 }
+
+/** Concrete source paths quote keys that contain path syntax. */
+export function sourcePathChild(path:string,key:string):string{return /^[A-Za-z0-9_-]+$/.test(key)?path+'.'+key:path+'['+JSON.stringify(key)+']';}

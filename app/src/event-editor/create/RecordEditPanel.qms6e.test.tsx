@@ -144,6 +144,26 @@ describe('RecordEditPanel save — D3b write-back payload', () => {
 
   afterEach(() => cleanup())
 
+  it('resolves the original experiment purpose after new project entries and preserves it on save', async () => {
+    const link = { studySha: 'old', questionId: 'q', gapId: 'g', intentId: 'i', decisionImpact: 'Review the original explanation.' }
+    vi.mocked(apiClient.getRecord).mockResolvedValueOnce({ recordId: 'EXP-a', schemaId: 'experiment',
+      payload: { kind: 'experiment', recordId: 'EXP-a', studyId: 'STU-a', inquiryIntent: link } })
+      .mockResolvedValueOnce({ recordId: 'STU-a', schemaId: 'study', meta: { contentSha: 'new' }, payload: { inquiry: [
+        { type: 'question', id: 'q', text: 'Why?' }, { type: 'gap', id: 'g', questionId: 'q', text: 'Uncertainty' },
+        { type: 'intent', id: 'i', questionId: 'q', basis: ['g'], text: 'Compare histories', recordedAt: '2026-02-01', recordedBy: 'Alex' },
+        { type: 'intent', id: 'later', questionId: 'q', basis: ['g'], text: 'New purpose' },
+      ] } })
+    render(<RecordEditPanel recordId="EXP-a" title="Experiment" />)
+    await screen.findByText(/Compare histories/)
+    expect(screen.queryByText(/New purpose/)).toBeNull()
+    const editor = (globalThis as unknown as { __qms6eTaptabHandle: { setDoc(d: unknown): void } }).__qms6eTaptabHandle
+    editor.setDoc({ type: 'doc', content: [{ type: 'section', content: [
+      { type: 'fieldRow', attrs: { path: '$.title', widget: 'text', value: 'Edited experiment' } },
+    ] }] })
+    fireEvent.click(screen.getByTestId('record-edit-save'))
+    await waitFor(() => expect(apiClient.updateRecord).toHaveBeenCalledWith('EXP-a', expect.objectContaining({ inquiryIntent: link })))
+  })
+
   it('save payload carries NO empty/placeholder ref values (null, "" or "—") for reviewerRef/approverRef', async () => {
     // Make serializeDocument real but let us inject the editor doc.
     render(<RecordEditPanel recordId="DOC-DEMO-SOP" title="DEMO SOP" />)

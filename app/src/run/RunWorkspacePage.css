@@ -24,6 +24,27 @@
   display: contents;
 }
 
+.run-role-bindings {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(35vh, 22rem);
+  border-bottom: 1px solid var(--cl-border);
+}
+
+.run-role-bindings__controls {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: 4px 12px;
+}
+
+.run-role-bindings__body {
+  min-height: 0;
+  overflow: auto;
+}
+
 /* Three-mode toggle (Protocol Planning / Design / Execute). */
 .mode-toggle {
   display: inline-flex;
@@ -58,3 +79,30 @@
   color: var(--cl-accent, #4b8bbe);
 }
 
+/* d2persist: a deck save that failed — the placement is not durable yet. */
+.run-deck-save-error {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--cl-danger, #cf222e);
+  background: color-mix(in srgb, var(--cl-danger, #cf222e) 12%, transparent);
+  color: var(--cl-danger, #cf222e);
+  font-size: 12px;
+}
+
+
+.run-attachment {
+  width: min(35rem, 90vw);
+  max-height: 80vh;
+  overflow: auto;
+  padding: 1.5rem;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid #87939f;
+  border-radius: 12px;
+  box-shadow: 0 16px 64px #08152b38;
+}
+.run-attachment::backdrop { background: #0b19315c; }
+.run-attachment h2 { font-size: 1.15rem; margin: 0 0 1rem; }
+.run-attachment summary { cursor: pointer; padding: .5rem 0; }
+.run-attachment button { margin: .75rem .5rem 0 0; padding: .4rem .75rem; cursor: pointer; }
+.run-attachment [role=alert] { color: #bc433a; }

@@ -52,7 +52,7 @@ import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -114,7 +114,7 @@ let service: FormDraftService;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'cl-record-draft-regulated-'));
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, new LintEngine());
   const policyBundleService = new PolicyBundleService();
   policyBundleService.loadFromDir(join(schemaRoot, 'core/policy-bundles'));
@@ -154,7 +154,7 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     expect(raw.adapters['record-drafting']?.humanReviewedCreate).toBe(true);
   });
 
-  it('the flag is adapter-scoped: the shipped config flags ONLY the human-reviewed blocks (record-drafting, receiving)', async () => {
+  it('the flag is adapter-scoped: the shipped config flags only explicitly human-reviewed native adapters', async () => {
     const raw = parse(await readFile(adaptersPath, 'utf8')) as {
       adapters: Record<string, { humanReviewedCreate?: unknown }>;
     };
@@ -169,7 +169,9 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     // aliquots + attestation) is HUMAN-REVIEWED at the draft card, never
     // auto-created. Adapter-scoped means: only blocks that DECLARE the flag,
     // never a global.
-    expect(flagged).toEqual(['record-drafting', 'receiving', 'chain']);
+    // CC-11b: native sequence authoring is explicitly human-reviewed, like DNA
+    // intake and oligo placement. Machine deposition remains unflagged.
+    expect(flagged).toEqual(['sequence-specificity', 'primer-design', 'conservation-regions', 'sequence-search', 'run-execution', 'protocol-publication', 'protocol-instantiation', 'local-record-creation', 'labware-creation', 'gc-review', 'vendor-product-ingestion', 'oligo-placement', 'dna-alignment', 'sequence-ingestion', 'sequence-collection', 'local-method', 'protocol-workbench', 'formulation-preparation', 'sequence-authoring', 'record-drafting', 'receiving', 'chain']);
   });
 
   it('T1: a flagged adapter compiles under POL-REGULATED with NO auto-create decision, NO POLICY_BLOCKED, canAccept:true', async () => {
@@ -261,7 +263,8 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     } as typeof original;
     try {
       const body = await service.accept({ draftId: compiled.draftId, revision: compiled.revision, reviewHash: compiled.reviewHash });
-      expect(body).toEqual(compiled.result);
+      expect(body).toMatchObject(compiled.result);
+    expect(body.transaction).toMatchObject({status:'committed'});
       // Accept ran its OWN policy evaluation with the regulated settings —
       // never skipped "because the compile passed".
       expect(kernelCalls).toBeGreaterThan(0);
@@ -287,6 +290,6 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     // to 'new-record' (-> auto-create) for every unflagged adapter; only a
     // block declaring humanReviewedCreate:true switches it.
     expect(source).toMatch(/:\s*'new-record'\s+as const/);
-    expect(source).toMatch(/resolution:\s*stagedResolution/);
+    expect(source).toMatch(/resolution:[^\n,]*stagedResolution/);
   });
 });

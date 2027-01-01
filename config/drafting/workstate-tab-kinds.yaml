@@ -18,7 +18,65 @@
 #   NOT producible from a proposal.
 # - record kinds with no entry here produce an UNMAPPABLE_RECORD_KIND diagnostic
 #   (e.g. local-protocol today), never a guessed tab.
+surfaces:
+  sequence-library:
+    study:
+      tabKind: sequence-library
+      idField: studyId
+      idPrefix: sequence-library
+  sequence-specificity:
+    primer-design-decision:
+      tabKind: sequence-specificity
+      idField: designId
+      idPrefix: sequence-specificity
+  primer-design:
+    conservation-region-set:
+      tabKind: primer-design
+      idField: regionSetId
+      idPrefix: primer-design
+  sequence-regions:
+    analysis-run:
+      tabKind: sequence-regions
+      idField: alignmentRunId
+      idPrefix: sequence-regions
+  oligo-comparison:
+    analysis-run:
+      tabKind: oligo-comparison
+      idField: alignmentRunId
+      idPrefix: oligo-comparison
+  gc-analysis:
+    run:
+      tabKind: gc-analysis
+      idField: runId
+      idPrefix: gc-analysis
+  gc-review:
+    run:
+      tabKind: gc-review
+      idField: runId
+      idPrefix: gc-review
+  sequence-alignment:
+    study:
+      tabKind: sequence-alignment
+      idField: studyId
+      idPrefix: sequence-alignment
+  protocol-workbench:
+    run:
+      tabKind: protocol-workbench
+      idField: runId
+      idPrefix: protocol-workbench
+    planned-run:
+      tabKind: protocol-workbench
+      idField: runId
+      idPrefix: protocol-workbench
+    execution-run:
+      tabKind: protocol-workbench
+      idField: runId
+      idPrefix: protocol-workbench
 kinds:
+  run:
+    tabKind: run
+    idField: runId
+    idPrefix: run
   planned-run:
     tabKind: run
     idField: runId

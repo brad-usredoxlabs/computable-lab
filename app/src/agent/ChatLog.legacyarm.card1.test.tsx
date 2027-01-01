@@ -67,7 +67,7 @@
  * `unresolvedFact` field to add anyway (it is frozen out of this item's
  * opened files).
  */
-import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiClarificationRequest, ChatMessage } from '../types/ai'
 import type { AiContext } from '../types/aiContext'
@@ -305,7 +305,7 @@ describe('ChatLog — L2-CLARIFY-CARD-1 defect 5 (Q1 item 3): the legacy arm can
       }),
     )
 
-    result.current.sendPrompt('Use 1 mM Clofibrate in DMSO.')
+    await act(async () => { result.current.sendPrompt('Use 1 mM Clofibrate in DMSO.') })
     // flush the turn to FULL completion (isStreaming false).
     await waitFor(() => {
       expect(result.current.isStreaming).toBe(false)
@@ -385,7 +385,7 @@ describe('ChatLog — L2-CLARIFY-CARD-1 defect 5 (Q1 item 3): the legacy arm can
       }),
     )
 
-    result.current.sendPrompt('Use 1 mM Clofibrate in DMSO.')
+    await act(async () => { result.current.sendPrompt('Use 1 mM Clofibrate in DMSO.') })
     await waitFor(() => {
       expect(result.current.isStreaming).toBe(false)
     })

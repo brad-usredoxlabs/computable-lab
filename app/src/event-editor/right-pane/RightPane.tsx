@@ -1,6 +1,6 @@
 /**
  * RightPane — workspace right-pane shell. Modes (AI / Search /
- * Details / Protocol), one at a time. The active mode is
+ * Details / Protocol). Chat remains anchored while a selected tool opens above it. The active mode is
  * held in WorkspaceContext so it persists per-study to workspace.yaml.
  *
  * Phase 12 renamed the 'browse' mode to 'find'. The 'find' tab was
@@ -26,6 +26,8 @@ import type { WorkspaceRightPaneMode } from '../workspace/types'
 import { SearchTabPanel } from './search/SearchTabPanel'
 import { DetailsTabPanel } from './details/DetailsTabPanel'
 import { ProtocolTabPanel } from './protocol/ProtocolTabPanel'
+import {useConversationDeck} from '../projects/DraftLayout'
+import {DesignDetails, DesignProtocol} from '../projects/DesignTools'
 import './rightPane.css'
 
 const TABS: { mode: WorkspaceRightPaneMode; label: string }[] = [
@@ -37,6 +39,7 @@ const TABS: { mode: WorkspaceRightPaneMode; label: string }[] = [
 
 export function RightPane() {
   const ws = useWorkspace()
+  const plan = useConversationDeck(ws.state.studyId)
   // LEG D: the AI mode unconditionally renders the universal pane. Which chat
   // (if any) the pane shows is the pane's own concern — it consumes the
   // registration seam directly (HarnessChatPane useAiPanel; a null chat is the
@@ -92,10 +95,12 @@ export function RightPane() {
             AiTabPanel died in this leg. A surface that registered no chat gets
             HarnessChatPane's own honest empty state (HarnessChatPane.tsx:136-146),
             never a crash; the pane is a pure consumer of the registration seam. */}
-        {active === 'ai' ? <HarnessChatPane /> : null}
-        {active === 'search' ? <SearchTabPanel /> : null}
-        {active === 'details' ? <DetailsTabPanel /> : null}
-        {active === 'protocol' ? <ProtocolTabPanel runId={runId} studyId={ws.state.studyId} /> : null}
+        <div className="right-pane__tools" hidden={active === 'ai'}>
+          {active === 'search' ? <SearchTabPanel /> : null}
+          {active === 'details' ? plan ? <DesignDetails plan={plan} /> : <DetailsTabPanel /> : null}
+          {active === 'protocol' ? plan ? <DesignProtocol plan={plan} /> : <ProtocolTabPanel runId={runId} studyId={ws.state.studyId} /> : null}
+        </div>
+        <HarnessChatPane />
       </div>
       {ws.error ? (
         <div className="right-pane__error" data-testid="right-pane-error">

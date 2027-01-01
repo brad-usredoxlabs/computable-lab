@@ -108,7 +108,18 @@ export interface ScientistIntentVerbEntry {
 
 export interface ScientistIntentVocabularyPolicies {
   strategyOrder: readonly string[];
-  ambiguity: { mode: string; confidenceAccept: { min: number; max: number }; strategyRef: string; identityCollapse?: { key: readonly string[]; survivor: readonly string[] } };
+  ambiguity: {
+    mode: string;
+    confidenceAccept: { min: number; max: number };
+    strategyRef: string;
+    identityCollapse?: { key: readonly string[]; survivor: readonly string[] };
+    defaultBindings?: readonly {
+      verb: string;
+      argument: string;
+      labels: readonly string[];
+      recordId: string;
+    }[];
+  };
   hintAuthority: { mode: string; strategyRef: string };
   ruleIds: readonly string[];
 }
@@ -182,15 +193,12 @@ export interface ScientistIntentVocabulary {
   labStateContentBearingEventTypes(): readonly string[];
 }
 
-/**
- * Normalise a declaration domain slot into a lowercase array.
- *
- * `string` → single-element array; `readonly string[]` → element-wise trimmed + lowercased;
- * blank/whitespace-only values yield the empty array (fail-closed parity).
- * `undefined` / empty → empty array.
- *
- * Return type is `readonly string[]` — never `undefined` (satisfies exactOptionalPropertyTypes).
- */
+/** Match the lowering's declared many-argument precedence for both supported
+ * wire locations. A nested component list must pass the same noun door. */
+export {declaredArgumentValue} from './argumentValue.js';
+
+/** Normalize a declaration domain into trimmed, lowercase entries; absence
+ * and blank entries produce an empty array. */
 export function declaredDomains(
   arg?: string | readonly string[] | undefined,
 ): readonly string[] {

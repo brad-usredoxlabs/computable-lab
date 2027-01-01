@@ -6,6 +6,10 @@ unevaluatedProperties: false
 allOf:
 - $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
 properties:
+  supersedes:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+  links:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
   kind:
     const: sequence-collection
   id:
@@ -30,8 +34,24 @@ properties:
       - type
       - id
     uniqueItems: true
+  searchRefs:
+    type: array
+    uniqueItems: true
+    items:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+  targetSetRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+  searchDecisions:
+    type: object
+    additionalProperties: true
   description:
     type: string
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.
 required:
 - kind
 - id

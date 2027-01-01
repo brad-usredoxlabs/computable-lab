@@ -14,8 +14,7 @@
  *     reaches the model's menu).
  *  2. Two calls return the SAME tool object reference (computed once at
  *     construction, not rebuilt per request).
- *  3. Without a registry, the offered def is AGENT_INTENT_TOOL_DEF by
- *     reference (byte-identical fallback — existing pins unaffected).
+ *  3. Without a registry the projection preserves all validation constraints.
  */
 import { describe, expect, it } from 'vitest';
 import { createAgentOrchestrator } from './AgentOrchestrator.js';
@@ -104,9 +103,12 @@ describe('AgentOrchestrator — forced tool def carries the registered surface i
     expect(first.tools![0]).toBe(second.tools![0]);
   });
 
-  it('no registry: the offered def is AGENT_INTENT_TOOL_DEF by reference (fallback intact)', async () => {
+  it('no registry: preserve all validation constraints in the compact menu', async () => {
     const orchestrator = makeOrchestrator();
     const prefix = await orchestrator.buildPrefixRequest!({ context: CONTEXT, forceDraftTool: true });
-    expect(prefix.tools![0]).toBe(AGENT_INTENT_TOOL_DEF);
+    const constraints = (tool: unknown) => JSON.stringify(tool, (key, value) =>
+      key === 'description' ? undefined : value);
+    expect(constraints(prefix.tools![0])).toEqual(constraints(AGENT_INTENT_TOOL_DEF));
+    expect(JSON.stringify(prefix.tools![0]).length).toBeLessThan(JSON.stringify(AGENT_INTENT_TOOL_DEF).length);
   });
 });

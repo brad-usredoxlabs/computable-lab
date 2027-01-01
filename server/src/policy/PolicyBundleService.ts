@@ -48,6 +48,6 @@ export class PolicyBundleService {
     if (!bundle) {
       return { ...DEFAULT_COMPILER_POLICY_SETTINGS }
     }
-    return { ...DEFAULT_COMPILER_POLICY_SETTINGS, ...bundle.settings }
+    return structuredClone({ ...DEFAULT_COMPILER_POLICY_SETTINGS, ...bundle.settings })
   }
 }

@@ -1,0 +1,112 @@
+id: labware-creation
+implemented: true
+owner: CC-05
+capability: journey.labware-definition-create
+surface: labware-create
+nativeReviewAdapter: labware-creation
+restoration: labware-creation
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+resultType: LabwareDefinitionReference
+selectionKinds:
+  - labware-definition
+  - vendor-product
+outputs:
+  definition:
+    recordKind: labware-definition
+    required: true
+    accepted: accepted.definitionId
+    selection:
+      labware-definition: selected.recordId
+      vendor-product: selected.payload.labware_definition_ref.id
+    schema: https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml
+    meaning: Saved geometry-bearing labware definition; not a physical vessel.
+  product:
+    recordKind: vendor-product
+    required: false
+    accepted: accepted.productId
+    selection:
+      vendor-product: selected.recordId
+    schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+    meaning: Saved vendor product identity; not a received lot or physical instance.
+relations:
+  - from: product
+    path: labware_definition_ref.id
+    to: definition
+discovery:
+  version: 1.0.0
+  title: Labware definition and product creation
+  purpose: Review a missing labware definition and its vendor product as separate native saves, then return pinned references to the original placement instruction.
+  useWhen:
+    - A parked placement instruction names a labware type/product that the library does not contain.
+    - The scientist needs to supply geometry, choose an LWO ontology anchor or record a visible unanchored reason.
+  limitations:
+    - Requires the originating labware clarification checkpoint, request and declared creation door.
+    - Existing generic labware uses its saved definition; this component must not create a replacement generic shape.
+    - Definition, vendor product and physical labware instance are different identities.
+    - Never infer topology from absent facts, substitute a nearby product, invent a catalogue number or fill unknown capacity.
+    - Definition and product saves do not place a vessel, verify pipette channel fit or execute a transfer. Placement requires the original editor’s separate Apply.
+  inputs:
+    origin:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+      meaning: Original actor/thread checkpoint, unresolved labware request and declared creation door.
+      required: true
+      phase: start
+    definition:
+      schema: https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml
+      meaning: Scientist-reviewed topology and available geometry, with an ontology anchor or unanchored reason. Controller assigns record identity.
+      required: true
+      phase: review
+    product:
+      schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+      meaning: Vendor and catalogue identity referring to the saved definition at its observed revision.
+      required: true
+      phase: review
+  prerequisites:
+    - id: recoverable-instruction
+      description: A pending labware checkpoint belongs to the active actor, thread and original instruction.
+      checkedBy: native-start
+    - id: reviewed-definition
+      description: Native definition validation requires complete addressing and an anchor or explicit unanchored reason; unknown capacity remains absent.
+      checkedBy: native-save
+    - id: definition-before-product
+      description: The product refers to the exact accepted definition at the reviewed revision.
+      checkedBy: native-save
+    - id: ordinary-authority
+      description: Each native save retains ordinary schema, lint, ownership and lifecycle checks.
+      checkedBy: native-owner
+  operations:
+    - id: save-definition
+      phase: definition
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/labwareSave
+      payloadSchema: https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - definition
+    - id: save-product
+      phase: product
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/labwareSave
+      payloadSchema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - definition
+        - product
+  recovery:
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: saved-records-at-observed-revisions
+  composition:
+    requestKind: labware
+    doorId: author-new-definition
+    completionOutputs:
+      - definition
+      - product
+    completionStages:
+      - saved

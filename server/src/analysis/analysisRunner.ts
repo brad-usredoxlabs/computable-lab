@@ -1,3 +1,5 @@
+import { retryRecordDecision, recoverRecordDecision, committedDecision, assertDispatchReady } from '../transactions/recordOperation.js';
+import {currentAction,markActionOutcomeUnknown} from '../provenance/ActionContext.js';
 /**
  * analysisRunner — execute an analysis-revision against frozen run inputs.
  *
@@ -12,9 +14,10 @@
  *    never in git).
  * 5. Transition the run to succeeded/failed.
  */
-import { RecordRevisionService, withRecordLock, contentHash } from '../revisions/RecordRevisionService.js';
+import { RecordRevisionService, withRecordLock, contentHash, token } from '../revisions/RecordRevisionService.js';
 import { executeSequenceMethod, sequenceConfig } from '../sequences/sequenceRuntime.js';
 import { spawn } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -158,12 +161,23 @@ export interface OutputManifest {
   engine?: EngineProvenance;
 }
 
+interface PreparedStorage {deviceId:string;storagePath:string;sha256:string;sizeBytes:number}
 export class AnalysisRunner {
+  private readonly executionSignal=new AsyncLocalStorage<AbortSignal|undefined>();
   constructor(
     private readonly ctx: AppContext,
     private readonly python = DEFAULT_PYTHON,
     private readonly sdkDirOverride?: string,
+    private readonly outputOwner?: string,
   ) {}
+
+  /** Trusted native callers retain creator-private output ownership through
+   * the existing configured ownership service, including stored binary refs. */
+  private async preserveOutputOwner(id:string){
+    if(!this.outputOwner)return;
+    const record=await this.ctx.store.get(id);
+    if(!record||!await this.ctx.authorizationService.ensureOwnerPolicy(record,this.outputOwner))throw new AnalysisServiceError('OUTPUT_OWNERSHIP_FAILED','Could not preserve analysis output ownership.',503);
+  }
 
   private sdkDir(): string {
     return this.sdkDirOverride ?? analysisSdkDir(this.ctx.workspaceRoot);
@@ -213,6 +227,7 @@ export class AnalysisRunner {
         if (!artEnv) {
           throw new AnalysisServiceError('BAD_INPUT', `input ${name} artifact not found: ${ref.id}`, 404);
         }
+        if((artEnv.payload as {datasetDefinition?:unknown}).datasetDefinition)throw new AnalysisServiceError('KNOWLEDGE_DATASET','Use the versioned knowledge dataset export for this table.',409);
         const art = artEnv.payload as { dataReferenceRef?: { id?: string }; inlineValue?: unknown; dataKind?: string; runRef?: { id?: string } };
         dataKind = dataKind ?? art.dataKind;
         // FAME-7 fix run 2 (R1 / D11 leg b) — the artifact-typed branch
@@ -395,6 +410,7 @@ export class AnalysisRunner {
         interpreterPath,
         ['-m', 'computable_lab_analysis', 'run', entryScriptPath, '--inputs', inputsJson, '--parameters', parametersJson, '--input-dir', inputDir],
         {
+          ...(this.executionSignal.getStore()?{signal:this.executionSignal.getStore()}:{}),
           env: {
             ...process.env,
             PYTHONPATH: sdkDir,
@@ -431,10 +447,10 @@ export class AnalysisRunner {
    * storage device, and mint a data-reference record. Returns the dref ref.
    * Bytes NEVER enter git.
    */
-  private async persistToStorage(
+  private async prepareStorage(
     runId: string,
     page: ManifestArtifact,
-  ): Promise<{ dataReferenceRef: { kind: 'record'; id: string; type: 'data-reference' }; storagePath: string }> {
+  ): Promise<PreparedStorage> {
     const deviceId = this.ctx.storageService.defaultDeviceId();
     const provider = this.ctx.storageService.getProvider(deviceId);
     const ext = page.blob?.format ? `.${page.blob.format}` : '';
@@ -457,6 +473,11 @@ export class AnalysisRunner {
     const { Readable } = await import('node:stream');
     await provider.write(storagePath, Readable.from(bytes));
 
+    return {deviceId,storagePath,sha256,sizeBytes};
+  }
+
+  private async persistToStorage(runId:string,page:ManifestArtifact,prepared?:PreparedStorage):Promise<{dataReferenceRef:{kind:'record';id:string;type:'data-reference'};storagePath:string}> {
+    const {deviceId,storagePath,sha256,sizeBytes}=prepared??await this.prepareStorage(runId,page);
     // mint a data-reference record with the same payload shape as acquisition
     const drefId = await this.nextDataReferenceId();
     const payload: Record<string, unknown> = {
@@ -480,6 +501,7 @@ export class AnalysisRunner {
       message: `Persist analysis artifact ${page.name} → ${drefId}`,
     });
     if (!result.success) throw new AnalysisServiceError('ARTIFACT_PERSIST_FAILED', result.error ?? 'failed', 500);
+    await this.preserveOutputOwner(drefId);
 
     return { dataReferenceRef: { kind: 'record', id: drefId, type: 'data-reference' }, storagePath };
   }
@@ -502,6 +524,7 @@ export class AnalysisRunner {
     runId: string,
     page: ManifestArtifact,
     viewSpecs: Array<{ name: string; renderer: string; artifact: string }>,
+    prepared?:PreparedStorage,
   ): Promise<{ artifactRecordId: string; dataReferenceId?: string }> {
     // Dedupe: if this run already produced this artifact (re-run), reuse it.
     const existingForRun = await this.ctx.store.list({ kind: 'analysis-output-artifact', limit: 5000 });
@@ -524,7 +547,7 @@ export class AnalysisRunner {
 
     let dataReferenceRef: { kind: 'record'; id: string; type: 'data-reference' } | undefined;
     if (page.blob || isLarge) {
-      const persisted = await this.persistToStorage(runId, page);
+      const persisted = await this.persistToStorage(runId, page, prepared);
       dataReferenceRef = persisted.dataReferenceRef;
     }
 
@@ -553,6 +576,7 @@ export class AnalysisRunner {
         message: `Create analysis output artifact ${artifactId}`,
       });
       if (!result.success) throw new AnalysisServiceError('ARTIFACT_FAILED', result.error ?? 'failed', 400);
+      await this.preserveOutputOwner(artifactId);
     }
 
     // persist view-spec records for each view that targets this artifact (dedupe by run+name)
@@ -586,6 +610,7 @@ export class AnalysisRunner {
         },
         message: `Create view spec ${viewId}`,
       });
+      await this.preserveOutputOwner(viewId);
     }
 
     return {
@@ -762,8 +787,12 @@ export class AnalysisRunner {
   }
 
   /** Execute a run (assumes queued). Transitions status + persists outputs. */
-  async executeRun(runId: string): Promise<{ recordId: string; status: string; manifest: OutputManifest; artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }> }> {
-    return withRecordLock(this.ctx.store, `analysis:${runId}`, () => this.executeLocked(runId));
+  async executeRun(runId: string,options?:{signal?:AbortSignal}): Promise<{ recordId: string; status: string; manifest: OutputManifest; artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }> }> {
+    options?.signal?.throwIfAborted();
+    const work=()=>this.executionSignal.run(options?.signal,()=>withRecordLock(this.ctx.store, `analysis:${runId}`, () => this.executeLocked(runId)));
+    const provenance=this.ctx.actionProvenance,actor=this.outputOwner??currentAction()?.actor;
+    if(!provenance?.admits('analysis-runner')||!actor)return work();
+    return provenance.withOperation(actor,{component:'analysis-runner',operation:'execute-run',origin:'background',key:runId,values:{runId},sourceBinding:'run/'+runId},()=>this.ctx.store.withActor(actor,work));
   }
 
   private async executeLocked(runId: string): Promise<{
@@ -772,6 +801,7 @@ export class AnalysisRunner {
     manifest: OutputManifest;
     artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }>;
   }> {
+    assertDispatchReady(this.ctx.store,'Analysis execution');
     const service = new AnalysisService(this.ctx);
     const runEnv = await service.getRun(runId);
     if (!runEnv) throw new AnalysisServiceError('NOT_FOUND', `analysis-run not found: ${runId}`, 404);
@@ -781,16 +811,28 @@ export class AnalysisRunner {
       status?: string;
       parameters?: Record<string, unknown>;
       frozenRevisionRef?: { id: string };
+      frozenInputRefs?: Record<string,{id:string}>;
       frozenExecutionRef?: { id: string };
       outputManifest?: OutputManifest & { artifactRefs?: Record<string, { artifactRecordId: string; dataReferenceId?: string }> };
     };
+
+    const completion={operationId:'analysis/'+runId+'/completed',input:{runId,revisionRef:runPayload.revisionRef,inputs:runPayload.inputs??{},parameters:runPayload.parameters??{},frozenRevisionRef:runPayload.frozenRevisionRef,frozenInputRefs:runPayload.frozenInputRefs,frozenExecutionRef:runPayload.frozenExecutionRef},message:'Complete analysis '+runId};
+    const recovered=await recoverRecordDecision<{recordId:string;status:string;manifest:OutputManifest;artifactRefs:Record<string,{artifactRecordId:string;dataReferenceId?:string}>}>(this.ctx.store,completion);
+    if(recovered.found)return recovered.value;
 
     if(runPayload.frozenExecutionRef) {
       const frozen=(await new RecordRevisionService(this.ctx.store).read(runPayload.frozenExecutionRef,runId)).payload.snapshot;
       const fields=(await sequenceConfig('capabilities')).frozenRunFields as string[];
       for(const field of fields) if(contentHash(frozen[field]) !== contentHash((runPayload as Record<string,unknown>)[field])) throw new AnalysisServiceError('FROZEN_INPUT_CHANGED', `Frozen run field ${field} changed. Create a new run.`,409);
     }
+    for(const [name,pin] of Object.entries(runPayload.frozenInputRefs??{})){
+      const input=runPayload.inputs?.[name],current=input&&await this.ctx.store.get(input.id);
+      if(!input||!current)throw new AnalysisServiceError('FROZEN_INPUT_CHANGED','The pinned analysis input is unavailable: '+name,409);
+      const frozen=await new RecordRevisionService(this.ctx.store).read(pin,input.id);
+      if(contentHash(current.payload)!==frozen.payload.contentHash)throw new AnalysisServiceError('FROZEN_INPUT_CHANGED','The pinned analysis input changed: '+name,409);
+    }
     if (runPayload.status === 'succeeded' && runPayload.outputManifest) return { recordId: runId, status: 'succeeded', manifest: runPayload.outputManifest, artifactRefs: runPayload.outputManifest.artifactRefs ?? {} };
+    if (runPayload.status==='running')throw markActionOutcomeUnknown(new AnalysisServiceError('RUN_ALREADY_STARTED','This run is already running. Reconcile its saved state before starting another attempt.',409),runId);
     if (runPayload.frozenRevisionRef && runPayload.status !== 'queued') throw new AnalysisServiceError('RUN_ALREADY_STARTED', 'This run has already started. Create a new run to try again.', 409);
     const revId = runPayload.revisionRef?.id;
     if (!revId) throw new AnalysisServiceError('BAD_RUN', `run ${runId} missing revisionRef`, 400);
@@ -825,13 +867,23 @@ export class AnalysisRunner {
       try {
         engineGate = await this.engineGate(revPayload.engineRef, revPayload.requiredCapabilities);
       } catch (err) {
-        await service.setRunStatus(runId, 'failed');
+        await retryRecordDecision(this.ctx.store,{input:{runId,sourceHash:contentHash(runEnv.payload)},message:'Record failed analysis preflight'},async()=>{
+          const latest=await service.getRun(runId);
+          if(latest&&contentHash(latest.payload)===contentHash(runEnv.payload))await service.setRunStatus(runId,'failed');
+        });
         throw err;
       }
     }
 
-    // Mark running
-    await service.setRunStatus(runId, 'running');
+    if(runPayload.status==='queued')await this.ctx.actionProvenance?.recordExternal('queued',runId,{execution:{kind:'read-result',resultHash:contentHash({runId,status:runPayload.status,revision:token(runEnv)})}});
+    // Claim execution under the publication protocol before dispatch. Two workers
+    // cannot both turn the same queued source version into a running attempt.
+    await retryRecordDecision(this.ctx.store,{input:{runId,sourceHash:contentHash(runEnv.payload)},message:'Claim analysis '+runId},async()=>{
+      const latest=await service.getRun(runId);
+      if(!latest||contentHash(latest.payload)!==contentHash(runEnv.payload))throw new AnalysisServiceError('RUN_ALREADY_STARTED','The queued analysis changed while preparing execution. Reload its saved state.',409);
+      await service.setRunStatus(runId,'running');
+    });
+    await this.ctx.actionProvenance?.recordExternal('started',runId,{execution:{kind:'read-result',resultHash:contentHash({runId,status:'running'})}});
 
     const inputDir = await mkdtemp(join(tmpdir(), 'cl-analysis-inputs-'));
     try {
@@ -842,7 +894,7 @@ export class AnalysisRunner {
       let manifest: OutputManifest;
       try {
         manifest = revPayload.sequenceMethod
-          ? await executeSequenceMethod(this.ctx, revPayload.sequenceMethod, runPayload.inputs ?? {}, runPayload.parameters ?? {}, inputDir)
+          ? await executeSequenceMethod(this.ctx, revPayload.sequenceMethod, runPayload.inputs ?? {}, runPayload.parameters ?? {}, inputDir,this.outputOwner)
           : engineGate
             // Registry-data-driven dispatch (§d): the record's
             // implementation.adapter selects the shipped adapter. The
@@ -862,7 +914,7 @@ export class AnalysisRunner {
               })
             : await this.runPython(entryScriptPath, inputs, inputDir, runPayload.parameters);
       } catch (err) {
-        await service.setRunStatus(runId, 'failed');
+        await service.setRunStatus(runId, this.executionSignal.getStore()?.aborted?'cancelled':'failed');
         throw err;
       }
 
@@ -889,11 +941,17 @@ export class AnalysisRunner {
         };
       }
 
+      const prepared=new Map<string,PreparedStorage>();
+      for(const page of manifest.artifacts){
+        const large=typeof page.value==='string'?page.value.length>=50000:page.value!==null&&typeof page.value==='object'?JSON.stringify(page.value).length>=50000:false;
+        if(page.blob||large)prepared.set(page.name,await this.prepareStorage(runId,page));
+      }
+      const completed=await retryRecordDecision(this.ctx.store,completion,async()=>{
       // Persist each artifact + its views
       const artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }> = {};
       for (const artifact of manifest.artifacts) {
         artifact.sourceRelations = Object.values(runPayload.inputs ?? {});
-        const ref = await this.persistArtifactRecord(runId, artifact, manifest.views);
+        const ref = await this.persistArtifactRecord(runId, artifact, manifest.views, prepared.get(artifact.name));
         artifactRefs[artifact.name] = ref;
       }
 
@@ -909,7 +967,11 @@ export class AnalysisRunner {
       // old runs keep byte-stable provenance. Absent on legacy runs (exact
       // optional spread — F20).
       const saved = await this.ctx.store.update({ envelope: { ...current, payload: { ...(current.payload as Record<string, unknown>), status: 'succeeded', completedAt: new Date().toISOString(), outputManifest: persistedManifest, ...(engineGate ? { engineProvenance: engineGate.provenance } : {}), outputArtifactRefs: Object.values(artifactRefs).map(r => ({ kind: 'record', id: r.artifactRecordId, type: 'analysis-output-artifact' })) } }, message: `Complete analysis ${runId}` });
-      if (!saved.success) throw new AnalysisServiceError('SAVE_FAILED', saved.error ?? 'Could not persist analysis results', 500);
+      if (!saved.success) throw new AnalysisServiceError('SAVE_FAILED', saved.validation?.errors?.length ? JSON.stringify(saved.validation.errors) : saved.error ?? 'Could not persist analysis results', 500);
+      await this.ctx.actionProvenance?.recordExecutionResult(runId);
+
+        return {recordId:runId,status:'succeeded',manifest,artifactRefs};
+      });
 
       // Capture a corpus training pair (surface:analysis → accepted manifest).
       // Opt-in via CLA_CORPUS_LOCAL_PATH; never throws.
@@ -926,9 +988,9 @@ export class AnalysisRunner {
         // corpus capture is best-effort; ignore failures here
       }
 
-      return { recordId: runId, status: 'succeeded', manifest, artifactRefs };
+      return completed;
     } catch (err) {
-      await service.setRunStatus(runId, 'failed');
+      if(!committedDecision(err))await service.setRunStatus(runId, this.executionSignal.getStore()?.aborted?'cancelled':'failed');
       throw err;
     } finally {
       await rm(inputDir, { recursive: true, force: true });

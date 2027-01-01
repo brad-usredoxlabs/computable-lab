@@ -133,6 +133,7 @@ export class OwnershipPolicyService {
 
   /** The active lab-scope document, else the first document, else null. */
   async activeLabPolicy(): Promise<OwnershipPolicyDoc | null> {
+    if(this.store.withCommittedSnapshot)return this.store.withCommittedSnapshot(store=>new OwnershipPolicyService(store).activeLabPolicy());
     const records = await this.store.list({ kind: OWNERSHIP_POLICY_KIND, limit: 100 });
     const docs = records
       .map(coerceOwnershipPolicy)

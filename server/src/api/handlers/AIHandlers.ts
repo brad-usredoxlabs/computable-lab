@@ -1,3 +1,5 @@
+import { withInferenceDiagnostics } from '../../ai/inferenceDiagnostics.js';
+import { liveModelSink } from './liveModelSink.js';
 /**
  * REST handlers for the AI agent endpoints.
  */
@@ -18,6 +20,8 @@ import { type UploadedFile } from '../../ai/FileContentExtractor.js';
 import { deriveContextCacheKey } from '../../ai/systemPrompt.js';
 import { clearHeldShorthandIntent, clearAcceptedShorthandBindings } from '../../ai/shorthandChat.js';
 import type { PromptWarmupManager } from '../../ai/warm/PromptWarmupManager.js';
+import type { CreationJourneyCheckpoint } from '../../ai-threads/CreationJourneyCheckpoint.js';
+import type {NativeReadTools} from '../../ai/NativeReadTools.js';
 
 export interface DraftEventsBody {
   prompt: string;
@@ -270,6 +274,8 @@ export function createAIHandlers(
   orchestrator: AgentOrchestrator,
   getWarmup?: () => PromptWarmupManager | undefined,
   resolveLedgerActor?: (request: FastifyRequest) => Promise<string | null>,
+  journeyCheckpoints?: CreationJourneyCheckpoint,
+  chatTasks?: import('../../agent-runtime/ChatTaskService.js').ChatTaskService,
 ): AIHandlers {
   return {
     async draftEvents(
@@ -291,7 +297,6 @@ export function createAIHandlers(
           ...(attachments ? { attachments } : {}),
           ...(clarificationAnswers ? { clarificationAnswers } : {}),
           ...(deterministicOnly !== undefined ? { deterministicOnly } : {}),
-          ...(!deterministicOnly ? { forceDraftTool: true } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
         });
         return result;
@@ -383,21 +388,35 @@ export function createAIHandlers(
       sendEvent({ type: 'status', message: 'Received — preparing agent…' });
 
       try {
-        const result = await orchestrator.run({
+        const actor = resolveLedgerActor ? await resolveLedgerActor(request).catch(() => null) : null;
+        if(chatTasks&&context.journeyThread&&!actor)throw new Error('Select or sign in as a lab user before starting a conversation task.');
+        let forwardEvent=sendEvent,discussionInstruction:string|undefined,nativeReadTool:NativeReadTools['execute']|undefined;
+        // Share the opt-in monitor socket across all objectives in this request.
+        const liveSink = actor && context.journeyThread ? liveModelSink(request, reply, actor) : {};
+        const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
-          context,
+          context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
+          ...(nativeReadTool?{nativeReadTool}:{}),
           ...(history ? { history } : {}),
           ...(attachments ? { attachments } : {}),
-          ...(clarificationAnswers ? { clarificationAnswers } : {}),
+          ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(deterministicOnly !== undefined ? { deterministicOnly } : {}),
-          ...(!deterministicOnly ? { forceDraftTool: true } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           // L2-INTENTID-REDRAFT-1 (leg B): the event-editor surface, conditional
           // spread — absent (not undefined) when the body carried none, so a
           // legacy body's run() args are byte-identical to before.
           ...(surface ? { surface } : {}),
-          onEvent: sendEvent,
+          ...(actor ? { ledgerActor: actor } : {}),
+          ...liveSink,
+          ...(typeof request.headers['x-cl-thinking-level'] === 'string'
+            ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
+          onEvent: event=>forwardEvent(event),
         });
+        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=context,readTool?:NativeReadTools['execute']) => {forwardEvent=forward;discussionInstruction=discussion;nativeReadTool=readTool;return actor && journeyCheckpoints&&!discussion
+          ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', effectiveContext, compile, clarificationAnswers)
+          : await compile(effectiveContext)};
+        const result = await withInferenceDiagnostics(liveSink, 'Turn ' + (context.journeyThread?.messageId ?? ''), () =>
+          actor && chatTasks ? chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent,clarificationAnswers) : execute());
 
         sendEvent({ type: 'done', result });
       } catch (err) {
@@ -557,10 +576,6 @@ export function createAIHandlers(
       // is the sole consumer of attachment content.
 
       try {
-        // Auto-extract protocol candidates from PDF attachments before
-        // the orchestrator runs so the candidate is ready to stream.
-        await extractProtocolFromPdfs();
-
         sendEvent({ type: 'status', message: `Processing ${surface} request...` });
 
         // PB-CH-8 (OQ1 ruling): resolve the ledger actor BEFORE the turn runs.
@@ -569,18 +584,37 @@ export function createAIHandlers(
         const ledgerActor = resolveLedgerActor
           ? await resolveLedgerActor(request).catch(() => null)
           : null;
+        if(chatTasks&&editorContext.journeyThread&&!ledgerActor)throw new Error('Select or sign in as a lab user before starting a conversation task.');
 
-        const result = await orchestrator.run({
+        if ((editorContext.journeyReturn || editorContext.materialReturn) && (!ledgerActor || !journeyCheckpoints))
+          throw new Error('The creation return requires a resolved user and checkpoint storage.');
+        let forwardEvent=sendEvent,discussionInstruction:string|undefined,nativeReadTool:NativeReadTools['execute']|undefined;
+        const liveSink = ledgerActor && editorContext.journeyThread ? liveModelSink(request, reply, ledgerActor) : {};
+        const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
-          context: editorContext,
+          context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
+          ...(nativeReadTool?{nativeReadTool}:{}),
           surface: surface as AiSurface,
           ...(history ? { history } : {}),
           ...(fileAttachments.length > 0 ? { attachments: fileAttachments } : {}),
-          ...(clarificationAnswers ? { clarificationAnswers } : {}),
+          ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           ...(ledgerActor !== null ? { ledgerActor } : {}),
-          onEvent: sendEvent,
+          ...liveSink,
+          ...(typeof request.headers['x-cl-thinking-level'] === 'string'
+            ? { chatThinkingLevel: request.headers['x-cl-thinking-level'] } : {}),
+          onEvent: event=>forwardEvent(event),
         });
+
+        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=editorContext,readTool?:NativeReadTools['execute']) => {
+          forwardEvent=forward;discussionInstruction=discussion;nativeReadTool=readTool;
+          if(!discussion)await extractProtocolFromPdfs();
+          return ledgerActor && journeyCheckpoints&&!discussion
+            ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, effectiveContext, compile, clarificationAnswers)
+            : await compile(effectiveContext);
+        };
+        const result = await withInferenceDiagnostics(liveSink, 'Turn ' + (editorContext.journeyThread?.messageId ?? ''), () =>
+          ledgerActor && chatTasks ? chatTasks.run(ledgerActor,prompt,surface as AiSurface,editorContext,execute,sendEvent,clarificationAnswers) : execute());
 
         sendEvent({ type: 'done', result });
       } catch (err) {
@@ -598,6 +632,9 @@ export function createAIHandlers(
       reply: FastifyReply,
     ) {
       const { context, history, surface } = request.body ?? {};
+      if(history?.length || context?.journeyThread){
+        return reply.code(202).send({accepted:false,reason:'Chat warming requires a committed conversation revision.'});
+      }
       if (!context || typeof context !== 'object') {
         reply.status(400);
         return { error: 'INVALID_REQUEST', message: 'context is required' };

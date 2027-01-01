@@ -14,7 +14,26 @@ import type {
   AiClarificationAnswer,
 } from '../../types/ai'
 import type { AiSurface } from '../../types/aiContext'
-import { API_BASE } from './base'
+import { API_BASE, getCurrentUserId, getSessionToken } from './base'
+
+function identityHeaders():Record<string,string>{
+  const headers:Record<string,string>={},user=getCurrentUserId(),session=getSessionToken()
+  if(user)headers['x-user-id']=user
+  if(session)headers['x-cl-session']=session
+  return headers
+}
+
+function streamConnectionError(error: unknown, signal?: AbortSignal): unknown {
+  if (error instanceof TypeError && !signal?.aborted) {
+    return new Error(`The chat connection failed (${error.message}). Your message is kept. Reload the conversation to check its status before retrying.`)
+  }
+  return error
+}
+
+async function fetchAiStream(url: string, options: RequestInit): Promise<Response> {
+  try { return await fetch(url, options) }
+  catch (error) { throw streamConnectionError(error, options.signal ?? undefined) }
+}
 
 // =============================================================================
 // SSE Streaming
@@ -33,9 +52,9 @@ export async function* streamDraftEvents(
   signal?: AbortSignal,
   options?: { deterministicOnly?: boolean; enableThinking?: boolean; clarificationAnswers?: AiClarificationAnswer[] },
 ): AsyncGenerator<AiStreamEvent> {
-  const response = await fetch(`${API_BASE}/ai/draft-events/stream`, {
+  const response = await fetchAiStream(`${API_BASE}/ai/draft-events/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       prompt,
       context,
@@ -134,7 +153,7 @@ export async function draftEvents(
 ): Promise<AiAgentResult> {
   const response = await fetch(`${API_BASE}/ai/draft-events`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       prompt,
       context,
@@ -177,7 +196,10 @@ export async function* streamAssist(
   files?: File[],
   enableThinking?: boolean,
   clarificationAnswers?: AiClarificationAnswer[],
+  chatThinkingLevel?: string,
 ): AsyncGenerator<AiStreamEvent> {
+  const chatHeaders = { ...identityHeaders(), 'x-cl-live-model': '1', 'x-cl-prompt-inspection': '1',
+    ...(chatThinkingLevel ? { 'x-cl-thinking-level': chatThinkingLevel } : {}) }
   // ANSWER-CHANNEL: the structured clarification answers ride the request as
   // DATA alongside the sentence the scientist sees. The server's answer fold
   // (AgentOrchestrator's shorthand arm) needs the answer's `ref` to bind the
@@ -189,11 +211,11 @@ export async function* streamAssist(
   const foundryProtocolId = typeof foundryReview?.protocolId === 'string' ? foundryReview.protocolId : null
   const foundryVariant = typeof foundryReview?.variant === 'string' ? foundryReview.variant : null
   if (surface === 'protocol-ide' && foundryProtocolId && foundryVariant && (!files || files.length === 0)) {
-    const response = await fetch(
+    const response = await fetchAiStream(
       `${API_BASE}/protocol-ide/foundry/${encodeURIComponent(foundryProtocolId)}/${encodeURIComponent(foundryVariant)}/chat`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, history }),
         signal,
       },
@@ -265,8 +287,9 @@ export async function* streamAssist(
     for (const file of files) {
       formData.append('files[]', file)
     }
-    response = await fetch(endpoint, {
+    response = await fetchAiStream(endpoint, {
       method: 'POST',
+      headers: chatHeaders,
       body: formData,
       signal,
     })
@@ -286,9 +309,9 @@ export async function* streamAssist(
     // byte-identical to before.
     const body = { prompt, surface, context, history, ...(enableThinking !== undefined ? { enableThinking } : {}), ...answerField }
 
-    response = await fetch(endpoint, {
+    response = await fetchAiStream(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...chatHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal,
     })
@@ -331,6 +354,8 @@ export async function* streamAssist(
       const event = parseSSEBlock(buffer)
       if (event) yield event
     }
+  } catch (error) {
+    throw streamConnectionError(error, signal)
   } finally {
     reader.releaseLock()
   }
@@ -352,7 +377,7 @@ export async function* streamRunDraft(
 ): AsyncGenerator<AiStreamEvent> {
   const response = await fetch(`${API_BASE}/runs/${encodeURIComponent(runId)}/${domain}/draft`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
   })
@@ -413,7 +438,9 @@ export async function* streamPipelineSSE(
   init: RequestInit,
   signal?: AbortSignal,
 ): AsyncGenerator<AiStreamEvent> {
-  const response = await fetch(url, { ...init, signal })
+  const headers=new Headers(identityHeaders())
+  new Headers(init.headers).forEach((value,key)=>headers.set(key,value))
+  const response = await fetch(url, { ...init, headers, signal })
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
@@ -424,6 +451,10 @@ export async function* streamPipelineSSE(
     return
   }
 
+  yield* readPipelineSSE(response)
+}
+
+export async function* readPipelineSSE(response: Response): AsyncGenerator<AiStreamEvent> {
   if (!response.body) {
     yield { type: 'error', message: 'No response body (streaming not supported)' }
     return
@@ -477,7 +508,7 @@ export async function* streamKnowledgeExtraction(
 ): AsyncGenerator<AiStreamEvent> {
   const response = await fetch(`${API_BASE}/ai/extract-knowledge/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
     signal,
   })
@@ -547,6 +578,7 @@ export async function getAiHealth(): Promise<AiHealthStatus> {
     }
 
     return {
+      ...(ai.chatThinkingBudgets ? { chatThinkingBudgets: ai.chatThinkingBudgets as Record<string, number> } : {}),
       available: ai.status === 'ok' || ai.available === true,
       inferenceUrl: ai.inferenceUrl as string | undefined,
       model: ai.model as string | undefined,

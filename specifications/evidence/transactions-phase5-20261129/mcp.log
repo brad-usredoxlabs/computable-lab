@@ -1,0 +1,9 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+ ✓ src/mcp/tools/decisionRegister.test.ts  (2 tests) 2101ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  18:51:27
+   Duration  3.43s (transform 491ms, setup 0ms, collect 739ms, tests 2.10s, environment 0ms, prepare 96ms)

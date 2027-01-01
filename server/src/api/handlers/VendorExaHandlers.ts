@@ -91,71 +91,9 @@ export function createVendorExaHandlers(deps: {
         };
       }
 
-      const config = resolveExaConfig(getAppConfig());
-      if (!config) {
-        // GC-17: this endpoint answers a CAPABILITY question — "can the Exa
-        // vendor tier search?" — and the honest answer to "not configured" is a
-        // typed capability READ (HTTP 200, configured:false), not an HTTP
-        // failure. The run page mounts this on every load (slash-menu resolver
-        // path); a 5xx here is a browser console error JS cannot suppress.
-        // `reason` is a server-authored constant — no upstream echo, no key
-        // material (EXA_NOT_CONFIGURED stays in its other homes: the
-        // corpusIntake exit-code contract and the equipment/vendor-search
-        // surfaces — those are not on the run-page mount path and are out of
-        // this item's file boundary).
-        return { configured: false, query: q, items: [], reason: 'not_configured' };
-      }
-
-      const category = parseCategory(body.category);
-      const limit = Math.min(Math.max(body.limit ?? 8, 1), 20);
-
-      const categoryHint: Record<VendorExaCategory, string> = {
-        catalog: 'vendor laboratory product catalog',
-        labware: 'laboratory labware product plate tube rack manufacturer catalog',
-        equipment: 'laboratory equipment instrument manufacturer model',
-      };
-
-      try {
-        const response = await exaSearch(config, {
-          query: `${q} ${categoryHint[category]}`,
-          searchType: 'auto',
-          numResults: Math.min(limit * 2, 25),
-          contentMode: 'highlights',
-          maxCharacters: 1200,
-          highlightQuery: q,
-        });
-        const seen = new Set<string>();
-        const items = exaResults(response)
-          .map((entry, index) => shapeVendorExaHit(entry, index, category))
-          .filter((entry): entry is VendorExaHit => Boolean(entry))
-          .filter((entry) => {
-            const key = entry.url.toLowerCase();
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          })
-          .slice(0, limit);
-        return { configured: true, query: q, items };
-      } catch (err) {
-        // GC-17 capability split, by UPSTREAM HTTP STATUS on the typed error —
-        // never by matching upstream prose (401/403 = the vendor rejected the
-        // credential, which is a CAPABILITY truth, not an outage):
-        //   credential rejected  -> honest 200 configured:false + reason
-        //     (a dead key is not an abnormal event; re-probing it on every
-        //     keystroke is the D4 console-error class)
-        //   anything else (5xx, timeout, network) -> UNCHANGED 502
-        //     EXA_SEARCH_FAILED: a genuine outage behind a valid key MAY stay
-        //     a visible typed console error — laundering it into 200 would
-        //     hide a real failure (the T3 anti-laundering pin).
-        if (err instanceof ExaRequestError && (err.status === 401 || err.status === 403)) {
-          return { configured: false, query: q, items: [], reason: 'key_rejected' };
-        }
-        reply.status(502);
-        return {
-          error: 'EXA_SEARCH_FAILED',
-          message: err instanceof Error ? err.message : String(err),
-        };
-      }
+      const result=await searchVendorProducts(getAppConfig,q,body);
+      if('error' in result) reply.status(502);
+      return result;
     },
 
     async createFromExa(request, reply) {
@@ -409,10 +347,10 @@ function shapeVendorExaHit(entry: Record<string, unknown>, index: number, catego
 
 function snippetValue(entry: Record<string, unknown>): string | undefined {
   const direct = stringValue(entry.summary) ?? stringValue(entry.text);
-  if (direct) return direct.slice(0, 500);
+  if (direct) return direct;
   const highlights = entry.highlights;
   if (Array.isArray(highlights)) {
-    return highlights.map((item) => stringValue(item)).filter(Boolean).join(' ').slice(0, 500) || undefined;
+    return highlights.map((item) => stringValue(item)).filter(Boolean).join(' ') || undefined;
   }
   return undefined;
 }
@@ -471,4 +409,71 @@ function stringValue(value: unknown): string | undefined {
 
 function numberValue(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+export async function searchVendorProducts(getAppConfig:()=>AppConfig|undefined, q:string, body:{category?:string;limit?:number}):Promise<VendorExaSearchResponse | ApiError> {
+  const config = resolveExaConfig(getAppConfig());
+  if (!config) {
+    // GC-17: this endpoint answers a CAPABILITY question — "can the Exa
+    // vendor tier search?" — and the honest answer to "not configured" is a
+    // typed capability READ (HTTP 200, configured:false), not an HTTP
+    // failure. The run page mounts this on every load (slash-menu resolver
+    // path); a 5xx here is a browser console error JS cannot suppress.
+    // `reason` is a server-authored constant — no upstream echo, no key
+    // material (EXA_NOT_CONFIGURED stays in its other homes: the
+    // corpusIntake exit-code contract and the equipment/vendor-search
+    // surfaces — those are not on the run-page mount path and are out of
+    // this item's file boundary).
+    return { configured: false, query: q, items: [], reason: 'not_configured' };
+  }
+
+  const category = parseCategory(body.category);
+  const limit = Math.min(Math.max(body.limit ?? 8, 1), 20);
+
+  const categoryHint: Record<VendorExaCategory, string> = {
+    catalog: 'vendor laboratory product catalog',
+    labware: 'laboratory labware product plate tube rack manufacturer catalog',
+    equipment: 'laboratory equipment instrument manufacturer model',
+  };
+
+  try {
+    const response = await exaSearch(config, {
+      query: `${q} ${categoryHint[category]}`,
+      searchType: 'auto',
+      numResults: Math.min(limit * 2, 25),
+      contentMode: 'highlights',
+      maxCharacters: 1200,
+      highlightQuery: q,
+    });
+    const seen = new Set<string>();
+    const items = exaResults(response)
+      .map((entry, index) => shapeVendorExaHit(entry, index, category))
+      .filter((entry): entry is VendorExaHit => Boolean(entry))
+      .filter((entry) => {
+        const key = entry.url.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, limit);
+    return { configured: true, query: q, items };
+  } catch (err) {
+    // GC-17 capability split, by UPSTREAM HTTP STATUS on the typed error —
+    // never by matching upstream prose (401/403 = the vendor rejected the
+    // credential, which is a CAPABILITY truth, not an outage):
+    //   credential rejected  -> honest 200 configured:false + reason
+    //     (a dead key is not an abnormal event; re-probing it on every
+    //     keystroke is the D4 console-error class)
+    //   anything else (5xx, timeout, network) -> UNCHANGED 502
+    //     EXA_SEARCH_FAILED: a genuine outage behind a valid key MAY stay
+    //     a visible typed console error — laundering it into 200 would
+    //     hide a real failure (the T3 anti-laundering pin).
+    if (err instanceof ExaRequestError && (err.status === 401 || err.status === 403)) {
+      return { configured: false, query: q, items: [], reason: 'key_rejected' };
+    }
+    return {
+      error: 'EXA_SEARCH_FAILED',
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
 }

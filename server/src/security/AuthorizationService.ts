@@ -1,5 +1,10 @@
 import { matchingGrants, activeRules, type PolicyBook } from '../governance/PolicyBook.js'
 import type { Rule, PolicyState } from '../governance/WorkspaceTypes.js'
+import { restricted } from '../security/ProvisionalBoundary.js';
+import { assessProvisional } from './ProvisionalRecords.js';
+import { retrievalPolicy } from './RetrievalPolicy.js';
+import {paperEvidenceSources} from './paperEvidenceSources.js';
+import {knowledgeDependencyIds} from './knowledgeDependencies.js';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 import type { RecordStore } from '../store/types.js';
 import {
@@ -137,6 +142,7 @@ function parentIds(envelope: RecordEnvelope): string[] {
 }
 
 export class AuthorizationService {
+  static readonly assessProvisional = assessProvisional;
   constructor(
     private readonly store: RecordStore,
     private readonly ownershipPolicy?: OwnershipPolicyService,
@@ -144,29 +150,105 @@ export class AuthorizationService {
   ) {}
 
   async canAccess(userId: string | null | undefined, action: AccessAction, record: RecordEnvelope, snapshot?: AclSnapshot): Promise<boolean> {
-    return (await this.explainAccess(userId, action, record, snapshot)).allowed
-  }
-
-  async explainAccess(userId: string | null | undefined, action: AccessAction, record: RecordEnvelope, snapshot?: AclSnapshot) {
+    if (restricted(record)) return false;
+    if(this.store.withCommittedSnapshot)return this.store.withCommittedSnapshot(async store=>new AuthorizationService(store, this.ownershipPolicy, this.book).canAccess(userId,action,(await store.get(record.recordId))??record,snapshot));
     // OWN-15 (OQ3 adjudication) — the ONE declared delegation rule: the owner of
     // the record an access-policy row references satisfies `admin` on that ACL
     // row. Checked here (this service owns store access), never branched per
     // handler; every call site keeps its single canAccess(..., 'admin', ...) call.
-    if (await this.referencedRecordOwnerSatisfiesAdmin(userId, action, record, snapshot)) return { allowed: true, reason: 'Owner of the governed record' };
-    const effectivePolicy = await this.resolveEffectivePolicy(record, new Set<string>(), snapshot);
-    const groups = snapshot ? snapshot.groups : await this.loadGroups();
-    const projectPolicies = snapshot ? snapshot.projectPolicies : await this.loadProjectPolicies();
-    const evaluator = new AccessControlService(groups)
-    const base = evaluator.explain({ policy: effectivePolicy, userId, action, projectPolicies })
-    if (base.allowed || action !== 'read' || !effectivePolicy) return base
-    const rules = snapshot?.rules ?? await this.rules()
-    for (const r of matchingGrants(rules,record,'required')) {
-      const policy:AccessPolicyRecord = {...effectivePolicy, grants:[{principalType:r.target,principalId:r.principal,role:'viewer'}]}
-      if (evaluator.canAccess({policy,userId,action,projectPolicies})) {
-        return {allowed:true,reason:'Required read via '+r.principal+' · '+(r.project==='*'?'Lab':r.project)}
+    return this.permitted(userId, action, record, snapshot, new Set());
+  }
+
+  private async permitted(
+    userId: string | null | undefined,
+    action: AccessAction,
+    record: RecordEnvelope,
+    snapshot: AclSnapshot | undefined,
+    seen: Set<string>,
+    readable = new Set<string>(),
+  ): Promise<boolean> {
+    if (restricted(record)) return false;
+    if (action === 'read' && readable.has(record.recordId)) return true;
+    if (seen.has(record.recordId) || seen.size > 64) return false;
+    if (action === 'read') {
+      const payload = record.payload as
+        { kind?: string; sourceRecordId?: string; snapshot?: unknown } | undefined;
+      const historical = payload?.kind === 'record-revision' && payload.sourceRecordId;
+      const deps = [
+        ...knowledgeDependencyIds(payload),
+        ...paperEvidenceSources(historical ? payload?.snapshot : payload),
+        ...(historical ? [historical] : []),
+      ];
+      if (deps.length) {
+        snapshot ??= await this.buildAclSnapshot();
+        const chain = new Set(seen).add(record.recordId);
+        for (const id of deps) {
+          if (readable.has(id)) continue;
+          const source = await this.store.get(id);
+          if (!source || !(await this.permitted(userId, 'read', source, snapshot, chain, readable)))
+            return false;
+          readable.add(id);
+        }
+        if (historical) return true;
       }
     }
-    return base
+    if (await this.referencedRecordOwnerSatisfiesAdmin(userId, action, record, snapshot)) return true;
+    const policy = await this.resolveEffectivePolicy(record, new Set<string>(), snapshot);
+    if (
+      !policy &&
+      action === 'read' &&
+      retrievalPolicy.privateKinds.includes(String((record.payload as { kind?: string })?.kind))
+    ) {
+      return Boolean(userId && record.meta?.createdBy === userId);
+    }
+    const groups = snapshot ? snapshot.groups : await this.loadGroups();
+    const projectPolicies = snapshot ? snapshot.projectPolicies : await this.loadProjectPolicies();
+    const access = new AccessControlService(groups);
+    if (policy && action === 'read') {
+      for (const r of matchingGrants(snapshot?.rules ?? await this.rules(),record,'required')) {
+        if (access.canAccess({policy:{...policy,grants:[{principalType:r.target,principalId:r.principal,role:'viewer'}]},userId,action,projectPolicies})) return true
+      }
+    }
+    if (!policy || policy.ownerUserId === userId || !policy.grants.some((g) => g.requiresRead?.length))
+      return access.canAccess({ policy, userId, action, projectPolicies });
+    const ordinary = policy.grants.filter((g) => !g.requiresRead?.length);
+    if (access.canAccess({ policy: { ...policy, grants: ordinary }, userId, action, projectPolicies }))
+      return true;
+    for (const grant of policy.grants) {
+      if (
+        !grant.requiresRead?.length ||
+        !access.canAccess({ policy: { ...policy, grants: [grant] }, userId, action, projectPolicies })
+      )
+        continue;
+      const chain = new Set(seen).add(record.recordId);
+      let allowed = true;
+      for (const id of grant.requiresRead) {
+        const dependency = await this.store.get(id);
+        if (!dependency || !(await this.permitted(userId, 'read', dependency, snapshot, chain))) {
+          allowed = false;
+          break;
+        }
+      }
+      if (allowed) return true;
+    }
+    return false;
+  }
+
+  async explainAccess(userId: string | null | undefined, action: AccessAction, record: RecordEnvelope, snapshot?: AclSnapshot) {
+    const allowed = await this.canAccess(userId, action, record, snapshot)
+    if (!allowed) return { allowed, reason: 'Access policy or source restriction' }
+    const policy = await this.resolveEffectivePolicy(record, new Set(), snapshot)
+    const access = new AccessControlService(snapshot?.groups ?? await this.loadGroups())
+    const projectPolicies = snapshot?.projectPolicies ?? await this.loadProjectPolicies()
+    const base = access.explain({policy,userId,action,projectPolicies})
+    if (base.allowed) return base
+    if (action === 'read' && policy) {
+      for (const r of matchingGrants(snapshot?.rules ?? await this.rules(),record,'required')) {
+        if (access.canAccess({policy:{...policy, grants:[{principalType:r.target,principalId:r.principal,role:'viewer'}]},userId,action,projectPolicies}))
+          return {allowed,reason:'Required read via '+r.principal+' · '+(r.project==='*'?'Lab':r.project)}
+      }
+    }
+    return {allowed,reason:'Authorized through the governed source'}
   }
 
   private async rules() {
@@ -182,6 +264,7 @@ export class AuthorizationService {
    * rebuilds and write-visibility is automatic.
    */
   async buildAclSnapshot(): Promise<AclSnapshot> {
+    if(this.store.withCommittedSnapshot)return this.store.withCommittedSnapshot(store=>new AuthorizationService(store, this.ownershipPolicy, this.book).buildAclSnapshot());
     const policyEnvelopes = await this.store.list({ kind: 'access-policy', limit: 10000 });
     const policyByResource = new Map<string, RecordEnvelope>();
     for (const env of policyEnvelopes) {
@@ -282,6 +365,7 @@ export class AuthorizationService {
     resource: RecordEnvelope,
     ownerUserId: string,
     mintRefusalsOut?: MintPrincipalRefusal[],
+    visibilityLimit?: 'creator-private',
   ): Promise<RecordEnvelope | null> {
     const resourceKind = kindOf(resource);
     // Stamp an owner policy for EVERY record kind except the identity/admin
@@ -296,7 +380,7 @@ export class AuthorizationService {
 
     const now = new Date().toISOString();
     const policyRecordId = `ACL-${sanitizeRecordIdPart(resource.recordId)}`;
-    const defaults = this.ownershipPolicy
+    const defaults = this.ownershipPolicy && visibilityLimit!=='creator-private'
       ? await this.ownershipPolicy.defaultsForCreate({ kind: resourceKind, creatorUserId: ownerUserId })
       : null;
     const visibility: Visibility = defaults?.visibility ?? 'private';
@@ -410,7 +494,7 @@ export class AuthorizationService {
    * are processed before their children so the children inherit (no redundant
    * child ACLs). Returns the number of policies created.
    */
-  async backfillOwnerPolicies(_defaultOwnerId: string): Promise<number> {
+  async backfillOwnerPolicies(_defaultOwnerId: string, metadata?:Pick<import('../index/IndexManager.js').IndexManager,'query'>): Promise<number> {
     let created = 0;
     // Parents before children so a stamped study covers its experiments/runs,
     // then all browseable lab kinds (protocols, materials, data-references,
@@ -423,7 +507,9 @@ export class AuthorizationService {
       'analysis-output-artifact', 'event-graph', 'planned-protocol',
     ];
     for (const kind of BACKFILL_KINDS) {
-      const records = await this.store.list({ kind, limit: 100000 });
+      const records:RecordEnvelope[] = metadata
+        ? (await metadata.query({kind})).map(entry=>({recordId:entry.recordId,schemaId:entry.schemaId,payload:{kind,links:entry.links},meta:{...(entry.createdBy?{createdBy:entry.createdBy}:{})}}))
+        : await this.store.list({ kind, limit: 100000 });
       for (const record of records) {
         if (await this.resolveEffectivePolicy(record)) continue;
         // Only stamp an owner when the record has a real USR-* creator. If it

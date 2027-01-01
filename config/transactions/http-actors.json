@@ -1,0 +1,54 @@
+{
+  "analysisHandlers": [
+    "executeRun"
+  ],
+  "ingestionHandlers": [
+    "runJob",
+    "publishBundle"
+  ],
+  "measurementHandlers": [
+    "activeReadMeasurement",
+    "executeInstrumentApplianceJob",
+    "uploadRawMeasurementFile",
+    "ingestMeasurement"
+  ],
+  "protocolIntakeHandlers": [
+    "redraftProposal",
+    "realizeBranch",
+    "refreshTrees"
+  ],
+  "protocolHandlers": [
+    "createVendorPdfDraft",
+    "importProtocolPdf"
+  ],
+  "protocolIdeHandlers": [
+    "createSessionStream",
+    "submitFeedback",
+    "generateIssueCards",
+    "exportIssueCards",
+    "rejectIssueCards",
+    "rerunSession"
+  ],
+  "protocolBuilderHandlers": [
+    "extractProtocolStream",
+    "promote"
+  ],
+  "executionHandlers": [
+    "retryExecutionRun",
+    "resolveExecutionRun",
+    "recordExecutionRunRemediationDecision",
+    "recordExecutionRunDeviation",
+    "recordExecutionRunObservation",
+    "cancelExecutionRun",
+    "emitExecutionPlan",
+    "createPlannedRun",
+    "compilePlannedRun",
+    "executeRobotPlan",
+    "orchestrateExecution",
+    "pollOnce",
+    "materializeExecutionRun",
+    "cancelRobotPlan",
+    "acknowledgeIncident",
+    "resolveIncident"
+  ]
+}

@@ -185,7 +185,7 @@ describe('L2-CLARIFY-CARD-1 (P4): one card per sentence, one Submit, one answere
   it('after the batch turn renders EXACTLY ONE answered row (count, not textContent)', () => {
     const messages: ChatMessage[] = [
       clarMessage,
-      { id: 'm2', role: 'user', content: 'the batch answer sentence', timestamp: 1 },
+      { id: 'm2', role: 'user', content: 'the batch answer sentence', clarificationAnswers:[fakeAnswer(req1),fakeAnswer(req2)], timestamp: 1 },
     ]
     render(<ChatLog {...props} onClarificationSubmit={vi.fn()} onClarificationPick={vi.fn()} messages={messages} />)
     // One batch submit = one user message = one answered row.
@@ -218,11 +218,8 @@ describe('L2-CLARIFY-CARD-1 (P4): one card per sentence, one Submit, one answere
       const onScreenSubstring = (text: string) => (rowEl.textContent ?? '').split(text).length - 1
       // advc-c4 D3: POSITIVE assertion on the bubble paragraph — capture
       // presence explicitly, never a `?? ''` fallback that passes vacuously
-      // when no non-card <p> exists. The bubble <p> is a DIRECT CHILD of the
-      // row (the card's own <p>s — title and slots — are nested deeper, so
-      // `p:not(.chat-clarification-card__prompt)` wrongly matched the card
-      // title and the presence test was a false positive).
-      const bubble = rowEl.querySelector(':scope > p')
+      // when no non-card <p> exists. Scope to the reply to exclude card prompts.
+      const bubble = rowEl.querySelector(':scope > .scientific-markdown > p')
       const result = {
         cardPrompts,
         bubbleExists: bubble !== null,

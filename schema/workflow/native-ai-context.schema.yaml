@@ -1,0 +1,41 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
+title: Native component AI evidence snapshot
+type: object
+required: [contextVersion, fields, displayedSources, evidenceLimits]
+additionalProperties: true
+properties:
+  lifecycle:
+    $ref: component-continuation.schema.yaml#/$defs/snapshot
+  proposalBasis:
+    description: Optional native-owner token over proposal-relevant working values, review identity and execution state. Presentation-only changes may leave it stable; scientific changes must invalidate it.
+    type: string
+    minLength: 1
+  modelContext:
+    description: Optional owner-defined model projection. Omitted details remain available through declared native read tools; working facts and source identities must remain faithful.
+    type: object
+  contextVersion: {const: 1}
+  fields: {type: object}
+  evidenceLimits:
+    type: array
+    items: {type: string}
+  displayedSources:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [role, recordId, revision, artifacts]
+      properties:
+        role: {type: string, minLength: 1}
+        recordId: {type: string, minLength: 1}
+        revision: {type: string, minLength: 1}
+        artifacts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, recordId, revision]
+            properties:
+              role: {type: string, minLength: 1}
+              recordId: {type: string, minLength: 1}
+              revision: {type: string, minLength: 1}

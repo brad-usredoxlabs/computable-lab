@@ -1,3 +1,6 @@
+import { planCountedSourceTransfer, type CountedSource } from '../materials/CountedSourceTransfer.js';
+import {readFileSync} from 'node:fs';
+import {parse as parseEndpointPolicy} from 'yaml';
 /**
  * SHORTHAND-CHAT — the chat-side scientist-intent seam (product-side).
  *
@@ -25,7 +28,8 @@
  *  - malformed-payload repair prompt: quotes the contract (the 502 class's
  *    chat analogue — origin-based, never message-substring sniffing).
  */
-import { createHash } from 'node:crypto';
+import {factRequestId} from './clarificationIdentity.js';
+export {factRequestId} from './clarificationIdentity.js';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
   parseScientistIntent,
@@ -40,15 +44,19 @@ import {
 import { createResolveSpineFromContext } from '../resolve/index.js';
 import { buildMaterialCompositionLookup } from '../compiler/pipeline/passes/ChatbotCompilePasses.js';
 import type { EngineSpineLike } from '../compiler/resolution/adapters.js';
+import { suggestEquipment } from '../resolve/equipmentSuggestions.js';
 import type { RecordStore } from '../store/types.js';
 import type {
   ScientistIntent,
   ScientistIntentUnresolvedFact,
 } from '../compiler/scientistIntent/types.js';
+import type { ClarificationJourneyFact } from '../compiler/resolution/types.js';
+import { notALocalTermReason } from '../compiler/journey/journeyDeclarationDoors.js';
 import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vocabulary.js';
 import type { LabStateSnapshot } from '../compiler/state/LabState.js';
 import { canonicalLabelKey, localMaterialIdForLabel } from '../materials/termId.js';
 import { MATERIAL_SCHEMA_ID } from '../materials/MaterialGrounding.js';
+import {calculationUnit} from '../compiler/derive/quantityLexicon.js';
 import { loadNounShape, isMintableLabel } from '../compiler/resolution/nounShape.js';
 import { loadCanonicalLabelPolicy } from '../compiler/resolution/canonicalLabelPolicy.js';
 import {
@@ -67,8 +75,6 @@ import { expandWellTokens } from './wellRange.js';
 import { legacyClarificationFromRequests } from './clarifications.js';
 import {
   clarificationAskCount,
-  clarificationLoopEscalation,
-  clarificationLoopRequestIds,
 } from './clarificationLoopAsk.js';
 
 /** The inner key of the model's mint structured token.
@@ -230,6 +236,9 @@ export function deckLabwareExactMatches(
   hint: string,
 ): LabwareLookupHit[] {
   if (!deck || deck.length === 0) return [];
+  // Placement IDs are opaque and take precedence over display-name aliases.
+  const exact = deck.find(item => item?.labwareId && item.labwareId === hint.trim());
+  if (exact) return [{recordId: exact.labwareId, title: exact.name || exact.labwareId}];
   const needle = hint.trim().toLowerCase();
   if (!needle) return [];
   const out: LabwareLookupHit[] = [];
@@ -409,9 +418,18 @@ export function bindShorthandEventsToDeck<T extends object>(
   // with the existing details-side repair arms (Task 21/22, COMP-1) intact.
   const kept: T[] = [];
   const unboundRefs: UnboundLabwareRef[] = [];
+  const endpointPolicy=parseEndpointPolicy(readFileSync(new URL('../../../config/drafting/event-transfer-endpoints.yaml',import.meta.url),'utf8')) as {eventTypes:string[];endpoints:Array<{field:string;aliases:string[];wellsField:string;wellAliases:string[];mirrorWells?:string[];unlessPresent?:string[]}>};
   for (const raw of events) {
     const ev = raw as Record<string, unknown>;
-    const refusal = classifyRefusal(ev.labwareId);
+    const rawDetails=ev.details && typeof ev.details==='object' ? ev.details as Record<string,unknown> : undefined;
+    const endpoints=rawDetails && endpointPolicy.eventTypes.includes(String(ev.event_type)) ? endpointPolicy.endpoints.filter(endpoint=>!endpoint.unlessPresent?.some(key=>rawDetails[key]!==undefined)) : [];
+    const endpointRefs=endpoints.flatMap(endpoint=>endpoint.aliases.map(key=>rawDetails?.[key]).filter(ref=>typeof ref==='string'));
+    const conflict=endpoints.map(endpoint=>{
+      const refs=endpoint.aliases.map(key=>rawDetails?.[key]).filter((ref):ref is string=>typeof ref==='string');
+      const ids=[...new Set(refs.map(ref=>bindRef(ref)??ref))];
+      return ids.length>1 ? {label:refs[0]!,candidates:ids,reason:'ambiguous' as const} : undefined;
+    }).find(Boolean);
+    const refusal = conflict ?? [ev.labwareId,...endpointRefs].map(classifyRefusal).find(Boolean);
     if (refusal) {
       unboundRefs.push(
         typeof ev.eventId === 'string' && ev.eventId.length > 0
@@ -432,6 +450,22 @@ export function bindShorthandEventsToDeck<T extends object>(
       const d = details as Record<string, unknown>;
       const nextDetails: Record<string, unknown> = { ...d };
       let dChanged = false;
+      for(const endpoint of endpoints){
+        const refs=endpoint.aliases.filter(key=>typeof d[key]==='string');
+        const first=refs[0];
+        if(!first)continue;
+        const id=bindRef(d[first]) ?? d[first];
+        nextDetails[endpoint.field]=id;
+        for(const key of refs)nextDetails[key]=bindRef(d[key]) ?? d[key];
+        const wellKey=endpoint.wellAliases.find(key=>d[key]!==undefined);
+        const declared=wellKey ? d[wellKey] : undefined;
+        if(Array.isArray(declared)||typeof declared==='string'){
+          const wells=expandWellTokens((Array.isArray(declared)?declared:[declared]) as string[]);
+          nextDetails[endpoint.wellsField]=wells;
+          for(const key of endpoint.mirrorWells??[])nextDetails[key]=wells;
+        }
+        dChanged=true;
+      }
       const boundDetail = bindRef(d.labwareId);
       if (boundDetail) {
         nextDetails.labwareId = boundDetail;
@@ -520,7 +554,7 @@ export function composeSpineWithReuseBindings(
     const key = b.label.trim().toLowerCase();
     if (!key || !b.ref.trim()) continue;
     const set = refsByLabel.get(key) ?? new Set<string>();
-    set.add(b.ref.trim());
+    set.add(recordIdFromCurie(b.ref.trim()));
     refsByLabel.set(key, set);
   }
   if (refsByLabel.size === 0) return spine;
@@ -538,7 +572,7 @@ export function composeSpineWithReuseBindings(
 /** Unwrap the spine's declared local CURIE ('local:<recordId>',
  *  resolve/providers/records.ts:77) into the record identity. Generic CURIE
  *  plumbing, the resolveNounsPass precedent — not a local invention. */
-function recordIdFromCurie(curie: string): string {
+export function recordIdFromCurie(curie: string): string {
   const prefix = 'local:';
   return curie.startsWith(prefix) ? curie.slice(prefix.length) : curie;
 }
@@ -560,17 +594,21 @@ export async function compileShorthandDeterministically(
   deps: ShorthandCompileDeps,
 ): Promise<ScientistIntentCompileResult | null> {
   if (!deps.store) return null;
-  const spine = createResolveSpineFromContext({ store: deps.store });
+  const landingZones = parseEndpointPolicy(readFileSync(new URL('../../../config/drafting/resolution-landing-zones.yaml', import.meta.url), 'utf8')) as Record<string,string[]>;
+  const spine = createResolveSpineFromContext({ store: deps.store, extraRecordKinds: Object.values(landingZones).flat() });
   const reuseBindings = deps.reuseBindings ?? [];
 
   // GATE-4-D1 (u9): prefetch material-spec formulation.composition entries
   // so the resolve_roles pass expands them into solute+solvent snapshots.
   const materialCompositionMap = await buildMaterialCompositionLookup(deps.store);
 
-  return compileScientistIntent(doc, {
+  const result = await compileScientistIntent(doc, {
     spine: reuseBindings.length > 0
       ? composeSpineWithReuseBindings(spine, reuseBindings)
       : spine,
+    ...(reuseBindings.length > 0 ? {
+      acceptedNounBindings: reuseBindings.map(({ label, ref }) => ({ label, ref: recordIdFromCurie(ref) })),
+    } : {}),
     ...(deps.searchLabwareByHint ? { searchLabwareByHint: deps.searchLabwareByHint } : {}),
     ...(deps.scientistAnswers ? { scientistAnswers: deps.scientistAnswers } : {}),
     ...(deps.answeredClarificationLabels
@@ -586,9 +624,11 @@ export async function compileShorthandDeterministically(
     // GATE-4-D1: the composition prefetch lookup — conditional spread so the
     // key is ABSENT (not undefined) when empty, respecting exactOptionalPropertyTypes.
     ...(materialCompositionMap
-      ? { materialComposition: (id: string) => materialCompositionMap!.get(id) }
+      ? { materialComposition: (id: string) => materialCompositionMap!.get(id), materialReference:(id:string)=>materialCompositionMap!.references.get(id) }
       : {}),
   });
+  if (result.outcome !== 'needs-clarification') return result;
+  return {...result, clarifications: await suggestEquipment(result.clarifications, deps.store)};
 }
 
 /**
@@ -615,7 +655,36 @@ export function parseShorthandForChat(yamlText: string): ScientistIntent {
     );
   }
   const lifted = liftScientistIntent(raw ?? {});
-  return parseScientistIntent(JSON.stringify(lifted));
+  // Model retries sometimes spell a component's material as "name".
+  // Canonicalize before validation so the resolver sees individual nouns.
+  for (const action of Array.isArray(lifted.actions) ? lifted.actions : []) {
+    const components = action?.params?.composition
+    if (!Array.isArray(components)) continue
+    for (const entry of components) {
+      if (typeof entry?.name === 'string' && entry.name.trim() && entry.material === undefined) {
+        entry.material = entry.name
+        delete entry.name
+      }
+    }
+  }
+  // Report placeholders alongside schema faults so a retry won't lock them
+  // as confirmed labware names when another field fails validation.
+  const placeholders = Array.isArray(lifted.actions) ? lifted.actions.flatMap((action, index) =>
+    ['source', 'target', 'labware'].filter(key => action?.[key] === 'UNRESOLVED').map(key => ({
+      path: '/actions/' + index + '/' + key,
+      message: 'Omit the UNRESOLVED placeholder and ask for the missing labware.',
+    }))) : [];
+  let doc: ScientistIntent;
+  try {
+    doc = parseScientistIntent(JSON.stringify(lifted));
+  } catch (error) {
+    if (placeholders.length && error instanceof ScientistIntentValidationError) {
+      throw new ScientistIntentValidationError(error.message, [...placeholders, ...error.errors]);
+    }
+    throw error;
+  }
+  if (placeholders.length) throw new ScientistIntentValidationError('Unresolved labware placeholder', placeholders);
+  return doc;
 }
 
 // ---------------------------------------------------------------------------
@@ -623,6 +692,10 @@ export function parseShorthandForChat(yamlText: string): ScientistIntent {
 // ---------------------------------------------------------------------------
 
 export interface HeldShorthandIntent {
+  /** Set only after checkpoint validation of a reviewed physical preparation.
+   * The source/ingredient argument vocabulary comes from preparation-return.yaml. */
+  acceptedSource?: { recordId: string; label: string; argument: string; replacesArguments: string[]; counted?: CountedSource };
+
   /** The document VERBATIM as the model emitted it (what was compiled). */
   yaml: string;
   /** The Ajv-validated parse of that document. */
@@ -665,6 +738,10 @@ export interface AnsweredSlot {
 
 const MAX_HELD_CONVERSATIONS = 64;
 const heldIntents = new Map<string, HeldShorthandIntent>();
+
+export function peekHeldShorthandIntent(key: string): HeldShorthandIntent | null {
+  return heldIntents.get(key) ?? null;
+}
 
 /**
  * REVISE-GHOST-1 (OQ-1 ruling): the ACTIVE proposal's accepted label->ref
@@ -777,17 +854,8 @@ export function clearHeldShorthandIntent(key: string): boolean {
  * prose, never canonicalized — ruling §3(i)). Everything else about the
  * `unresolved-c-<sha1-10hex>` shape is preserved.
  */
-export function factRequestId(fact: ScientistIntentUnresolvedFact): string {
-  const key = JSON.stringify([
-    fact.actionLocation?.actionIndex ?? null,
-    fact.actionLocation?.action ?? null,
-    fact.actionLocation?.argument ?? null,
-    fact.reason,
-    canonicalLabelKey(fact.label),
-  ]);
-  const digest = createHash('sha1').update(key).digest('hex').slice(0, 10);
-  return `unresolved-c-${digest}`;
-}
+// The wire identity is exported from clarificationIdentity so task clients and
+// fixtures can use it without booting the scientist-intent compiler.
 
 /**
  * READING-CARD-ANSWER-1 (Ruling 2 + Amendment 1): the STRUCTURAL reading test.
@@ -803,6 +871,36 @@ function factReadings(fact: ScientistIntentUnresolvedFact): readonly Composition
   return Array.isArray(readings) && readings.length > 0 ? readings as readonly CompositionReading[] : undefined;
 }
 
+/**
+ * W28-OPTIONBIND-1 (ruling scientistIntent/types.ts:119-127): the
+ * AMBIGUOUS-NOUN option arm (the structural candidate read — the twin of
+ * `factReadings`). The engine attaches ordered candidates to an
+ * ambiguous-noun fact (`fact.candidates` — sortCandidates + candidateFact;
+ * NOTHING in the compiler changes). A candidate `ref` is the engine's
+ * STORE-BACKED record id ONLY when the engine emitted one (tier<=1 CURIE
+ * naming a record; mint affordances and tier>1 hits carry none): ONLY a
+ * candidate carrying a NON-EMPTY string ref becomes an option — `id` is
+ * the candidate's ref (the engine's record id, never an invented one),
+ * `label` the candidate's own label, in candidate order. A candidate
+ * WITHOUT a string ref renders NO option (anti-fabrication: an option
+ * button must carry a real record handle — the pin at
+ * resolutionEngine.optionRef.test.ts:7). No candidates => the empty set,
+ * so the unknown-noun card keeps `options: []` byte-identically.
+ */
+function factCandidateOptions(fact: ScientistIntentUnresolvedFact): Array<{ id: string; label: string; ref: { kind: 'record'; id: string } }> {
+  const candidates = fact.candidates;
+  if (candidates === undefined || candidates.length === 0) return [];
+  const options: Array<{ id: string; label: string; ref: { kind: 'record'; id: string } }> = [];
+  for (const candidate of candidates) {
+    if (typeof candidate.ref === 'string' && candidate.ref.length > 0) {
+      // The card returns option.ref as answer.ref. optionId alone identifies
+      // a button; the answer fold consumes this explicit record identity.
+      options.push({ id: candidate.ref, label: candidate.label, ref: { kind: 'record', id: candidate.ref } });
+    }
+  }
+  return options;
+}
+
 /** The bar's own data-derived question text, when the producer attached one
  *  (the same generic read — the fact type's declared envelope is
  *  {label, reason, actionLocation}; the producer clarification's optional
@@ -810,6 +908,18 @@ function factReadings(fact: ScientistIntentUnresolvedFact): readonly Composition
 function factMessage(fact: ScientistIntentUnresolvedFact): string | undefined {
   const message = (fact as unknown as Record<string, unknown>)['message'];
   return typeof message === 'string' && message.trim().length > 0 ? message : undefined;
+}
+
+/**
+ * L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): the DECLARED creation journey a
+ * fact carries — the same generic structural read as `factReadings`
+ * (the engine projected it from config/journey/declarations/noun-create.yaml;
+ * the fact envelope itself is untouched, so a fact without a journey maps
+ * byte-identically to today's card).
+ */
+function factJourney(fact: ScientistIntentUnresolvedFact): ClarificationJourneyFact | undefined {
+  const journey = (fact as unknown as Record<string, unknown>)['journey'];
+  return journey !== null && typeof journey === 'object' ? journey as ClarificationJourneyFact : undefined;
 }
 
 /** The option snippet for one reading: its COMPUTED final fractions rendered
@@ -938,8 +1048,9 @@ export function answeredClarificationLabelsFromBatch(
  * readings (the data the bar itself attached) maps to menuProvider 'choice'
  * with its readings as the option set (id = reading id, label = the reading's
  * own label, snippet = the computed final fractions + note; ARRAY order — the
- * server never pre-picks). Mint suppression falls out of the EXISTING
- * `menuProvider !== 'choice' && mintable` expression — zero new policy. The
+ * server never pre-picks). The allowCreateLocal flag follows the mintability
+ * gate (nounShape DATA via isMintableLabel) — a mintable reading card offers
+ * both exits. The
  * prompt is the fact's OWN `message` (already data-derived), not the noun
  * template. kind stays from the domain map. A fact WITHOUT readings renders
  * byte-identically to today.
@@ -990,18 +1101,42 @@ export function clarificationsFromUnresolvedFacts(
   // absent arm is now load-bearing on the render path: deleting the YAML
   // block fails the render loudly.
   const canonicalPolicy = loadCanonicalLabelPolicy();
-  return facts.map((fact) => {
+  // A union slot can refer to the same vessel as a labware-only slot.
+  // Keep the typed creation journey, never a second material creation card.
+  const domainOf = (fact: ScientistIntentUnresolvedFact) => {
     const loc = fact.actionLocation;
-    const domain = loc?.action && typeof loc.argument === 'string'
+    return loc?.action ? vocabulary.argContracts(loc.action).find(c => c.name === loc.argument)?.domain : undefined;
+  };
+  const ambiguousLabels = new Set(facts.filter(f => domainOf(f) === 'material').map(f => canonicalLabelKey(f.label)));
+  const vessels = new Set(facts.filter(f => f.reason === 'unknown-noun' && domainOf(f) === 'labware' &&
+    !factReadings(f) && !factCandidateOptions(f).length).map(f => canonicalLabelKey(f.label)));
+  return facts.filter(f => {
+    const domain = domainOf(f);
+    return !(f.reason === 'unknown-noun' && Array.isArray(domain) && domain.includes('labware') &&
+      domain.includes('material') && vessels.has(canonicalLabelKey(f.label)) &&
+      !ambiguousLabels.has(canonicalLabelKey(f.label)) && !factReadings(f) && !factCandidateOptions(f).length);
+  }).map((fact) => {
+    const loc = fact.actionLocation;
+    const declaredDomain = loc?.action && typeof loc.argument === 'string'
       ? vocabulary.argContracts(loc.action).find((contract) => contract.name === loc.argument)?.domain
       : undefined;
-    const kind = domain === 'labware' ? 'labware' : domain === 'material' ? 'material' : 'general';
+    const domains = Array.isArray(declaredDomain) ? declaredDomain : [declaredDomain];
+    const kinds = ['labware', 'material', 'instrument'].filter(kind => domains.includes(kind));
+    const domain = kinds.length === 1 ? kinds[0] : undefined;
+    const kind = domain === 'instrument' ? 'equipment' : domain === 'labware' ? 'labware' : domain === 'material' ? 'material' : 'general';
     // The reading arm is STRUCTURAL (factReadings): a readings-bearing
     // fact is a choice card; every other fact keeps the domain map verbatim.
     const readings = factReadings(fact);
+    // W28-OPTIONBIND-1 (r10 DEFECT 1): a NON-reading fact carrying the
+    // engine's ordered candidates (the ambiguous-noun card) offers the
+    // ref-carrying candidates AS its selectable options — option id = the
+    // engine's store-backed record id (the candidate ref); ref-less
+    // candidates render nothing (never an invented id). The readings arm
+    // below stays byte-identical; no candidates keeps `options: []`.
+    const candidateOptions = factCandidateOptions(fact);
     const menuProvider = readings
       ? 'choice'
-      : domain === 'labware' ? '/l' : domain === 'material' ? '/m' : 'choice';
+      : domain === 'instrument' ? '/e' : domain === 'labware' ? '/l' : domain === 'material' ? '/m' : 'choice';
     // CARD-1 D2: extract the human label from a structured token blob so the
     // display seam never renders the raw serialization. A plain string passes
     // through byte-identically. When the token carries no usable inner label,
@@ -1011,8 +1146,8 @@ export function clarificationsFromUnresolvedFacts(
     // fall back to the reason — the template supports a label-free reading.
     // For plain strings, humanLabel is the original label.
     const displayLabelSource = humanLabel ?? fact.reason;
-    const mintable = isMintableLabel(displayLabelSource, nounShape);
-    const allowCreateLocal = menuProvider !== 'choice' && mintable;
+    const mintable = domain !== 'instrument' && isMintableLabel(displayLabelSource, nounShape);
+    const allowCreateLocal = mintable;
     // D3 (CARD1-D3 ruling l2t1430 §2 rule 3 / §3 read path (i)): the DISPLAYED
     // label token is the canonical label — the record TITLE when a local-term
     // record for this identity is GROUNDED (STAGE A, resolved by the store-GET
@@ -1066,7 +1201,9 @@ export function clarificationsFromUnresolvedFacts(
         );
       }
     }
-    const nounPrompt = mintable
+    const nounPrompt = kind === 'equipment' && candidateOptions.length > 0
+      ? `Which saved instrument should represent "${humanLabel}"? Check any required conditions before choosing.`
+      : mintable
       ? `The draft names "${displayLabel}" and the lab spine could not bind it (${fact.reason}). Choose what it is, or create a local term.`
       : `The draft names "${displayLabel}" and the lab spine could not bind it (${fact.reason}). Choose what it is.`;
     const message = factMessage(fact);
@@ -1118,20 +1255,34 @@ export function clarificationsFromUnresolvedFacts(
         assumedPrompt = entry.question;
       }
     }
+    const missingQuantity = slotKind === 'quantity' && fact.reason === 'missing-required-argument';
+    if (missingQuantity && !assumedPrompt) assumedPrompt = 'What value should the draft use for ' + loc?.argument + '?';
+    const journey = factJourney(fact);
+    // L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): an unbound material noun's
+    // fact carries the DECLARED journey. The card states the miss in the
+    // server's own words and offers one door per declared alternative — the
+    // "Which wells?" face is not this fact's answer (a well range cannot
+    // identify a material). Reads the journey structurally, like the
+    // reading/candidate arms. A compiler-confirmed labware miss uses the
+    // same absence channel to open its existing definition creation page.
+    const missingLabware = kind === 'labware' && fact.reason === 'unknown-noun' ? humanLabel : undefined;
+    const absentLabel = journey?.candidateLabel ?? missingLabware;
+    const journeyAbsence = absentLabel !== undefined && candidateOptions.length === 0 && readings === undefined
+      ? { mention: absentLabel, reason: notALocalTermReason(absentLabel) }
+      : undefined;
     return {
       id: factRequestId(fact),
       kind,
-      // The READING arm's prompt is the bar's OWN data-derived message (the
-      // message is consulted ONLY on this arm — a fact without readings keeps
-      // the noun template byte-identically, whatever else it carries).
+      // Reading and unsupported-field bars use their own data-derived
+      // explanation; other facts retain the noun template.
       // The assumed-value arm (clarifyControl present) uses the DATA question
       // instead of the noun template (it would say `The draft names "volumeUl"…`).
-      prompt: assumedPrompt ?? (readings && message ? message : nounPrompt),
+      prompt: assumedPrompt ?? (message && (readings || fact.reason === 'unrealized-declared-argument') ? message : nounPrompt),
       origin: 'harness',
       // The assumed-value arms key off the DECLARED argument name so the
       // answer sentence reads `Use 100 uL for volumeUl.`; every other fact
       // keeps the domain-map `kind` byte-identically.
-      entityType: clarifyControl ? loc!.argument! : kind,
+      entityType: clarifyControl || missingQuantity ? loc!.argument! : kind,
       menuProvider,
       // D3 (ruling l2t1430 §3 read path (i)): the request's LABEL rides the
       // canonical display string (STAGE A record title / STAGE B identity
@@ -1142,14 +1293,21 @@ export function clarificationsFromUnresolvedFacts(
       // search (real records + ontologies) is the only menu. The bar's own
       // candidates ride on `unresolvedFact`, untouched. A READING fact's
       // options ARE the bar's own readings (Ruling 2): the scientist chooses
-      // a READING, seeing what each does to the fractions.
-      options: (readings ?? []).map((reading) => ({
-        id: reading.id,
-        label: reading.label,
-        snippet: readingOptionSnippet(reading, fractionConfig),
-      })),
-      allowCreateLocal,
+      // a READING, seeing what each does to the fractions. W28-OPTIONBIND-1
+      // (r10 DEFECT 1): a NON-reading fact carrying engine candidates offers
+      // the ref-carrying candidates as the options (id = the engine's
+      // store-backed record id); no candidates => `[]`.
+      options: readings
+        ? readings.map((reading) => ({
+            id: reading.id,
+            label: reading.label,
+            snippet: readingOptionSnippet(reading, fractionConfig),
+          }))
+        : candidateOptions,
+      allowCreateLocal: allowCreateLocal && !missingQuantity,
       unresolvedFact: fact,
+      ...(journey !== undefined ? { journey } : {}),
+      ...(journeyAbsence !== undefined ? { absence: journeyAbsence } : {}),
       ...(clarifyControl !== undefined ? { clarifyControl } : {}),
     };
   });
@@ -1417,9 +1575,15 @@ export function foldAnswersIntoShorthand(
   // generic `id` read — never a mint, never invented): an answer that carries
   // no record ref records no binding.
   const bindings: AcceptedShorthandBinding[] = [];
-  const refIdOf = (answer: AgentClarificationAnswer): string | null => {
+  const refIdOf = (answer: AgentClarificationAnswer, fact: ScientistIntentUnresolvedFact): string | null => {
     const id = (answer.ref as { id?: unknown } | undefined)?.id;
-    return typeof id === 'string' && id.trim().length > 0 ? id.trim() : null;
+    if (typeof id === 'string' && id.trim().length > 0) return id.trim();
+    // Saved cards predating the ref carrier only return optionId. Recover
+    // identity from the held compiler fact, never from an arbitrary button
+    // id or its display label. The orchestrator still verifies store presence.
+    const candidate = fact.candidates?.find((entry) =>
+      typeof entry.ref === 'string' && entry.ref.length > 0 && entry.ref === answer.optionId);
+    return candidate?.ref ?? null;
   };
   for (const answer of answers) {
     const requestId = answer.requestId ?? '';
@@ -1433,6 +1597,29 @@ export function foldAnswersIntoShorthand(
       if (legacy) {
         fact = held.clarifications[Number(legacy[1]) - 1];
       }
+      // u5optbind (r13 defect 1): the card's emitted id is the ASK-TURN
+      // fact's content id. When the recompile re-derives that fact under a
+      // DIFFERENT label (the chosen label spliced in — the noun still bars
+      // because the identity never reached the compiler as a record), the
+      // RE-HELD fact mints a NEW content id and the exact-key join above
+      // misses. The answer's label IS the scientist's pick — the re-held
+      // fact's own label. Accept the content match only when the answer's
+      // label canonically names EXACTLY ONE held fact's label: the content
+      // is verified (the pick names that fact) and uniqueness keeps it a
+      // never-guess (two facts carrying the same canonical label ⇒ null,
+      // never picked — never a positional answer). Content ids ONLY: the
+      // legacy digits arm above and any non-content id keep their current
+      // behaviour byte-identically.
+      if (!fact && requestId.startsWith('unresolved-c-')) {
+        const answerLabel = typeof answer.label === 'string' ? answer.label.trim() : '';
+        if (answerLabel.length > 0) {
+          const key = canonicalLabelKey(answerLabel);
+          const contentMatches = held.clarifications.filter(
+            (candidate) => canonicalLabelKey(candidate.label) === key,
+          );
+          if (contentMatches.length === 1) fact = contentMatches[0];
+        }
+      }
     }
     if (!fact) return null;
     const label = typeof answer.label === 'string' && answer.label.trim().length > 0
@@ -1443,6 +1630,26 @@ export function foldAnswersIntoShorthand(
     if (!loc || typeof loc.actionIndex !== 'number' || typeof loc.argument !== 'string') return null;
     const action = doc.actions[loc.actionIndex] as Record<string, unknown> | undefined;
     if (!action) return null;
+    const source = held.acceptedSource;
+    if (source && refIdOf(answer, fact) === source.recordId &&
+        [source.argument, ...source.replacesArguments].includes(loc.argument)) {
+      if(source.counted) Object.assign(action,planCountedSourceTransfer(action,source.counted));
+      action[source.argument] = source.label;
+      const params = action.params as Record<string, unknown> | undefined;
+      if (params) delete params[source.argument];
+      for (const argument of source.replacesArguments) {
+        delete action[argument];
+        if (params) delete params[argument];
+      }
+      for (const related of held.clarifications) {
+        if (related.actionLocation?.actionIndex === loc.actionIndex &&
+            [source.argument, ...source.replacesArguments].includes(related.actionLocation.argument ?? '')) answered.add(related);
+      }
+      answeredSlots.push({ actionIndex: loc.actionIndex, argument: source.argument, label: source.label });
+      // Never alias a bare ingredient to the complete prepared mixture.
+      bindings.push({ label: source.label, ref: `local:${source.recordId}` });
+      continue;
+    }
     // L2-CLARIFY-TARGET-1 (Change 3): the DECLARED-kind splice arm. A `quantity`
     // or `wells` slot cannot reach the string/array splice below (a numeric or
     // ABSENT slot returns null at the `else` arm) — so a card answer for a
@@ -1480,7 +1687,8 @@ export function foldAnswersIntoShorthand(
         // No declaration for the arg ⇒ null (unchanged behaviour — the string/
         // array arms already returned null for a numeric/absent slot). No ref,
         // wrong ref kind, or unit mismatch ⇒ null (never guess).
-        if (!declared || refValue === null || ref?.kind !== 'quantity' || ref.unit !== declared.unit) {
+        const unit = declared?.unit ?? calculationUnit(loc.argument);
+        if (!unit || refValue === null || ref?.kind !== 'quantity' || ref.unit !== unit) {
           return null;
         }
         action[loc.argument] = refValue;
@@ -1533,10 +1741,19 @@ export function foldAnswersIntoShorthand(
     }
     answered.add(fact);
     answeredSlots.push({ actionIndex: loc.actionIndex, argument: loc.argument, label });
-    const refId = refIdOf(answer);
+    const refId = refIdOf(answer, fact);
+    // Unstructured equipment instructions need interpretation, never a literal noun splice.
+    if (!refId && loc.action && foldVocabulary.argContracts(loc.action)
+      .some(c => c.name === loc.argument && c.domain === 'instrument')) return null;
     if (refId) {
-      bindings.push({ label: fact.label, ref: refId });
-      if (label !== fact.label) bindings.push({ label, ref: refId });
+      // REVISE-GHOST-1 / L2-NOUN-RESOLUTION-POLICY-1 A1: store the ref as a
+      // local CURIE. The bindingsToAnsweredSlots mapper calls recordIdFromCurie
+      // to unwrap it — bare ids are also accepted but the binding contract
+      // declares CURIE form (the spine's declared local CURIE, the interface
+      // doc at line 152).
+      const refCurie = refId.startsWith('local:') ? refId : `local:${refId}`;
+      bindings.push({ label: fact.label, ref: refCurie });
+      if (label !== fact.label) bindings.push({ label, ref: refCurie });
     }
   }
   if (answered.size === 0) return null;
@@ -1547,6 +1764,7 @@ export function foldAnswersIntoShorthand(
       .map((a) => (typeof a.label === 'string' ? a.label.trim() : ''))
       .filter((l) => l.length > 0),
   );
+  for (const fact of answered) filledLabels.add(fact.label);
   doc.unresolved = doc.unresolved.filter((fact) => !filledLabels.has(fact.label));
   const yamlText = stringifyYaml({
     intentId: doc.intentId,
@@ -1634,6 +1852,20 @@ export function foldNullArm(
     if (!fact) {
       const legacy = /^unresolved-(\d+)$/.exec(requestId);
       if (legacy) fact = held.clarifications[Number(legacy[1]) - 1];
+      // u5optbind (r13 defect 1): the byte-mirror of the fold's content-join
+      // arm (the SAME expressions — one edit here must be one edit there,
+      // the Leg-1 mirror discipline). Content ids only; uniqueness required
+      // (never a positional / never-guess arm).
+      if (!fact && requestId.startsWith('unresolved-c-')) {
+        const answerLabel = typeof answer.label === 'string' ? answer.label.trim() : '';
+        if (answerLabel.length > 0) {
+          const key = canonicalLabelKey(answerLabel);
+          const contentMatches = held.clarifications.filter(
+            (candidate) => canonicalLabelKey(candidate.label) === key,
+          );
+          if (contentMatches.length === 1) fact = contentMatches[0];
+        }
+      }
     }
     if (!fact) return { arm: 'join-miss', requestId };
     const label = typeof answer.label === 'string' && answer.label.trim().length > 0
@@ -1691,6 +1923,7 @@ export function foldNullArm(
       .map((a) => (typeof a.label === 'string' ? a.label.trim() : ''))
       .filter((l) => l.length > 0),
   );
+  for (const fact of answered) filledLabels.add(fact.label);
   doc.unresolved = doc.unresolved.filter((fact) => !filledLabels.has(fact.label));
   const yamlText = stringifyYaml({
     intentId: doc.intentId,
@@ -1789,7 +2022,7 @@ export function heldReextractionContext(
   return [
     'CLARIFICATION ANSWERS for your previous shorthand document:',
     ...answerLines,
-    'Re-emit the COMPLETE corrected shorthand document (intent "event_shorthand") with these answers folded in. Keep every other action unchanged and KEEP the held document\'s intentId exactly as it appears below — do not mint a new intentId. Never write events, labware record ids, or deck slots.',
+    'Re-emit the COMPLETE corrected shorthand document (intent "event_shorthand") with these answers folded in. Apply answers only to their corresponding fields. Restore facts omitted from the draft when explicitly supplied in this task. Preserve unaffected actions and KEEP the held document\'s intentId exactly as it appears below — do not mint a new intentId. Never write events, labware record ids, or deck slots.',
     'Held document:',
     heldYaml,
   ].join('\n');
@@ -1842,6 +2075,7 @@ export function carryShorthandIdentity(
 export function malformedShorthandRepairPrompt(
   error: ScientistIntentValidationError,
   rejectedYaml: string,
+  guidance?: string,
 ): string {
   const errorLines = (error.errors ?? [])
     .slice(0, 8)
@@ -1863,6 +2097,7 @@ export function malformedShorthandRepairPrompt(
     '    targetWells: [A1]',
     defaultScientistIntentVocabulary().contractBlock(),
     'Re-emit the agent_intent call with intent "event_shorthand" and a corrected `shorthand` document. Do not emit events.',
+    ...(guidance ? [guidance] : []),
     'Rejected document:',
     rejectedYaml,
   ].join('\n');
@@ -1948,18 +2183,9 @@ export function shorthandResultFromCompile(
   note: string,
   deck?: readonly DeckLabwareSummary[],
   options?: {
-    /**
-     * L2-FREEFORM-1 H4 (OQ4 ruling): the conversation's prior per-requestId
-     * ask ledger (from the PREVIOUS done result's `loopAskCounts` — the
-     * fold-free re-extraction seam) or the held intent's ledger (the fold
-     * seam). The needs-clarification branch advances it by THIS turn's asks
-     * (clarificationAskCount) and, when a requestId reaches its SECOND
-     * occurrence, flips the result into the honest escalation (error names
-     * the unresolvable noun — composed from requestId-scoped data, never a
-     * vocabulary literal — while the card channel STAYS: the refusal never
-     * removes the question). Absent ⇒ first ask ⇒ today's byte-identical
-     * cards-only shape.
-     */
+    review?: AgentResult['requirementsReview'];
+    onDeck?: boolean;
+    /** Historical counts are diagnostics only. */
     priorLoopAskCounts?: Record<string, number>;
     /**
      * D3 (CARD1-D3 ruling l2t1430 §3 read path (i)): the precomputed
@@ -1975,45 +2201,44 @@ export function shorthandResultFromCompile(
   },
 ): AgentResult {
   if (compiled.outcome === 'needs-clarification') {
+    const review=options?.review;
+    if(review && review.requirements.length && !compiled.clarifications.length &&
+       review.requirements.every(r=>r.requiredFor==='inventory-binding'||r.requiredFor==='event-generation')){
+      if(review.requirements.some(r=>r.requiredFor==='event-generation')){
+        return {
+          success:true, events:[], shorthand:shorthandYaml, requirementsReview:review, proseDeliverable:true,
+          notes:['The draft layout includes the selected source wells. The compiler cannot generate serial dilution events from these selections yet. No events or inventory records were created.'],
+        };
+      }
+      const names=[...new Set(review.requirements.map(r=>r.label))];
+      return {
+        success:true, events:[], shorthand:shorthandYaml, requirementsReview:review, proseDeliverable:true,
+        notes:['Draft only. I kept these names as written for planning: '+names.join(', ')+
+          '. Inventory matching can wait. No events or inventory records were created.'],
+      };
+    }
     const requests = foldSameNounCards(clarificationsFromUnresolvedFacts(compiled.clarifications, options?.canonicalLabels));
+    for (const request of requests) {
+      const loc = request.unresolvedFact?.actionLocation;
+      if (!request.clarifyControl || !loc || !review?.containers) continue;
+      const labels = review.containers.flatMap(container => container.mentions
+        .filter(m => m.actionIndex === loc.actionIndex && m.action === loc.action && m.contents)
+        .map(m => `${m.contents} (${container.label})`));
+      if (labels.length === 1) request.prompt = `${labels[0]} — ${request.prompt}`;
+    }
+    if (options?.onDeck && review?.intendedUse === 'design' && requests[0]) {
+      requests[0].prompt = 'Event preview incomplete. '+requests[0].prompt;
+    }
     const legacy = legacyClarificationFromRequests(requests);
-    // L2-FREEFORM-1 H4 (OQ4 ruling): the requestId-identity loop detector.
-    // THIS turn's asks advance the ledger unconditionally (count = prior +
-    // this turn's content-keyed ids — stable across compiles,
-    // paraphrase-invariant); a count reaching 2 flips `looped` (N=1) — the
-    // honest escalation, with the QUESTION intact (B7: the card channel
-    // stays beside the error; the pick still works). Absent prior ⇒ first
-    // ask ⇒ the cards-only shape, with the count riding so the NEXT turn
-    // (fold re-hold or fold-free re-extraction) can see it.
+    // Unanswered fields can span several user turns while other decisions change.
     const prior = options?.priorLoopAskCounts;
     const counts =
       requests.length > 0
         ? clarificationAskCount(prior, requests.map((r) => r.id))
         : {};
-    const loopedIds = clarificationLoopRequestIds(counts);
-    const loopedRequests = requests.filter((r) => loopedIds.includes(r.id));
-    if (loopedRequests.length > 0) {
-      const nounShape = loadNounShape();
-      const loopedFacts = loopedRequests.map((r) => {
-        const fact = r.unresolvedFact;
-        return {
-          label: extractHumanLabel(fact?.label ?? r.query ?? '') ?? r.query ?? fact?.label ?? '',
-          ...(typeof fact?.reason === 'string' && fact.reason.trim() !== '' ? { reason: fact.reason } : {}),
-          ...(fact && nounShape ? { mintRefused: !isMintableLabel(extractHumanLabel(fact.label) ?? fact.label, nounShape) } : {}),
-        };
-      });
-      return {
-        success: true,
-        events: [],
-        error: clarificationLoopEscalation(loopedFacts),
-        ...(requests.length > 0 ? { clarificationRequests: requests } : {}),
-        ...(legacy ? { clarification: legacy } : {}),
-        ...(Object.keys(counts).length > 0 ? { loopAskCounts: counts } : {}),
-        shorthand: shorthandYaml,
-      };
-    }
     return {
       success: true,
+      ...(review ? {requirementsReview:review} : {}),
       events: [],
       ...(requests.length > 0 ? { clarificationRequests: requests } : {}),
       ...(legacy ? { clarification: legacy } : {}),

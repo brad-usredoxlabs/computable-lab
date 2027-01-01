@@ -88,6 +88,10 @@ export interface InferenceConfig {
   temperature?: number
   /** When false, disables Qwen3-style thinking via `chat_template_kwargs.enable_thinking`. */
   enableThinking?: boolean
+  /** Named thinking presets (off/on/low/high) for stacks that support levels. */
+  thinkingLevels?: Record<string, unknown>
+  /** Level id applied when a request names none. */
+  defaultThinkingLevel?: string
 }
 
 export interface AgentConfig {
@@ -205,6 +209,9 @@ export interface AiConnectionTestRequest {
   baseUrl: string
   apiKey?: string
   model?: string
+  /** The saved profile being tested — a blank `apiKey` then resolves to that
+   *  profile's stored secret instead of the global inference key. */
+  profile?: string
 }
 
 export interface AiConnectionTestResponse {

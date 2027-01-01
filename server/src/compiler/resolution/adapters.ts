@@ -8,6 +8,8 @@
  * codes are adapter identity, not domain policy — the engine still never
  * branches on a verb, class, or domain NAME.
  */
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
 import { defaultRoleResolver } from '../roles/RoleResolver.js';
 import { ONTOLOGY_DOMAINS } from '../../ontology/domains.js';
 import { suggestExistingTerms, type TermLike } from '../../materials/termReconciliation.js';
@@ -268,11 +270,11 @@ export function declaredNamespacesForDomain(domain: string | undefined): Set<str
  *  domain NAME is branched on: the check compares two declared data fields
  *  (the vocabulary's domain tag vs the candidate's term kind). */
 /**
- * Check whether a candidate's termKind conflicts with the declared domain tag.
+ * Check the candidate's record kind against the declared landing-zone group.
  * The tag arrives normalised (lowercased) by declaredDomains — no additional
  * casing transform is required. */
-function claimsConflictingLandingZone(candidate: RankedCandidate, tag: string): boolean {
-  return candidate.termKind !== undefined && candidate.termKind.toLowerCase() !== tag;
+function claimsConflictingLandingZone(candidate: RankedCandidate, tag: string, groups:Record<string,string[]>): boolean {
+  return candidate.termKind !== undefined && !(groups[tag] ?? [tag]).includes(candidate.termKind.toLowerCase());
 }
 
 export function filterCandidatesByDeclaredDomain(
@@ -281,6 +283,7 @@ export function filterCandidatesByDeclaredDomain(
 ): { eligible: RankedCandidate[]; rejected: RankedCandidate[] } {
   const declared = declaredDomains(domain);
   if (declared.length === 0) return { eligible: candidates, rejected: [] };
+  const groups = parse(readFileSync(new URL('../../../../config/drafting/resolution-landing-zones.yaml',import.meta.url),'utf8')) as Record<string,string[]>;
   const eligible: RankedCandidate[] = [];
   const rejected: RankedCandidate[] = [];
   for (const candidate of candidates) {
@@ -296,7 +299,7 @@ export function filterCandidatesByDeclaredDomain(
           admitted = true;
           break;
         }
-      } else if (!claimsConflictingLandingZone(candidate, tag)) {
+      } else if (!claimsConflictingLandingZone(candidate, tag,groups)) {
         admitted = true;
         break;
       }

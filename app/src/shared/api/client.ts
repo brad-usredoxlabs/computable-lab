@@ -11,9 +11,11 @@ import type {
   SchemasResponse,
   WriteResponse,
 } from '../../types/kernel'
+import type { ProtocolAuthoringRequest, ProtocolAuthoringView, ProtocolAuthoringState, ProtocolAcceptanceView, ProtocolAcceptanceRequest } from '../../types/protocolWorkbench'
+import type { DesignCatalog, DesignDraft, DesignScope } from '../../knowledge/inquiry/design'
 import type { UISpec, UISpecResponse, RecordWithUIResponse, EditorProjectionResponse } from '../../types/uiSpec'
 import type { PlatformManifest } from '../../types/platformRegistry'
-import type { LabwareDefinitionSearchHit } from '../../types/labware'
+import type { LabwareDefinitionSearchHit, LabwareTemplate } from '../../types/labware'
 import type {
   ConfigResponse,
   ConfigPatchResponse,
@@ -57,6 +59,52 @@ import { ApiError, NetworkError } from './errors'
 import { API_BASE, getCurrentUserId, getSessionToken, setSessionToken } from './base'
 
 /**
+ * === GC-FID standard library (compound-class registry) ===
+ * Mirrors server/src/registry/CompoundClassRegistry.ts. A class with
+ * `gcLibrary: true` is a GC standard the standard-review surface may offer.
+ * The composition, its fraction basis, the components that cannot be
+ * determined and the declared elution-order ASSUMPTION are all data.
+ */
+export interface GcCompoundClass {
+  id: string
+  name: string
+  description?: string
+  gcLibrary?: boolean
+  candidates: Array<{
+    compoundId: string
+    name: string
+    notes?: string
+    chain?: string
+    cas?: string
+    fractionPercent?: number
+    /** Structural (fatty-acid) nomenclature, e.g. "C18:2 (c9,c12)". */
+    structuralNomenclature?: string
+    /** Supplier reference elution time (a reference, not a measurement). */
+    referenceRtMin?: number
+    /** Labelled concentration of the component in the ampoule. */
+    concentrationMgPerMl?: number
+    /** Earlier ids this component was known by. */
+    aliases?: string[]
+  }>
+  standard?: {
+    supplier?: string
+    catalogNumber?: string
+    name?: string
+    fractionBasis?: string
+    lot?: string | null
+    certificate?: string | null
+  }
+  unavailable?: Array<{ label: string; chain?: string; reason: string; note?: string }>
+  elutionOrderAssumption?: string
+  suggestedElutionOrder?: string[]
+  referenceTable?: { source?: string; note?: string }
+  /** Declared STARTING settings for this standard (suggestions, never applied
+   *  silently). The solvent region is intentionally absent — it is declared
+   *  per analysis, not per library. */
+  integrationDefaults?: { areaRejectPaS?: number; note?: string }
+}
+
+/**
  * === Signature plumbing (QMS-3) ===
  * Shapes mirror the server exactly — server/src/api/handlers/SignatureHandlers.ts
  * (POST /signatures) and server/src/api/handlers/RecordHandlers.ts
@@ -75,6 +123,7 @@ export interface SignatureSubject {
  * body only — never logged, never stashed, never echoed into errors.
  */
 export interface CreateSignatureInput {
+  expectedContentHash?: string
   action: string
   subjectRecordId: string
   lifecycleId?: string
@@ -236,6 +285,7 @@ export function toAcquisitionPackageClientError(err: unknown): AcquisitionPackag
 
 /** The persisted workspace session (GET/PUT /api/session). */
 export interface WorkspaceSessionPayload {
+  route?: string
   version: 1
   userId: string
   /** WorkspaceTab payloads minus their slot ids (see shared/session/tabId.ts). */
@@ -359,7 +409,7 @@ export interface MaterialRefInput {
 
 
 export type MaterialProfileControl = 'app-owned' | 'free-text' | 'ontology-ref' | 'local-material-required' | 'record-ref'
-export type MaterialProfileLayer = 'concept' | 'formulation' | 'instance'
+export type MaterialProfileLayer = 'concept' | 'formulation' | 'instance' | 'vendor-product'
 
 export interface MaterialProfileField {
   path: string
@@ -411,6 +461,14 @@ export interface MaterialSearchItem {
   domain?: string
   /** ontology CURIE of the term (NCBITaxon:10090, CLO:0020273) — picks the rule. */
   curie?: string
+  /**
+   * The record's OWN `material_ref` discriminator (vendor products link to a
+   * material concept through the schema-required ref). ABSENT when the record
+   * carries no ref — never `undefined` (exactOptionalPropertyTypes).
+   */
+  materialRefKind?: 'record' | 'ontology'
+  /** The ref's `id`: a CURIE for `ontology`, a recordId for `record`. */
+  materialRefId?: string
 }
 
 /**
@@ -425,7 +483,7 @@ export interface ResolveCandidate {
   tier: 0 | 1 | 2 | 3 | 4 | 5
   level: 'concept' | 'spec' | 'instance' | 'aliquot' | 'unknown'
   score: number
-  source: 'canonical-term' | 'local-record' | 'oak' | 'ols4' | 'vendor' | 'mint'
+  source: 'canonical-term' | 'local-record' | 'oak' | 'ols4' | 'local-obo' | 'vendor' | 'mint'
   uri?: string
   /** Term definition / description text, when the source ontology or record has one. */
   definition?: string
@@ -564,11 +622,17 @@ export interface WellRoleAssignmentRecord {
   id: string
   measurement_context_ref: MaterialRefInput
   subject_refs: MaterialRefInput[]
+  well_group_ref?: MaterialRefInput
   role_family: 'sample' | 'control' | 'calibration'
   role_type: string
   readout_def_ref?: MaterialRefInput
   target_ref?: MaterialRefInput
   expected_behavior?: 'increase' | 'decrease' | 'present' | 'absent' | 'range' | 'stable' | 'none'
+  context_role_ref?: MaterialRefInput
+  justification?: string
+  declared_at?: string
+  source_versions?: Record<string, string>
+  supersedes_ref?: MaterialRefInput
   calibration?: {
     standard_level?: string
     nominal_value?: number
@@ -579,6 +643,49 @@ export interface WellRoleAssignmentRecord {
   generated_assertion_ref?: MaterialRefInput
   generated_evidence_ref?: MaterialRefInput
   notes?: string
+}
+
+/** Derived well-context preview (GET /semantics/well-context-preview). */
+export interface WellContextPreviewResponse {
+  derived: {
+    subjects: string[]
+    eventIds: string[]
+    contents: Array<{
+      event_id: string
+      provenance_layer: string
+      material_ref?: MaterialRefInput
+      name?: string
+      volume?: { value: number; unit: string }
+      concentration?: { value: number; unit: string }
+      mass?: { value: number; unit: string }
+      count?: number
+      count_estimate?: unknown
+      role?: string
+      phase?: string
+    }>
+    conditions: Array<{
+      event_id: string
+      kind: 'incubate' | 'wash' | 'read'
+      temperature?: { value: number; unit: string }
+      duration?: string
+      atmosphere?: string
+      rpm?: number
+      co2_percent?: number
+      buffer_ref?: string
+      buffer_label?: string
+      modality?: string
+      channels?: string[]
+      instrument?: string
+    }>
+    per_well_events: Record<string, string[]>
+    heterogeneous_wells: Array<{ well_id: string; differs_from: string[]; reason: string }>
+    event_graph_ref?: MaterialRefInput
+    total_volume?: { value: number; unit: string }
+    completeness: 'complete' | 'partial'
+    missing: string[]
+  }
+  eventGraphRef?: MaterialRefInput
+  versions: Record<string, string>
 }
 
 export interface WellGroupRecord {
@@ -607,6 +714,7 @@ export interface MeasurementRow {
 }
 
 export interface MeasurementRecordPayload {
+  comparisonResult?: Record<string, unknown>
   kind: 'measurement'
   recordId?: string
   title?: string
@@ -656,6 +764,12 @@ export interface MeasurementUploadResponse {
   path: string
   fileName: string
   size: number
+  /** sha256 hex of the stored bytes — present only for binary (device-stored) uploads. */
+  sha256?: string
+  /** Data-reference record id (DREF-######) anchoring the bytes — binary uploads only. */
+  dataReferenceId?: string
+  /** 'text' = git-inbox path (today's behavior); 'binary' = unchanged bytes on the storage device. */
+  mode?: 'text' | 'binary'
 }
 
 /** Match info for a record that matched in a study search result. */
@@ -845,7 +959,129 @@ export interface CreateMeasurementContextRequest {
   tags?: string[]
 }
 
+/** Controls Plan 2 — typed Observable union (mirrors
+ * server/src/semantics/evaluateControls.ts). */
+export interface ControlObservableRawReadout {
+  kind: 'raw-readout'
+  measurementContextRef: MaterialRefInput
+  readoutDefRef: MaterialRefInput
+  measurementRef?: MaterialRefInput
+}
+
+export interface ControlObservableAnalysisArtifact {
+  kind: 'analysis-artifact'
+  analysisRunRef: MaterialRefInput
+  artifactRef: MaterialRefInput
+  selector?: { targetRef?: MaterialRefInput; channel?: string; gateId?: string; compoundSet?: string }
+}
+
+export type ControlObservable = ControlObservableRawReadout | ControlObservableAnalysisArtifact
+
+/** Controls Plan 3 (M1) — prior accepted control pattern (GET /semantics/control-patterns). */
+export interface ControlPattern {
+  assignmentId: string
+  contextRef?: MaterialRefInput
+  roleFamily: string
+  roleType: string
+  expectedBehavior?: string
+  justification?: string
+  contextRoleRef?: MaterialRefInput
+  readoutDefRef?: MaterialRefInput
+  observable: { mode?: string; excitationNm?: number; emissionNm?: number; channelLabel?: string }
+  signature: string
+  score: number
+  declaredAt?: string
+}
+
+export interface ControlPatternLookupResponse {
+  signature: string
+  patterns: ControlPattern[]
+}
+
+/** Controls Plan 3 (M2) — compiled control proposal (POST /semantics/control-translation/propose). */
+export interface ControlTranslationProposal {
+  description: string
+  role: { roleType: string; roleFamily: 'control' }
+  targetTerm?: string
+  mechanism: Array<{ eventId: string; label: string; role?: string; provenanceLayer: string; conceptId: string }>
+  observable: {
+    binding: 'explicit' | 'spectral-match' | 'single-channel' | 'unresolved'
+    channel?: { id: string; label?: string; mode?: string; excitationNm?: number; emissionNm?: number }
+    indicator?: { name: string; excitationNm?: number; emissionNm?: number; source?: string; eventId: string }
+  }
+  expectedBehavior?: string
+  warnings: Array<{ code: string; message: string }>
+  gaps: Array<{ code: string; message: string }>
+  epistemicSources: Array<{ field: string; source: string; detail?: string }>
+  labMemory: ControlPattern[]
+  signature: string
+}
+
+export interface ControlTranslationResponse {
+  proposal: ControlTranslationProposal
+}
+
+export interface ControlEvaluationRequestBody {
+  requestId?: string
+  observable: ControlObservable
+  assignmentId?: string
+  comparatorAssignmentId?: string
+  sourceVersions?: Record<string, string>
+  evaluator?: string
+}
+
+export interface ControlStatsView {
+  n: number
+  mean: number
+  sd: number | null
+  cvPercent: number | null
+  min: number | null
+  max: number | null
+}
+
+export interface ControlComparatorView {
+  roleType: string
+  assignmentId?: string
+  channelKey: string
+  stats: ControlStatsView
+  values: Array<{ well: string; value: number }>
+}
+
+export interface ControlEvaluationView {
+  observable: ControlObservable
+  assignment?: { kind: 'record'; id: string; type: string }
+  assertionRef?: MaterialRefInput
+  roleType?: string
+  subjects: string[]
+  channelKey: string
+  evaluator: string
+  assessment: 'supports' | 'refutes' | 'inconclusive'
+  diagnostic: string
+  subject?: ControlStatsView
+  comparator?: ControlComparatorView
+  foldChange: number | null
+  delta: number | null
+  missingWells: string[]
+  coverage: number | null
+  sourcePins: MaterialRefInput[]
+  readout?: MaterialRefInput
+  contextRef?: MaterialRefInput
+}
+
+export interface ControlEvaluationPreviewResponse {
+  evaluation: ControlEvaluationView
+  versions: Record<string, string>
+}
+
+export interface ControlEvaluationPublishResponse {
+  success: true
+  evidenceId: string
+  created: boolean
+  assessment: 'supports' | 'refutes' | 'inconclusive'
+}
+
 export interface CreateWellRoleAssignmentRequest {
+  requestId?: string
   measurementContextRef: MaterialRefInput
   subjectRefs: MaterialRefInput[]
   roleFamily: 'sample' | 'control' | 'calibration'
@@ -859,6 +1095,14 @@ export interface CreateWellRoleAssignmentRequest {
     nominalUnit?: string
   }
   notes?: string
+  groupName?: string
+  contextRoleRef?: MaterialRefInput
+  justification?: string
+  sourceVersions?: Record<string, string>
+  supersedesRef?: MaterialRefInput
+  /** Controls Plan 3 (M2): per-field epistemic sources from the control
+   * translator; ride the generated CTX-* properties (declared carrier). */
+  epistemicSources?: Array<{ field: string; source: string; detail?: string }>
 }
 
 export interface CreateWellGroupRequest {
@@ -1310,7 +1554,7 @@ export interface MaterialLineageResponse {
   }
 }
 
-export type VendorName = 'thermo' | 'sigma' | 'fisher' | 'vwr' | 'cayman' | 'thomas'
+export type VendorName = 'corning' | 'thermo' | 'sigma' | 'fisher' | 'vwr' | 'cayman' | 'thomas'
 
 export interface VendorSearchResult {
   vendor: VendorName
@@ -1334,7 +1578,29 @@ export interface VendorSearchResponse {
 }
 
 
+export interface ProtocolSourceRequest {
+  task?: import('../../types/protocolWorkbench').ProtocolTaskRequest
+  method: 'url' | 'upload' | 'existing'
+  existingId?: string
+  url?: string
+  title?: string
+  vendor?: string
+  query?: string
+  fileName?: string
+  contentBase64?: string
+}
+export interface ProtocolSourceCheckpoint {
+  authoring?: ProtocolAuthoringState
+  recordId: string
+  runId: string
+  status: 'acquiring' | 'ready' | 'needs-upload' | 'failed'
+  sourceId?: string
+  selection: Omit<ProtocolSourceRequest, 'contentBase64' | 'task'> & { sha256?: string }
+  error?: string
+}
+
 export interface GraphLemurPdfSearchResult {
+  libraryKey?: string
   id: string
   title: string
   url: string
@@ -1349,6 +1615,7 @@ export interface GraphLemurPdfSearchResult {
 }
 
 export interface GraphLemurPdfSearchResponse {
+  discovery?: { searchQuery: string; purpose: string; planned: boolean; ranked: boolean }
   items: GraphLemurPdfSearchResult[]
   configured: boolean
   query: string
@@ -1417,6 +1684,7 @@ export interface VendorFromExaResponse {
 }
 
 export interface GraphLemurPdfIngestResponse {
+  recordWriteError?: string
   sourcePdf: AiSourcePdfSummary
   sourceProtocolCandidate: AiProtocolCandidateSummary
   extraction: {
@@ -1462,6 +1730,52 @@ export interface VendorDocumentExtractionResponse {
   document: Record<string, unknown>
   draft?: Record<string, unknown>
 }
+
+// Spec-sheet extraction types (mirrors server/src/ingestion/SpecSheetExtractor.ts)
+export interface SpecSheetProposal {
+  targetField: string
+  value: string
+  sourceUrl: string
+  passage: string
+  specId: string
+}
+
+export interface SpecSheetFieldOutcome {
+  targetField: string
+  status: 'extracted' | 'not_present'
+  /** Present ONLY when status is 'extracted'. */
+  passage?: string
+  /** Present ONLY when status is 'not_present'; absent (never undefined) when 'extracted'. */
+  reason?: 'empty_document' | 'no_field_match' | 'no_passage'
+}
+
+export interface SpecSheetExtractSuccess {
+  configured: true
+  proposals: SpecSheetProposal[]
+  // Mirror of the server key; optional because the client's legacy union and
+  // its hand-written mocks predate this field (NoProposals variant: separate item).
+  fieldOutcomes?: SpecSheetFieldOutcome[]
+}
+
+export interface SpecSheetExtractNotConfigured {
+  configured: false
+  reason: 'not_configured'
+  proposals: SpecSheetProposal[]
+}
+
+export interface SpecSheetExtractBlocked {
+  configured: true
+  proposals: SpecSheetProposal[]
+  blocked: {
+    url: string
+    reason: string
+  }
+}
+
+export type SpecSheetExtractResult =
+  | SpecSheetExtractSuccess
+  | SpecSheetExtractNotConfigured
+  | SpecSheetExtractBlocked
 
 export interface MolecularWeightResolutionResponse {
   resolved: boolean
@@ -1567,10 +1881,10 @@ export async function extractPdfFromUrl(url: string): Promise<ExtractPdfFromUrlR
   })
 }
 
-export async function request<T>(
+export function fetchApi(
   path: string,
   options: RequestInit = {}
-): Promise<T> {
+): Promise<Response> {
   const url = `${API_BASE}${path}`
 
   // Only set Content-Type: application/json when there's actually a body —
@@ -1589,20 +1903,17 @@ export async function request<T>(
   const sessionToken = getSessionToken()
   if (sessionToken) baseHeaders['x-cl-session'] = sessionToken
 
-  try {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        ...baseHeaders,
-        ...options.headers,
-      },
-    })
+  return fetch(url, { ...options, headers: { ...baseHeaders, ...options.headers } })
+}
 
+export async function request<T>(path: string, options: RequestInit = {}, read?: (response: Response) => Promise<T>): Promise<T> {
+  try {
+    const response = await fetchApi(path, options)
     if (!response.ok) {
       throw await ApiError.fromResponse(response)
     }
 
-    return await response.json() as T
+    return read ? await read(response) : await response.json() as T
   } catch (error) {
     if (ApiError.isApiError(error)) {
       throw error
@@ -2107,10 +2418,143 @@ export interface AccessPolicyResponse {
   inherited: boolean
 }
 
+// ---- Role-binding proposals (read-only projection; GET /runs/:id/role-binding-proposals) ----
+
+export interface BindingCandidate {
+  recordId: string
+  recordKind: string
+  label: string
+  lotNumber?: string
+}
+
+export interface RoleProposal {
+  roleId: string
+  roleKind: 'labware' | 'material'
+  state: 'proposed' | 'ambiguous' | 'unbound' | 'bound'
+  candidates: BindingCandidate[]
+  bound?: BindingCandidate
+  reason?: string
+}
+
+/** `clarificationRequests` is an OPTIONAL add-on: absent until that leg publishes cards.
+ *  Wire shape: a TOP-LEVEL sibling of `protocols` (server spreads it onto the
+ *  { protocols: [...] } projection), never nested per protocol. */
+export interface RoleBindingProposalsResponse {
+  protocols: Array<{
+    protocolId: string
+    roles: RoleProposal[]
+    protocolNotFound?: boolean
+    reason?: string
+  }>
+  clarificationRequests?: Array<{ roleId?: string; prompt?: string }>
+}
+
+export type NativeDraftCompileResponse = {
+    draftId: string
+    revision: number
+    reviewHash: string
+    canAccept: boolean
+    diagnostics: Array<{ code?: string; severity?: string; outcome?: string; message: string }>
+    /** The compiled composition result. Adapter-shaped: workstate/analysis
+     * carry sessionDocument/summary/resolvedTerms; QMS7-7's 'record-drafting'
+     * additionally carries `recordFields` (the server-built ui-v1 field list);
+     * MATRES-CHAIN's 'chain' additionally carries `card` (the server-built
+     * review card document). The transport stays adapter-blind — it forwards
+     * whatever the server compiled, it does not interpret it. */
+    result?: { [key:string]:unknown; sessionDocument?: unknown; summary?: string; resolvedTerms?: unknown; recordFields?: unknown; card?: unknown }
+  }
+
+export type NativeDraftAcceptResponse = {
+    reportId?: string
+    reportRef?: import("../../../../server/src/analysis/GcDecisionTypes").DecisionPin
+    decisionHash?: string
+    evidenceHash?: string
+
+    runExecutionSaved?:boolean
+    attemptId?:string
+    publicationIntent?:Record<string,unknown>
+    protocolMethodSaved?: boolean
+    operation?: string
+    runId?: string
+    graphId?: string
+    localProtocolId?: string
+    localProtocolRevisionRef?: {id:string}
+    agentTaskView?: import('../../types/agentTask').AgentTaskView
+    sessionDocument?: unknown
+    preserveTabs?: boolean
+    summary?: string
+    resolvedTerms?: unknown
+    /** Receiving-shaped accepted plan (adapters.ts stage → compiled.result): the
+     * receipt record id and the material-instance record id the server wrote.
+     * Absent-or-value — never a present-but-undefined slot. */
+    recordId?: string
+    instanceRecordId?: string
+    materialId?: string
+    materialSpecId?: string
+    recipeId?: string
+    derivationId?: string
+    /** GC review: the measurement + acquisition + working method the accepted
+     *  attachment minted. Present-or-absent, never present-but-undefined. */
+    measurementId?: string
+    packageId?: string
+    methodId?: string
+  }
+
+export interface WorkspaceContextAccessCapabilities {
+  read: boolean
+  edit: boolean
+  operate: boolean
+  'quality-review': boolean
+  admin: boolean
+}
+
+export interface WorkspaceContextAccessResponse {
+  recordId: string
+  kind: string | null
+  viewer: { userId: string | null; context: 'user' | 'system' }
+  capabilities: WorkspaceContextAccessCapabilities
+  grants: Array<{ principalType: 'user' | 'group' | 'project'; principalId: string; role: string }>
+  inherited: boolean
+}
+
+/** The server's parent-scope answer for the workspace strip (GET
+ *  /workspace-context/parent). denied/unknown carry NO studyId/title — the
+ *  server never names a parent the viewer may not see. */
+export interface WorkspaceContextParentResponse {
+  recordId: string
+  parent: {
+    relationship: 'authorized' | 'denied' | 'unknown'
+    studyId?: string
+    title?: string
+  } | null
+}
+
 export const apiClient = {
   // ---- Identity / groups / sharing ----
   async getMe(): Promise<MeResponse> {
     return request<MeResponse>('/me')
+  },
+
+  /**
+   * Workspace-context Access panel: the narrow self-only, target-scoped
+   * capability read. Every capability is a real server-side AuthorizationService
+   * decision for the CURRENT viewer — never the org aggregate.
+   */
+  async getWorkspaceContextAccess(recordId: string): Promise<WorkspaceContextAccessResponse> {
+    return request<WorkspaceContextAccessResponse>(
+      `/workspace-context/access?recordId=${encodeURIComponent(recordId)}`,
+    )
+  },
+
+  /**
+   * Workspace strip's parent question: which project owns this target and may
+   * the CURRENT viewer see it. The relationship is a server decision — the
+   * strip never infers a parent from visit history.
+   */
+  async getWorkspaceContextParent(recordId: string): Promise<WorkspaceContextParentResponse> {
+    return request<WorkspaceContextParentResponse>(
+      `/workspace-context/parent?recordId=${encodeURIComponent(recordId)}`,
+    )
   },
 
   async listUsers(): Promise<UserSummary[]> {
@@ -2276,6 +2720,47 @@ export const apiClient = {
   },
 
   /**
+   * Display name of a labware definition bound by its id — resolved from the
+   * labware-definition RECORD STORE (the single authority for a
+   * registry-bound definition; the static LABWARE_DEFINITIONS map does not
+   * carry registry ids like generic/96_well_plate@v1, and a stored definition
+   * name is never invented client-side). An UNRESOLVABLE id resolves to the
+   * id itself — the caller shows the id verbatim, never a fabricated label
+   * (gate r17 D2 residual / L2-P1-RETURN-LEG-1 u4 AC4).
+   */
+  async getLabwareDefinitionDisplay(definitionId: string): Promise<string> {
+    const { records } = await this.listRecordsByKind('labware-definition', 200)
+    const found = records.find((record) => {
+      const payload = record.payload as Record<string, unknown> | undefined
+      return payload?.id === definitionId
+    })
+    const displayName = found ? found.payload.display_name : undefined
+    return typeof displayName === 'string' && displayName.length > 0 ? displayName : definitionId
+  },
+
+  /**
+   * Find an existing vendor-product record matching vendor + catalog number.
+   * Vendor comparison is case-insensitive and trimmed; catalog number must
+   * match exactly after trimming. Used to keep the vendor-product write
+   * idempotent per (vendor, catalog_number) instead of minting a new id.
+   */
+  async findVendorProductByCatalog(
+    vendor: string,
+    catalogNumber: string
+  ): Promise<RecordEnvelope | null> {
+    const targetVendor = vendor.trim().toLowerCase()
+    const targetCatalog = catalogNumber.trim()
+    if (!targetVendor || !targetCatalog) return null
+    const { records } = await this.listRecordsByKind('vendor-product', 200)
+    return records.find((record) => {
+      const payload = record.payload as Record<string, unknown> | undefined
+      const recordVendor = typeof payload?.vendor === 'string' ? payload.vendor.trim().toLowerCase() : ''
+      const recordCatalog = typeof payload?.catalog_number === 'string' ? payload.catalog_number.trim() : ''
+      return recordVendor === targetVendor && recordCatalog === targetCatalog
+    }) ?? null
+  },
+
+  /**
    * List claim records with optional status filtering.
    * Calls GET /claims with optional status, limit, offset query params.
    */
@@ -2413,8 +2898,74 @@ export const apiClient = {
   },
 
   /**
-   * Get a specific record by ID.
+   * Read current project connections independently of inquiry history.
    */
+  async inquiryLinks(id: string, expectedSha: string) {
+    return request<{
+      records: Array<{ id: string; kind: string; sha?: string; title: string; retracted: boolean }>
+      links: Array<{ from: string; verb: string; to: string; via: string[] }>
+      sharedOrigins: string[]
+      warnings: string[]
+    }>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'links', expectedSha }),
+    })
+  },
+
+  async inquiryOutcomes(id: string, expectedSha: string, intentId: string, artifactId: string) {
+    type Pins = NonNullable<import('../../knowledge/inquiry/history').Entry['outcome']>
+    return request<{ results: Array<{ pins: Pins; titles: string[] }> }>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'outcomes', expectedSha, intentId, artifactId }),
+    })
+  },
+
+  async reviewDesign(scope: DesignScope, query: string, suggest: boolean) {
+    return request<DesignCatalog>(`/records/${encodeURIComponent(scope.studyId)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'design', ...scope, query, suggest }),
+    })
+  },
+
+  async saveDesign(scope: DesignScope, recordId: string, draft: DesignDraft, suggestionId?: string) {
+    return request<WriteResponse>('/records', {
+      method: 'POST',
+      body: JSON.stringify({
+        schemaId: 'https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml',
+        payload: { kind: 'local-protocol', recordId },
+        protocolDesign: { ...scope, draft, suggestionId },
+      }),
+    })
+  },
+
+  async inquiryExperiments(id: string, expectedSha: string, entryId: string) {
+    const result = await request<{ experiments: Array<{ id: string; title: string; state?: string }> }>(
+      `/records/${encodeURIComponent(id)}/inquiry`, {
+        method: 'POST', body: JSON.stringify({ action: 'experiments', expectedSha, entryId }),
+      })
+    return result.experiments
+  },
+
+  async askInquiry(id: string, expectedSha: string, questionId: string, through: string, prompt: string, focus: 'changes' | 'all') {
+    return request<{ citations: string[]; cautions: string[] }>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'ask', expectedSha, questionId, through, prompt, focus }),
+    })
+  },
+
+  async proposeInquiry(id: string, expectedSha: string, questionId: string, target: { reviseId: string } | { gapId: string } | { observationId: string; hypothesisId: string },
+    prompt: string, previous: Array<{ prompt: string; citations: string[] }>, signal: AbortSignal) {
+    return request<import('../../knowledge/inquiry/history').Proposal>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', signal,
+      body: JSON.stringify({ action: 'propose', expectedSha, questionId, ...target, through: '', prompt, previous }),
+    })
+  },
+
+  async discussInquiry(id: string, expectedSha: string, questionId: string, through: string,
+    prompt: string, previous: Array<{ prompt: string; citations: string[] }>, signal: AbortSignal) {
+    return request<{ invalidAnswer?: boolean; points?: Array<{ text: string; citations: string[] }>; citations: string[]; cautions: string[] }>(
+      `/records/${encodeURIComponent(id)}/inquiry`, {
+        method: 'POST', signal,
+        body: JSON.stringify({ action: 'ask', discussion: true, expectedSha, questionId, through, prompt, previous }),
+      })
+  },
+
   async getRecord(recordId: string): Promise<RecordEnvelope> {
     const response = await request<RecordResponse>(`/records/${encodeURIComponent(recordId)}`)
     return response.record
@@ -2448,10 +2999,12 @@ export const apiClient = {
   async putSession(session: {
     tabs: unknown[]
     activeTabId: string | null
-  }): Promise<{ session: WorkspaceSessionPayload }> {
+    route?: string
+  }, options: {keepalive?: boolean} = {}): Promise<{ session: WorkspaceSessionPayload }> {
     return request(`/session`, {
       method: 'PUT',
       body: JSON.stringify(session),
+      ...options,
     })
   },
 
@@ -2464,14 +3017,17 @@ export const apiClient = {
    * existing x-user-id header plumbing (request()); the drafts routes resolve it.
    */
   async compileWorkstateDraft(req: {
+    taskOwner?: {conversationId:string;taskId:string}|undefined
     /** Registered draft adapters (config/drafting/adapters.yaml). PB-CH-5
      * widens this to the registered set — 'analysis' is the second compiled
      * composition target on the SAME seam; the endpoint is adapter-blind.
      * QMS7-7 (OQ-1 ruling A) adds 'record-drafting' — the third registered
      * adapter on the SAME seam; this transport stays adapter-blind.
      * MATRES-CHAIN (OQ-3(a)) adds 'chain' — the fourth registered adapter on
-     * the SAME adapter-blind seam. */
-    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain'
+     * the SAME adapter-blind seam. MATRES-RECV adds 'receiving' — the fifth
+     * registered adapter (config/drafting/adapters.yaml); the stale side was
+     * this closed union, not the server registration. */
+    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation' | 'protocol-workbench' | 'protocol-publication' | 'protocol-instantiation' | 'run-execution' | 'gc-review'
     intent: Record<string, unknown>
     draftId?: string
     revision?: number
@@ -2482,20 +3038,7 @@ export const apiClient = {
      * forwarded verbatim by the flow. Absent on the create arm and on every
      * non-edit adapter (conditional-spread — never an undefined slot). */
     target?: { recordId: string }
-  }): Promise<{
-    draftId: string
-    revision: number
-    reviewHash: string
-    canAccept: boolean
-    diagnostics: Array<{ code?: string; severity?: string; outcome?: string; message: string }>
-    /** The compiled composition result. Adapter-shaped: workstate/analysis
-     * carry sessionDocument/summary/resolvedTerms; QMS7-7's 'record-drafting'
-     * additionally carries `recordFields` (the server-built ui-v1 field list);
-     * MATRES-CHAIN's 'chain' additionally carries `card` (the server-built
-     * review card document). The transport stays adapter-blind — it forwards
-     * whatever the server compiled, it does not interpret it. */
-    result?: { sessionDocument: unknown; summary?: string; resolvedTerms?: unknown; recordFields?: unknown; card?: unknown }
-  }> {
+  }): Promise<NativeDraftCompileResponse> {
     return request(`/drafts/compile`, {
       method: 'POST',
       body: JSON.stringify(req),
@@ -2512,7 +3055,7 @@ export const apiClient = {
     draftId: string
     revision: number
     reviewHash: string
-  }): Promise<{ sessionDocument: unknown; summary?: string; resolvedTerms?: unknown }> {
+  }): Promise<NativeDraftAcceptResponse> {
     return request(`/drafts/accept`, {
       method: 'POST',
       body: JSON.stringify(body),
@@ -2545,6 +3088,107 @@ export const apiClient = {
     return request(
       `/storage/devices/${encodeURIComponent(deviceId)}/browse?path=${encodeURIComponent(path)}`,
     )
+  },
+
+  /** GET /api/gc/trace — read-only FID1A.CH trace decode + peak-preserving downsample. */
+  async getGcTrace(
+    deviceId: string,
+    directoryKey: string,
+    maxPoints = 4000,
+  ): Promise<{
+    success: boolean;
+    format?: string;
+    nPoints: number;
+    returnedPoints: number;
+    t0Min: number;
+    tEndMin: number;
+    dtMin?: number;
+    axisUnits: string;
+    signalUnits: string;
+    yMinPa: number;
+    yMaxPa: number;
+    timeMin: number[];
+    signalPa: number[];
+    sampleMeta?: Record<string, unknown> | null;
+  }> {
+    return request(
+      `/gc/trace?deviceId=${encodeURIComponent(deviceId)}&directoryKey=${encodeURIComponent(directoryKey)}&maxPoints=${encodeURIComponent(String(maxPoints))}`,
+    )
+  },
+
+  /** POST /api/gc/preview-integration — ephemeral in-memory peak integration preview (no writes). */
+  async previewGcIntegration(input: {
+    deviceId: string;
+    directoryKey: string;
+    areaRejectPaS?: number;
+    areaRejectPaMin?: number;
+    heightRejectPa?: number;
+    baselineCorrection?: string;
+    baselineWindowS?: number;
+    peakWidthS?: number;
+    slopeSensitivity?: number;
+    solventExclusions?: Array<{ startMin: number; endMin: number }>;
+    manualSplits?: Array<{ atMin: number }>;
+    timedEvents?: Array<{
+      atMin: number;
+      integration: 'on' | 'off';
+      slopeSensitivity?: number;
+      peakWidthS?: number;
+      areaRejectPaMin?: number;
+      heightRejectPa?: number;
+    }>;
+  }): Promise<{
+    success: boolean;
+    peaks: Array<{
+      peak: number;
+      rtMin: number;
+      startMin: number | null;
+      endMin: number | null;
+      heightPa: number | null;
+      areaPaMin: number | null;
+      areaPaS: number | null;
+      areaPercent: number | null;
+      widthMin: number | null;
+      symmetry: number | null;
+      saturated: boolean;
+      flags: string[];
+    }>;
+    summary: {
+      peakCount: number;
+      totalAreaPaMin: number;
+      totalAreaPaS: number;
+    };
+    effectiveParams: {
+      areaRejectPaS: number;
+      areaRejectPaMin: number;
+      heightRejectPa: number;
+      baselineWindowS: number;
+      peakWidthS: number;
+      slopeSensitivity: number;
+      solventExclusions: Array<{ startMin: number; endMin: number }>;
+    };
+    /**
+     * Why the detector found what it found. The declared prominence floor
+     * scales with the TALLEST peak in the analysed window, so one large peak
+     * left inside the window raises the floor for every smaller peak beside
+     * it. These numbers make that reviewable instead of a silent omission.
+     */
+    diagnostics?: {
+      prominenceFloorPa: number;
+      floors: Array<{ startMin: number; endMin: number; floorPa: number; segmentMaxPa: number }>;
+      suppressedCandidates: Array<{ rtMin: number; heightPa: number }>;
+      suppressedCount: number;
+      skippedInExcludedWindow: number;
+      truncatedAtExclusionBoundary: number;
+      /** Residual level and local noise per time band: a rising median with a
+       *  small MAD is DRIFT, not peaks. */
+      drift?: Array<{ startMin: number; endMin: number; medianResidualPa: number; noisePa: number }>;
+    };
+  }> {
+    return request('/gc/preview-integration', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
   },
 
   /**
@@ -2610,6 +3254,7 @@ export const apiClient = {
           ...(input.targetState ? { targetState: input.targetState } : {}),
         },
         action: input.action,
+        ...(input.expectedContentHash ? {expectedContentHash:input.expectedContentHash} : {}),
         ...(input.statement ? { statement: input.statement } : {}),
         password: input.password,
       }),
@@ -2625,12 +3270,13 @@ export const apiClient = {
   async updateRecord(
     recordId: string,
     payload: Record<string, unknown>,
-    options?: { signatureRefs?: string[]; message?: string; expectedSha?: string }
+    options?: { signatureRefs?: string[]; message?: string; expectedSha?: string; inquiryProposalId?: string }
   ): Promise<WriteResponse> {
     return request<WriteResponse>(`/records/${encodeURIComponent(recordId)}`, {
       method: 'PUT',
       body: JSON.stringify({
         payload,
+        ...(options?.inquiryProposalId ? { inquiryProposalId: options.inquiryProposalId } : {}),
         ...(options?.signatureRefs ? { signatureRefs: options.signatureRefs } : {}),
         ...(options?.message ? { message: options.message } : {}),
         ...(options?.expectedSha ? { expectedSha: options.expectedSha } : {}),
@@ -2647,6 +3293,7 @@ export const apiClient = {
     eventGraphId: string | null,
     payload: {
       events: unknown[]
+      methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
       labwares: unknown[]
       runId?: string
       name?: string
@@ -2656,8 +3303,9 @@ export const apiClient = {
       editorLayout?: unknown
     },
     acceptProtocolSource = false,
+    concurrency?: { creationId?: string; expectedSha?: string },
   ): Promise<WriteResponse> {
-    const recordId = eventGraphId || generateEventGraphId()
+    const recordId = eventGraphId || concurrency?.creationId || generateEventGraphId()
     const body = {
       schemaId: 'https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml',
       payload: {
@@ -2671,7 +3319,7 @@ export const apiClient = {
 
     const result = eventGraphId
       ? await request<WriteResponse>(`/records/${encodeURIComponent(eventGraphId)}`, {
-          method: 'PUT', body: JSON.stringify({ payload: body.payload }),
+          method: 'PUT', body: JSON.stringify({ payload: body.payload, ...(concurrency?.expectedSha ? { expectedSha: concurrency.expectedSha } : {}) }),
         })
       : await request<WriteResponse>('/records', { method: 'POST', body: JSON.stringify(body) })
     const saved = result.record
@@ -2687,6 +3335,7 @@ export const apiClient = {
    */
   async loadEventGraph(eventGraphId: string): Promise<{
     id: string
+    methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
     events: unknown[]
     labwares: unknown[]
     runId?: string
@@ -2694,15 +3343,21 @@ export const apiClient = {
     deckLayout?: unknown
     editorLayout?: unknown
   }> {
-    const response = await request<RecordResponse>(`/records/${encodeURIComponent(eventGraphId)}`)
-    return response.record.payload as {
-      id: string
-      events: unknown[]
-      labwares: unknown[]
-      runId?: string
-      name?: string
-      deckLayout?: unknown
-      editorLayout?: unknown
+    try {
+      const response = await request<RecordResponse>(`/records/${encodeURIComponent(eventGraphId)}`)
+      return response.record.payload as {
+        id: string
+        methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
+    events: unknown[]
+        labwares: unknown[]
+        runId?: string
+        name?: string
+        deckLayout?: unknown
+        editorLayout?: unknown
+      }
+    } catch (error) {
+      // A 404 from /records/:id may be a genuinely missing record OR an access denial (the record route denies as NOT_FOUND) — surface it, never re-fetch through an unchecked route.
+      throw error
     }
   },
 
@@ -2857,28 +3512,79 @@ export const apiClient = {
 
   async searchVendorProducts(params: {
     q: string
+    category?: 'labware'
     vendors?: VendorName[]
     limit?: number
-  }): Promise<VendorSearchResponse> {
+  }, signal?: AbortSignal): Promise<VendorSearchResponse> {
     const qs = new URLSearchParams({ q: params.q })
+    if (params.category) qs.set('category', params.category)
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
-    return request<VendorSearchResponse>(`/vendors/search?${qs.toString()}`)
+    return request<VendorSearchResponse>(`/vendors/search?${qs.toString()}`, signal ? {signal} : {})
   },
 
 
   async searchGraphLemurVendorPdfs(params: {
+    reviewed?: boolean
+    purpose?: string
     q: string
     vendors?: VendorName[]
     limit?: number
   }): Promise<GraphLemurPdfSearchResponse> {
     const qs = new URLSearchParams({ q: params.q })
+    if (params.reviewed) qs.set('reviewed','1')
+    if (params.purpose) qs.set('purpose', params.purpose)
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
     return request<GraphLemurPdfSearchResponse>(`/vendors/graph-lemur/pdfs?${qs.toString()}`)
   },
 
+  async prepareFamilyReview(runId: string, familyId: string): Promise<{ workbench: ProtocolSourceCheckpoint }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-family/${encodeURIComponent(familyId)}/review`, { method: 'POST', body: '{}' })
+  },
+  async getProtocolSource(runId: string): Promise<{ workbench: ProtocolSourceCheckpoint | null }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-source`)
+  },
+  async getRunExecution(runId:string):Promise<import('../../types/runExecution').RunExecutionView>{return request('/runs/'+encodeURIComponent(runId)+'/execution-view')},
+  async getProtocolLibrary(runId:string,protocolId?:string,sourceRevisionId?:string):Promise<import('../../types/protocolLibrary').ProtocolLibraryContext>{return request(`/runs/${encodeURIComponent(runId)}/protocol-library${protocolId?'?protocolId='+encodeURIComponent(protocolId)+(sourceRevisionId?'&sourceRevisionId='+encodeURIComponent(sourceRevisionId):''):''}`)},
+  async getPublishedMethod(methodId:string,revisionId:string):Promise<{methodId:string;revisionRef:import('../../types/protocolLibrary').MethodRevisionRef;protocol:Record<string,unknown>;publication:Record<string,unknown>}>{return request(`/protocol-library/${encodeURIComponent(methodId)}?revisionId=${encodeURIComponent(revisionId)}`)},
+  async getNativeDraft(draftId:string):Promise<{status:string;input:{adapter:string;intent:Record<string,unknown>};compiled:NativeDraftCompileResponse;accepted?:NativeDraftAcceptResponse}>{return request(`/drafts/${encodeURIComponent(draftId)}`)},
+  async rejectNativeDraft(identity:{draftId:string;revision:number;reviewHash:string}):Promise<{rejected:boolean;agentTaskView?:import('../../types/agentTask').AgentTaskView}>{return request('/drafts/reject',{method:'POST',body:JSON.stringify(identity)})},
+
+  async workingLinks(runId:string):Promise<Array<{role:'protocol'|'formulation';sourceId:string;sourceToken:string;title:string;stale:boolean;pending:boolean;limited:boolean;rows:Array<{stepId:string;label:string;page:number;quote:string;section:string}>}>>{
+    return request('/workspace/links/'+encodeURIComponent(runId))
+  },
+  async removeWorkingLink(runId:string,link:{role:string;sourceId:string;sourceToken:string}){
+    const {role,sourceId,sourceToken}=link
+    return request('/workspace/links/'+encodeURIComponent(runId)+'/remove',{method:'POST',body:JSON.stringify({role,sourceId,sourceToken})})
+  },
+  async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)
+  },
+  async getProtocolMethod(protocolId:string,revisionId:string):Promise<import('../../types/protocolWorkbench').ProtocolMethodView>{
+    return request(`/protocols/${encodeURIComponent(protocolId)}/effective?revisionId=${encodeURIComponent(revisionId)}`)
+  },
+  async getRunProtocolView(runId: string, protocolId: string): Promise<{ procedures?:import('../../types/protocolWorkbench').ReferencedProcedure[]; protocolId: string; protocol: RecordEnvelope; revisionRef?: { id: string }; sourceContext?:{recordId:string;revisionRef?:{id:string};text:string}; localMethod?:import('../../types/protocolWorkbench').ProtocolMethodView['localMethod']; readOnly: boolean; inspection?:import('../../types/protocolInspection').ProtocolInspection; bindings: unknown }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-view?protocolId=${encodeURIComponent(protocolId)}`)
+  },
+  async getProtocolAcceptance(runId: string): Promise<ProtocolAcceptanceView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-acceptance`)
+  },
+
+  async updateProtocolAcceptance(runId: string, intent: ProtocolAcceptanceRequest): Promise<ProtocolAcceptanceView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-acceptance`, { method: 'POST', body: JSON.stringify(intent) })
+  },
+
+  async updateProtocolAuthoring(runId: string, intent: ProtocolAuthoringRequest): Promise<ProtocolAuthoringView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`, { method: 'POST', body: JSON.stringify(intent) })
+  },
+
+  async acquireProtocolSource(runId: string, source: ProtocolSourceRequest): Promise<{ workbench: ProtocolSourceCheckpoint }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-source`, { method: 'POST', body: JSON.stringify(source) })
+  },
+
   async ingestGraphLemurVendorPdf(params: {
+    sourceOnly?: boolean
     url: string
     title?: string
     vendor?: string
@@ -2966,6 +3672,16 @@ export const apiClient = {
     return request<VendorDocumentExtractionResponse>(`/vendors/${encodeURIComponent(vendorProductId)}/documents/extract`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    })
+  },
+
+  async extractSpecSheetProposals(params: {
+    url: string
+    recordKind: string
+  }): Promise<SpecSheetExtractResult> {
+    return request<SpecSheetExtractResult>('/ingestion/spec-sheet/extract', {
+      method: 'POST',
+      body: JSON.stringify({ url: params.url, recordKind: params.recordKind }),
     })
   },
 
@@ -3061,6 +3777,10 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(body),
     })
+  },
+
+  async labwareTemplates(): Promise<{ templates: LabwareTemplate[] }> {
+    return request('/labware-definitions/templates')
   },
 
   async searchLabwareDefinitions(body: {
@@ -3201,12 +3921,12 @@ export const apiClient = {
     return request(`/semantics/assays${qs.toString() ? `?${qs.toString()}` : ''}`)
   },
 
-  async listMeasurementContexts(sourceRef: string): Promise<{ items: MeasurementContextRecord[] }> {
+  async listMeasurementContexts(sourceRef: string): Promise<{ items: MeasurementContextRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ sourceRef })
     return request(`/semantics/measurement-contexts?${qs.toString()}`)
   },
 
-  async listWellGroups(sourceRef: string): Promise<{ items: WellGroupRecord[] }> {
+  async listWellGroups(sourceRef: string): Promise<{ items: WellGroupRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ sourceRef })
     return request(`/semantics/well-groups?${qs.toString()}`)
   },
@@ -3225,13 +3945,89 @@ export const apiClient = {
     })
   },
 
-  async listWellRoleAssignments(measurementContextRef: string): Promise<{ items: WellRoleAssignmentRecord[] }> {
+  async listWellRoleAssignments(measurementContextRef: string): Promise<{ items: WellRoleAssignmentRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ measurementContextRef })
     return request(`/semantics/well-role-assignments?${qs.toString()}`)
   },
 
-  async createWellRoleAssignment(body: CreateWellRoleAssignmentRequest): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[] }> {
+  /**
+   * Read-only preview of the deterministic well-context derivation for a
+   * measurement context's source + selected wells (or a non-plate subject).
+   * Mirrors GET /semantics/well-context-preview — zero record writes.
+   */
+  async previewWellContext(params: {
+    measurementContextRef: string
+    wells?: string[]
+    subjectId?: string
+    subjectType?: string
+  }): Promise<WellContextPreviewResponse> {
+    const qs = new URLSearchParams({ measurementContextRef: params.measurementContextRef })
+    if (params.wells?.length) qs.set('wells', params.wells.join(','))
+    if (params.subjectId) qs.set('subjectId', params.subjectId)
+    if (params.subjectType) qs.set('subjectType', params.subjectType)
+    return request(`/semantics/well-context-preview?${qs.toString()}`)
+  },
+
+  async createWellRoleAssignment(body: CreateWellRoleAssignmentRequest): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[]; wellGroupRef?: MaterialRefInput }> {
     return request('/semantics/well-role-assignments', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  /**
+   * Controls Plan 3 (M1) — deterministic lab-memory pattern lookup for the
+   * queried wells/ingredients. Zero record writes (GET only).
+   */
+  async listControlPatterns(params: {
+    measurementContextRef: string
+    wells?: string[]
+    subjectId?: string
+    subjectType?: string
+    readoutDefRef?: string
+  }): Promise<ControlPatternLookupResponse> {
+    const qs = new URLSearchParams({ measurementContextRef: params.measurementContextRef })
+    if (params.wells?.length) qs.set('wells', params.wells.join(','))
+    if (params.subjectId) qs.set('subjectId', params.subjectId)
+    if (params.subjectType) qs.set('subjectType', params.subjectType)
+    if (params.readoutDefRef) qs.set('readoutDefRef', params.readoutDefRef)
+    return request(`/semantics/control-patterns?${qs.toString()}`)
+  },
+
+  /**
+   * Controls Plan 3 (M2) — translate a one-sentence control description
+   * through the deterministic compiler. Compile-only: zero record writes;
+   * Accept goes through createWellRoleAssignment (no second writer).
+   */
+  async proposeControlTranslation(body: {
+    measurementContextRef: string
+    wells?: string[]
+    readoutDefRef?: string
+    description: string
+  }): Promise<ControlTranslationResponse> {
+    return request('/semantics/control-translation/propose', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  /**
+   * Controls Plan 2 — read-only preview of the control evaluation for one
+   * observable. Zero record writes: renders the per-observable verdict.
+   */
+  async previewControlEvaluation(body: ControlEvaluationRequestBody): Promise<ControlEvaluationPreviewResponse> {
+    return request('/semantics/control-evaluation-preview', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  /**
+   * Controls Plan 2 — explicit save/publish of the evaluated control as a
+   * native EVD-* evidence record. Idempotent by request hash.
+   */
+  async publishControlEvaluation(body: ControlEvaluationRequestBody): Promise<ControlEvaluationPublishResponse> {
+    return request('/semantics/control-evaluation', {
       method: 'POST',
       body: JSON.stringify(body),
     })
@@ -3295,7 +4091,7 @@ export const apiClient = {
     })
   },
 
-  async uploadRawMeasurementFile(body: { runId?: string; fileName: string; contentBase64: string }): Promise<MeasurementUploadResponse> {
+  async uploadRawMeasurementFile(body: { runId?: string; fileName: string; contentBase64: string; binary?: boolean }): Promise<MeasurementUploadResponse> {
     return request('/measurements/upload-raw', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -3444,12 +4240,27 @@ export const apiClient = {
    * PUT). `deviceId` is the CONFIG storage device id (from GET /config) —
    * never a mount path. `entryRef` names the instrument-sequence-entry the
    * package attaches to; `sampleRef`/`sourceRunRef` ride the package record.
+   * u1matbind (RUN-IS-THE-PROVENANCE-RECORD, 2026-11-14): `entryRef` is
+   * OPTIONAL — the package may instead bind to the MATERIAL that went in via
+   * `materialRef` (the server's RegisterBody already declared it optional;
+   * this is the client side of the same contract — fixing only one side is
+   * the shipped drift this closes). NEITHER may be sent: the server refuses
+   * with the named token MATERIAL_OR_ENTRY_REQUIRED.
+   * u1acqgraph (the door's run-scoped binding): `eventGraphRef` (the run's
+   * method event-graph record) + `assayType` (the measurement schema's
+   * assayType enum) — present for a run-scoped call (eventGraphRef present,
+   * entryRef absent). The handler MINTS the run's ONE measurement record and
+   * REQUIRES `assayType` for that path (ASSAY_TYPE_REQUIRED, never defaulted).
    */
   async registerAcquisitionPackage(body: {
     deviceId: string
     directoryKey: string
-    entryRef: { kind: 'record'; id: string; type: string }
+    entryRef?: { kind: 'record'; id: string; type: string }
     sampleRef?: { kind: 'record'; id: string; type: string; label?: string }
+    materialRef?: { kind: 'record'; id: string; type: string; label?: string }
+    sourceRunRef?: { kind: 'record'; id: string; type: string; label?: string }
+    eventGraphRef?: { kind: 'record'; id: string; type: string }
+    assayType?: 'qpcr' | 'plate_reader' | 'microscopy' | 'gc_fid' | 'gc_ms' | 'flow' | 'other'
   }): Promise<{ packageRecordId: string; packagePayload: Record<string, unknown>; entryRecordId: string }> {
     try {
       return await request<{ packageRecordId: string; packagePayload: Record<string, unknown>; entryRecordId: string }>(
@@ -3573,6 +4384,13 @@ export const apiClient = {
     return request<ConfigPatchResponse>('/config', {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    })
+  },
+
+  async testExaConfig(input: { apiKey?: string; baseUrl: string }) {
+    return request<{ ok: boolean; message: string }>('/config/exa/test', {
+      method: 'POST',
+      body: JSON.stringify(input),
     })
   },
 
@@ -4656,6 +5474,8 @@ export const apiClient = {
       requires?: {
         signatureRequired: boolean
         signatureAction?: string
+        /** YAML-declared human-readable signature meaning (21 CFR 11.50). */
+        meaningStatement?: string
         differentPersonThan?: string
       }
     }>
@@ -4675,6 +5495,7 @@ export const apiClient = {
           requires?: {
             signatureRequired: boolean
             signatureAction?: string
+            meaningStatement?: string
             differentPersonThan?: string
           }
         }>
@@ -5367,6 +6188,31 @@ export const apiClient = {
   },
 
   /**
+   * List the compound-class registry (GET /compound-classes).
+   * L2-GC-PEAK-NAMING-1 (u4surface): the /registry "Compounds" tab's data
+   * source. Each candidate's compoundId is a controlled ontology id resolved
+   * per-candidate through getOntologyTerm above.
+   */
+  async getCompoundClasses(): Promise<{
+    classes: Array<GcCompoundClass>
+    diagnostics?: string[]
+  }> {
+    return request('/compound-classes')
+  },
+
+  /**
+   * List the GC-FID standard libraries declared in the compound-class registry
+   * (`gcLibrary: true`). The composition, fraction basis, unavailable
+   * components and elution-order assumption are ALL declared data — nothing is
+   * inferred from a filename or a line order here.
+   */
+  async getGcCompoundLibraries(): Promise<{ libraries: GcCompoundClass[]; diagnostics?: string[] }> {
+    const result = await this.getCompoundClasses()
+    const libraries = (result.classes ?? []).filter((entry) => entry.gcLibrary === true)
+    return { libraries, ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}) }
+  },
+
+  /**
    * Get a verb-action mapping by verb name.
    * Calls GET /verb-action-map/lookup?verb=<encoded>
    */
@@ -5415,6 +6261,10 @@ export const apiClient = {
     if (query.q && query.q.trim()) params.set('q', query.q.trim())
     const suffix = params.toString()
     return request<ProtocolContextResponse>(`/protocol-context${suffix ? `?${suffix}` : ''}`)
+  },
+
+  async attachRunProtocol(runId: string, protocolId: string): Promise<{success:boolean; protocolRefs:string[]}> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocols`,{method:'POST',body:JSON.stringify({protocolId})})
   },
 
   async useProtocolInRun(payload: {
@@ -5467,7 +6317,7 @@ export const apiClient = {
     events: Record<string, unknown>[]
     labwares: Record<string, unknown>[]
     equipments?: Record<string, unknown>[]
-  }): Promise<{ subGraphRef: { kind: 'record'; type: 'event-graph'; id: string }; realizationId: string }> {
+  }): Promise<{ subGraphRef: { kind: 'record'; type: 'event-graph'; id: string }; realizationId: string; localProtocolId?: string; localProtocolRevisionRef?: { kind: string; id: string } }> {
     return request(`/protocols/${encodeURIComponent(payload.protocolId)}/steps/${encodeURIComponent(payload.stepId)}/subgraph`, {
       method: 'POST',
       body: JSON.stringify({
@@ -5529,6 +6379,28 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(bindings),
     })
+  },
+
+  /**
+   * Build a plan graph from the planned-run's attached protocol + bindings.
+   * Calls POST /runs/:id/plan-graph
+   * @returns { success: true, graphId, reused? } — throws ApiError on non-2xx.
+   */
+  async buildPlanGraph(plannedRunId: string): Promise<{ success: true; graphId: string; reused?: boolean }> {
+    return request(`/runs/${encodeURIComponent(plannedRunId)}/plan-graph`, {
+      method: 'POST',
+    })
+  },
+
+  /**
+   * Read-only role-binding proposals for a planned-run: one entry per declared
+   * role with its candidate(s). Never writes — a single candidate is PROPOSED,
+   * not bound. 404 when the run is absent or has no attached protocol.
+   */
+  async getRoleBindingProposals(runId: string): Promise<RoleBindingProposalsResponse> {
+    return request<RoleBindingProposalsResponse>(
+      `/runs/${encodeURIComponent(runId)}/role-binding-proposals`,
+    )
   },
 
   // === Sample Map API ===
@@ -5704,7 +6576,92 @@ export const apiClient = {
     for (const event of parseSseBlocks(`${buffer}\n\n`).events) {
       handlers.onEvent(event as ExtractionStreamEvent)
     }
-  }
+  },
+
+  // === GC Baseline Correction ===
+
+  /** GET /api/gc/baseline-methods — declared method registry. */
+  async gcBaselineMethods(): Promise<Record<string, unknown>> {
+    return request("/gc/baseline-methods")
+  },
+
+  /** POST /api/gc/baseline-preview — read-only baseline fit preview. */
+  async gcBaselinePreview(input: Record<string, unknown>): Promise<{ success: boolean; fit?: Record<string, unknown>; code?: string; error?: string }> {
+    return request("/gc/baseline-preview", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  // ---------------------------------------------------------------------
+  // Controls & QMS Plan 5 — deviation drafting + auditor packet export.
+  // ---------------------------------------------------------------------
+
+  /** POST /api/semantics/deviation-draft-preview — PURE preview (zero writes).
+   *  Proposals stand on failed controls (EVD-* refutes / expired CAL-*); gaps
+   *  stay gaps. `gated` is true when the active bundle denies drafting. */
+  async previewDeviationDraft(
+    input: DeviationDraftInputApi,
+  ): Promise<DeviationDraftPreviewApi> {
+    return request("/semantics/deviation-draft-preview", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  /** POST /api/semantics/deviation-drafts/accept — explicit human ACCEPT of a
+   *  previewed draft. Pass the SAME requestId the preview used so the card's
+   *  draftId is the accepted record's id. Reject has no endpoint by design. */
+  async acceptDeviationDraft(
+    input: DeviationDraftInputApi & { edits?: DeviationDraftEditsApi; sourceVersions?: Record<string, string> },
+  ): Promise<{ success: boolean; deviationId: string; created: boolean }> {
+    return request("/semantics/deviation-drafts/accept", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  /** GET /api/runs/:id/auditor-packet?format=yaml|markdown — read-only,
+   *  one-click export. Returns the rendered text (never JSON). */
+  async getAuditorPacket(runId: string, format: "yaml" | "markdown" = "yaml"): Promise<string> {
+    const response = await fetchApi(`/runs/${encodeURIComponent(runId)}/auditor-packet?format=${format}`)
+    if (!response.ok) throw await ApiError.fromResponse(response)
+    return response.text()
+  },
+}
+
+/** Wire types for the deviation-draft endpoints (mirror the server's
+ *  DeviationDraft* interfaces; kept loose — the store is the authority). */
+export interface DeviationDraftInputApi {
+  evidenceId?: string
+  calibrationId?: string
+  runId?: string
+  disposition?: "investigate" | "repeat-run" | "invalidate-result" | "accept-with-justification"
+  suspectedCause?: string
+  requestId?: string
+}
+
+export interface DeviationDraftEditsApi {
+  summary?: string
+  disposition?: "investigate" | "repeat-run" | "invalidate-result" | "accept-with-justification"
+  suspectedCause?: string
+  contextRef?: { kind: "record"; id: string; type: string }
+}
+
+export interface DeviationDraftProposalApi {
+  sourceRecordId: string
+  sourceKind: "evidence" | "calibration-record"
+  draftId: string
+  ready: boolean
+  gaps: string[]
+  payload: Record<string, unknown>
+  sourceVersions: Record<string, string>
+}
+
+export interface DeviationDraftPreviewApi {
+  gated: boolean
+  gateReason?: string
+  proposals: DeviationDraftProposalApi[]
 }
 
 /**

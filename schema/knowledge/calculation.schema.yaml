@@ -1,0 +1,74 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/calculation.schema.yaml
+title: Calculation
+type: object
+unevaluatedProperties: false
+allOf:
+  - $ref: './common.schema.yaml#/$defs/FAIRCommon'
+  - if: {properties: {status: {const: complete}}}
+    then: {required: [result]}
+    else: {not: {required: [result]}}
+required: [kind, id, model, run, target, inputs, status]
+properties:
+  kind: {const: calculation}
+  id: {type: string, pattern: '^CALC-[A-Za-z0-9_-]+$'}
+  model: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+  previous: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+  run: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+  step:
+    type: object
+    additionalProperties: false
+    required: [protocolId, revisionId, stepId]
+    properties:
+      protocolId: {type: string}
+      revisionId: {type: string}
+      stepId: {type: string}
+  target: {type: string, minLength: 1}
+  eventPlan:
+    type: object
+    additionalProperties: false
+    required: [shorthand, actionIndex, argument, unit]
+    properties:
+      shorthand: {type: string, minLength: 1, maxLength: 32000}
+      actionIndex: {type: integer, minimum: 0}
+      argument: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_]*$'}
+      unit: {type: string, minLength: 1, maxLength: 40}
+  status: {enum: [pending, complete]}
+  inputs:
+    type: object
+    minProperties: 1
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [kind, unit]
+      properties:
+        kind: {enum: [literal, parameter, measurement, calculation, protocol, well, expected]}
+        source: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+        quote: {type: string}
+        parameter: {type: string}
+        eventId: {type: string}
+        labwareId: {type: string}
+        wellId: {type: string}
+        row: {type: integer, minimum: 0}
+        label: {type: string}
+        unit: {type: string}
+        value: {type: number}
+      oneOf:
+        - properties: {kind: {const: protocol}}
+          required: [source, label, value]
+          anyOf:
+            - required: [quote]
+            - required: [parameter]
+        - {properties: {kind: {const: well}}, required: [source, labwareId, wellId, label, value]}
+        - {properties: {kind: {const: expected}}, required: [source, eventId, label], not: {required: [value]}}
+        - {properties: {kind: {const: literal}}, required: [value]}
+        - {properties: {kind: {const: parameter}}, required: [label]}
+        - {properties: {kind: {const: measurement}}, required: [source, row, value]}
+        - {properties: {kind: {const: calculation}}, required: [source, value]}
+  result:
+    type: object
+    additionalProperties: false
+    required: [value, unit]
+    properties:
+      value: {type: number}
+      unit: {type: string}

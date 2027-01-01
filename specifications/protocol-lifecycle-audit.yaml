@@ -1,0 +1,887 @@
+version: 1
+slice: CC-06a
+baseline_commit: 0c72dce2ec080415bc584429b192eefb21b222bf
+contract: specifications/protocol-lifecycle-contract.md
+plan: .hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md
+status: audited
+runtime_changes: none
+# The six-stage server and Chromium checks passed on 2026-12-15.
+# PG-08 and PG-09 remain open, so the full lifecycle is still unverified.
+lifecycle_verified: false
+requirements:
+- id: P1
+  title: Ingest source protocol intent from a PDF
+- id: P2
+  title: Review a lab-local version without changing global source truth
+- id: P3
+  title: Link executable steps to reviewed event subgraphs
+- id: P4
+  title: Select a step and highlight its labware effects
+- id: P5
+  title: Replay steps cumulatively and inspect before/after effects
+- id: P6
+  title: Publish the method and its event graphs for reuse
+- id: P7
+  title: Plan, execute, attach data, analyze and develop contextual evidence
+layers:
+- id: source
+  kind: vendor-pdf
+  schema: https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml
+  ownership: Stored original document and source identity
+- id: global
+  kind: protocol
+  schema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+  ownership: Source family and source-only selected procedure
+- id: local
+  kind: local-protocol
+  schema: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+  ownership: Reviewed lab adaptations and future effective-step/realization ownership
+- id: revision
+  kind: record-revision
+  schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+  ownership: Immutable snapshots and source integrity
+- id: run
+  kind: run
+  schema: https://computable-lab.com/schema/computable-lab/run.schema.yaml
+  ownership: Study-session header, plan/actual graph links, ordered attachments
+- id: plan
+  kind: planned-run
+  schema: https://computable-lab.com/schema/computable-lab/planned-run.schema.yaml
+  ownership: Execution intent and actual role bindings
+- id: graph
+  kind: event-graph
+  schema: https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml
+  ownership: Reviewed realizations and planned/actual event history
+- id: execution
+  kind: execution-run
+  schema: https://computable-lab.com/schema/computable-lab/execution-run.schema.yaml
+  ownership: Applicable operational execution attempts
+- id: deviation
+  kind: execution-deviation
+  schema: https://computable-lab.com/schema/computable-lab/execution-deviation.schema.yaml
+  ownership: Durable deviation evidence
+- id: analysis-revision
+  kind: analysis-revision
+  schema: https://computable-lab.com/schema/computable-lab/analysis-revision.schema.yaml
+  ownership: Pinned analysis method and revision
+- id: analysis-run
+  kind: analysis-run
+  schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+  ownership: Analysis inputs, execution and outputs
+- id: analysis-output
+  kind: analysis-output-artifact
+  schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+  ownership: Accessible scientific analysis output
+- id: context
+  schema: computable-lab/context
+  ownership: Biological state including actual deviations
+- id: assertion
+  kind: assertion
+  schema: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml
+  ownership: Contextual proposition or prediction about a claim
+- id: claim
+  kind: claim
+  schema: https://computable-lab.com/schema/computable-lab/claim.schema.yaml
+  ownership: Reusable atomic claim
+- id: evidence
+  kind: evidence
+  schema: https://computable-lab.com/schema/computable-lab/evidence.schema.yaml
+  ownership: Sources supporting or refuting contextual assertions
+components:
+- id: source-workbench
+  disposition: keep
+  state: present
+  finding: Run-scoped source, branch projection, native edits and standalone saving remain native. CC-07 adds source/draft
+    conversation ownership; canonical handoff adoption remains CC-08.
+  sources:
+  - path: server/src/ingestion/ProtocolWorkbenchSave.ts
+    contains:
+    - const family = promote
+    - const procedure = promote
+  - path: specifications/protocol-workbench-drafting.md
+    contains:
+    - whole step set
+  tests:
+  - server/src/ingestion/ProtocolSourceWorkbench.test.ts
+  - server/src/ingestion/ProtocolWorkbenchDrafting.test.ts
+  - server/src/ingestion/ProtocolWorkbenchAcceptance.test.ts
+  - server/src/agent-runtime/ProtocolTaskService.test.ts
+  - app/e2e/protocol-source-task.spec.ts
+- id: local-method
+  disposition: consolidate
+  state: partial
+  finding: The LPR schema owns substitutions; workbench procedures are PRT records and the selected run view follows
+    the inherited PRT. Effective local edits need one owner.
+  sources:
+  - path: schema/workflow/local-protocol.schema.yaml
+    contains:
+    - 'inherits_from:'
+    - 'substitutions:'
+  - path: config/drafting/protocol-attachment.yaml
+    contains:
+    - 'local-protocol: inherits_from'
+  tests:
+  - server/src/compiler/protocol/LocalProtocolBuilder.test.ts
+  - server/src/protocol/RunProtocolHandoff.test.ts
+- id: step-realizers
+  disposition: consolidate
+  state: partial
+  finding: Retain the binding/compiler engines, committed subgraphs and native graph persistence; unify their reviewed
+    outputs and graph identity.
+  sources:
+  - path: server/src/protocol/StepGraphCompiler.ts
+    contains:
+    - Array.isArray(resolved.events)
+  - path: server/src/protocol/localPlanGraph.ts
+    contains:
+    - buildLocalPlanGraph
+  - path: server/src/api/routes/protocol-steps.ts
+    contains:
+    - '''/protocols/:protocolId/steps/:stepId/subgraph'''
+  tests:
+  - server/src/protocol/localPlanGraph.test.ts
+  - server/src/protocol/localPlanEventGraph.test.ts
+  - server/src/protocol/localPlanEventGraphStore.test.ts
+- id: step-preview
+  disposition: adapt
+  state: partial
+  finding: CC-08b isolates saved-method inspection from AI proposals and uses the existing scientific replay with
+    a session cursor.
+  sources:
+  - path: app/src/event-editor/protocol/ProtocolPreviewBridge.tsx
+    contains:
+    - projectProtocolReplay
+    - actions.setInspection(view)
+  - path: app/src/graph/LabwareEventEditor.tsx
+    contains:
+    - playbackPosition
+  tests:
+  - app/src/event-editor/protocol/ProtocolSelectionContext.test.tsx
+  - app/src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+- id: pin-and-attach
+  disposition: keep
+  state: present
+  finding: Use existing revision integrity, authorized pinned selection, ordered refs and ordinary native acceptance.
+    Add graph dependency closure instead of replacing these services.
+  sources:
+  - path: server/src/protocol/RunProtocolView.ts
+    contains:
+    - const revision = await new RecordRevisionService
+    - if (!ref)
+  - path: server/src/protocol/PlannedRunFromLocalProtocolService.ts
+    contains:
+    - pinInheritance
+  tests:
+  - server/src/protocol/RunProtocolHandoff.test.ts
+  - server/src/protocol/PlannedRunFromLocalProtocolService.test.ts
+- id: execution
+  disposition: adapt
+  state: present
+  finding: CC-08d wires the main Execute view to frozen plans, native reviewed actual evidence, restart recovery
+    and independent milestones. Existing provider dispatch remains the operational boundary.
+  sources:
+  - path: app/src/run/RunWorkspacePage.tsx
+    contains:
+    - RunExecutionSurface
+  - path: server/src/execution/RunExecution.ts
+    contains:
+    - readRunExecution
+    - acceptedExecutionReview
+    - recordPlanEvidence
+  tests:
+  - server/src/execution/RunExecution.test.ts
+  - app/src/run/RunExecutionSurface.test.tsx
+  - server/src/schema/ExecutionEvidenceSchemas.test.ts
+- id: legacy-page-routing
+  disposition: retire_after_migration
+  state: partial
+  finding: Older page-owned journey routing may retire after verified controller adoption; standalone source/import/promotion
+    engines and historical records remain compatible.
+  sources:
+  - path: specifications/protocol-worldview.md
+    contains:
+    - The two pipelines
+  - path: server/src/services/ProtocolEvolutionService.ts
+    contains:
+    - stepOrdinal === idx + 1
+  tests: []
+- id: knowledge-and-analysis
+  disposition: keep
+  state: partial
+  finding: Retain separate actual contexts, analysis revisions/runs/artifacts, assertions, claims and evidence;
+    prove their whole-run lineage in later slices.
+  sources:
+  - path: docs/knowledge-layer-canonical-example.md
+    contains:
+    - Claim (global, atomic)
+    - Context is the **meaning carrier**
+  - path: schema/knowledge/analysis-run.schema.yaml
+    contains:
+    - 'outputArtifactRefs:'
+  tests: []
+gaps:
+- id: PG-01
+  requirements:
+  - P1
+  - P2
+  owners:
+  - CC-07
+  - CC-08
+  status: verified
+  finding: CC-07/08 install conversation-owned source review, typed source-only save and pinned run attachment/selection.
+    Native reviews and original chat survive desktop/phone restoration, restart and dropped acknowledgements. Local
+    editing remains PG-02/CC-08a.
+  receipts:
+  - test-prompts/conversation-controller-cc08-20261120.md
+  resolution: Adopt source/branch/native review into the same conversation task with typed save/attach outcomes
+    and cold recovery. Verified in test-prompts/conversation-controller-cc08-20261120.md.
+  sources:
+  - path: components/protocol-workbench/native.yaml
+    contains:
+    - 'id: protocol-workbench'
+  - path: components/protocol-handoff/native.yaml
+    contains:
+    - 'id: protocol-handoff'
+- id: PG-02
+  requirements:
+  - P2
+  owners:
+  - CC-08a
+  status: verified
+  finding: CC-08a puts reviewed workbench edits and material substitutions on a source-pinned LPR. The shared effective
+    view is used by native localization, handoff and run selection. Legacy adaptations require explicit reviewed
+    relinking.
+  resolution: Schema-declared reviewed local edits and substitutions belong to LPR; project effective local steps
+    from a pinned source and preserve legacy derivative records until reviewed relinking.
+  sources:
+  - path: server/src/ingestion/ProtocolWorkbenchSave.ts
+    contains:
+    - source:sourceBranch.draft
+    - stageLocalMethod
+  - path: server/src/protocol/RunProtocolView.ts
+    contains:
+    - protocol = await snapshot(ctx, actor, parent.id
+  receipts:
+  - test-prompts/conversation-controller-cc08a-20261120.md
+- id: PG-03
+  requirements:
+  - P3
+  - P4
+  owners:
+  - CC-08b
+  status: verified
+  finding: Authorized run inspection resolves exact saved method and graph pins; absent, unpinned, empty, incompatible
+    and inaccessible executable realizations are explicit instead of successful empty graphs.
+  resolution: Strict template binding and canonical Ajv validation share the existing compiler and revision authority.
+    Documentation-only steps declare their no-deck-effect intent.
+  sources:
+  - path: server/src/protocol/ProtocolInspection.ts
+    contains:
+    - readRunProtocolInspection
+    - revisions.read(pin,head.recordId)
+    - fail('empty')
+  - path: app/src/run/RunProtocolStepsLoader.tsx
+    contains:
+    - sel?.setInspection(view.inspection)
+  receipts:
+  - test-prompts/conversation-controller-cc08b-20261120.md
+- id: PG-04
+  requirements:
+  - P3
+  - P4
+  - P5
+  owners:
+  - CC-08b
+  status: verified
+  finding: Run/method/binding scopes isolate repeated step and event IDs. Saved-method inspection uses cumulative
+    scientific replay and its own channel; the pending AI preview keeps its owner.
+  resolution: Stable identities, an exact session cursor, well coverage and before/after inspection replace ordinal
+    identity and single-step AI ghost replacement. Ambiguous flattened-plan attribution blocks replay.
+  sources:
+  - path: server/src/protocol/localPlanGraph.ts
+    contains:
+    - encodeURIComponent(input.protocolId)
+    - encodeURIComponent(stepId)
+  - path: app/src/event-editor/protocol/protocolReplay.ts
+    contains:
+    - beforeEvents
+    - afterEvents
+    - Ambiguous event attribution
+  - path: app/src/event-editor/protocol/ProtocolPreviewBridge.tsx
+    contains:
+    - actions.setInspection(view)
+    - actions.clearInspection(packet.scopeKey)
+  - path: app/src/run/ProtocolInspectionSession.tsx
+    contains:
+    - saved.scopeKey!==packet.scopeKey
+    - tabs.setProtocolInspection
+  receipts:
+  - test-prompts/conversation-controller-cc08b-20261120.md
+- id: PG-05
+  requirements:
+  - P3
+  - P6
+  owners:
+  - CC-08c
+  status: verified
+  finding: Native publication now stages one immutable local/source/step-graph closure and checks its originating
+    review before listing it as ready. Native desktop/phone publication, restart, lost acknowledgement and fresh-run
+    use pass.
+  resolution: Use the native publication review and exact dependency pins; incomplete saves retry the same receipt.
+    Head-only legacy graph reads require an attached run.
+  sources:
+  - path: server/src/protocol/ProtocolLibrary.ts
+    contains:
+    - publication.dependencies
+    - readPublishedMethod
+    - review.status
+  - path: server/src/api/routes/protocol-steps.ts
+    contains:
+    - PINNED_RUN_REQUIRED
+    - readRunProtocolInspection
+  receipts:
+  - test-prompts/conversation-controller-cc08c-20261120.md
+- id: PG-06
+  requirements:
+  - P2
+  - P6
+  - P7
+  owners:
+  - CC-08a
+  - CC-08c
+  status: verified
+  finding: Native accepted versions retain roles, parameters, substitutions and constraints. Attachment remains
+    separate from reviewed resource binding and plan append. Native desktop/phone verification passes.
+  resolution: Pin the accepted method closure, preserve the existing run and bind resources through the native instantiation
+    review.
+  sources:
+  - path: server/src/protocol/ProtocolInstantiation.ts
+    contains:
+    - resolveProtocolRoleBindings
+    - methodInstances
+    - before,...projected.document.events
+  - path: server/src/protocol/RunProtocolView.ts
+    contains:
+    - readPublishedMethod
+    - withAttachedProtocol
+  receipts:
+  - test-prompts/conversation-controller-cc08c-20261120.md
+- id: PG-07
+  requirements:
+  - P7
+  owners:
+  - CC-08d
+  status: verified
+  finding: CC-08d persists native reviewed outcomes, measured deviations and skipped dispositions against a frozen
+    plan; controller review, selected operation and actual replay survive restart and phone handoff.
+  resolution: Wire actual pinned plan events to the durable execution services, preserve actual event identities,
+    timestamps, operators and deviations across restart and phone handoff.
+  sources:
+  - path: app/src/run/RunWorkspacePage.tsx
+    contains:
+    - RunExecutionSurface
+  - path: server/src/execution/RunExecution.ts
+    contains:
+    - readRunExecution
+    - acceptedExecutionReview
+    - recordPlanEvidence
+  receipts:
+  - test-prompts/conversation-controller-cc08d-20261120.md
+- id: PG-08
+  requirements:
+  - P7
+  owners:
+  - CC-08d
+  - CC-12
+  - CC-13
+  status: open
+  finding: CC-08d declares independent Planned/Executed/Analyzed projections and verifies actual completion evidence
+    while preserving legacy status compatibility. CC-13 now verifies Analyzed from an accepted source-pinned result
+    independently of experimental Executed. Full PS-10 contextual claims and PS-11 actual-run browser coverage
+    remain partial; this lifecycle gap stays open.
+  resolution: Declare scientist-facing milestone projections over separate execution and analysis facts; require
+    actual execution/result evidence, retaining retry/reanalysis history.
+  sources:
+  - path: schema/studies/run.schema.yaml
+    contains:
+    - 'enum: [ planned, in_progress, completed, aborted, failed, superseded ]'
+  - path: schema/knowledge/analysis-run.schema.yaml
+    contains:
+    - 'enum: [ queued, running, succeeded, failed, cancelled ]'
+  - path: config/drafting/run-execution.yaml
+    contains:
+    - accepted-completion-evidence
+    - accepted-source-pinned-analysis
+  receipts:
+  - test-prompts/conversation-controller-cc08d-20261120.md
+  - test-prompts/conversation-controller-cc13-20261121.md
+- id: PG-09
+  requirements:
+  - P7
+  owners:
+  - CC-12
+  - CC-13
+  - CC-15
+  status: open
+  finding: CC-12 supplies native run-linked acquisition, actual/context pins when available, frozen integration
+    inputs, real engine artifacts and reviewed provisional standard names. Standard/sample calibration and contextual
+    knowledge evidence remain CC-13/15; this gap stays open.
+  resolution: Pin original file, actual graph/conditions, analysis revision/parameters/output and measurement context;
+    explicit evidence supports or refutes contextual assertions about claims.
+  sources:
+  - path: schema/studies/run.schema.yaml
+    contains:
+    - 'attachments:'
+  - path: docs/knowledge-layer-canonical-example.md
+    contains:
+    - Evidence
+    - context_refs[]
+- id: PG-10
+  requirements:
+  - P6
+  - P7
+  owners:
+  - CC-08c
+  - CC-08d
+  status: verified
+  finding: CC-08d derives separately reviewed local improvements from pinned execution observations and exact method/step/event
+    correspondence. CC-08c separately publishes the new reusable version; old library, plan and actuals remain unchanged.
+  resolution: Promote accepted improvements into a new local version and graph set with source-run provenance, preserving
+    the old library version, plan and actual trace.
+  receipts:
+  - test-prompts/conversation-controller-cc08c-20261120.md
+  - test-prompts/conversation-controller-cc08d-20261120.md
+  sources:
+  - path: server/src/execution/RunExecutionImprovement.ts
+    contains:
+    - executionEvidence
+    - plannedId
+    - publicationIntent
+  - path: server/src/protocol/ProtocolLibrary.ts
+    contains:
+    - sourceRun
+    - sourceMethod
+    - supersedesId
+scenarios:
+- id: PS-01
+  requirements:
+  - P1
+  gaps:
+  - PG-01
+  owners:
+  - CC-07
+  given:
+  - A PDF has source branches, optional steps and quoted page evidence.
+  when:
+  - Acquire and extract through the original conversation.
+  - Reload and switch to a phone.
+  then:
+  - The same root/thread retains source bytes/hash, candidate, citations and unresolved facts.
+  - No duplicate extraction, canonical protocol save or execution occurs on hydration.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc07-20261120.md
+    - test-prompts/conversation-controller-cc09-20261121.md
+- id: PS-02
+  requirements:
+  - P1
+  - P2
+  gaps:
+  - PG-01
+  - PG-02
+  owners:
+  - CC-07
+  - CC-08a
+  given:
+  - A full source family and an edited branch draft are pending.
+  when:
+  - Change source branch deliberately and ask the AI to revise the local procedure.
+  then:
+  - The source family keeps alternatives and quotations.
+  - The new effective view and invalidated local review are explicit; a stale answer cannot overwrite newer edits.
+  verification:
+    implementation: partial
+    browser: partial
+    status: planned
+    receipts:
+    - test-prompts/conversation-controller-cc07-20261120.md
+- id: PS-03
+  requirements:
+  - P2
+  gaps:
+  - PG-02
+  - PG-06
+  owners:
+  - CC-08a
+  given:
+  - The source calls for Thermo binding buffer; a saved in-house formulation is available.
+  when:
+  - Review its substitution and a locally inserted wash step.
+  - Reorder an unchanged step, save, reload and read the pinned run view.
+  then:
+  - The global revision and source text remain unchanged.
+  - The LPR owns the rationale and reviewed edit operations; source and local step IDs are stable.
+  - The effective local view includes the correct formulation and inserted/reordered steps.
+  - The actual bottle/lot is bound only at the run layer.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08a-20261120.md
+    - test-prompts/conversation-controller-cc09-20261121.md
+- id: PS-04
+  requirements:
+  - P3
+  - P4
+  gaps:
+  - PG-03
+  - PG-04
+  owners:
+  - CC-08b
+  given:
+  - Two attached protocols both have step-1; one executable step has no realized graph.
+  when:
+  - Select each step, then load an inaccessible or stale graph revision.
+  then:
+  - Focus and graph attribution include attachment/local revision identity.
+  - The unrealized/blocked step is explicit and does not appear as a successful empty graph.
+  - No newer head or other protocol supplies its events.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08b-20261120.md
+- id: PS-05
+  requirements:
+  - P3
+  - P4
+  - P5
+  gaps:
+  - PG-03
+  - PG-04
+  owners:
+  - CC-08b
+  given:
+  - A reviewed sequence adds liquid, transfers from source wells, then aspirates/washes.
+  when:
+  - Move forward and backward and inspect wells with mouse, keyboard and touch.
+  then:
+  - Before/after and current-step deltas use the cumulative scientific replay.
+  - Untargeted wells, volumes, concentrations, cell count and operation conditions remain correct.
+  - Cursor movement changes no plan, execution timestamps, deviations or hardware.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08b-20261120.md
+- id: PS-06
+  requirements:
+  - P4
+  - P5
+  gaps:
+  - PG-04
+  owners:
+  - CC-08b
+  given:
+  - An unaccepted AI event proposal and a saved local method are open.
+  when:
+  - Focus a protocol step, move the replay cursor, reload and switch devices.
+  then:
+  - The pending AI proposal is neither replaced nor accepted by inspection.
+  - Protocol revision, cursor, focus and unsaved proposal remain correctly attributed.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08b-20261120.md
+- id: PS-07
+  requirements:
+  - P3
+  - P6
+  gaps:
+  - PG-05
+  - PG-06
+  owners:
+  - CC-08c
+  given:
+  - A local method has reviewed step graphs and declared role/parameter inputs.
+  when:
+  - Publish its complete dependency set, interrupt the save acknowledgement, then update a source/graph head.
+  then:
+  - The published version pins source/local/step graph revisions and exposes one native receipt.
+  - Retry produces no duplicate or partially ready library version.
+  - Old pinned runs remain unchanged; incompatible source changes block a new save.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08c-20261120.md
+- id: PS-08
+  requirements:
+  - P6
+  - P7
+  gaps:
+  - PG-05
+  - PG-06
+  owners:
+  - CC-08c
+  given:
+  - A reusable method version and an existing run with another lead method are available.
+  when:
+  - Attach/select the version, then explicitly instantiate its bound plan.
+  then:
+  - Attachment preserves protocol order, lead method, deck lock and existing graph.
+  - Instantiation resolves roles to this run and diagnoses missing bindings.
+  - The reusable version contains no run-specific plate, lot, actual timestamp or result file.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08c-20261120.md
+- id: PS-09
+  requirements:
+  - P7
+  gaps:
+  - PG-07
+  - PG-08
+  owners:
+  - CC-08d
+  given:
+  - A saved pinned plan has required operations and real resources.
+  when:
+  - Execute it with timestamps, one skipped operation and one measured volume deviation.
+  - Restart the API and resume on a phone.
+  then:
+  - The actual graph and durable dispositions retain operator, plan correspondence and deviations.
+  - The executed milestone derives from persisted completion evidence.
+  - The library and planned graph remain unchanged; retries preserve actual identity.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08d-20261120.md
+- id: PS-10
+  requirements:
+  - P7
+  gaps:
+  - PG-08
+  - PG-09
+  owners:
+  - CC-12
+  - CC-13
+  - CC-15
+  given:
+  - An executed run differs from its plan and has a real result file.
+  when:
+  - Attach the stored original, accept/run a registered analysis and inspect its results.
+  - Associate a contextual assertion with a reusable claim and supporting or refuting evidence.
+  then:
+  - The analyzed milestone requires a successful accepted result with pinned method, input bytes, parameters and
+    accessible outputs.
+  - Biological and measurement contexts reference actual conditions including deviations.
+  - An unsupported analyzer or missing source remains a diagnostic; successful computation does not prove a causal
+    claim.
+  verification:
+    implementation: partial
+    browser: partial
+    status: planned
+    receipts:
+    - test-prompts/conversation-controller-cc12-20261120.md
+    - test-prompts/conversation-controller-cc13-20261121.md
+- id: PS-11
+  requirements:
+  - P6
+  - P7
+  gaps:
+  - PG-08
+  - PG-09
+  owners:
+  - CC-08d
+  - CC-13
+  given:
+  - A run has an accepted analysis and an unchanged actual execution log.
+  when:
+  - Reanalyze with a new parameter/revision; one additional attempt fails.
+  then:
+  - Execution history is unchanged; earlier accepted analysis remains inspectable.
+  - Each attempt and output retains its own status, input/method pins and parameters.
+  verification:
+    implementation: partial
+    browser: partial
+    status: planned
+    receipts:
+    - test-prompts/conversation-controller-cc08d-20261120.md
+    - test-prompts/conversation-controller-cc13-20261121.md
+- id: PS-12
+  requirements:
+  - P2
+  - P6
+  - P7
+  gaps:
+  - PG-02
+  - PG-05
+  - PG-10
+  owners:
+  - CC-08a
+  - CC-08c
+  - CC-08d
+  given:
+  - A useful execution deviation is proposed as a method improvement.
+  when:
+  - Review and publish a new local method version; reject a separate proposed revision.
+  then:
+  - Only the accepted revision changes the reusable recipe and pinned graph set.
+  - Its source run, rationale and changed-step mapping are explicit.
+  - The old global/local versions, old plan and actual history remain intact.
+  verification:
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08a-20261120.md
+    - test-prompts/conversation-controller-cc08c-20261120.md
+    - test-prompts/conversation-controller-cc08d-20261120.md
+- id: PS-13
+  requirements:
+  - P1
+  - P2
+  - P3
+  - P4
+  - P5
+  - P6
+  - P7
+  gaps:
+  - PG-01
+  - PG-02
+  - PG-03
+  - PG-04
+  - PG-05
+  - PG-06
+  - PG-07
+  - PG-08
+  - PG-09
+  - PG-10
+  owners:
+  - CC-16
+  given:
+  - One disposable experiment starts with the original PDF and the scientist's seven-point lifecycle.
+  when:
+  - Complete acquisition, local buffer adaptation, step realization/inspection and publication under one conversation.
+  - Create a new planned run, execute it with a deviation, attach actual data and analyze it.
+  - Exercise reject, concurrent edit, lost acknowledgement and cold/phone recovery at the native boundaries.
+  then:
+  - Browser, saved-record, graph replay, file/artifact and analysis/evidence receipts prove the whole chain.
+  - All source/local/library/run/actual/analysis revisions are attributable and protected records stay unchanged.
+  - A blocked source/engine or unverified family prevents whole-lifecycle completion.
+  verification:
+    implementation: partial
+    browser: partial
+    status: planned
+    receipts:
+    - test-prompts/conversation-controller-cc09-20261121.md
+checks:
+- id: source-and-handoff
+  scope: existing_invariants_only
+  command: vitest run src/ingestion/ProtocolSourceWorkbench.test.ts src/ingestion/ProtocolWorkbenchDrafting.test.ts
+    src/ingestion/ProtocolWorkbenchAcceptance.test.ts src/protocol/RunProtocolHandoff.test.ts --testTimeout 30000
+    --maxWorkers 2 --minWorkers 1
+  suites:
+  - server/src/ingestion/ProtocolSourceWorkbench.test.ts
+  - server/src/ingestion/ProtocolWorkbenchDrafting.test.ts
+  - server/src/ingestion/ProtocolWorkbenchAcceptance.test.ts
+  - server/src/protocol/RunProtocolHandoff.test.ts
+  result: passed
+  receipt: ~/.local/state/computable-cc06a-20261120/source-and-handoff.log
+- id: local-plans-and-evidence
+  scope: existing_invariants_only
+  command: vitest run src/compiler/protocol/LocalProtocolBuilder.test.ts src/compiler/protocol/ProtocolCompiler.branch.test.ts
+    src/protocol/PlannedRunFromLocalProtocolService.test.ts src/protocol/localPlanGraph.test.ts src/protocol/localPlanEventGraphStore.test.ts
+    src/schema/ExecutionEvidenceSchemas.test.ts --testTimeout 30000 --maxWorkers 2 --minWorkers 1
+  suites:
+  - server/src/compiler/protocol/LocalProtocolBuilder.test.ts
+  - server/src/compiler/protocol/ProtocolCompiler.branch.test.ts
+  - server/src/protocol/PlannedRunFromLocalProtocolService.test.ts
+  - server/src/protocol/localPlanGraph.test.ts
+  - server/src/protocol/localPlanEventGraphStore.test.ts
+  - server/src/schema/ExecutionEvidenceSchemas.test.ts
+  result: passed
+  receipt: ~/.local/state/computable-cc06a-20261120/local-plans-green.log
+- id: step-selection-and-preview
+  scope: existing_invariants_only
+  command: vitest run src/event-editor/protocol/ProtocolSelectionContext.test.tsx src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+    src/run/RunProtocolStepsLoader.test.tsx
+  suites:
+  - app/src/event-editor/protocol/ProtocolSelectionContext.test.tsx
+  - app/src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  - app/src/run/RunProtocolStepsLoader.test.tsx
+  result: passed
+  receipt: ~/.local/state/computable-cc06a-20261120/step-selection-and-preview.log
+- id: local-plan-event-enum-drift
+  scope: existing_invariants_only
+  command: vitest run src/protocol/localPlanEventGraph.test.ts
+  suites:
+  - server/src/protocol/localPlanEventGraph.test.ts
+  result: known_failure
+  receipt: ~/.local/state/computable-cc06a-20261120/local-plan-event-graph-baseline.log
+- id: cc09-continuous-planned-experiment
+  scope: existing_invariants_only
+  command: CC09_FIXTURE_FILE=<private-seed-receipt> CC09_EVIDENCE_DIR=<native-snapshots> playwright test continuous-experiment-readback.spec.ts
+  suites:
+  - app/e2e/continuous-experiment-readback.spec.ts
+  result: passed
+  receipt: ~/.local/state/computable-cc09-20261121/live-readback2.log
+- id: golden-six-stage-server-lifecycle
+  scope: existing_invariants_only
+  command: npm run test:run -w server -- src/protocol/ProtocolFullLifecycle.test.ts
+    src/protocol/ProtocolLibrary.test.ts src/execution/RunExecution.test.ts --testTimeout=90000
+  suites:
+  - server/src/protocol/ProtocolFullLifecycle.test.ts
+  - server/src/protocol/ProtocolLibrary.test.ts
+  - server/src/execution/RunExecution.test.ts
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/golden-lifecycle-server.log
+- id: golden-lifecycle-server-typecheck
+  scope: existing_invariants_only
+  command: npm run typecheck -w server
+  suites: [server/tsconfig.json]
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/server-typecheck.log
+- id: golden-lifecycle-app-unit
+  scope: existing_invariants_only
+  command: npm run test:unit -w app -- src/run/RunExecutionSurface.test.tsx
+    src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  suites:
+  - app/src/run/RunExecutionSurface.test.tsx
+  - app/src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/app-unit.log
+- id: golden-six-stage-browser-lifecycle
+  scope: existing_invariants_only
+  command: PLAYWRIGHT_BASE_URL=http://127.0.0.1:5222 npm run test:e2e -w app --
+    protocol-golden-lifecycle --project=chromium --workers=1 --trace=on
+  suites:
+  - app/e2e/protocol-golden-lifecycle.spec.ts
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/golden-lifecycle-browser.log
+- id: golden-lifecycle-regression-guards
+  scope: existing_invariants_only
+  command: npm run test:run -w server -- src/api/handlers/MaterialLifecycle.search.test.ts;
+    npm run test:unit -w app -- src/run/RunProtocolStepsLoader.test.tsx src/run/RunExecutionSurface.test.tsx
+    src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  suites:
+  - server/src/api/handlers/MaterialLifecycle.search.test.ts
+  - app/src/run/RunProtocolStepsLoader.test.tsx
+  - app/src/run/RunExecutionSurface.test.tsx
+  - app/src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/golden-lifecycle-regression-guards.log

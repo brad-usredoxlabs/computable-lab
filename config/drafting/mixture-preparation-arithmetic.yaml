@@ -1,0 +1,16 @@
+# All liquid contributions must reconcile to the declared batch. No implicit
+# carrier, guessed dilution, or silent correction of an incomplete recipe.
+policyVersion: 1
+scales: {uL: 1, mL: 1000, L: 1000000}
+rules:
+  - id: ingredient-volumes-equal-batch
+    title: Ingredient volumes must equal the prepared batch volume
+    operator: sumCompare
+    comparison: eq
+    tolerance: 0.000001
+    collectionPath: ingredients
+    valuePath: resolvedAmount.value
+    unitPath: resolvedAmount.unit
+    againstValuePath: volume.value
+    againstUnitPath: volume.unit
+    message: Ingredient volumes must equal the declared final batch volume; review the amounts or percentages.

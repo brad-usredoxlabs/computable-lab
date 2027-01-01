@@ -66,7 +66,7 @@ interface AiPanelContextValue {
   /** Increment the version (store + state) to notify subscribers. */
   bumpChatVersion: () => void
   /** Clear chat ref and notify consumers (call from useEffect only). */
-  clearChat: () => void
+  clearChat: (expected?: UseAiChatReturn) => void
 }
 
 const AiPanelContext = createContext<AiPanelContextValue | null>(null)
@@ -118,7 +118,8 @@ export function AiPanelProvider({ children }: { children: ReactNode }) {
     proposalFlowRef.current = flow
   }, [])
 
-  const clearChat = useCallback(() => {
+  const clearChat = useCallback((expected?: UseAiChatReturn) => {
+    if (expected && chatRef.current !== expected) return
     chatRef.current = null
     proposalFlowRef.current = null
     bumpChatVersion()
@@ -153,15 +154,18 @@ function paneRelevantSignature(chat: UseAiChatReturn, flow: WorkstateProposalFlo
   const last = chat.messages[chat.messages.length - 1]
   return [
     String(chat.isStreaming),
+    String(chat.isThreadLoading),
     // thread-scope settle visibility (L2-THREADPICKER-REFETCH-1): the threadId
     // is absent until the lazy-mint resolves (mint is provisionally-gated),
     // so its appearance changes the signature exactly once on settle.
     chat.threadId ?? '',
+    String(chat.projectConversation),
     String(chat.isAccepting),
     String(chat.hasPreview),
     chat.previewEvents.length,
     chat.previewLabwareAdditions.length,
     String(chat.previewStagedLabwareCount),
+    chat.previewMoveIssue ?? '',
     chat.unresolvedRefs.length,
     // L2-CLARIFY-TARGET-1 UI-gate fix 1 / D3 (the inert row Discard toggle): the
     // staged-preview per-event STATE is pane-relevant — dropping/restoring a row
@@ -241,6 +245,10 @@ export function useRegisterAiChat(chat: UseAiChatReturn, proposalFlow?: Workstat
   if (!ctx) throw new Error('useRegisterAiChat must be used within AiPanelProvider')
   const { writeChat, writeProposalFlow, bumpChatVersion, clearChat } = ctx
   const flow = proposalFlow ?? null
+  const latestChat = useRef(chat)
+  latestChat.current = chat
+  const latestFlow = useRef(flow)
+  latestFlow.current = flow
 
   // Write latest chat to ref on every render — ref write only, no setState.
   writeChat(chat)
@@ -266,9 +274,12 @@ export function useRegisterAiChat(chat: UseAiChatReturn, proposalFlow?: Workstat
   // when the signature equals a previous surface's). On unmount: clear
   // ref and bump version.
   useEffect(() => {
+    // StrictMode replays mount effects without another render-phase write.
+    writeChat(latestChat.current)
+    writeProposalFlow(latestFlow.current)
     bumpChatVersion()
     return () => {
-      clearChat()
+      clearChat(latestChat.current)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

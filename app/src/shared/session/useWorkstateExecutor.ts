@@ -18,13 +18,15 @@
  * (this hook performs ZERO putSession calls — the accepted apply pushes
  * exactly once through that effect, thanks to its payload-equality skip).
  */
-import { useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useContext, useRef } from 'react'
+import { ChatProtocolFocusContext } from '../../agent/SurfaceChatSessionContext'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useOptionalOpenTabs } from '../shell/OpenTabsContext'
 import { tabPath } from '../shell/WorkspaceTabStrip'
 import { useSurfaceRegistry } from '../surfaces/registry'
 import { useProtocolSelection } from '../../event-editor/protocol/ProtocolSelectionContext'
 import { useApplySessionDocument } from './useSessionSync'
+import { mergeSessionDocument } from './sessionYaml'
 import { sessionDocumentToState, type SessionDocument } from './sessionYaml'
 import { stableTabId } from './tabId'
 import {
@@ -55,8 +57,10 @@ export interface WorkstateExecutor {
 export function useWorkstateExecutor(): WorkstateExecutor {
   const openTabs = useOptionalOpenTabs()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const registry = useSurfaceRegistry()
   const protocolSelection = useProtocolSelection()
+  const sessionFocus = useContext(ChatProtocolFocusContext)
   const applyDocument = useApplySessionDocument()
 
   // Executor-level duplicate guard (NOT an effect-level one: React StrictMode
@@ -67,13 +71,21 @@ export function useWorkstateExecutor(): WorkstateExecutor {
   const executeTier1 = useCallback(
     (action: Tier1ActionLike): ExecutorOutcome => {
       const plan = planTier1Action(action, registry)
-      return applyTier1Action(plan, {
+      const outcome = applyTier1Action(plan, {
         openTabs,
         navigate,
-        ...(protocolSelection ? { focusProtocolStep: protocolSelection.setFocusedStep } : {}),
+        ...((protocolSelection?.setFocusedStep ?? sessionFocus) ? { focusProtocolStep: protocolSelection?.setFocusedStep ?? sessionFocus! } : {}),
       })
+      // A utility page can leave the target tab active. Reactivating that
+      // same slot cannot trigger a route change, so follow its verified URL.
+      if (outcome.kind === 'activated' && plan.route && plan.tab && openTabs) {
+        const current = openTabs.state.activeTabId
+        if ((current === plan.tab.id || current?.startsWith(plan.tab.id + ':')) &&
+            pathname !== plan.route.split('?')[0]) navigate(plan.route)
+      }
+      return outcome
     },
-    [registry, openTabs, navigate, protocolSelection],
+    [registry, openTabs, navigate, protocolSelection, sessionFocus, pathname],
   )
 
   const applyAcceptedWorkstate = useCallback(
@@ -100,7 +112,7 @@ export function useWorkstateExecutor(): WorkstateExecutor {
         // key is recorded only after a successful apply below.
         return { ok: false, kind: 'noop', diagnostics: [validated.diagnostic] }
       }
-      const doc: SessionDocument = validated.doc
+      const doc: SessionDocument = validated.preserveTabs && openTabs ? mergeSessionDocument(openTabs.state, validated.doc) : validated.doc
       applyDocument(doc)
       recordAcceptedApply(identity, seenKeys)
       // The hook's dispatch is async, so the post-apply route is computed from
@@ -117,7 +129,7 @@ export function useWorkstateExecutor(): WorkstateExecutor {
         diagnostics: [],
       }
     },
-    [applyDocument, navigate, seenKeys],
+    [applyDocument, navigate, seenKeys, openTabs],
   )
 
   return { executeTier1, applyAcceptedWorkstate }

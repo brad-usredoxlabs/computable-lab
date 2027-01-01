@@ -1,0 +1,5 @@
+version: 1
+profile: scientist-first-v1
+maximumRoutineConfirmationsBeforeEvidence: 0
+commitConsequences: [scientific-commitment, regulated-release]
+protectedConfirmationScope: pre-execution

@@ -1,0 +1,191 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "https://computable-lab.com/schema/computable-lab/evidence-backed-set.schema.yaml"
+title: "Evidence-backed set"
+description: >
+  A versioned set of members where every member is backed by exact evidence
+  references (record id + pinned revision id) and the set itself pins the
+  source revisions it was derived from. The core is generic: domain-specific
+  meaning (for example a taxon target set) is declared by a domain profile
+  data file under schema/knowledge/domain-profiles/, never by branching in
+  shared runtime code. Members carry an identity and a label; the set carries
+  the cohort/population it describes, the meaning of its prevalence statement,
+  the derivation method and its limitations.
+
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+
+required: [ kind, id, title, ownerUserId, cohort, prevalence, members, sourceRevisions ]
+
+properties:
+  kind:
+    const: "evidence-backed-set"
+
+  id:
+    type: string
+    minLength: 1
+    description: "Stable identifier (e.g., EBS-0001)."
+
+  title:
+    type: string
+    minLength: 1
+    maxLength: 500
+
+  ownerUserId:
+    type: string
+    minLength: 1
+    description: "The scientist who saved this set through native review. Actor isolation reads this pin."
+
+  domainProfile:
+    type: string
+    minLength: 1
+    description: >
+      Optional domain profile identifier (e.g., 'taxon') naming a data file
+      under schema/knowledge/domain-profiles/ whose declared member
+      constraints apply to this set. The runtime loads profiles generically;
+      it never branches on a profile identity in code.
+
+  cohort:
+    type: string
+    minLength: 1
+    maxLength: 2000
+    description: >
+      The population/cohort this set describes (the biological context the
+      members and prevalence statement belong to).
+
+  prevalence:
+    type: object
+    additionalProperties: false
+    required: [ meaning ]
+    properties:
+      meaning:
+        type: string
+        minLength: 1
+        maxLength: 2000
+        description: >
+          What the set's prevalence statement means (e.g., "proportion of the
+          cohort in which the member was observed"). A prevalence number
+          without a declared meaning is meaningless, so this is required.
+      basis:
+        type: string
+        maxLength: 2000
+        description: "How the prevalence figure was measured or estimated."
+      value:
+        type: number
+        description: "Optional quantitative prevalence figure, only meaningful together with `meaning`."
+
+  method:
+    type: string
+    maxLength: 2000
+    description: "How the set was derived (review path, selection rule, tooling)."
+
+  limitations:
+    type: array
+    maxItems: 150
+    items:
+      type: string
+      minLength: 1
+      maxLength: 2000
+
+  members:
+    type: array
+    minItems: 1
+    maxItems: 500
+    items:
+      type: object
+      additionalProperties: false
+      required: [ identity, label, evidenceRefs ]
+      properties:
+        identity:
+          type: object
+          additionalProperties: false
+          required: [ id ]
+          properties:
+            id:
+              type: string
+              minLength: 1
+              maxLength: 500
+              description: >
+                Ontology CURIE or CURIE-style local term (e.g., NCBI:txid9606
+                or cf:…) when the domain profile admits one; a plain label is
+                carried in `label` when no identifier resolves.
+            label:
+              type: string
+              minLength: 1
+              maxLength: 500
+        label:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: "Scientist-reviewed display label for this member."
+        evidenceRefs:
+          type: array
+          minItems: 1
+          maxItems: 150
+          description: >
+            Exact supporting references: record id plus the pinned immutable
+            revision id of each supporting record (claim, evidence, …).
+            Lint disciplines the shape (never empty, every ref pinned); the
+            native save owner resolves every ref against the record store and
+            refuses the set when a pin is stale or missing.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ recordId, revisionId ]
+            properties:
+              recordId:
+                type: string
+                minLength: 1
+                maxLength: 500
+              revisionId:
+                type: string
+                minLength: 1
+                maxLength: 500
+              kind:
+                type: string
+                enum: [ claim, evidence, assertion, publication, paper-source, paper-observation ]
+        sourceSpans:
+          type: array
+          maxItems: 150
+          description: >
+            Optional exact source spans (page/line/column) mirroring the
+            Paper Intake selection span shape, so a member can be re-read in
+            its pinned source passage.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ page, firstLine, startColumn ]
+            properties:
+              page: { type: integer, minimum: 1 }
+              firstLine: { type: integer, minimum: 1 }
+              startColumn: { type: integer, minimum: 0 }
+              lastLine: { type: integer, minimum: 1 }
+              endColumn: { type: integer, minimum: 0 }
+              label: { type: string, minLength: 1, maxLength: 500 }
+
+  sourceRevisions:
+    type: array
+    minItems: 1
+    maxItems: 500
+    description: >
+      The source pins this set was derived from (paper source, publication
+      receipt, claim, evidence). At least one pin is required: a set without
+      a source pin is unsupported. Lint disciplines the shape; the native
+      save owner resolves every pin before writing.
+    items:
+      type: object
+      additionalProperties: false
+      required: [ recordId, revisionId ]
+      properties:
+        recordId:
+          type: string
+          minLength: 1
+          maxLength: 500
+        revisionId:
+          type: string
+          minLength: 1
+          maxLength: 500
+        kind:
+          type: string
+          enum: [ claim, evidence, assertion, publication, paper-source, paper-observation ]

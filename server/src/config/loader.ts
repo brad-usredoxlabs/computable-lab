@@ -7,6 +7,9 @@
  * - Validation
  */
 
+import { publicationMode } from '../transactions/rollout.js';
+import {validateSourceRolloutOverride} from '../retrieval/SourceRollout.js';
+import {validateQueryRolloutOverride} from '../graph-query/QueryAdmission.js';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -176,6 +179,8 @@ function validateServerConfig(config: unknown, path = 'server'): asserts config 
   }
   
   const c = config as Record<string, unknown>;
+  try { validateQueryRolloutOverride(c.graphQueries??{}); }
+  catch { throw new ConfigValidationError('must satisfy the installed query rollout schema', 'graphQueries', c.graphQueries); }
   
   if (c.port !== undefined && (typeof c.port !== 'number' || c.port < 1 || c.port > 65535)) {
     throw new ConfigValidationError('port must be a number between 1 and 65535', `${path}.port`, c.port);
@@ -283,6 +288,87 @@ function validateRepositoryConfig(config: unknown, path: string): asserts config
 }
 
 /**
+ * Validate an inference configuration block (top-level ai.inference or a
+ * named profile's inference). Thinking-level fields are validated here so
+ * settings saved from the UI or hand-edited config.yaml fail fast on garbage.
+ */
+function validateInferenceConfig(inference: unknown, path: string): asserts inference is Record<string, unknown> {
+  if (!inference || typeof inference !== 'object') {
+    throw new ConfigValidationError('inference is required', path, inference);
+  }
+
+  const i = inference as Record<string, unknown>;
+
+  if (!i.baseUrl || typeof i.baseUrl !== 'string') {
+    throw new ConfigValidationError('baseUrl is required', `${path}.baseUrl`, i.baseUrl);
+  }
+  if (!i.model || typeof i.model !== 'string') {
+    throw new ConfigValidationError('model is required', `${path}.model`, i.model);
+  }
+
+  if (
+    i.provider !== undefined &&
+    i.provider !== 'openai' &&
+    i.provider !== 'openai-compatible'
+  ) {
+    throw new ConfigValidationError(
+      'provider must be one of: openai, openai-compatible',
+      `${path}.provider`,
+      i.provider,
+    );
+  }
+
+  if (i.chatThinkingBudgets !== undefined) {
+    const levels = i.chatThinkingBudgets;
+    if (!levels || typeof levels !== 'object' || Array.isArray(levels) ||
+        Object.entries(levels).some(([name, value]) => !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(name)
+          || !Number.isSafeInteger(value) || value < 0)) {
+      throw new ConfigValidationError('Expected named chat budgets in whole tokens', `${path}.chatThinkingBudgets`, levels);
+    }
+  }
+  for (const key of ['liveModelOutput','supportsJsonObject']) {
+    if (i[key] !== undefined && typeof i[key] !== 'boolean')
+      throw new ConfigValidationError(key + ' must be a boolean', path + '.' + key, i[key]);
+  }
+  if (i.liveQwenOutput !== undefined && typeof i.liveQwenOutput !== 'boolean') {
+    throw new ConfigValidationError('liveQwenOutput must be a boolean', `${path}.liveQwenOutput`, i.liveQwenOutput);
+  }
+  if (i.enableThinking !== undefined && typeof i.enableThinking !== 'boolean') {
+    throw new ConfigValidationError(
+      'enableThinking must be a boolean',
+      `${path}.enableThinking`,
+      i.enableThinking,
+    );
+  }
+  if (i.defaultThinkingLevel !== undefined && typeof i.defaultThinkingLevel !== 'string') {
+    throw new ConfigValidationError(
+      'defaultThinkingLevel must be a string',
+      `${path}.defaultThinkingLevel`,
+      i.defaultThinkingLevel,
+    );
+  }
+  if (i.thinkingLevels !== undefined) {
+    const levels = i.thinkingLevels as Record<string, unknown>;
+    if (!levels || typeof levels !== 'object' || Array.isArray(levels)) {
+      throw new ConfigValidationError(
+        'thinkingLevels must be an object',
+        `${path}.thinkingLevels`,
+        i.thinkingLevels,
+      );
+    }
+    for (const [levelId, definition] of Object.entries(levels)) {
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        throw new ConfigValidationError(
+          `thinkingLevels.${levelId} must be an object`,
+          `${path}.thinkingLevels.${levelId}`,
+          definition,
+        );
+      }
+    }
+  }
+}
+
+/**
  * Validate AI configuration.
  */
 function validateAIConfig(config: unknown, path = 'ai'): asserts config is AIConfig {
@@ -293,28 +379,7 @@ function validateAIConfig(config: unknown, path = 'ai'): asserts config is AICon
   const c = config as Record<string, unknown>;
   const inference = c.inference as Record<string, unknown> | undefined;
 
-  if (!inference || typeof inference !== 'object') {
-    throw new ConfigValidationError('inference is required', `${path}.inference`, inference);
-  }
-
-  if (!inference.baseUrl || typeof inference.baseUrl !== 'string') {
-    throw new ConfigValidationError('baseUrl is required', `${path}.inference.baseUrl`, inference.baseUrl);
-  }
-  if (!inference.model || typeof inference.model !== 'string') {
-    throw new ConfigValidationError('model is required', `${path}.inference.model`, inference.model);
-  }
-
-  if (
-    inference.provider !== undefined &&
-    inference.provider !== 'openai' &&
-    inference.provider !== 'openai-compatible'
-  ) {
-    throw new ConfigValidationError(
-      'provider must be one of: openai, openai-compatible',
-      `${path}.inference.provider`,
-      inference.provider,
-    );
-  }
+  validateInferenceConfig(inference, `${path}.inference`);
 
   // Validate extractor profile if present
   const extractor = c.extractor as Record<string, unknown> | undefined;
@@ -361,7 +426,7 @@ function validateAIConfig(config: unknown, path = 'ai'): asserts config is AICon
       throw new ConfigValidationError('warmup must be an object', `${path}.warmup`, warmup);
     }
     const w = warmup as Record<string, unknown>;
-    for (const key of ['enabled', 'slotPersistence'] as const) {
+    for (const key of ['enabled', 'chatEnabled', 'slotPersistence'] as const) {
       if (w[key] !== undefined && typeof w[key] !== 'boolean') {
         throw new ConfigValidationError(`warmup.${key} must be a boolean`, `${path}.warmup.${key}`, w[key]);
       }
@@ -451,11 +516,16 @@ function validateAIConfig(config: unknown, path = 'ai'): asserts config is AICon
     );
   }
   if (c.profiles && typeof c.profiles === 'object' && !Array.isArray(c.profiles)) {
-    for (const profile of Object.values(c.profiles as Record<string, unknown>)) {
+    for (const [profileName, profile] of Object.entries(c.profiles as Record<string, unknown>)) {
       if (profile && typeof profile === 'object') {
         const p = profile as Record<string, unknown>;
         if (p.agent === undefined || p.agent === null) {
           p.agent = {};
+        }
+        // Profiles are created and edited through the settings UI; validate
+        // their inference blocks with the same rules as the top-level block.
+        if (p.inference !== undefined) {
+          validateInferenceConfig(p.inference, `${path}.profiles.${profileName}.inference`);
         }
       }
     }
@@ -781,9 +851,17 @@ export async function loadConfig(options: LoadConfigOptions = {}): Promise<AppCo
     validateConfig(substituted);
   }
   
+  // Validate admission even when optional config validation is disabled.
+  const mode = publicationMode((substituted as Partial<AppConfig>)?.transactions);
+  validateSourceRolloutOverride((substituted as Partial<AppConfig>)?.provenanceRetrieval??{});
+  validateQueryRolloutOverride((substituted as Partial<AppConfig>)?.graphQueries??{});
+
   // Merge with defaults
   const partialConfig = substituted as Partial<AppConfig>;
   const config: AppConfig = {
+    transactions: { publicationMode: mode },
+    ...(partialConfig.provenanceRetrieval?{provenanceRetrieval:partialConfig.provenanceRetrieval}:{}),
+    ...(partialConfig.graphQueries?{graphQueries:partialConfig.graphQueries}:{}),
     server: deepMerge(DEFAULT_CONFIG.server, partialConfig.server ?? {}),
     schemas: deepMerge(DEFAULT_CONFIG.schemas, partialConfig.schemas ?? {}),
     repositories: (partialConfig.repositories ?? []).map(applyRepoDefaults),

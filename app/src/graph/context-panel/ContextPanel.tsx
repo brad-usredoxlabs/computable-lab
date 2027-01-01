@@ -5,6 +5,7 @@
  */
 
 import { useMemo } from 'react'
+import { unknownCapacityPolicy } from '../../types/labwareFacts'
 import type { WellId } from '../../types/plate'
 import type { Labware } from '../../types/labware'
 import type { PlateEvent } from '../../types/events'
@@ -231,12 +232,12 @@ function SubjectStateCard({
   state: WellComputedState
   events: PlateEvent[]
   errors: ValidationError[]
-  maxVolume: number
+  maxVolume?: number
   onEventClick?: (eventId: string) => void
   compact: boolean
   showSubjectId: boolean
 }) {
-  const volumePercent = Math.min(100, (state.volume_uL / maxVolume) * 100)
+  const volumePercent = typeof maxVolume === 'number' && maxVolume > 0 ? Math.min(100, (state.volume_uL / maxVolume) * 100) : null
   const hasWarnings = errors.some(e => e.severity === 'warning')
   const hasErrors = errors.some(e => e.severity === 'error')
   const scientificSummary = formatScientificStateSummary(state.materials.length, formatVolume(state.volume_uL))
@@ -252,12 +253,12 @@ function SubjectStateCard({
       <div className="subject-scientific-summary">{scientificSummary}</div>
 
       {/* Volume bar */}
-      <div className="volume-bar">
+      {volumePercent === null ? <span>{unknownCapacityPolicy.label}</span> : <div className="volume-bar">
         <div 
           className={`volume-bar-fill ${volumePercent > 90 ? 'volume-bar-fill--high' : ''}`}
           style={{ width: `${volumePercent}%` }}
         />
-      </div>
+      </div>}
 
       {/* Contents (Materials) */}
       {!compact && state.materials.length > 0 && (
@@ -269,18 +270,17 @@ function SubjectStateCard({
               // the mixture, never the mixture's volume (the header is the
               // single volume assertion). Non-carrier rows render as before.
               const conc = formatComputedConcentration(material.concentration, material.concentrationUnknown) || 'no concentration'
-              const density = formatComputedConcentration(material.counterDensity)
+              const densityValue = formatComputedConcentration(material.counterDensity)
+              const density = densityValue && material.counterDensityOrigin ? `${densityValue} (${material.counterDensityOrigin})` : densityValue
               // CELLRATE-1: the per-well total is DISPLAY truth over the declared
               // data — derived ONLY from a declared rate x a declared volume and
               // labeled derived; a bare count is labeled absolute-unverified and
-              // never scaled. A carrier row cites the header volume (the single
-              // volume assertion); a single-material row cites its own volume.
+              // never scaled. Source density uses the contributing source volume;
+              // the well-volume assertion remains in the header.
               const cellTotal = describeCellTotal({
                 ...(typeof material.count === 'number' ? { count: material.count } : {}),
                 ...(material.counterDensity ? { density: material.counterDensity } : {}),
-                ...(material.volumeIsCarrier
-                  ? (state.volume_uL > 0 ? { volume_uL: state.volume_uL } : {})
-                  : (material.volume_uL > 0 ? { volume_uL: material.volume_uL } : {})),
+                ...(material.volume_uL > 0 ? { volume_uL: material.volume_uL } : {}),
               })
               const countLabel = formatComputedCount(material.count)
               const amountParts = density ? [countLabel, density, cellTotal] : [cellTotal ?? countLabel]

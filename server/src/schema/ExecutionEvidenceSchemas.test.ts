@@ -8,6 +8,7 @@ import { createValidator } from '../validation/AjvValidator.js';
 const EVIDENCE_SCHEMA_PATHS = [
   'core/common.schema.yaml',
   'core/datatypes/ref.schema.yaml',
+  'workflow/run-execution.schema.yaml',
   'workflow/planned-run.schema.yaml',
   'workflow/execution-remediation-decision.schema.yaml',
   'workflow/execution-deviation.schema.yaml',

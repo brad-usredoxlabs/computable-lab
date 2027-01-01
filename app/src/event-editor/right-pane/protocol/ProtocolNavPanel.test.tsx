@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { useEffect } from 'react'
 import { ProtocolSelectionProvider, useProtocolSelection } from '../../protocol/ProtocolSelectionContext'
 import { ProtocolNavPanel } from './ProtocolNavPanel'
@@ -26,18 +27,20 @@ function renderNav(opts: {
   const seedDone = { current: false }
   const reportDone = { current: false }
   return render(
-    <ProtocolSelectionProvider>
-      <Harness
-        steps={steps}
-        graphs={graphs}
-        resources={resources}
-        bindings={bindings}
-        seedDone={seedDone}
-        reportDone={reportDone}
-        onFocusChange={onFocusChange}
-      />
-      <ProtocolNavPanel title="CellROX Run" />
-    </ProtocolSelectionProvider>,
+    <MemoryRouter>
+      <ProtocolSelectionProvider>
+        <Harness
+          steps={steps}
+          graphs={graphs}
+          resources={resources}
+          bindings={bindings}
+          seedDone={seedDone}
+          reportDone={reportDone}
+          onFocusChange={onFocusChange}
+        />
+        <ProtocolNavPanel title="CellROX Run" />
+      </ProtocolSelectionProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -311,10 +314,12 @@ describe('ProtocolNavPanel (left navigation rail)', () => {
     fireEvent.click(screen.getByTestId('protocol-nav-labware-toggle'))
     expect(screen.getByTestId('protocol-nav-labware-bound-deep-well-block')).not.toBeNull()
     view.rerender(
-      <ProtocolSelectionProvider>
-        <Clearer />
-        <ProtocolNavPanel title="CellROX Run" />
-      </ProtocolSelectionProvider>,
+      <MemoryRouter>
+        <ProtocolSelectionProvider>
+          <Clearer />
+          <ProtocolNavPanel title="CellROX Run" />
+        </ProtocolSelectionProvider>
+      </MemoryRouter>,
     )
     expect(screen.queryByTestId('protocol-nav-bound-deep-well-block')).toBeNull()
   })
@@ -329,3 +334,22 @@ function Clearer() {
   }, [])
   return null
 }
+
+it('shares compact resources and a single active passage with the read-only journey', () => {
+  const reference = {recordId:'PRT-a',steps:[
+    {stepId:'a',ordinal:1,label:'First'},{stepId:'b',ordinal:2,label:'Second'},
+  ], labwareRoles:[{roleId:'dish'}],instrumentRoles:[{roleId:'reader'}]}
+  const evidence={a:{quote:'Original A',page:1},b:{quote:'Original B',page:2}}
+  render(<MemoryRouter><ProtocolNavPanel reference={reference} workingStepId="b" evidence={evidence}/></MemoryRouter>)
+  expect(screen.getByTestId('protocol-nav-labware')).toBeDefined()
+  expect(screen.getByTestId('protocol-nav-equipment')).toBeDefined()
+  expect(screen.queryByText(/Source ·/)).toBeNull()
+  expect(screen.getByText('Original B')).toBeDefined()
+  const first=screen.getByTestId('protocol-nav-step-a')
+  fireEvent.focus(first)
+  expect(screen.getByRole('tooltip').textContent).toContain('Original A')
+  fireEvent.click(first)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+  expect(screen.queryByText('Original B')).toBeNull()
+  expect(screen.getByText('Original A')).toBeDefined()
+})

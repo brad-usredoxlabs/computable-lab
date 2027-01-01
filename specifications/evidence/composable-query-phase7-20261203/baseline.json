@@ -1,0 +1,58 @@
+{
+  "fixture": "synthetic-disposable-git",
+  "numericPoints": 500000,
+  "datasets": [
+    {
+      "id": "small",
+      "branches": 8,
+      "anchoredBranch": false,
+      "coldMs": 661.8710050000009,
+      "warmMs": 191.12537199999497,
+      "outputBytes": 16025,
+      "peakBindings": 108,
+      "chargesAcrossTwoReads": {
+        "candidate": 34,
+        "record": 108,
+        "field": 18,
+        "step": 920
+      },
+      "sourceReads": 996,
+      "numericBodyReads": 0
+    },
+    {
+      "id": "fanout",
+      "branches": 96,
+      "anchoredBranch": true,
+      "coldMs": 186.25174100000004,
+      "warmMs": 176.67209500000172,
+      "outputBytes": 3769,
+      "peakBindings": 108,
+      "chargesAcrossTwoReads": {
+        "candidate": 196,
+        "record": 0,
+        "field": 198,
+        "step": 1040
+      },
+      "sourceReads": 888,
+      "numericBodyReads": 0,
+      "unscopedRefusal": {
+        "ms": 200.00620799999888,
+        "code": "budget-exceeded"
+      }
+    }
+  ],
+  "coldMs": 661.8710050000009,
+  "warmMs": 191.12537199999497,
+  "indexCatchupMs": 398.76720300000306,
+  "catchupFixtureEdits": 1,
+  "planningMs": 135.67749300000287,
+  "planningMode": "offline-compiled",
+  "boundedRefusalMs": 368.2310809999981,
+  "rssDeltaBytes": 12615680,
+  "heapDeltaBytes": 69388296,
+  "signalBodyReads": 0,
+  "canonicalCreates": 0,
+  "canonicalUpdates": 0,
+  "canonicalDeletes": 0,
+  "commitsChanged": false
+}

@@ -15,6 +15,7 @@ import { AddMaterialForm } from './forms/AddMaterialForm'
 import { TransferForm } from './forms/TransferForm'
 import { MultiDispenseForm } from './forms/MultiDispenseForm'
 import { MixForm } from './forms/MixForm'
+import { AspirationForm } from './forms/AspirationForm'
 import { WashForm } from './forms/WashForm'
 import { IncubateForm } from './forms/IncubateForm'
 import { ReadForm } from './forms/ReadForm'
@@ -340,6 +341,8 @@ export function EventEditor({ event, onSave, onCancel }: EventEditorProps) {
         return <MultiDispenseForm {...props} />
       case 'mix':
         return <MixForm {...props} />
+      case 'aspirate':
+        return <AspirationForm {...props} />
       case 'wash':
         return <WashForm {...props} />
       case 'incubate':

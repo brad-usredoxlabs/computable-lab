@@ -1,0 +1,26 @@
+# Planned state projection, never a claim of measured attachment or growth.
+cellRole: cells
+retainedGrowthModes: [adherent]
+growth:
+  model: exponential_doubling
+  multiplierPerDoubling: 2
+  origin: assumed
+  label: '{count} cells (derived; {hours} h doubling time assumed; {elapsed} h planned incubation)'
+  unmodelledLabel: 'Growth not modelled: {reason}. Recorded count: {count}'
+  mixedCohorts: 'multiple cell additions have different incubation histories'
+  unknownDuration: 'incubation duration is not quantitative'
+  overflow: 'the requested model exceeds the numeric range'
+durationTerms:
+  - {pattern: '(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b', hoursPerUnit: 1}
+  - {pattern: '(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|min)\b', hoursPerUnit: 0.016666666666666666}
+  - {pattern: '(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|sec)\b', hoursPerUnit: 0.0002777777777777778}
+  - {pattern: '(\d+(?:\.\d+)?)\s*(?:days?|d)\b', hoursPerUnit: 24}
+isoDurationTerms:
+  - {group: 1, hoursPerUnit: 24}
+  - {group: 2, hoursPerUnit: 1}
+  - {group: 3, hoursPerUnit: 0.016666666666666666}
+  - {group: 4, hoursPerUnit: 0.0002777777777777778}
+isoDurationPattern: '^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$'
+operations:
+  aspirate: {removeAllWhenVolumeOmitted: true}
+  wash: {removeAfter: true, cyclesWhenOmitted: 1}

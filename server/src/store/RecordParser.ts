@@ -1,3 +1,4 @@
+import { marked, restricted } from '../security/ProvisionalBoundary.js';
 /**
  * RecordParser — Convert between YAML text and RecordEnvelope.
  * 
@@ -11,6 +12,7 @@
  */
 
 import yaml from 'yaml';
+import { createHash } from 'node:crypto';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 
 /**
@@ -71,7 +73,34 @@ function extractField(payload: unknown, fields: string[]): string | undefined {
  * @param filePath - Optional file path (used for meta)
  * @returns ParseResult with envelope or error
  */
+// Parsing is pure. Cache only decoded bytes, never record existence, revisions,
+// ACL decisions or validation. Each caller receives an independent payload.
+// Reading different repository bytes/path always produces a different key.
+const decodedRecords = new Map<string, { result: ParseResult; weight: number }>();
+const decodedRecordLimit = 32 * 1024 * 1024;
+let decodedRecordBytes = 0;
 export function parseRecord(content: string, filePath?: string): ParseResult {
+  const weight = content.length * 4 + (filePath?.length ?? 0) * 2;
+  if (weight > decodedRecordLimit) return parseRecordBytes(content, filePath);
+  const key = createHash('sha256').update(JSON.stringify([filePath ?? null, content])).digest('hex');
+  const cached = decodedRecords.get(key);
+  if (cached) {
+    decodedRecords.delete(key); decodedRecords.set(key, cached);
+    return structuredClone(cached.result);
+  }
+  const result = parseRecordBytes(content, filePath);
+  if (result.success) {
+    while (decodedRecords.size >= 4096 || decodedRecordBytes + weight > decodedRecordLimit) {
+      const oldest = decodedRecords.keys().next().value!;
+      decodedRecordBytes -= decodedRecords.get(oldest)!.weight;
+      decodedRecords.delete(oldest);
+    }
+    decodedRecords.set(key, { result: structuredClone(result), weight });
+    decodedRecordBytes += weight;
+  }
+  return result;
+}
+function parseRecordBytes(content: string, filePath?: string): ParseResult {
   try {
     // Parse YAML
     const payload = yaml.parse(content);
@@ -90,6 +119,7 @@ export function parseRecord(content: string, filePath?: string): ParseResult {
       };
     }
     
+    if (marked(payload)) return { success: false, error: 'Restricted record' };
     // Extract identity fields
     const recordId = extractField(payload, RECORD_ID_FIELDS);
     const kind = extractField(payload, KIND_FIELDS);
@@ -158,6 +188,7 @@ export function serializeRecord(
   envelope: RecordEnvelope, 
   options: SerializeOptions = {}
 ): string {
+  if (restricted(envelope)) throw new Error('Cannot serialize provisional metadata as an ordinary record');
   const {
     includeMetaComments = false,
     indent = 2,
@@ -184,6 +215,13 @@ export function serializeRecord(
   let output = yaml.stringify(outputPayload, {
     indent,
     lineWidth,
+    // YAML double-quoted line continuation can corrupt whitespace-only lines
+    // when source text also requires escapes (e.g. CR). JSON escapes preserve
+    // the exact string; ordinary literal block scalars keep their readability.
+    doubleQuotedAsJSON: true,
+    // Shared JS objects are values, not semantic YAML aliases. Large native
+    // reviews otherwise exceed the safe reader alias budget on their own output.
+    aliasDuplicateObjects: false,
   });
   
   // Add meta comments if requested
@@ -218,6 +256,7 @@ export function serializeRecord(
 export function extractRecordIdFromYaml(content: string): string | null {
   try {
     const payload = yaml.parse(content);
+    if (marked(payload)) return null;
     return extractField(payload, RECORD_ID_FIELDS) ?? null;
   } catch {
     return null;
@@ -233,6 +272,7 @@ export function extractRecordIdFromYaml(content: string): string | null {
 export function extractKindFromYaml(content: string): string | null {
   try {
     const payload = yaml.parse(content);
+    if (marked(payload)) return null;
     return extractField(payload, KIND_FIELDS) ?? null;
   } catch {
     return null;
@@ -248,6 +288,7 @@ export function extractKindFromYaml(content: string): string | null {
 export function extractSchemaId(content: string): string | null {
   try {
     const payload = yaml.parse(content);
+    if (marked(payload)) return null;
     return extractField(payload, SCHEMA_FIELDS) ?? null;
   } catch {
     return null;

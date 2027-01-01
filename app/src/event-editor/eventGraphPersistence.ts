@@ -1,16 +1,22 @@
 import { apiClient } from '../shared/api/client'
 import { normalizeEventGraphEventsForSave } from '../editor/lib/serialDilutionPlan'
+import { boundInstruments, buildPreviewFromDraft } from './right-pane/ai/draftPreview'
+import { getPlatformManifest, getVariantManifest } from '../shared/lib/platformRegistry'
+import { INSTRUMENT_KINDS } from '../types/labware'
 import type { Labware } from '../types/labware'
 import type { PlateEvent } from '../types/events'
+import type { ProtocolMethodInstance } from '../types/protocolLibrary'
 import type { Equipment } from '../types/equipment'
 import type { EventEditorPlacement, LabwareOrientation, PlacementLocation } from './types'
 
 export interface EventEditorLayoutSnapshot {
   surface: 'event-editor/v1'
+  equipments?: Equipment[]
   placements: EventEditorPlacement[]
 }
 
 export interface RunDeckLock {
+  placementRequestId?: string
   locked: true
   platformId: string
   variantId: string
@@ -30,6 +36,7 @@ export interface RunDeckMemory {
 
 export interface AcceptedEventGraphPayload {
   events: PlateEvent[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares: Labware[]
   runId?: string
   name: string
@@ -57,10 +64,15 @@ export class RunDeckLockConflictError extends Error {
 }
 
 export interface PersistAcceptedEventGraphInput {
+  placementRequestId?: string
   eventGraphId: string | null
+  creationId?: string
+  expectedSha?: string
   runId: string | null
   events: PlateEvent[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares: Record<string, Labware>
+  equipments?: Record<string, Equipment>
   placements: EventEditorPlacement[]
   platformId?: string
   variantId?: string
@@ -76,6 +88,7 @@ export interface PersistAcceptedEventGraphInput {
 interface LoadEventGraphResult {
   id: string
   events?: unknown[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares?: unknown[]
   runId?: string
   name?: string
@@ -98,7 +111,7 @@ type SaveEventGraphFn = (
 ) => Promise<SaveEventGraphResult>
 
 type EnsureRunDeckLockFn = (
-  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId'>,
+  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId' | 'placementRequestId'>,
 ) => Promise<RunDeckLock | null>
 
 type LoadEventGraphFn = (eventGraphId: string) => Promise<LoadEventGraphResult>
@@ -121,7 +134,8 @@ function parseLocation(value: unknown): PlacementLocation | null {
     return { kind: 'slot', slotId: value.slotId }
   }
   if (value.kind === 'lawn' && typeof value.xMm === 'number' && typeof value.yMm === 'number') {
-    return { kind: 'lawn', xMm: value.xMm, yMm: value.yMm }
+    return { kind: 'lawn', xMm: value.xMm, yMm: value.yMm,
+      ...(value.surfaceId === 'side' || value.surfaceId === 'primary' ? { surfaceId: value.surfaceId } : {}) }
   }
   return null
 }
@@ -167,9 +181,15 @@ function labwareRecord(labwares: unknown[] | undefined): Record<string, Labware>
   return out
 }
 
-export function buildEditorLayoutSnapshot(placements: EventEditorPlacement[]): EventEditorLayoutSnapshot {
+export function buildEditorLayoutSnapshot(placements: EventEditorPlacement[], equipments?: Record<string, Equipment>): EventEditorLayoutSnapshot {
   return {
     surface: 'event-editor/v1',
+    ...(equipments ? { equipments: placements.flatMap(p => {
+      const item = equipments[p.equipmentId ?? p.labwareId]
+      if (p.entityKind !== 'equipment' || !item) return []
+      const { proposedRecord: _draft, ...snapshot } = item
+      return [snapshot]
+    }) } : {}),
     placements: placements.map((placement) => ({
       placementId: placement.placementId,
       labwareId: placement.labwareId,
@@ -183,22 +203,32 @@ export function hydrateEventEditorGraph(graph: LoadEventGraphResult): {
   eventGraphId: string
   runId: string | null
   events: PlateEvent[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares: Record<string, Labware>
-  // Interesting: the load endpoint does not return equipments (they are added
-  // during editing through add_equipment / preview actions), but the editor's
-  // load reducer expects the field. Hydration therefore starts the record empty
-  // — the same result the network path always produced — instead of reading a
-  // property the wire never carries.
   equipments: Record<string, Equipment>
   placements: EventEditorPlacement[]
 } {
   const editorPlacements = parseEditorLayoutPlacements(graph.editorLayout)
+  const equipments: Record<string, Equipment> = {}
+  const saved = isRecord(graph.editorLayout) ? graph.editorLayout.equipments : undefined
+  if (Array.isArray(saved)) {
+    for (const item of saved) {
+      if (!isRecord(item) || typeof item.equipmentId !== 'string' || typeof item.name !== 'string'
+          || !INSTRUMENT_KINDS.some(k => k === item.instrumentKind)) continue
+      const placement = editorPlacements.find(p => p.labwareId === item.equipmentId && p.location.kind === 'lawn')
+      if (!placement || item.equipmentId === '__proto__') continue
+      placement.entityKind = 'equipment'
+      placement.equipmentId = item.equipmentId
+      equipments[item.equipmentId] = item as unknown as Equipment
+    }
+  }
   return {
     eventGraphId: graph.id,
     runId: graph.runId ?? null,
     events: Array.isArray(graph.events) ? graph.events as PlateEvent[] : [],
+    ...(graph.methodInstances ? { methodInstances: graph.methodInstances } : {}),
     labwares: labwareRecord(graph.labwares),
-    equipments: {},
+    equipments,
     placements: editorPlacements.length > 0 ? editorPlacements : parseDeckLayoutPlacements(graph.deckLayout),
   }
 }
@@ -221,7 +251,7 @@ export function isRunDeckLock(value: unknown): value is RunDeckLock {
 }
 
 export async function ensureRunDeckLock(
-  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId'>,
+  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId' | 'placementRequestId'>,
   getRecord: GetRecordFn = apiClient.getRecord,
   updateRecord: UpdateRecordFn = apiClient.updateRecord,
   now: () => string = () => new Date().toISOString(),
@@ -244,6 +274,7 @@ export async function ensureRunDeckLock(
     platformId: input.platformId,
     variantId: input.variantId,
     source: 'first-edit',
+    ...(input.placementRequestId?{placementRequestId:input.placementRequestId}:{}),
     lockedAt: now(),
   }
   await updateRecord(input.runId, {
@@ -285,12 +316,13 @@ export function buildAcceptedEventGraphPayload(input: Omit<PersistAcceptedEventG
   const runId = input.runId || undefined
   return {
     events: normalizeEventGraphEventsForSave(input.events),
+    ...(input.methodInstances ? { methodInstances: input.methodInstances } : {}),
     labwares: Object.values(input.labwares),
     runId,
     name: runId ? `Event Graph for ${runId}` : 'Event Editor Draft',
     ...(runId ? { links: { runId } } : {}),
     status: runId ? 'filed' : 'inbox',
-    editorLayout: buildEditorLayoutSnapshot(input.placements),
+    editorLayout: buildEditorLayoutSnapshot(input.placements, input.equipments),
   }
 }
 
@@ -314,7 +346,10 @@ export function extractSavedEventGraphId(
 
 export async function persistAcceptedEventGraph(
   input: PersistAcceptedEventGraphInput,
-  saveEventGraph: SaveEventGraphFn = (id, payload) => apiClient.saveEventGraph(id, payload, true),
+  saveEventGraph: SaveEventGraphFn = (id, payload) => apiClient.saveEventGraph(id, payload, true, {
+    ...(input.creationId ? { creationId: input.creationId } : {}),
+    ...(input.expectedSha ? { expectedSha: input.expectedSha } : {}),
+  }),
   ensureDeckLock: EnsureRunDeckLockFn = ensureRunDeckLock,
   corpusSave: CorpusSaveFn = apiClient.saveCorpusEntry,
 ): Promise<PersistAcceptedEventGraphResult> {
@@ -377,5 +412,27 @@ export async function loadAcceptedEventGraph(
   loadEventGraph: LoadEventGraphFn = apiClient.loadEventGraph,
 ): Promise<ReturnType<typeof hydrateEventEditorGraph>> {
   const graph = await loadEventGraph(eventGraphId)
-  return hydrateEventEditorGraph(graph)
+  if ('roleTemplate' in graph && graph.roleTemplate) throw new Error('Bind this reusable method to the run before opening it as a concrete event graph.')
+  const loaded = hydrateEventEditorGraph(graph)
+  // Legacy snapshots discarded the equipment collection. Reconstruct the display
+  // only on a verified run bench. An explicit empty collection stays empty.
+  if (!loaded.runId || (isRecord(graph.editorLayout) && Array.isArray(graph.editorLayout.equipments))
+    || !boundInstruments(loaded.events).length) return loaded
+  try {
+    const [run, platforms] = await Promise.all([apiClient.getRecord(loaded.runId), apiClient.getPlatforms()])
+    const lock = (run.payload as Record<string, unknown>).methodDeckLock
+    if (!isRunDeckLock(lock)) return loaded
+    const platform = getPlatformManifest(platforms, lock.platformId)
+    const variant = getVariantManifest(platforms, lock.platformId, lock.variantId)
+    if (!variant?.surface && !variant?.sideLawn) return loaded
+    const { preview } = buildPreviewFromDraft({
+      platform, variant, events: loaded.events, labwareAdditions: [], labwareRequirements: [],
+      existingLabwares: loaded.labwares, existingPlacements: loaded.placements,
+    })
+    loaded.equipments = preview.previewEquipments ?? {}
+    loaded.placements.push(...preview.previewPlacements)
+  } catch (error) {
+    console.warn('Unable to restore legacy bench equipment', error)
+  }
+  return loaded
 }

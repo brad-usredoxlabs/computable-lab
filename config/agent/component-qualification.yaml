@@ -1,0 +1,29 @@
+version: 1
+server:
+- src/agent-runtime/SourceCaptureAdmission.test.ts
+- src/provenance/ContextualHistory.test.ts
+- src/retrieval/SourceBrowserRoutes.test.ts
+- src/agent-runtime/ScientistExperience.test.ts
+- src/agent-runtime/WorkflowAdmission.test.ts
+- src/policy/OperationConsent.test.ts
+- src/journeys/Scaffold.test.ts
+- src/agent-runtime/AgentTaskRuntime.test.ts
+- src/agent-runtime/InteractionContract.test.ts
+- src/schema/portableSchema.test.ts
+- src/agent-runtime/NativeProposal.test.ts
+- src/agent-runtime/ComponentQualification.test.ts
+- src/agent-runtime/ComponentCatalogue.test.ts
+- src/agent-runtime/ComponentContinuation.test.ts
+- src/agent-runtime/ComponentTransition.test.ts
+- src/ai/componentCatalogueGrounding.test.ts
+- src/ai/AgentOrchestrator.nativeDialogue.test.ts
+app:
+- src/shared/provenance/HistoryAndSources.test.tsx
+- src/shared/workflow/useWorkflowAdmission.test.tsx
+- src/shared/api/agentTaskClient.test.ts
+- src/collections/useCreationField.durable.test.tsx
+- src/agent/AgentTaskProvider.test.tsx
+- src/agent/ComponentNavigation.test.tsx
+- src/agent/ComponentInspectionPage.test.tsx
+- src/agent/ChatActivity.test.tsx
+- src/shared/ai/assistantContent.test.ts

@@ -1,0 +1,51 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
+title: Review a multi-sample GC comparison
+type: object
+additionalProperties: false
+required: [operation, runId, collectionRef, evidenceHash, title, selectedPeaks, matches, notes]
+properties:
+  operation: {const: save-gc-comparison}
+  requestId: {type: string}
+  runId: {type: string, minLength: 1}
+  collectionRef: {$ref: '#/$defs/collectionRef'}
+  previousRef: {$ref: '#/$defs/comparisonRef'}
+  evidenceHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+  title: {type: string, minLength: 1}
+  selectedPeaks: {$ref: '#/$defs/selection'}
+  matches: {$ref: '#/$defs/matches'}
+  notes: {type: string, minLength: 1}
+$defs:
+  comparisonRef:
+    allOf:
+    - $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/pin
+    - type: object
+      properties:
+        type: {const: gc-comparison}
+  collectionRef:
+    $ref: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference
+  selection:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: {type: number}
+  matches:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [sampleId, standardPeak, samplePeak]
+      properties:
+        sampleId: {type: string, minLength: 1}
+        standardPeak: {type: number}
+        samplePeak: {type: [number, 'null']}
+        reason: {type: string, minLength: 1}
+  inspection:
+    type: object
+    additionalProperties: false
+    required: [collectionRef]
+    properties:
+      collectionRef: {$ref: '#/$defs/collectionRef'}
+      comparisonRef: {$ref: '#/$defs/comparisonRef'}
+      selectedPeaks: {$ref: '#/$defs/selection'}
+      matches: {$ref: '#/$defs/matches'}

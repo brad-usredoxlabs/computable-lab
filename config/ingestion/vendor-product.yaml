@@ -1,0 +1,38 @@
+version: 1
+# A source page may describe multiple catalogue items or kit components.
+identity: {fields: [catalog_number]}
+source:
+  maxBytes: 12582912
+  timeoutMs: 20000
+  maxDocuments: 4
+  maxTextCharacters: 65000
+  uploadMediaTypes: {pdf: application/pdf, html: text/html, htm: text/html, txt: text/plain}
+  pasted: {title: Pasted vendor specifications, fileName: pasted-specifications.txt, documentKind: specification_sheet}
+  exaContents: {enabled: true, maxAgeHours: 24, title: Product page text from Exa, fileName: exa-page-text.txt}
+  pdfLinkPattern: '\.pdf(?:$|[?#])'
+  preferredDocumentPattern: 'product|data.?sheet|technical|specification'
+  userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/122.0 Safari/537.36'
+materialDefaults: {domain: other, status: proposed}
+review: {acceptedStatus: promoted, allowPartialMaterial: true}
+fields:
+  material_name: {label: Material name, target: material, path: name, type: string, required: true}
+  product_name: {label: Product name, target: product, path: name, type: string}
+  vendor: {label: Vendor, target: product, path: vendor, type: string, required: true}
+  catalog_number: {label: Catalog number, target: product, path: catalog_number, type: string, required: true}
+  cas_number: {label: CAS number, target: material, path: chemical_properties.cas_number, productPath: chemical_properties.cas_number, type: string, domain: chemical}
+  molecular_weight: {label: Molecular weight, target: material, path: molecular_weight, productPath: molecular_weight, type: number, unit: g/mol, sourceUnitScales: {g/mol: 1, Da: 1, kDa: 1000}}
+  molecular_formula: {label: Molecular formula, target: material, path: chemical_properties.molecular_formula, productPath: chemical_properties.molecular_formula, type: string}
+  solubility: {label: Solubility, target: material, path: chemical_properties.solubility, productPath: chemical_properties.solubility, type: string}
+  package_size: {label: Package size, target: product, path: package_size, type: string}
+  grade: {label: Grade or purity, target: product, path: grade, type: string}
+  storage: {label: Storage recommendation, target: product, path: storage_recommendation, type: string}
+  description: {label: Product description, target: product, path: description, type: string}
+ontologyRoles:
+  - {id: identity, label: 'Primary identity (I am)', relationship: identity, classifiesMaterial: true, classOrder: 0, ontologies: [chebi, ncit, clo, efo, cl, ncbitaxon, uberon], prefixes: [CHEBI, NCIT, CLO, EFO, CL, NCBITaxon, UBERON]}
+  - {id: species, label: From organism, relationship: origin, ontologies: [ncbitaxon], prefixes: [NCBITaxon]}
+  - {id: tissue, label: From tissue, relationship: origin, ontologies: [uberon], prefixes: [UBERON]}
+  - {id: cell_type, label: Cell type, relationship: classification, classifiesMaterial: true, classOrder: 10, ontologies: [cl], prefixes: [CL]}
+  - {id: chemical, label: Chemical classification, relationship: classification, classifiesMaterial: true, classOrder: 10, ontologies: [chebi, ncit], prefixes: [CHEBI, NCIT]}
+  - {id: biological_process, label: Biological process, relationship: association, ontologies: [go], prefixes: [GO]}
+  - {id: labware, label: Labware class, relationship: classification, classifiesMaterial: true, classOrder: 10, ontologies: [lwo], prefixes: [LWO], productOnly: true}
+  - {id: equipment, label: Equipment class, relationship: classification, classifiesMaterial: true, classOrder: 10, ontologies: [leq], prefixes: [LEQ], productOnly: true}

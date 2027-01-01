@@ -33,11 +33,35 @@ properties:
   description:
     type: string
 
+  comparisonRequirements:
+    description: Operational preconditions used when replaying a comparison of paper observations.
+    type: object
+    additionalProperties: false
+    required: [unit, basis, operandAggregation, outputAggregation]
+    properties:
+      unit: {type: string, minLength: 1}
+      basis: {type: string, minLength: 1}
+      operandAggregation: {type: string, minLength: 1}
+      outputAggregation: {type: string, minLength: 1}
+
   assumptions:
     type: array
     items:
       type: string
     description: "Human-readable assumptions (e.g., 'ideal mixing', 'no volume loss')."
+
+  formulaFamily: {type: string}
+  previous: {$ref: "./datatypes/source-citation.schema.yaml#/$defs/pin"}
+  citations: {type: array, items: {type: string}}
+  examples:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [inputs, expected]
+      properties:
+        inputs: {type: object, additionalProperties: {type: number}}
+        expected: {type: number}
 
   inputs:
     type: array
@@ -48,6 +72,7 @@ properties:
       additionalProperties: false
       required: [name, type]
       properties:
+        unit: {type: string}
         name:
           type: string
         type:
@@ -65,6 +90,7 @@ properties:
     required: [name, type]
     description: "Declared typed output produced by the worksheet."
     properties:
+      unit: {type: string}
       name:
         type: string
       type:

@@ -156,18 +156,12 @@ describe('draftEventsStream — the event-editor surface is wired to the orchest
     expect(run).toHaveBeenCalledTimes(1);
     const args = run.mock.calls[0][0] as Record<string, unknown>;
 
-    // Byte-identical legacy behaviour: the surface key is ABSENT (not
-    // `surface: undefined`) — conditional-spread discipline under
-    // exactOptionalPropertyTypes. And the key set matches exactly what the
-    // pre-fix handler produced for this body (history:[] is truthy so it
-    // rides; forceDraftTool defaults to true because deterministicOnly is
-    // absent).
+    // Interactive requests leave tool choice open, including legacy bodies.
     expect('surface' in args).toBe(false);
     expect(dataArgs(args)).toEqual({
       prompt: 'add trypsin to dmem',
       context: baseContext(),
       history: [],
-      forceDraftTool: true,
     });
     // And no stray undefined-valued surface leaked into the serialized args.
     expect(JSON.stringify(args)).not.toContain('surface');
@@ -226,16 +220,12 @@ describe('draftEventsStream — the event-editor surface is wired to the orchest
     expect(run).toHaveBeenCalledTimes(1);
     const args = run.mock.calls[0][0] as Record<string, unknown>;
 
-    // Same legacy guardrail as the JSON leg: the surface key is ABSENT (not
-    // `surface: undefined`), and the exact key set is what the pre-fix
-    // handler produced for this body (history:[] truthy so it rides;
-    // forceDraftTool defaults to true because deterministicOnly is absent).
+    // Interactive requests leave tool choice open, including legacy bodies.
     expect('surface' in args).toBe(false);
     expect(dataArgs(args)).toEqual({
       prompt: 'add trypsin to dmem',
       context: baseContext(),
       history: [],
-      forceDraftTool: true,
     });
     expect(JSON.stringify(args)).not.toContain('surface');
   });

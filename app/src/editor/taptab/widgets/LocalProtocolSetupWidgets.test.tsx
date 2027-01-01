@@ -1,3 +1,4 @@
+import { apiClient } from '../../../shared/api/client'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
@@ -239,6 +240,16 @@ describe('LocalProtocolStepsWidget', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('reads the pinned snapshot instead of the latest parent for a reviewed design', async () => {
+    const get = vi.spyOn(apiClient, 'getRecord').mockResolvedValue({ recordId: 'REV-A', schemaId: 'revision',
+      payload: { kind: 'record-revision', snapshot: { kind: 'protocol', steps: [{ stepId: 's', label: 'Original comparison' }] } } })
+    try {
+      render(<LocalProtocolStepsWidget value="REV-A" readOnly onCommit={vi.fn()} />)
+      expect(await screen.findByText(/Original comparison/)).toBeDefined()
+      expect(get).toHaveBeenCalledWith('REV-A')
+    } finally { get.mockRestore() }
   })
 
   it('renders inherited steps read-only', async () => {

@@ -1,0 +1,33 @@
+import {afterEach,expect,it} from 'vitest';
+import {cp} from 'node:fs/promises';
+import {join} from 'node:path';
+import {gcAnalysisHarness,gcTestActor,gcTuple} from '../contracts/gcAnalysisHarness.js';
+import {ChatTaskService} from './ChatTaskService.js';
+import {taskRoot} from './WorkspaceTaskEntry.js';
+import {GcAnalysisTaskService} from './GcTaskService.js';
+import {object} from '../revisions/RecordRevisionService.js';
+const fixtures:Array<Awaited<ReturnType<typeof gcAnalysisHarness>>>=[];
+afterEach(async()=>{for(const f of fixtures.splice(0))await f.close()});
+it('retains collection membership and per-sample settings in the original task across switching and restoration',async()=>{
+ const f=await gcAnalysisHarness();fixtures.push(f);await cp(join(f.source,'SAMPLE.D'),join(f.source,'RAW.D'),{recursive:true});
+ const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx)),binding={endpoint:'event-editor' as const,scope:'RUN-GCA-TEST',threadId:'sample-collection-contract'},workspace={operation:'compose-workstate',tabs:[{surface:'gc-analysis',target:{recordId:'RUN-GCA-TEST'}}],activeTab:{index:0}};
+ await chat.run(gcTestActor,'Collect my GC samples','analysis',{runId:'RUN-GCA-TEST',labwares:[],availableVerbs:[],eventSummary:'Synthetic collection',journeyThread:{...binding,messageId:'gc-collection-start',originRoute:'/runs/RUN-GCA-TEST'}},async()=>({success:true,workstateProposal:workspace}),()=>{});
+ const attached=(await chat.attach(gcTestActor,binding))!,owner={conversationId:attached.state.conversationId,taskId:attached.state.activeTaskId!},entry=await f.native.compile({adapter:'workstate',intent:workspace,taskOwner:owner});await f.native.accept(gcTuple(entry));
+ const service=new GcAnalysisTaskService(f.ctx,taskRoot(f.ctx),gcTestActor);let view=await service.start({taskOwner:owner,review:gcTuple(entry)}),action=view.state.tasks[0]!.actions[0]!;
+ const intent={operation:'save-gc-sample-collection',runId:'RUN-GCA-TEST',title:'My collection',annotatedStandardRef:f.standard.annotatedStandardRef,samples:[{measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId},{folder:{deviceId:'source',directoryKey:'RAW.D'}}]};
+ const events:any[]=[];
+ const response=await chat.run(gcTestActor,'Save this mixed sample collection','analysis',{runId:'RUN-GCA-TEST',labwares:[],availableVerbs:[],eventSummary:'Synthetic collection',agentTaskTurn:{...owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{...binding,messageId:'gc-collection-propose',originRoute:'/runs/RUN-GCA-TEST/gc-analysis'}},async(_forward,_instruction,context)=>{
+  expect(context?.agentDiscussionTool?.intent).toBe('native_proposal');expect(JSON.stringify(context?.agentDiscussionTool?.schema)).toContain('save-gc-sample-collection');return {success:true,nativeProposal:intent};
+ },event=>events.push(event));
+ expect(response.success).toBe(true);expect(response.nativeProposal).toBeUndefined();expect(events.some(e=>e.type==='gc_review_proposal')).toBe(false);
+ const reviewed=await service.review(owner.conversationId);expect(reviewed?.canAccept,JSON.stringify(reviewed?.diagnostics)).toBe(true);const compiled={compiled:reviewed!,view:await service.get(owner.conversationId)};
+ view=await service.save(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId,expectedRevision:compiled.view.state.revision,review:gcTuple(compiled.compiled)});
+ const collection=object((await f.ctx.store.get(String(compiled.compiled.result.collectionId)))!.payload),members=collection.samples as any[];
+ const edit=async(patch:Record<string,unknown>)=>{action=view.state.tasks[0]!.actions[0]!;view=await service.update(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId,expectedActionRevision:action.revision,workingValues:{fields:{...object(action.workingValues.fields),...patch}}})};
+ await edit({'analysis.collectionSampleId':members[0].id});expect(view.state.tasks[0]!.actions[0]!.workingValues.fields['analysis.sampleMeasurementId']).toBe(f.sample.measurementId);
+ await edit({'sampleGc.parameters':{...object(view.state.tasks[0]!.actions[0]!.workingValues.fields['sampleGc.parameters']),peak_width_s:7}});
+ await edit({'analysis.collectionSampleId':members[1].id});expect(object(view.state.tasks[0]!.actions[0]!.workingValues.fields['sampleGc.parameters']).peak_width_s).not.toBe(7);
+ await edit({'analysis.collectionSampleId':members[0].id});expect(object(view.state.tasks[0]!.actions[0]!.workingValues.fields['sampleGc.parameters']).peak_width_s).toBe(7);
+ const restored=await new GcAnalysisTaskService(f.ctx,taskRoot(f.ctx),gcTestActor).restoreRead(owner.conversationId);expect(restored.state.tasks[0]!.actions[0]!.workingValues.fields['analysis.collectionRef']).toEqual(compiled.compiled.result.collectionRef);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(2);
+ const context=await service.chatContext(owner.conversationId);expect(f.ctx.validator.validate(context,'https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml').valid).toBe(true);expect(object(context.sampleCollection).recordId).toBe(compiled.compiled.result.collectionId);
+},90000);

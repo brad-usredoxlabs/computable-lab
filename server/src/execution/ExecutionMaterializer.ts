@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { ExecutionError } from './ExecutionOrchestrator.js';
 
@@ -68,6 +69,7 @@ export class ExecutionMaterializer {
   }
 
   async materializeFromExecutionRun(executionRunId: string): Promise<{ eventGraphId: string }> {
+    return recordDecision(this.ctx.store,{input:{executionRunId},message:'ExecutionMaterializer.materializeFromExecutionRun'},async()=>{
     const executionRunEnvelope = await this.ctx.store.get(executionRunId);
     if (!executionRunEnvelope) {
       throw new ExecutionError('NOT_FOUND', `Execution run not found: ${executionRunId}`, 404);
@@ -180,5 +182,7 @@ export class ExecutionMaterializer {
     }
 
     return { eventGraphId };
+
+    });
   }
 }

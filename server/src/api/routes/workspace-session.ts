@@ -6,8 +6,8 @@
  *   GET  /api/session/:userId    → { session } for an explicit user (read-only
  *                                  attach: "show me what Brad has open")
  *
- * `userId` resolution mirrors AiThreadHandlers: the `x-user-id` header, falling
- * back to `default` so a single-user appliance works without auth. The document
+ * `userId` uses the same resolved identity as records and chat. Legacy header
+ * fallback remains available when no identity service/person resolves. The document
  * is validated with Ajv (ctx.validator, rule #3) against
  * schema/workflow/lab-session.schema.yaml — this handler owns NO validation
  * logic of its own.
@@ -29,6 +29,7 @@ function resolveUserId(request: FastifyRequest): string {
 interface PutBody {
   tabs?: unknown[];
   activeTabId?: string | null;
+  route?: string;
 }
 
 export function registerWorkspaceSessionRoutes(fastify: FastifyInstance, ctx: AppContext) {
@@ -50,9 +51,10 @@ export function registerWorkspaceSessionRoutes(fastify: FastifyInstance, ctx: Ap
     },
   });
 
-  fastify.get('/session', async (request: FastifyRequest) => ({
-    session: await store.get(resolveUserId(request)),
-  }));
+  fastify.get('/session', async (request: FastifyRequest) => {
+    const resolved = ctx.localIdentityService ? await ctx.localIdentityService.resolveRequestUser(request) : null;
+    return {session: await store.get(resolved?.userId ?? resolveUserId(request))};
+  });
 
   fastify.get('/session/:userId', async (request: FastifyRequest<{ Params: { userId: string } }>) => ({
     session: await store.get(request.params.userId),
@@ -66,20 +68,19 @@ export function registerWorkspaceSessionRoutes(fastify: FastifyInstance, ctx: Ap
         return reply.status(400).send({ error: 'INVALID_SESSION', message: 'body.tabs must be an array' });
       }
       const validation = ctx.validator.validate(
-        { version: 1, tabs: body.tabs, activeTabId: body.activeTabId ?? null },
+        { version: 1, tabs: body.tabs, activeTabId: body.activeTabId ?? null, ...(body.route !== undefined ? {route:body.route} : {}) },
         LAB_SESSION_SCHEMA_ID,
       );
       if (!validation.valid) {
         return reply.status(400).send({ error: 'INVALID_SESSION', message: validation.errors });
       }
-      // main.yaml path BYTE-UNCHANGED: raw-header actor + LWW (decision §4.3).
-      const session = await store.put(resolveUserId(request), body.tabs, body.activeTabId ?? null);
       // The journal actor is the RESOLVED identity (token > header), never the
       // header fallback: an unresolved/inactive actor captures nothing
       // (decision §4.3). No identity service ⇒ no resolved actor ⇒ no capture.
       const resolved = ctx.localIdentityService
         ? await ctx.localIdentityService.resolveRequestUser(request)
         : null;
+      const session = await store.put(resolved?.userId ?? resolveUserId(request), body.tabs, body.activeTabId ?? null, body.route !== undefined ? {route:body.route} : {});
       await journal.maybeCapture({
         userId: resolved?.userId ?? 'default',
         actor: resolved?.userId ?? null,

@@ -75,6 +75,10 @@ const openTabsMock = (): OpenTabsContextValue => ({
   activateTab: vi.fn(),
   renameTab: vi.fn(),
   setRightPaneMode: vi.fn(),
+  setConversation: vi.fn(),
+  setProtocolInspection:vi.fn(),
+  setProtocolLibrary:vi.fn(),
+  setRunExecution:vi.fn(),
   canGoBack: false,
   canGoForward: false,
   back: vi.fn(),
@@ -116,6 +120,14 @@ describe('planTier1Action — registry membership and routing (registry is data)
     expect(plan.tab).toMatchObject({ kind: 'project', studyId: 'STU-1', id: 'project:STU-1' })
   })
 
+  it('routes a compiled record only through a compatible registry slot', () => {
+    const action = { action: 'open-surface' as const, surface: 'surface-study',
+      target: { kind: 'record', type: 'study', id: 'STU-1' } }
+    expect(planTier1Action(action, REGISTRY).route).toBe('/project/STU-1')
+    expect(planTier1Action({ ...action, surface: 'surface-run' }, REGISTRY).diagnostic?.code).toBe('UNROUTABLE_SURFACE')
+    expect(planTier1Action({ ...action, target: {kind:'record',type:'run',id:'RUN-7'}, surface:'surface-run' }, REGISTRY).route).toBe('/runs/RUN-7')
+  })
+
   it('unknown surface id yields UNKNOWN_SURFACE', () => {
     const plan = planTier1Action(
       { action: 'open-surface', surface: 'surface-nope', target: { kind: 'run', id: 'RUN-7' } },
@@ -140,6 +152,13 @@ describe('planTier1Action — registry membership and routing (registry is data)
       REGISTRY,
     )
     expect(plan.diagnostic?.code).toBe('UNROUTABLE_SURFACE')
+  })
+
+  it('refuses immediate navigation when the registry requires explicit review', () => {
+    const guarded = REGISTRY.map(spec => String(spec.id) === 'surface-run' ? { ...spec, navigationReview: { returnSurface: 'surface-run' } } : spec)
+    const plan = planTier1Action({ action: 'open-surface', surface: 'surface-run', target: { kind: 'run', id: 'RUN-7' } }, guarded)
+    expect(plan.diagnostic?.message).toContain('explicit Accept')
+    expect(plan.route).toBeUndefined()
   })
 
   it('non-tabbable objectType yields UNMAPPABLE_TARGET', () => {

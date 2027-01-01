@@ -283,7 +283,8 @@ describe('compileScientistIntent', () => {
 
 describe('liftScientistIntent (verb-synonym lift)', () => {
   it('maps natural ecosystem verbs to the canonical closed set', () => {
-    expect(canonicalActionName('aspirate')).toBe('transfer');
+    expect(canonicalActionName('aspirate')).toBe('aspirate');
+    expect(canonicalActionName('discard')).toBe('transfer');
     expect(canonicalActionName('dispense')).toBe('transfer');
     expect(canonicalActionName('centrifuge')).toBe('spin');
     expect(canonicalActionName('pellet')).toBe('spin');
@@ -302,7 +303,7 @@ describe('liftScientistIntent (verb-synonym lift)', () => {
       ],
     });
     const acts = (lifted.actions as Array<Record<string, unknown>>);
-    expect(acts[0]).toMatchObject({ action: 'transfer', volumeUl: 550, volume: 550 });
+    expect(acts[0]).toMatchObject({ action: 'aspirate', volumeUl: 550, volume: 550 });
     expect(acts[0]).not.toHaveProperty('ratio');
     expect(acts[0]).not.toHaveProperty('label');
     expect(acts[1]).toMatchObject({ action: 'spin', rpm: 4000, duration: '5' });

@@ -1,3 +1,4 @@
+import { permanentPrompt } from './universalPrompt.js';
 /**
  * PB-CH-6 fix1 F1 — WORKSTATE COMPOSE RULES block (policy in data).
  *
@@ -182,11 +183,12 @@ async function runCapture(surface: AiSurface, store: RecordStore): Promise<strin
   expect(request).not.toBeNull();
   const system = request!.messages.find((m) => m.role === 'system');
   expect(system).toBeDefined();
-  return system!.content ?? '';
+  expect(system!.content).toBe(permanentPrompt);
+  return request!.messages.filter(m=>m.role==='user').map(m=>m.content).join('\n');
 }
 
 describe('outbound request capture — WORKSTATE COMPOSE RULES block (PB-CH-6 fix1 F1)', () => {
-  it('surface=analysis: system message carries the rules block', async () => {
+  it('surface=analysis: current turn carries the rules block', async () => {
     const { store } = stubStore(GROUNDING_RECORDS);
     const system = await runCapture('analysis', store);
     expect(system).toContain('WORKSTATE COMPOSE RULES');
@@ -213,17 +215,11 @@ describe('outbound request capture — WORKSTATE COMPOSE RULES block (PB-CH-6 fi
     expect(system).not.toContain('WORKSTATE COMPOSE RULES');
   });
 
-  it('push order pinned: instruction, forced, grounding, rules (rules LAST, adjacent to the forced-tool instruction)', async () => {
-    const { store } = stubStore(GROUNDING_RECORDS);
-    const system = await runCapture('analysis', store);
-    const iInstruction = system.indexOf('FINALIZING YOUR ANSWER');
-    const iForced = system.indexOf('EVENT-EDITOR DRAFT MODE');
-    const iGrounding = system.indexOf('ANALYSIS REFERENCES');
-    const iRules = system.indexOf('WORKSTATE COMPOSE RULES');
-    expect(iInstruction).toBeGreaterThanOrEqual(0);
-    expect(iForced).toBeGreaterThan(iInstruction);
-    expect(iGrounding).toBeGreaterThan(iForced);
-    expect(iRules).toBeGreaterThan(iGrounding);
+  it('keeps relevant grounding without the legacy draft instructions', async () => {
+    const turn = await runCapture('analysis', stubStore(GROUNDING_RECORDS).store);
+    expect(turn).toContain('ANALYSIS REFERENCES');
+    expect(turn).toContain('WORKSTATE COMPOSE RULES');
+    expect(turn).not.toMatch(/FINALIZING YOUR ANSWER|EVENT-EDITOR DRAFT MODE/);
   });
 
   it('warm/real parity: buildPrefixRequest (warm path) carries the identical system message the real run() renders', async () => {
@@ -241,9 +237,7 @@ describe('outbound request capture — WORKSTATE COMPOSE RULES block (PB-CH-6 fi
       surface: 'analysis',
       forceDraftTool: true,
     });
-    const system = prefix.messages.find((m) => m.role === 'system');
-    expect(system?.content ?? '').toContain('WORKSTATE COMPOSE RULES');
-    const realSystem = await runCapture('analysis', store);
-    expect(system?.content).toBe(realSystem);
+    expect(prefix.messages[0]?.content).toBe(permanentPrompt);
+    expect(await runCapture('analysis', store)).toContain('WORKSTATE COMPOSE RULES');
   });
 });

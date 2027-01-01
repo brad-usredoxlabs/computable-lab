@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "journey": "gc-standard-to-analysis",
+  "contractHash": "4e40dfa6f9ee24109e1897b9230e63abcf293ea4ac0285d214e13419913326f1",
+  "checkedAt": "2026-11-27T04:58:30.129Z",
+  "cases": [
+    {
+      "id": "desktop",
+      "status": "passed",
+      "proofFile": "gc-standard-to-analysis-0-proof.json",
+      "proofHash": "b2ad360f5322e80bc2bb7e5e98a99ea3ee0f676402938231990170e8ab9182f8",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "keyboard",
+      "status": "passed",
+      "proofFile": "gc-standard-to-analysis-0-proof.json",
+      "proofHash": "b2ad360f5322e80bc2bb7e5e98a99ea3ee0f676402938231990170e8ab9182f8",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "reload-restart",
+      "status": "passed",
+      "proofFile": "gc-standard-to-analysis-0-proof.json",
+      "proofHash": "b2ad360f5322e80bc2bb7e5e98a99ea3ee0f676402938231990170e8ab9182f8",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "lost-response",
+      "status": "passed",
+      "proofFile": "gc-standard-to-analysis-0-proof.json",
+      "proofHash": "b2ad360f5322e80bc2bb7e5e98a99ea3ee0f676402938231990170e8ab9182f8",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "independent-entry",
+      "status": "passed",
+      "proofFile": "gc-standard-to-analysis-0-proof.json",
+      "proofHash": "b2ad360f5322e80bc2bb7e5e98a99ea3ee0f676402938231990170e8ab9182f8",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "phone-390",
+      "status": "passed",
+      "proofFile": "gc-standard-to-analysis-1-proof.json",
+      "proofHash": "f8e2b7ad1f275627a0a6316961884503e253e746f14683faf9a401219b048648",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "phone-320",
+      "status": "passed",
+      "proofFile": "gc-standard-to-analysis-2-proof.json",
+      "proofHash": "b5f11236d3c8f6619f66e5f147c2c7b33d861b636d20874c93a3588afd9a1a03",
+      "browserVersion": "155.0.8059.84"
+    }
+  ],
+  "modelAttempts": [
+    {
+      "prompt": "I saved the standard. Now I want to compare multiple samples!",
+      "configuredModel": "deepseek/deepseek-v4.1-flash-1017",
+      "status": "passed",
+      "transitionId": "compare-multiple-samples",
+      "nativeReadBack": true
+    }
+  ]
+}

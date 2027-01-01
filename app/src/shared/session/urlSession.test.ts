@@ -56,6 +56,8 @@ const TABS_BY_KIND: WorkspaceTab[] = [
   { id: 'pdf:ART-1', kind: 'pdf', artifactId: 'ART-1', title: 'Vendor PDF' },
   { id: 'document:ART-2', kind: 'document', artifactId: 'ART-2', title: 'Derived doc' },
   { id: 'protocol-review:VPDF-1', kind: 'protocol-review', recordId: 'VPDF-1', title: 'Vendor review' },
+  { id: 'protocol-review:VPDF-2:RUN-1', kind: 'protocol-review', recordId: 'VPDF-2', runId: 'RUN-1', title: 'Source review for run' },
+  { id: 'protocol-workbench:RUN-1', kind: 'protocol-workbench', runId: 'RUN-1', title: 'Protocol source' },
   { id: 'splash:mslot:def456', kind: 'splash', title: 'New Tab' },
 ]
 
@@ -70,12 +72,22 @@ describe('tabFromStableId (mirror of stableTabId)', () => {
       ['record:DOC-1', 'record-edit', { recordId: 'DOC-1' }],
       ['create:study', 'record-create', { nodeType: 'study' }],
       ['create:experiment:STU-1', 'record-create', { nodeType: 'experiment', studyId: 'STU-1' }],
+      ['create:run:STU-1', 'record-create', { nodeType: 'run', studyId: 'STU-1' }],
       ['create:run:EXP-1', 'record-create', { nodeType: 'run', experimentId: 'EXP-1' }],
       ['collection:projects', 'collection', { collection: 'projects' }],
       ['registry', 'registry', {}],
       ['pdf:ART-1', 'pdf', { artifactId: 'ART-1' }],
       ['document:ART-2', 'document', { artifactId: 'ART-2' }],
       ['protocol-review:VPDF-1', 'protocol-review', { recordId: 'VPDF-1' }],
+      ['protocol-review:VPDF-2:RUN-1', 'protocol-review', { recordId: 'VPDF-2', runId: 'RUN-1' }],
+      ['protocol-workbench:RUN-1', 'protocol-workbench', { runId: 'RUN-1' }],
+      ['sequence-alignment:STU-DNA', 'sequence-alignment', { studyId: 'STU-DNA' }],
+      // Working surfaces (the tab-continuity task's boundary): the decoder must
+      // mirror every kind stableTabId encodes, or a ?ws= round trip silently
+      // drops the tab (paper-intake had no decode case — review round 3).
+      ['gc-analysis:RUN-1', 'gc-analysis', { runId: 'RUN-1' }],
+      ['gc-review:RUN-1', 'gc-review', { runId: 'RUN-1' }],
+      ['paper-intake', 'paper-intake', { title: 'Paper Intake' }],
     ]
     for (const [id, kind, fields] of cases) {
       const tab = tabFromStableId(id)

@@ -1,0 +1,88 @@
+# Controls Plan 3 (M2) — translation policy (DATA).
+#
+# Zero domain constants in the translator TypeScript
+# (server/src/semantics/ControlTranslator.ts): this file declares
+#  - the deterministic role-phrase mapping the default proposal port uses
+#    (the AI boundary's declared, reviewable mapping — data, never a mock),
+#  - the declared control-role vocabulary a proposal may carry,
+#  - the default expected behavior per declared role type,
+#  - the spectral channel-match tolerances (nm),
+#  - the diagnostic copy fragments (wording is DATA).
+#
+# Precedent: config/controls/scalar-comparator.yaml ("evaluator interprets
+# the config"). PER-CALL load (a data edit needs no restart); malformed data
+# THROWS naming the path; an ABSENT file is LOUD off (console.warn; every
+# translation reports the noPolicy gap) — the translator never fabricates a
+# mapping.
+policyVersion: 1
+
+# The declared control-role vocabulary a translated proposal may carry.
+roleVocabulary:
+  - positive_control
+  - negative_control
+  - vehicle_control
+  - blank
+  - no_template_control
+  - housekeeping_control
+  - reference
+
+# Deterministic phrase → role mapping used by the declarative proposal port
+# (config-declared; a private stack may declare its own file via
+# CONTROL_TRANSLATION_POLICY_PATH). Phrases are matched case-insensitively
+# as substrings of the scientist's sentence; the FIRST declared match wins.
+roleKeywords:
+  - roleType: positive_control
+    phrases:
+      - positive control
+  - roleType: negative_control
+    phrases:
+      - negative control
+  - roleType: vehicle_control
+    phrases:
+      - vehicle control
+      - vehicle
+  - roleType: blank
+    phrases:
+      - blank
+  - roleType: no_template_control
+    phrases:
+      - no template control
+      - no-template control
+  - roleType: housekeeping_control
+    phrases:
+      - housekeeping control
+  - roleType: reference
+    phrases:
+      - reference standard
+      - reference
+
+# Default expected behavior per declared role type (the WRA controlled
+# enum). Absent here → the field stays an explicit unresolved gap.
+expectedBehaviorDefaults:
+  positive_control: increase
+  negative_control: absent
+  vehicle_control: stable
+  blank: absent
+  no_template_control: absent
+  housekeeping_control: stable
+  reference: present
+
+# Spectral channel match: a candidate channel binds when BOTH recorded
+# Ex/Em are within these tolerances (nm) of the indicator's recorded
+# vendor/ontology spectrum. Either side missing → never compared.
+channelMatch:
+  excitationToleranceNm: 15
+  emissionToleranceNm: 15
+
+# Diagnostic copy fragments (DATA) — warnings and gaps name the data, never
+# a TypeScript literal. Placeholders in {braces} are filled mechanically.
+diagnostics:
+  channelMismatch: "Channel mismatch: {indicator} is recorded at {indicatorSpectrum} but the bound channel {channel} is {channelSpectrum}; the wrong filter would read the wrong dye."
+  spectrumUnknown: "Spectrum unknown — not compared: {subject} has no recorded vendor/ontology spectrum or the channel carries no Ex/Em."
+  missingIndicator: "No indicator/detection reagent is recorded for these wells; the control's detection mechanism stays unresolved."
+  noChannel: "No attached acquisition channel matches the recorded indicator spectrum; choose the channel explicitly."
+  roleNotInVocabulary: "The proposed role '{role}' is not in the declared control-role vocabulary; it was not carried into the proposal."
+  targetNotStated: "The proposed target term does not appear in the scientist's description; it was not carried into the proposal."
+  behaviorNotDeclared: "No expected response is declared for this control; the field stays an explicit unresolved gap."
+  noPort: "No control proposal port is configured; translation is off (declared-data gap, never silent)."
+  noPolicy: "The control translation policy is absent or empty; translation is off (declared-data gap, never silent)."

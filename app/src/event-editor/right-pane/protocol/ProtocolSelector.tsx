@@ -84,12 +84,10 @@ export function ProtocolSelector({ runId, studyId, context, onAttached, alreadyA
     setError(null)
     const replace = forceReplace || alreadyAttached
     try {
-      await apiClient.useProtocolInRun({
-        protocolId,
-        runId,
-        studyId,
-        ...(replace ? { replace: true } : {}),
-      })
+      const run=await apiClient.getRecord(runId)
+      if (typeof run.payload.methodEventGraphId==='string' && !replace) {
+        await apiClient.attachRunProtocol(runId,protocolId)
+      } else await apiClient.useProtocolInRun({protocolId,runId,studyId,...(replace?{replace:true}:{})})
       window.dispatchEvent(new CustomEvent('cl:records-changed'))
       onAttached()
     } catch (err) {

@@ -383,3 +383,31 @@ describe('buildPreviewFromDraft equipment requirements', () => {
     expect(result.skips.join(' ')).toContain('the grey box')
   })
 })
+
+describe('bound instrument placement', () => {
+  const variant = { ...singlePlateVariant, surface: { kind: 'lawn' as const, widthMm: 340, heightMm: 280 } }
+  const event = { eventId: 'one', event_type: 'incubate' as const,
+    details: { instrument: 'EQP-DEVICE', instrument_label: 'Bench Device' } }
+  const args = { platform, variant, events: [event, { ...event, eventId: 'two' }],
+    labwareAdditions: [], labwareRequirements: [], existingLabwares: {} }
+
+  it('reuses a saved equipment id across events, placement, acceptance and reload', async () => {
+    const { buildAcceptedEventGraphPayload, hydrateEventEditorGraph } = await import('../../eventGraphPersistence')
+    const { preview } = buildPreviewFromDraft(args)
+    expect(preview.previewPlacements).toMatchObject([{ entityKind: 'equipment', location: { kind: 'lawn' } }])
+    expect(Object.values(preview.previewEquipments ?? {})).toMatchObject([{ name: 'Bench Device', recordId: 'EQP-DEVICE' }])
+    const payload = buildAcceptedEventGraphPayload({ runId: 'RUN-1', events: args.events, labwares: {},
+      placements: preview.previewPlacements, equipments: preview.previewEquipments })
+    const loaded = hydrateEventEditorGraph({ id: 'EVG-1', ...JSON.parse(JSON.stringify(payload)) })
+    expect(loaded.equipments).toEqual(preview.previewEquipments)
+    expect(loaded.placements).toEqual(preview.previewPlacements)
+    expect(buildPreviewFromDraft({ ...args, existingPlacements: loaded.placements,
+      existingEquipments: loaded.equipments }).preview.previewPlacements).toHaveLength(0)
+  })
+
+  it('requires a bench and a record id', () => {
+    expect(buildPreviewFromDraft({ ...args, variant: singlePlateVariant }).preview.previewPlacements).toEqual([])
+    expect(buildPreviewFromDraft({ ...args, events: [{...event,details:{ instrument:'eq-role' }}] })
+      .preview.previewPlacements).toEqual([])
+  })
+})

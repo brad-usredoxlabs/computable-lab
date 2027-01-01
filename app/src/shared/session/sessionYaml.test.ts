@@ -26,6 +26,12 @@ const state: OpenTabsState = {
 }
 
 describe('session document', () => {
+  it('round-trips the saved DNA alignment and its project identity', () => {
+    const doc=sessionFromYaml('version: 1\nactiveTabId: sequence-alignment:STU-DNA\ntabs:\n  - kind: sequence-alignment\n    studyId: STU-DNA\n    collectionId: REV-set\n    alignmentRunId: ANR-saved\n    title: DNA');
+    const restored=sessionDocumentToState(doc,stableTabId);
+    expect(restored.activeTabId).toBe('sequence-alignment:STU-DNA');
+    expect(restored.tabs[0]!.tab).toMatchObject({collectionId:'REV-set',alignmentRunId:'ANR-saved'});
+  });
   it('round-trips the session through YAML (ids are re-derived, not stored)', () => {
     const yaml = sessionToYaml(state)
     expect(yaml).not.toContain('project:STU-1') // no slot ids in the document

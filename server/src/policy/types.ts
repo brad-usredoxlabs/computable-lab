@@ -21,7 +21,32 @@ export type ApprovalAuthority =
   | 'qa-reviewer'
   | 'organization-admin';
 
+export interface AnalyticalPreRunRule {
+  id: string;
+  component: string;
+  operation: string;
+  disposition: 'confirm' | 'deny';
+  reason: string;
+}
+export interface ScientificCommitmentRule {
+  id:string;component:string;operation:string;reason:string;
+  partialResults?:PolicyDisposition;
+  signature?:{action:string;statement:string};
+}
+export interface OperationConsentSettings {
+  scientificCommitments?:ScientificCommitmentRule[];
+  scientificCommitment: PolicyDisposition;
+  regulatedRelease: PolicyDisposition;
+  physicalCommand: PolicyDisposition;
+  destructiveEvidence: PolicyDisposition;
+  externalDisclosure: PolicyDisposition;
+  systemDeployment: PolicyDisposition;
+  analyticalPreRun: AnalyticalPreRunRule[];
+}
+
 export interface CompilerPolicySettings {
+  /** Scoped consequence policy. Absence uses the declared consent defaults. */
+  operationConsent?: Partial<OperationConsentSettings>;
   allowAutoCreate: PolicyDisposition;
   allowSubstitutions: PolicyDisposition;
   allowPlaceholders: PolicyDisposition;
@@ -45,6 +70,22 @@ export interface CompilerPolicySettings {
    * setting entirely — the privilege-escalation guard never sleeps.
    */
   authoringGate?: PolicyDisposition;
+  /**
+   * 'deny' = governed writes and lifecycle transitions require a verified
+   * x-cl-session token (no header-spoofing via x-user-id). 'allow' = x-user-id
+   * header is accepted (local development / sandbox mode).
+   */
+  requireVerifiedSessionIdentity?: PolicyDisposition;
+  /**
+   * Controls & QMS Plan 5: 'deny' = the AI drafter proposes NO deviation from
+   * failed controls under this bundle (POL-SANDBOX zero-friction posture);
+   * 'allow' = DeviationDrafter may compile evidence-pinned DEV-* drafts for
+   * human review. A bundle-data gate read via resolved settings — never a
+   * bundle-id branch in TS. Absent => treat as 'allow' (drafting offered) so
+   * an undeclared bundle keeps the feature; the sandbox bundle declares 'deny'
+   * explicitly.
+   */
+  deviationDrafting?: PolicyDisposition;
   approvalAuthority: ApprovalAuthority;
 }
 
@@ -136,5 +177,6 @@ export const DEFAULT_COMPILER_POLICY_SETTINGS: CompilerPolicySettings = {
   allowUnqualifiedEquipment: 'deny',
   enforceTransitionRoles: 'allow',
   authoringGate: 'allow',
+  requireVerifiedSessionIdentity: 'allow',
   approvalAuthority: 'project-owner',
 };

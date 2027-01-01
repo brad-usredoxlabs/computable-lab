@@ -60,7 +60,7 @@ import { getCompoundClassRegistry } from '../../registry/CompoundClassRegistry.j
 import { getOntologyTermRegistry } from '../../registry/OntologyTermRegistry.js';
 import { emptyLabState, type LabStateSnapshot } from '../state/LabState.js';
 import { normalizeScientistIntent } from './normalizeScientistIntent.js';
-import { stripRedundantMixtureLabels } from './mixtureLabelRedundancy.js';
+import { stripRedundantMixtureLabels, type RedundancyOptions } from './mixtureLabelRedundancy.js';
 import { capResolvedLabwares } from './deckReviewFold.js';
 import { defaultScientistIntentVocabulary, type ScientistIntentVocabulary } from './vocabulary.js';
 import { createResolveWellsetsPass } from './resolveWellsetsPass.js';
@@ -84,6 +84,8 @@ const SCIENTIST_INTENT_PIPELINE_PATH = resolve(
 );
 
 export interface ScientistIntentCompileDeps {
+  /** Validated clarification identities preserve component aliases across folds. */
+  acceptedNounBindings?: RedundancyOptions['acceptedBindings'];
   searchLabwareByHint?: (hint: string) => Promise<Array<{ recordId: string; title: string }>>;
   priorLabState?: LabStateSnapshot;
   onPassEvent?: (event: PassProgressEvent) => void;
@@ -136,6 +138,7 @@ export interface ScientistIntentCompileDeps {
    * role:'other' entry. Absent: every other caller is byte-unchanged.
    */
   materialComposition?: (recordId: string) => readonly unknown[] | undefined;
+  materialReference?: (recordId:string) => Record<string,unknown> | undefined;
 }
 
 export interface ScientistIntentCompileResult {
@@ -226,6 +229,7 @@ function buildRegistry(
   }));
   registry.register(createResolveRolesPass({
     ...(deps.materialComposition ? { materialComposition: deps.materialComposition } : {}),
+    ...(deps.materialReference ? { materialReference: deps.materialReference } : {}),
   }));
   // WELLSET-RESOLVER-1: the server-side contents-derived wellset resolver.
   // Declared in scientist-intent-compile.yaml (family expand, after
@@ -298,7 +302,8 @@ export async function compileScientistIntent(
   // loud-normalize precedent — never silent data loss: the composition itself
   // remains the scientist's declared truth). The held chat YAML is untouched
   // (this is an in-memory compile-input transform, idempotent by T5).
-  const { intent: compileIntent, stripped } = stripRedundantMixtureLabels(intent, vocabulary);
+  const { intent: compileIntent, stripped } = stripRedundantMixtureLabels(intent, vocabulary,
+    deps.acceptedNounBindings ? { acceptedBindings: deps.acceptedNounBindings } : {});
   for (const slot of stripped) {
     const carried = (intent.actions[slot.actionIndex] as unknown as Record<string, unknown>)[slot.argument];
     console.log(

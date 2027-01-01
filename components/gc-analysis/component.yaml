@@ -1,0 +1,13 @@
+format: 1
+id: gc-analysis
+version: 1.0.0
+owner: CC-13
+title: GC retention-time projection
+description: Preview a sample time from an affine transform in minutes. This calculation does not check the anchor interval or establish evidence.
+terms: [GC alignment, retention time, affine projection]
+operations:
+  - name: bundle_gc_retention_time
+    inputs: schemas/transform.yaml
+    outputs: schemas/projection.yaml
+    rules: compiler/projection.yaml
+    handler: handler.mjs

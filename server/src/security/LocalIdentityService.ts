@@ -18,7 +18,7 @@ function headerString(value: string | string[] | undefined): string | undefined 
   return value;
 }
 
-function isActiveUser(envelope: RecordEnvelope | null): envelope is RecordEnvelope {
+export function isActiveUser(envelope: RecordEnvelope | null): envelope is RecordEnvelope {
   if (!envelope) return false;
   const payload = envelope.payload as Record<string, unknown>;
   return payload.kind === 'user' && payload.status === 'active';
@@ -72,6 +72,7 @@ export class LocalIdentityService {
         username: 'local-admin',
         displayName: 'Local Admin',
         status: 'active',
+        email: 'admin@computable-lab.local',
         createdAt: now,
         updatedAt: now,
       },
@@ -94,7 +95,12 @@ export class LocalIdentityService {
     return created.envelope ?? envelope;
   }
 
-  async resolveRequestUser(request: FastifyRequest): Promise<ResolvedRequestUser> {
+  /** Privileged writes opt in to explicit identity: no local-user fallback,
+   * no recovery from an invalid session, and no closed bootstrap header. */
+  async resolveRequestUser(
+    request: FastifyRequest,
+    options: { requireExplicitIdentity?: boolean; requireSessionIdentity?: boolean } = {},
+  ): Promise<ResolvedRequestUser> {
     // Strongest identity signal: a valid session token.
     const sessionUserId = await this.resolveSessionUserId(request);
     if (sessionUserId) {
@@ -107,6 +113,19 @@ export class LocalIdentityService {
         isSystem: false,
         reason: `Session resolves to an inactive user: ${sessionUserId}`,
       };
+    }
+
+    /* Under POL-REGULATED, governed writes/transitions/signatures require a
+       verified x-cl-session token; bare x-user-id is rejected (no fallback to
+       local admin, no header-only promotion). */
+    if (options.requireSessionIdentity) {
+      return { userId: null, isSystem: false, reason: 'IDENTITY_REQUIRED' };
+    }
+
+    // Privileged callers must never promote a failed session to the local
+    // user fallback, even if the request also carries a user-id header.
+    if (options.requireExplicitIdentity && request.headers['x-cl-session'] !== undefined) {
+      return { userId: null, isSystem: false, reason: 'A valid session is required.' };
     }
 
     const explicitUserId =
@@ -130,6 +149,9 @@ export class LocalIdentityService {
             return { userId: LOCAL_ADMIN_USER_ID, userRecord: admin, isSystem: true };
           }
         }
+        if (options.requireExplicitIdentity) {
+          return { userId: null, isSystem: false, reason: 'The bootstrap admin header is unavailable. Sign in.' };
+        }
         const fallback = await this.ensureLocalAdminUser();
         if (isActiveUser(fallback)) {
           return {
@@ -149,6 +171,10 @@ export class LocalIdentityService {
         };
       }
       return { userId: explicitUserId, userRecord: record, isSystem: false };
+    }
+
+    if (options.requireExplicitIdentity) {
+      return { userId: null, isSystem: false, reason: 'An explicit identity is required.' };
     }
 
     const admin = await this.ensureLocalAdminUser();

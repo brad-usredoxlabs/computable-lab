@@ -20,7 +20,7 @@
  *  - a MATCHING lock is a no-op (memory and lock agree).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EventEditorProvider, useEventEditor } from './EventEditorContext'
 
 const mocks = vi.hoisted(() => ({
@@ -115,6 +115,21 @@ beforeEach(() => {
 })
 
 describe('run-record load — the deck lock beats the deck memory (L2-CHAT-1 regatefix2 D1)', () => {
+  it('does not persist a default deck on reopening an unsaved run, but remembers an explicit selection', async () => {
+    mocks.getRecord.mockResolvedValue({ recordId: 'RUN-fresh', payload: { kind: 'run' } })
+    mocks.getPlatforms.mockResolvedValue([MANUAL_PLATFORM])
+    function Probe() {
+      const { state, actions } = useEventEditor()
+      return <><span data-testid="fresh-state">{state.loadState}/{state.variantId}</span>
+        <button onClick={() => actions.setVariant('manual_freeform')}>Choose freeform</button></>
+    }
+    render(<EventEditorProvider runId="RUN-fresh"><Probe /></EventEditorProvider>)
+    await waitFor(() => expect(screen.getByTestId('fresh-state')).toHaveTextContent('ready/manual_collapsed'))
+    expect(mocks.writeRunDeckMemory).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose freeform' }))
+    await waitFor(() => expect(mocks.writeRunDeckMemory).toHaveBeenCalledWith({ runId: 'RUN-fresh', platformId: 'manual', variantId: 'manual_freeform' }))
+  })
+
   it('a valid methodDeckLock resolves the run to the LOCKED deck, not the memory deck', async () => {
     const probe = await resolveDeck(RUN_PAYLOAD)
     expect(probe.textContent).toBe('manual/manual_collapsed')

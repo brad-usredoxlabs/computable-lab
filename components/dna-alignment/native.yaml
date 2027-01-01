@@ -1,0 +1,295 @@
+id: dna-alignment
+implemented: true
+owner: CC-10
+capability: journey.dna-alignment
+surface: sequence-alignment
+nativeReviewAdapter: dna-alignment
+restoration: dna-alignment
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml
+resultType: DnaAlignmentReference
+selectionKinds:
+  - analysis-run
+discovery:
+  provenance:
+    origin: server-owned
+    capture: shared-action-context
+    inputs: observed-native-versions
+    outputs: native-transaction-receipts
+    sourceAccess: current-source-acl
+    retrieval: authorized-sources
+  sourceRetrieval:
+    tools:
+      - lab.search
+      - lab.read_source
+      - lab.action_history
+      - lab.query
+      - lab.query_capabilities
+    scope: authorized-sources
+  version: 1.0.0
+  continuation:
+    version: 1
+    outputs:
+      alignmentHandoff:
+        schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml#/$defs/alignment
+        meaning: Exact producing run, artifact and collection revisions from the successful MSA receipt; native entry verifies their relationship.
+        acceptedPaths:
+          - accepted.alignmentHandoff
+          - accepted.completion.alignmentHandoff
+    destinations:
+      - id: review-regions
+        component: sequence-regions
+        title: Review conserved and separated regions on the saved alignment
+        bindings:
+          alignmentHandoff: alignmentHandoff
+    entry:
+      requiredInputs:
+        - collectionRef
+  title: Multiple Sequence Alignment
+  purpose: Ingest actual sequences, review a pinned collection and use the existing explicit alignment execution boundary.
+  useWhen:
+    - Ingest actual sequences, review a pinned collection and use the existing explicit alignment execution boundary.
+  limitations:
+    - Import, collection acceptance and MAFFT execution are separate explicit native actions.
+    - A saved collection or queued/failed run does not establish successful alignment.
+    - Oligo comparison and primer design remain CC-11.
+  workspaceEntry:
+    reviewAdapter: workstate
+    tabKind: sequence-alignment
+    scopeField: studyId
+    admission: projection
+  prerequisites:
+    - id: saved-project
+      description: Any selected destination project is readable; unfiled native requests remain valid.
+      checkedBy: native-start
+    - id: pinned-inputs
+      description: Every explicitly selected collection member is authorized and retains its reviewed revision.
+      checkedBy: native-save
+    - id: verified-engine
+      description: The explicit Run action uses a configured MAFFT endpoint and frozen native inputs.
+      checkedBy: native-engine
+  inputs:
+    project:
+      schema: https://computable-lab.com/schema/computable-lab/study.schema.yaml
+      meaning: Optional filing destination, defaulted from the active project. Source access is checked independently.
+      required: false
+      phase: review
+    projectFiling:
+      schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+      meaning: Optional destination project filing; selected scientific sources retain their own identity and authorization.
+      required: false
+      phase: review
+    collection:
+      schema: https://computable-lab.com/schema/bio/sequence-collection.schema.yaml
+      meaning: Explicitly selected collection with exact readable sequence revisions; members may be unfiled or shared across projects.
+      required: false
+      phase: review
+    collectionRef:
+      schema: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+      meaning: Exact reviewed collection revision consumed by native alignment entry.
+      required: false
+      phase: review
+    library:
+      schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml#/$defs/library
+      meaning: A reviewed Library output names the exact collection revision consumed by native entry, independently of destination project filing.
+      required: false
+      phase: review
+  operations:
+    - id: import-dna
+      requestSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - sequenceRevision
+      consequences:
+        - scientific-commitment
+    - id: save-alignment-collection
+      requestSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - collectionRevision
+      consequences:
+        - scientific-commitment
+    - id: execute-mafft
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml#/$defs/execution
+      effects:
+        - domain_mutation
+        - compute_submission
+      acceptance: native-run
+      completion: succeeded
+      produces:
+        - collectionRevision
+        - alignmentRun
+        - methodRevision
+        - alignmentArtifact
+      consequences:
+        - working-state
+        - exploratory-compute
+    - id: import_sequences
+      requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/import_sequences
+      payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/import_sequences
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - sequenceRevision
+      consequences:
+        - scientific-commitment
+    - id: save_collection
+      requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/save_collection
+      payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/save_collection
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - collectionRevision
+      consequences:
+        - scientific-commitment
+    - id: review_alignment_settings
+      requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/review_alignment_settings
+      payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/review_alignment_settings
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - collectionRevision
+      consequences:
+        - working-state
+    - id: use_saved_alignment
+      requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/use_saved_alignment
+      payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/use_saved_alignment
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - collectionRevision
+        - alignmentRun
+        - methodRevision
+        - alignmentArtifact
+      consequences:
+        - scientific-commitment
+    - id: revise-alignment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml#/$defs/revise
+      effects:
+        - domain_mutation
+      acceptance: scientist-selection
+      completion: selected
+      produces:
+        - collectionRevision
+      consequences:
+        - scientific-commitment
+  recovery:
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: successful-run-and-artifacts
+  conformanceProfile: native-ai-v1
+  aiContext:
+    schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
+    selection: displayed-sources-at-observed-revisions
+    readTools:
+      - name: inspect_sequence_alignment
+        effect: read-only
+        scope: displayed-sources
+  qualification:
+    experience: scientist-first-v1
+    journeys:
+      - sequence-library-to-alignment
+      - sequence-library-msa-to-regions
+      - alignment-to-regions
+    server:
+      - src/agent-runtime/DnaAlignmentTaskService.test.ts
+      - src/agent-runtime/SequenceAnalysisAdoption.test.ts
+    app:
+      - src/sequences/DNAAlignmentPage.test.tsx
+      - src/sequences/AnalysisSelection.test.tsx
+  nativeProposal:
+    operations:
+      - import_sequences
+      - save_collection
+      - review_alignment_settings
+      - use_saved_alignment
+    instruction: Inspect the current collection and displayed alignment before answering. Read omitted bases and coordinates through inspect_sequence_alignment. Propose review_alignment_settings with the current collectionRef, chosen endpointRef and explicit MAFFT parameters; acceptance only stores reviewed settings. use_saved_alignment selects the displayed successful result without running an engine. Keep import_sequences and save_collection for compatible saved intake tasks. Never invent bases, edit the existing alignment or invoke an engine through a proposal. Row and column selection is inspection, not trimming. A new alignment requires the explicit Run action.
+    readyMessage: Review the proposed alignment fields before saving. Running MAFFT remains a separate explicit action.
+  interactionPolicy:
+    version: 1
+    mode: consequence-based
+  workflow:
+    intent: Inspect selected DNA, run an alignment, and deliberately save biological source or alignment selections.
+    surfaces:
+      - id: sequence-alignment
+        intent: Inspect and align selected DNA
+        evidence:
+          - Pinned sequence residues and collection membership
+          - Observed alignment rows, gaps, source coordinates and producing parameters
+        primaryAction: Run alignment
+        reason: One retained workspace owns source selection, exploratory alignment and explicit scientific adoption.
+outputs:
+  # The alignmentHandoff continuation port must be declared here (the
+  # installation consistency check names continuation ports against this
+  # section). The native selection binds the producing run record, so this
+  # declares the run record's kind and schema; the port descriptor itself is
+  # verified natively by the continuation contract (verifyReusableOutput).
+  alignmentHandoff:
+    recordKind: analysis-run
+    schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+    meaning: Exact producing run, artifact and collection revisions from the successful MSA receipt; native entry verifies their relationship.
+    required: false
+    accepted: accepted.alignmentHandoff
+    selection:
+      analysis-run: selected.recordId
+  sequenceRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: First imported sequence revision; the native receipt retains every imported member.
+    required: false
+    accepted: accepted.sequenceRevisionId
+    selection: {}
+  collectionRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Immutable collection with explicitly selected, authorized sequence revisions; filing is independent of source identity.
+    required: true
+    accepted: accepted.collectionRevisionId
+    selection:
+      analysis-run: selected.payload.inputs.queries.id
+  alignmentRun:
+    recordKind: analysis-run
+    schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+    meaning: Verified successful MAFFT execution.
+    required: true
+    accepted: accepted.analysisRunId
+    selection:
+      analysis-run: selected.recordId
+  methodRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Frozen method and endpoint revision used by MAFFT.
+    required: true
+    accepted: accepted.methodRevisionId
+    selection:
+      analysis-run: selected.payload.frozenRevisionRef.id
+  alignmentArtifact:
+    recordKind: analysis-output-artifact
+    schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+    meaning: Saved alignment residues and coordinate maps, verified against the pinned input sequences.
+    required: true
+    accepted: accepted.alignmentArtifactId
+    selection:
+      analysis-run: selected.payload.outputManifest.artifactRefs.alignment.artifactRecordId
+relations:
+  - from: alignmentArtifact
+    path: runRef.id
+    to: alignmentRun
+  - from: alignmentRun
+    path: inputs.queries.id
+    to: collectionRevision

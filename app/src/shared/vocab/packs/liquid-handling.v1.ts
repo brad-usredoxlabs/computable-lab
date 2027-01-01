@@ -589,6 +589,10 @@ export const liquidHandlingV1: VocabPack = {
     mix,
     wash,
     incubate,
+    { verb: 'move_labware', displayName: 'Move labware', icon: '↪', color: '#367db2',
+      eventKind: 'primitive', requiresMaterial: false, requiresSourceTarget: false,
+      affectsVolume: 'none', requiredParams: ['labwareId','from','to'].map(name =>
+        ({ name, type: 'string' as const, label: name })), optionalParams: [] },
     read,
     harvest,
     placeTube,

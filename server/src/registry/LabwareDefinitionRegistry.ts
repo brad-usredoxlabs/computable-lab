@@ -33,6 +33,7 @@ export const LabwareDefinitionSchema = z.object({
   vendor: z.string().optional(),
   platform_aliases: z.array(PlatformAlias).optional(),
   read_only: z.boolean().optional(),
+  offerable: z.boolean().optional(),
   source: z
     .object({
       kind: z.enum(['imported', 'curated', 'user']).optional(),
@@ -46,7 +47,7 @@ export const LabwareDefinitionSchema = z.object({
   capacity: z.object({
     max_well_volume_uL: z.number(),
     min_working_volume_uL: z.number().optional(),
-  }),
+  }).optional(),
   // Passthrough fields so the loader/search hit carries everything the client
   // needs to build an instance with its topology intact (spec decision 6).
   // Zod stripping is NOT validation — Ajv (schema/workflow/

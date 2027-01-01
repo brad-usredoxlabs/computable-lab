@@ -12,6 +12,8 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { JsonLdIndex, JsonLdQuery } from '../../jsonld-index/index.js';
 import type { JsonLdProjector } from '../../jsonld/JsonLdProjector.js';
 import type { RecordStore } from '../../store/index.js';
+import {withReadActor,type SourceReadService} from '../../security/SourceReadService.js';
+import type {LocalIdentityService} from '../../security/LocalIdentityService.js';
 import { extractKind } from '../../types/RecordEnvelope.js';
 
 const MAX_LIMIT = 500;
@@ -21,6 +23,7 @@ export class JsonLdSearchHandlers {
     private readonly index: JsonLdIndex,
     private readonly projector: JsonLdProjector,
     private readonly store: RecordStore,
+    private readonly access?:SourceReadService,
   ) {}
 
   async search(
@@ -33,7 +36,8 @@ export class JsonLdSearchHandlers {
     }
     const query: JsonLdQuery = body ?? {};
     try {
-      const result = this.index.query(query);
+      const view=await this.access?.view();
+      const result = this.index.query(query,view?.ids);
       return reply.send(result);
     } catch (err) {
       request.log.error({ err, query }, 'JSON-LD search failed');
@@ -51,6 +55,7 @@ export class JsonLdSearchHandlers {
     reply: FastifyReply,
   ) {
     try {
+      if(this.access)return reply.status(409).send({error:'Index rebuilding is managed by the projection worker.'});
       const start = Date.now();
       this.index.clear();
       const records = await this.store.list();
@@ -92,7 +97,8 @@ export class JsonLdSearchHandlers {
 
     try {
       // 1. Query the index for all matching records
-      const searchResult = this.index.query({ q, limit });
+      const view=await this.access?.view();
+      const searchResult = this.index.query({ q, limit },view?.ids);
 
       // 2. Fetch refs for hits and their parents so we can trace hierarchy
       // through Run -> Experiment -> Study even when only the leaf matched.
@@ -110,7 +116,7 @@ export class JsonLdSearchHandlers {
       }
 
       const fetchRecords = async (ids: string[]) => {
-        const idsToFetch = ids.filter((id) => !allRecords.has(id));
+        const idsToFetch = ids.filter((id) => !allRecords.has(id)&&(!view||view.ids.has(id)));
         if (idsToFetch.length === 0) return;
         const fetchPromises = idsToFetch.map(async (id) => {
           const env = await this.store.get(id);
@@ -143,8 +149,9 @@ export class JsonLdSearchHandlers {
         const refs = this.index.getRefs(ids);
         const next = new Set<string>();
         for (const [recordId, recordRefs] of refs.entries()) {
-          refsByRecord.set(recordId, recordRefs);
-          for (const ref of recordRefs) next.add(ref.recordId);
+          const visibleRefs=recordRefs.filter(ref=>!view||view.ids.has(ref.recordId));
+          refsByRecord.set(recordId, visibleRefs);
+          for (const ref of visibleRefs) next.add(ref.recordId);
         }
 
         await fetchRecords([...next]);
@@ -214,6 +221,7 @@ export class JsonLdSearchHandlers {
       return reply.send({
         studies: studyList,
         total: searchResult.hits.length,
+        ...(searchResult.freshness?{freshness:searchResult.freshness}:{}),
       });
     } catch (err) {
       request.log.error({ err, q }, 'Search projects failed');
@@ -331,6 +339,16 @@ export function createJsonLdSearchHandlers(
   index: JsonLdIndex,
   projector: JsonLdProjector,
   store: RecordStore,
+  security?:{reads:SourceReadService;identity:Pick<LocalIdentityService,'resolveRequestUser'>},
 ): JsonLdSearchHandlers {
-  return new JsonLdSearchHandlers(index, projector, store);
+  const handlers=new JsonLdSearchHandlers(index,projector,store,security?.reads);
+  if(security)for(const name of ['search','searchProjects','reindex'] as const){
+    const handler=handlers[name].bind(handlers);
+    handlers[name]=(async(request:FastifyRequest,reply:FastifyReply)=>{
+      const actor=await security.identity.resolveRequestUser(request,{requireExplicitIdentity:true});
+      if(!actor.userId)return reply.status(401).send({error:'An authenticated read actor is required.'});
+      return withReadActor({userId:actor.userId},()=>handler(request as never,reply));
+    }) as typeof handlers[typeof name];
+  }
+  return handlers;
 }

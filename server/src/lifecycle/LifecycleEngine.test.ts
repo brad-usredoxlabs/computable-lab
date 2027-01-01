@@ -91,12 +91,87 @@ describe('TransitionInfo.requires (guard metadata pass-through)', () => {
     expect(approve!.requires).toEqual({
       signatureRequired: true,
       signatureAction: 'approved',
+      // Plan 4 (M1.2): the human-readable 21 CFR 11.50 meaning is YAML data,
+      // passed through verbatim — never a TS literal map.
+      meaningStatement:
+        'Approved — the reviewer accepts this document as correct and complete.',
       differentPersonThan: 'author',
       // QMS-6F (decision option B): guard denialMessages pass through verbatim.
       denialMessages: {
         differentPerson:
           'This transition requires a different person than the author. As the author you may not perform it — the document\'s state did not change.',
       },
+    })
+  })
+
+  // Plan 4 (M1.2): distinct 21 CFR 11.50 signature meanings. The two governed
+  // gates of document-controlled-signing declare DISTINCT signatureActions and
+  // DISTINCT YAML meaningStatements; a released_effective signature must NOT
+  // satisfy the approved gate (fail-closed action matching).
+  describe('Plan 4 M1.2 — distinct governed signature meanings', () => {
+    const releaseCtx: LifecycleContext = {
+      recordId: 'DOC-1',
+      currentActorId: 'P-3',
+      roleAssignments: { author: 'P-1', approver: 'P-3' },
+      actorRoles: [],
+      enforceTransitionRoles: false,
+      fields: {},
+      presentedSignatures: [],
+    }
+
+    it('gates approved→effective with the distinct released_effective action and its YAML meaning', () => {
+      const transitions = signingEngine().getValidTransitions('document-controlled-signing', 'approved', releaseCtx)
+      const makeEffective = transitions.find(t => t.targetState === 'effective')
+      expect(makeEffective).toBeDefined()
+      expect(makeEffective!.allowed).toBe(false) // no signature presented
+      expect(makeEffective!.requires).toEqual({
+        signatureRequired: true,
+        signatureAction: 'released_effective',
+        meaningStatement:
+          'Released as Effective — the approver makes this document the current effective version.',
+      })
+    })
+
+    it('keeps the two governed gates semantically distinct (approved ≠ released_effective)', () => {
+      const approveGate = signingEngine()
+        .getValidTransitions('document-controlled-signing', 'in_review', previewCtx)
+        .find(t => t.targetState === 'approved')!
+      const releaseGate = signingEngine()
+        .getValidTransitions('document-controlled-signing', 'approved', releaseCtx)
+        .find(t => t.targetState === 'effective')!
+      expect(approveGate.requires!.signatureAction).toBe('approved')
+      expect(releaseGate.requires!.signatureAction).toBe('released_effective')
+      expect(approveGate.requires!.meaningStatement).not.toBe(releaseGate.requires!.meaningStatement)
+    })
+
+    it('a released_effective signature does NOT satisfy the approved gate (engine path)', () => {
+      const engine = signingEngine()
+      const wrongAction: LifecycleContext = {
+        ...previewCtx,
+        presentedSignatures: [
+          { id: 'SIG-1', action: 'released_effective', subjectRecordId: 'DOC-1', signedBy: 'P-2' },
+        ],
+      }
+      expect(engine.canTransition('document-controlled-signing', 'in_review', 'APPROVE', wrongAction)).toBe(false)
+    })
+
+    it('a released_effective signature DOES satisfy the effective gate for the assigned approver (engine path)', () => {
+      const engine = signingEngine()
+      const ctx: LifecycleContext = {
+        ...releaseCtx,
+        presentedSignatures: [
+          { id: 'SIG-2', action: 'released_effective', subjectRecordId: 'DOC-1', signedBy: 'P-3' },
+        ],
+      }
+      expect(engine.canTransition('document-controlled-signing', 'approved', 'MAKE_EFFECTIVE', ctx)).toBe(true)
+      // …and an 'approved'-action signature does not.
+      const wrongAction: LifecycleContext = {
+        ...releaseCtx,
+        presentedSignatures: [
+          { id: 'SIG-3', action: 'approved', subjectRecordId: 'DOC-1', signedBy: 'P-3' },
+        ],
+      }
+      expect(engine.canTransition('document-controlled-signing', 'approved', 'MAKE_EFFECTIVE', wrongAction)).toBe(false)
     })
   })
 

@@ -88,6 +88,14 @@ describe('ConfigHandlers.patchConfig policy bundle change guard', () => {
     return { reply, getStatus: () => statusCode }
   }
 
+  it('reports when storage needs a server restart',async()=>{
+    const path=await tempConfigPath('POL-SANDBOX')
+    const handlers=new ConfigHandlers(path,makeConfig('POL-SANDBOX'))
+    const {reply}=makeReply()
+    await handlers.patchConfig({body:{storageDevices:[{id:'files',label:'Files',kind:'local-mount',mountPath:'/mnt/files'}]}} as any,reply)
+    expect(reply.body.restartRequired).toBe(true)
+  })
+
   async function tempConfigPath(initialPolicyBundleId: string) {
     const dir = await mkdtemp(join(tmpdir(), 'cl-config-guard-'))
     const configPath = join(dir, 'config.yaml')

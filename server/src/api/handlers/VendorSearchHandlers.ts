@@ -1,5 +1,7 @@
-import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import {createCatalogLookup, indexedSupplier} from '../../vendor-products/LabwareCatalog.js';
+import { contextualDiscovery, discovery } from '../../ingestion/SourceDiscovery.js';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { ApiError } from '../types.js';
@@ -23,6 +25,7 @@ import {
 import { documentFormatFor } from '../../extract/decodeAttachment.js';
 import { extractVendorProtocolCandidateFromInput } from '../../ingestion/vendor-protocol/VendorProtocolCandidateService.js';
 import type { RecordStore } from '../../store/types.js';
+import type { AcquisitionResult } from '../../ingestion/ProtocolSourceWorkbench.js';
 import { createEnvelope } from '../../types/RecordEnvelope.js';
 import type {
   ExtractedCandidateItem,
@@ -33,8 +36,9 @@ import type {
 
 export type VendorName = 'thermo' | 'sigma' | 'fisher' | 'vwr' | 'cayman' | 'thomas';
 
+type CatalogVendor = VendorName | 'corning';
 export interface VendorSearchResultItem {
-  vendor: VendorName;
+  vendor: CatalogVendor;
   name: string;
   catalogNumber: string;
   productUrl?: string;
@@ -48,7 +52,7 @@ export interface VendorSearchResultItem {
 export interface VendorSearchResponse {
   items: VendorSearchResultItem[];
   vendors: Array<{
-    vendor: VendorName;
+    vendor: CatalogVendor;
     success: boolean;
     error?: string;
   }>;
@@ -65,7 +69,10 @@ export interface ProtocolIdeDocumentSearchResponse {
 }
 
 
+export type LibraryResult = { url: string; title: string; vendor?: string; query: string };
+
 export interface GraphLemurPdfSearchItem {
+  libraryKey?: string;
   id: string;
   title: string;
   url: string;
@@ -80,6 +87,7 @@ export interface GraphLemurPdfSearchItem {
 }
 
 export interface GraphLemurPdfSearchResponse {
+  discovery?: { searchQuery: string; purpose: string; planned: boolean; ranked: boolean }
   items: GraphLemurPdfSearchItem[];
   configured: boolean;
   query: string;
@@ -264,6 +272,55 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
   }
 }
 
+// Thermo's typeahead only suggests popular terms. Use the product cards
+// from the catalog results page for multi-word labware searches.
+async function searchThermoLabware(query: string, limit: number): Promise<VendorSearchResultItem[]> {
+  const params = new URLSearchParams({
+    countryCode: 'us', language: 'en', query, filter: '', resultPage: '1', resultsPerPage: '60',
+    pricingType: 'specialOffer', enableStrictSearch: 'false', enableCommonAttributes: 'true',
+  });
+  const response = await fetchWithTimeout(`https://www.thermofisher.com/api/search/keyword/catalog?${params}`);
+  if (!response.ok) throw new Error(`Thermo catalog returned HTTP ${response.status}`);
+  const data = await response.json() as { catalogResults?: Array<Record<string, unknown>> };
+  if (!Array.isArray(data.catalogResults)) throw new Error('Thermo catalog results unavailable');
+  const wells = /\b(\d+)\s*[- ]?\s*wells?\b/i.exec(query)?.[1];
+  const treated = /\btreated\b/i.test(query) && !/\bnon[- ]?treated\b/i.test(query);
+  const seen = new Set<string>();
+  const items: VendorSearchResultItem[] = [];
+  for (const card of data.catalogResults) {
+    const path = String(card?.titleUrl ?? '');
+    const catalogNumber = /^\/order\/catalog\/product\/(?:[a-z]{2}\/[a-z]{2}\/)?([\w.-]+)\/?(?:[?#].*)?$/i.exec(path)?.[1];
+    const name = stripHtml(String(card?.title ?? ''));
+    if (!catalogNumber || !name || seen.has(catalogNumber)) continue;
+    const specs = String(card.specKeyValues ?? '');
+    const count = /\bdim(?:NoofWells|WellCount)=(\d+)\b/i.exec(specs)?.[1]
+      ?? /\b(\d+)\s*[- ]?\s*w(?:ells?)?\b/i.exec(name)?.[1];
+    if (wells && count !== wells) continue;
+    const surface = /\bdimSurfaceTreatment=([^,\]]+)/i.exec(specs)?.[1] ?? '';
+    if (treated && /\b(?:un|non)[- ]?treated\b/i.test(name + ' ' + surface)) continue;
+    if (/\bflat[- ]?bottom\b/i.test(query) && /\bdimWellShape=(?!flat)[^,\]]+/i.test(specs)) continue;
+    seen.add(catalogNumber);
+    items.push({
+      vendor:'thermo', name, catalogNumber,
+      productUrl:'https://www.thermofisher.com/order/catalog/product/' + catalogNumber,
+      ...(surface ? {description:stripHtml(surface)} : {}),
+    });
+
+  }
+  // Exact catalog IDs can be redirected to a product instead of a result list.
+  if (!items.length && /^[\w.-]+$/.test(query)) {
+    return (await searchThermo(query, limit)).filter(item=>item.catalogNumber.toLowerCase()===query.toLowerCase());
+  }
+  // Keep supplier ordering within each tier. An unspecified surface is
+  // a possible match only, never an assertion about treatment.
+  if (treated) {
+    const mentionsTreatment = (item: VendorSearchResultItem) =>
+      Number(/\b(?:treated|TC surface|cell[- ]culture)\b/i.test(item.name + ' ' + (item.description ?? '')));
+    items.sort((a,b)=>mentionsTreatment(b)-mentionsTreatment(a));
+  }
+  return items.slice(0,limit);
+}
+
 async function searchThermo(query: string, limit: number): Promise<VendorSearchResultItem[]> {
   const params = new URLSearchParams({ query });
   const url = `https://www.thermofisher.com/search/service/typeaheadSuggestions?${params.toString()}`;
@@ -337,7 +394,7 @@ async function searchSigma(query: string, limit: number): Promise<VendorSearchRe
 
 async function searchFisher(query: string, limit: number): Promise<VendorSearchResultItem[]> {
   const encoded = encodeURIComponent(query);
-  const url = `https://www.fishersciential.com/shop/products?q=${encoded}&page=1&pageSize=${Math.max(1, Math.min(limit, 24))}`;
+  const url = `https://www.fishersci.com/shop/products?q=${encoded}&page=1&pageSize=${Math.max(1, Math.min(limit, 24))}`;
   const res = await fetchWithTimeout(url);
   if (!res.ok) throw new Error(`Fisher returned HTTP ${res.status}`);
   const html = await res.text();
@@ -350,7 +407,7 @@ async function searchFisher(query: string, limit: number): Promise<VendorSearchR
     const rawLabel = match[2] ? String(match[2]) : '';
     const name = stripHtml(rawLabel);
     if (!href || !name) continue;
-    const productUrl = href.startsWith('http') ? href : `https://www.fishersciential.com${href}`;
+    const productUrl = href.startsWith('http') ? href : `https://www.fishersci.com${href}`;
     const pathParts = href.split('/').filter(Boolean);
     const catalogNumber = (pathParts[pathParts.length - 1] || '').toUpperCase();
     if (!catalogNumber) continue;
@@ -865,14 +922,68 @@ function summarizeProtocolCandidate(candidate: ProtocolCandidate, options: {
 export function createVendorSearchHandlers(options: VendorSearchHandlerOptions = {}) {
   // Resolve config live on each call so a key added in Settings after boot is
   // picked up without a server restart. Falls back to the static snapshot.
+  const lookupCatalog = createCatalogLookup();
   const getAppConfig = options.getAppConfig ?? (() => options.appConfig);
   const workspaceRoot = options.workspaceRoot;
   const store = options.store;
+  // Opaque handles keep the queue restricted to actual public search results.
+  // Once selected, the complete source metadata travels with the durable job.
+  const hits = new Map<string, { expires: number; source: LibraryResult }>();
   return {
+    libraryResult(key: string) {
+      const hit = hits.get(key);
+      return hit && hit.expires > Date.now() ? hit.source : undefined;
+    },
+    async fetchLibraryResult(source: LibraryResult, stagingRoot: string, maxBytes: number) {
+      const download = (url: string) => downloadVendorPdf({
+        url, workspaceRoot: stagingRoot, outputName: 'source.pdf', maxBytes,
+      });
+      let result;
+      try {
+        result = await download(source.url).catch(async error => {
+          if (looksLikePdfUrl(source.url)) throw error;
+          return download((await resolveGraphLemurPdfUrl(source.url)).pdfUrl);
+        });
+      } catch (error) {
+        const config = resolveExaConfig(getAppConfig());
+        if (!config) throw error;
+        const response = await exaGetContents(config, {
+          urls: [source.url], contentMode: 'text', maxCharacters: 12000,
+        });
+        const text = stringValue(exaResults(response)[0]?.text);
+        if (!text) throw error;
+        return { data: Buffer.from(text), fileName: 'source.txt', textOnly: true };
+      }
+      return { data: await readFile(join(stagingRoot, result.relativePath)), fileName: 'source.pdf', textOnly: false };
+    },
+    /** Source acquisition without protocol-candidate extraction. Uses the
+     * same download, format decoding and durable document writer as intake. */
+    async acquireGraphLemurPdfSource(
+      request: FastifyRequest<{ Body: { url: string; title?: string; vendor?: string; query?: string } }>,
+      reply: FastifyReply,
+    ): Promise<AcquisitionResult | ApiError> {
+      if (!workspaceRoot) return { error: 'WORKSPACE_NOT_CONFIGURED', message: 'Document storage is unavailable' };
+      const { url, title } = request.body;
+      let download;
+      try {
+        download = await downloadVendorPdf({ url, workspaceRoot, ...(title ? { title, outputName: title } : {}) }).catch(async directError => {
+          if (looksLikePdfUrl(url)) throw directError;
+          const resolved = await resolveGraphLemurPdfUrl(url);
+          return downloadVendorPdf({ url: resolved.pdfUrl, workspaceRoot, ...(title ? { title, outputName: title } : {}) });
+        });
+      } catch {
+        return { requiresUpload: true, message: 'Automatic download could not read this source. Open it in your browser, download the document, then upload it here.' };
+      }
+      const bytes = await readFile(join(workspaceRoot, download.relativePath));
+      const body = { ...request.body, fileName: basename(download.relativePath), contentBase64: bytes.toString('base64') };
+      const uploaded = Object.assign(Object.create(request), { body });
+      return this.ingestGraphLemurPdfUpload(uploaded, reply, 'exa');
+    },
     async searchVendors(
       request: FastifyRequest<{
         Querystring: {
           q?: string;
+          category?: string;
           vendors?: string;
           limit?: string;
         };
@@ -889,12 +1000,20 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       }
 
       const requestedVendors = parseVendorIds(request.query.vendors || '');
-      const vendors: VendorName[] = requestedVendors.length > 0 ? Array.from(new Set(requestedVendors)) : [...VALID_VENDOR_IDS];
-      const limit = Math.min(Math.max(Number(request.query.limit) || 10, 1), 25);
+      const labware = request.query.category === 'labware';
+      const requested = new Set<CatalogVendor>(requestedVendors);
+      if (labware && request.query.vendors?.toLowerCase().split(',').some(id=>id.trim()==='corning')) requested.add('corning');
+      const vendors: CatalogVendor[] = requested.size ? [...requested] : [...VALID_VENDOR_IDS];
+      if (labware && !requested.size) vendors.push('corning');
+      const limit = Math.min(Math.max(Number(request.query.limit) || 10, 1), labware ? 60 : 25);
 
       const results: Array<VendorStatus & { items: VendorSearchResultItem[] }> = await Promise.all(vendors.map(async (vendor) => {
         try {
-          const items = await VENDOR_SEARCH_MAP[vendor](q, limit);
+          let items: VendorSearchResultItem[];
+          if (labware && vendor === 'thermo') items = await searchThermoLabware(q,limit);
+          else if (vendor === 'corning' || (labware && indexedSupplier(vendor))) {
+            items = await lookupCatalog(getAppConfig(),vendor,q,limit);
+          } else items = await VENDOR_SEARCH_MAP[vendor](q,limit);
           return {
             vendor,
             success: true as const,
@@ -923,9 +1042,20 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       };
     },
 
+    async planDocumentSearch(request: FastifyRequest, reply: FastifyReply) {
+      try {
+        const result = await contextualDiscovery(getAppConfig(), request.body);
+        if (result) return result;
+      } catch { /* Avoid logging private search context. */ }
+      reply.status(503);
+      return { error:'LOCAL_SEARCH_UNAVAILABLE', message:'Local AI could not complete this step. Retry or use quick search with public terms.' };
+    },
+
     async searchGraphLemurPdfs(
       request: FastifyRequest<{
         Querystring: {
+          reviewed?: string;
+          purpose?: string;
           q?: string;
           vendors?: string;
           limit?: string;
@@ -957,8 +1087,11 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       const includeDomains = includeDomainsForVendors(vendors);
 
       try {
+        const reviewed = request.query.reviewed === '1';
+        const plan = !reviewed && request.query.purpose && q.length <= 500
+          ? await discovery(getAppConfig(), q, request.query.purpose) : undefined;
         const response = await exaSearch(resolvedConfig, {
-          query: graphLemurQuery(q),
+          query: reviewed ? q : plan?.searchQuery ?? graphLemurQuery(q),
           searchType: 'auto',
           numResults: Math.min(limit * 2, 25),
           ...(includeDomains?.length ? { includeDomains } : {}),
@@ -971,16 +1104,30 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           .map((entry, index) => shapeGraphLemurPdfResult(entry, index))
           .filter((entry): entry is GraphLemurPdfSearchItem => Boolean(entry))
           .filter((entry) => {
-            const key = entry.url.toLowerCase();
+            let parsed: URL;
+            try { parsed = new URL(entry.url); } catch { return false; }
+            if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+            parsed.hash = '';
+            const key = parsed.href;
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
           })
           .slice(0, limit);
+        const ranked = plan ? await plan.rank(items) : { items };
         return {
           configured: true,
           query: q,
-          items,
+          ...ranked,
+          items: ranked.items.map(item => {
+            const libraryKey = randomUUID();
+            if (hits.size >= 2048) hits.delete(hits.keys().next().value!);
+            hits.set(libraryKey, { expires: Date.now() + 3600000, source: {
+              url: item.url, title: item.title || item.url, ...(item.vendor ? { vendor: item.vendor } : {}),
+              query: reviewed ? q : plan?.searchQuery ?? graphLemurQuery(q),
+            } });
+            return { ...item, libraryKey };
+          }),
           vendors: vendors.map((vendor) => ({ vendor, success: true })),
         };
       } catch (err) {
@@ -996,6 +1143,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
     async ingestGraphLemurPdf(
       request: FastifyRequest<{
         Body: {
+          sourceOnly?: boolean;
           url?: string;
           title?: string;
           vendor?: string;
@@ -1227,6 +1375,16 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
             ...(recordedArtifact ? { recordedArtifact } : {}),
           };
         }
+        // Standalone Documents saves source bytes and text. Protocol extraction
+        // belongs to the later authoring action, including for search results.
+        if (body.sourceOnly === true && !requestedStudyId) {
+          const bytes = await readFile(join(workspaceRoot, download.relativePath));
+          const uploaded = Object.assign(Object.create(request), { body: {
+            url, title, vendor, query: ingestQuery, fileName: basename(download.relativePath),
+            contentBase64: bytes.toString('base64'),
+          } });
+          return this.ingestGraphLemurPdfUpload(uploaded, reply, 'exa');
+        }
         const extraction = await extractVendorProtocolCandidateFromInput({
           workspaceRoot,
           artifactPath: download.relativePath,
@@ -1456,6 +1614,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         };
       }>,
       reply: FastifyReply,
+      acquisitionEngine: 'upload' | 'exa' = 'upload',
     ): Promise<GraphLemurPdfIngestResponse | ApiError> {
       const body = request.body ?? {};
       const contentBase64 = stringValue(body.contentBase64);
@@ -1506,6 +1665,11 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         };
       }
 
+      if (data.length > 25 * 1024 * 1024) {
+        reply.status(413);
+        return { error: 'DOCUMENT_TOO_LARGE', message: 'Choose a document up to 25 MiB.' };
+      }
+
       // DOCINGEST-A A5: the readable-format gate is DATA — the extension set
       // comes from config/ingestion/document-extraction.yaml `formats:`, never
       // a hardcoded list in TS (CLAUDE.md "The Hard Boundary"). What nothing
@@ -1520,6 +1684,16 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         };
       }
 
+      return this.saveDocumentBytes({ data, fileName, format, acquisitionEngine, url, title, vendor, requestedStudyId, ingestQuery, log:request.log });
+    },
+
+    async saveDocumentBytes({data,fileName,format,acquisitionEngine,url,title,vendor,requestedStudyId,ingestQuery,log,background,owner,textOnly}: {
+      data:Buffer; fileName:string; format:NonNullable<Awaited<ReturnType<typeof documentFormatFor>>>;
+      acquisitionEngine:'upload'|'exa'; url?:string|undefined; title?:string|undefined; vendor?:string|undefined; requestedStudyId?:string|undefined; ingestQuery?:string|undefined;
+      log?:FastifyRequest['log']; background?:boolean; textOnly?:boolean;
+      owner?:(record:import('../../types/RecordEnvelope.js').RecordEnvelope)=>Promise<void>;
+    }):Promise<GraphLemurPdfIngestResponse> {
+      if (!workspaceRoot) throw Error('Document workspace unavailable');
       // A4/A5: the upload now runs REAL extraction through the ONE
       // acquisition path (format-dispatched) instead of stamping an empty
       // extractedText. A non-PDF arrives as one pseudo-page; the candidate
@@ -1529,15 +1703,18 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       try {
         extraction = await extractVendorPdfText({
           workspaceRoot,
-          contentBase64,
+          buffer: data,
           fileName,
-          mode: 'both',
+          mode: background && format.mediaKind === 'pdf' ? 'layout' : 'both',
         });
       } catch (err) {
         extractionError = err instanceof Error ? err.message : String(err);
-        request.log?.warn?.({ err }, 'GraphLemur document upload: extraction failed');
+        log?.warn?.({ err }, 'GraphLemur document upload: extraction failed');
       }
       const extractedTextPages = extraction?.layoutText?.pages ?? [];
+      const warnings = extraction?.plainText?.diagnostics ?? extraction?.diagnostics ?? [];
+      if (textOnly) warnings.push({code:'EXA_TEXT_FALLBACK',severity:'warning',message:'Only a text excerpt was available from Exa. Upload the original for complete coverage.'});
+      if (extractionError) warnings.push({code:'DOCUMENT_EXTRACTION_FAILED',severity:'error',message:'Text extraction failed. The original document is preserved.'});
       const pageCount = extractedTextPages.length > 0
         ? extractedTextPages.length
         : extraction?.plainText?.pageCount ?? 0;
@@ -1564,7 +1741,8 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         await mkdir(dirname(artifactPath), { recursive: true });
         await writeFile(artifactPath, data);
       } catch (err) {
-        request.log?.warn?.({ err }, 'GraphLemur document upload: writing artifact bytes failed');
+        log?.warn?.({ err }, 'GraphLemur document upload: writing artifact bytes failed');
+        if (background) throw err;
       }
 
       let recordedArtifact: GraphLemurPdfIngestResponse['recordedArtifact'];
@@ -1581,7 +1759,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
             // are declared in vendor-pdf.schema.yaml; source is
             // additionalProperties:false, so undeclared stamps would fail the
             // real envelope at runtime.
-            engine: 'upload' as const,
+            engine: acquisitionEngine,
             ...(vendor ? { vendor } : {}),
             ...(url ? { url } : {}),
             ...(ingestQuery ? { query: ingestQuery } : {}),
@@ -1610,7 +1788,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           // is still stored — and it carries WHY, so the review pane shows the
           // diagnostic instead of a blank successful-looking text pane.
           ...(() => {
-            const diagnostics = (extraction?.plainText?.diagnostics as
+            const diagnostics = (warnings as
               | Array<{ severity: 'info' | 'warning' | 'error'; code: string; message: string }>
               | undefined) ?? []
             return diagnostics.length > 0 ? { extractionDiagnostics: diagnostics } : {}
@@ -1635,6 +1813,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
               message: `GraphLemur PDF upload: ${artifactTitle}`,
             });
             if (result.success) {
+              if (owner) await owner(envelope);
               recordedArtifact = {
                 recordId,
                 ...(requestedStudyId ? { studyId: requestedStudyId } : {}),
@@ -1645,7 +1824,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
               // Surface the failure in the response instead of letting a 200
               // imply a content-addressed success that never landed.
               recordWriteError = result.error ?? 'vendor-pdf record create failed';
-              request.log?.warn?.(
+              log?.warn?.(
                 { error: result.error },
                 'GraphLemur PDF upload: vendor-pdf record create failed',
               );
@@ -1692,18 +1871,11 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           sectionCount: 0,
           tableCount: 0,
           diagnostics: [
-            ...(extraction?.plainText?.diagnostics as Array<{
+            ...(warnings as Array<{
               code: string;
               severity: 'info' | 'warning' | 'error';
               message: string;
             }> ?? []),
-            ...(extractionError
-              ? [{
-                  code: 'DOCUMENT_EXTRACTION_FAILED',
-                  severity: 'warning' as const,
-                  message: `Text extraction failed for ${fileName}: ${extractionError}. The document was stored; run extraction from its review page after fixing the cause.`,
-                }]
-              : []),
           ],
         },
         ...(recordedArtifact ? { recordedArtifact } : {}),
@@ -1747,7 +1919,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         return { items: [], foundryCandidates: [], vendors: [] };
       }
 
-      const results: Array<VendorStatus & { items: VendorSearchResultItem[] }> = await Promise.all(
+      const results: Array<ProtocolIdeDocumentSearchResponse['vendors'][number] & { items: VendorSearchResultItem[] }> = await Promise.all(
         curatedVendors.map(async (vendor) => {
           try {
             const items = await VENDOR_SEARCH_MAP[vendor](q, limit);
@@ -1787,7 +1959,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         if (items.length >= limit) break;
       }
 
-      const vendorStatuses: VendorSearchResponse['vendors'] = results.map((entry) => ({
+      const vendorStatuses: ProtocolIdeDocumentSearchResponse['vendors'] = results.map((entry) => ({
         vendor: entry.vendor,
         success: entry.success,
         ...(entry.error ? { error: entry.error } : {}),

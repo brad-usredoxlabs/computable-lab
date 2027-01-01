@@ -233,6 +233,8 @@ describe('resolveMaterial', () => {
   })
 
   it('keeps the ontology tier for a true ontology hit (namespace badge + the map fallback)', async () => {
+    // This case pins ontology mapping; vendor concurrency is covered below.
+    flags.exaVendorEnabled.mockResolvedValue(false)
     // L2-TERM-1 (UC-D4): true ontology hits (OAK/OLS4) keep the ontology
     // vocabulary — a namespaced hit badges its namespace, a namespace-less
     // hit falls back to the map's 'Ontology' word. The Local/Composition
@@ -287,6 +289,100 @@ describe('resolveLabware', () => {
     const out = await resolveLabware('96', ctx())
     expect(out[0]?.badge).toBe('Labware')
     expect(out[0]?.mention).toMatchObject({ type: 'labware', id: 'LBW-96' })
+  })
+})
+
+describe('L2-P1-BIND-ID-1 recbyid — a Definition row is offered only with a recordId this lab holds', () => {
+  // The picker must never offer a mention id no record has. Identity is a
+  // record id, never a name: the fix is at the mention consumer, so a
+  // catalogue-only definition (a registry recordId this lab's record store
+  // does not hold) surfaces as a DISABLED diagnostic naming the missing id —
+  // never a selectable row. After the seedreg rename the 96-well deepwell
+  // registry entry carries the surviving store recordId (held here), so the
+  // catalogue-only case is exercised with a genuinely registry-only id (the
+  // 25 mL beaker: vendored in the registry, never seeded into this lab).
+  it('offers a Definition row only when its recordId is in this lab; a catalogue-only id becomes ONE disabled diagnostic naming it', async () => {
+    mockSearchResponse([{ recordId: 'LBW-96', kind: 'labware', label: '96-well plate' }])
+    // searchLabwareDefinitions: one hit is a real lab record, the other is a
+    // registry-only catalogue id (vendored in the registry, never seeded).
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        hits: [
+          { recordId: 'lbw-def-generic-96-well-deep-plate', label: 'Generic 96-Well Deep Well Plate', kind: 'labware-definition' },
+          { recordId: 'lbw-def-generic-beaker-25ml', label: '25 mL Beaker', kind: 'labware-definition' },
+        ],
+        total: 2,
+      }),
+    } as Response)
+    // listRecordsByKind('labware-definition'): the lab holds exactly the deep-plate record.
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        records: [
+          {
+            recordId: 'lbw-def-generic-96-well-deep-plate',
+            schemaId: 'https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml',
+            payload: {
+              kind: 'labware-definition',
+              recordId: 'lbw-def-generic-96-well-deep-plate',
+              display_name: 'Generic 96-Well Deep Well Plate',
+            },
+          },
+        ],
+        total: 1,
+      }),
+    } as Response)
+
+    const out = await resolveLabware('deepwell', ctx({ onUpdate: () => {} }))
+
+    // recordId PRESENT in the lab's records → the existing selectable
+    // Definition row, unchanged.
+    const held = out.find((s) => s.key === 'labware:lbw-def-generic-96-well-deep-plate')
+    expect(held).toBeDefined()
+    expect(held?.badge).toBe('Definition')
+    expect(held?.disabled).toBeUndefined()
+    expect(held?.mention).toMatchObject({ type: 'labware', id: 'lbw-def-generic-96-well-deep-plate' })
+
+    // recordId ABSENT → NO selectable row. Instead ONE disabled diagnostic
+    // row naming the missing id (visible to the person, not silently dropped).
+    const unavailable = out.filter((s) => s.badge === 'Unavailable')
+    expect(unavailable).toHaveLength(1)
+    expect(unavailable[0]?.disabled).toBe(true)
+    expect(unavailable[0]?.label).toBe("Not in this lab's records: 25 mL Beaker")
+    expect(unavailable[0]?.subtitle).toBe('lbw-def-generic-beaker-25ml')
+    expect(unavailable[0]?.mention).toMatchObject({
+      type: 'labware',
+      id: 'lbw-def-generic-beaker-25ml',
+    })
+
+    // The channel is closed by construction, not by luck: NO enabled row may
+    // carry a mention id the lab's records do not hold.
+    const enabled = out.filter((s) => !s.disabled)
+    for (const row of enabled) {
+      if (row.badge === 'Definition') {
+        expect(row.mention).toMatchObject({ type: 'labware', id: 'lbw-def-generic-96-well-deep-plate' })
+      }
+      expect(row.mention).not.toMatchObject({
+        type: 'labware',
+        id: 'lbw-def-generic-beaker-25ml',
+      })
+    }
+  })
+
+  it('keeps offering the Definition rows (today behaviour) when listRecordsByKind throws, and does not fail the menu', async () => {
+    mockSearchResponse([])
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        hits: [{ recordId: 'lbw-def-x-plate', label: 'X plate', kind: 'labware-definition' }],
+        total: 1,
+      }),
+    } as Response)
+    fetchSpy.mockRejectedValueOnce(new Error('records API down'))
+
+    const out = await resolveLabware('x', ctx({ onUpdate: () => {} }))
+    expect(out.find((s) => s.key === 'labware:lbw-def-x-plate')?.badge).toBe('Definition')
   })
 })
 
@@ -358,6 +454,49 @@ describe('resolveEquipment', () => {
 })
 
 describe('SHORTHAND-CORPUS WS6 D1 — the vendor Exa tier honors the declared integration flag', () => {
+  it('streams vendor results while ontology lookups are still pending',async()=>{
+    const pending=new Promise<Response>(()=>{})
+    fetchSpy.mockImplementation(async(input:RequestInfo|URL)=>{
+      const url=String(input)
+      if(url.includes('/resolve'))return pending
+      return {ok:true,json:async()=>url.includes('/vendor/exa/search')?{configured:true,items:[{id:'vendor',title:'Vendor clofibrate',url:'https://vendor.example/clofibrate',category:'catalog',source:'exa'}]}:{items:[]}} as Response
+    })
+    const update=vi.fn()
+    await resolveMaterial('clofibrate',ctx({onUpdate:update}))
+    await vi.waitFor(()=>expect(update).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({key:'vendor-exa:https://vendor.example/clofibrate'})])))
+  })
+  for (const reason of ['key_rejected', 'not_configured'] as const) {
+    it(`reports ${reason} without discarding local material matches`, async () => {
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL) => ({
+        ok: true,
+        json: async () => String(input).includes('/vendor/exa/search')
+          ? { configured: false, reason, items: [] }
+          : { items: String(input).includes('/materials/search') ? [{ recordId: 'MAT-CLOFIBRATE', kind: 'material', title: 'Clofibrate', category: 'concept-only' }] : [], candidates: [] },
+      } as Response))
+      const status = vi.fn()
+      const out = await resolveMaterial('clofibrate', ctx({ onUpdate: vi.fn(), onVendorStatus: status }))
+      await vi.waitFor(() => expect(status).toHaveBeenCalledWith(reason))
+      expect(out.some(row => row.label === 'Clofibrate')).toBe(true)
+      expect(status).toHaveBeenCalledWith('searching')
+      expect(status).not.toHaveBeenCalledWith('ready')
+    })
+  }
+  it('reports a transient vendor failure and retries on the next search', async () => {
+    let fail = true
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/vendor/exa/search')) {
+        if (fail) throw new Error('Network unavailable')
+        return { ok: true, json: async () => ({ configured: true, items: [] }) } as Response
+      }
+      return { ok: true, json: async () => ({ items: [], candidates: [] }) } as Response
+    })
+    const status = vi.fn()
+    await resolveMaterial('clofibrate', ctx({ onUpdate: vi.fn(), onVendorStatus: status }))
+    await vi.waitFor(() => expect(status).toHaveBeenCalledWith('request_failed'))
+    fail = false
+    await resolveMaterial('clofibrate', ctx({ onUpdate: vi.fn(), onVendorStatus: status }))
+    await vi.waitFor(() => expect(status).toHaveBeenCalledWith('ready'))
+  })
   // Gate r4 defect: with no vendor credential the lane's POST /api/vendor/exa/
   // search 502s deterministically, and the browser logs a resource error the
   // app cannot suppress. The slash-menu tier is a DECLARED capability

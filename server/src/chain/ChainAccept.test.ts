@@ -49,7 +49,7 @@ import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
 import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
 import { createUISpecLoader, loadAllUISpecs } from '../ui/UISpecLoader.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -92,7 +92,7 @@ beforeAll(async () => {
   for (const { name, spec } of lintLoad.specs) lintEngine.addSpec(name, spec);
   const uiSpecLoader = createUISpecLoader();
   await loadAllUISpecs(uiSpecLoader, schemaDir);
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, lintEngine, {
     appendOnlyKinds: DEFAULT_CONFIG.server.appendOnlyKinds ?? [],
   });
@@ -325,7 +325,7 @@ describe('MATRES-CHAIN accept through the production FormDraftService rail (case
     expect((await ctx.store.list({ kind: 'aliquot' })).filter(x => refIdOf(x.payload, 'parent_material_instance_ref') === instanceId)).toHaveLength(10);
   });
 
-  it('AC-3 partial failure (bait 11): a mid-loop create fault 503s with Save-incomplete and the replay lands the tail with ONE chain', { timeout: 30000 }, async () => {
+  it('AC-3: a mid-loop create fault rolls back the entire chain and retry saves it once', { timeout: 30000 }, async () => {
     const draft = await service.compile({ adapter: 'chain', intent: case3('batch-partial') });
     const instanceId = String((draft.result as Record<string, unknown>).instanceRecordId);
     const attId = String((draft.result as Record<string, unknown>).recordId);
@@ -342,10 +342,11 @@ describe('MATRES-CHAIN accept through the production FormDraftService rail (case
     };
     await expect(
       service.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash }),
-    ).rejects.toThrow(/Save incomplete; retry Accept/i);
+    ).rejects.toMatchObject({status:503,transaction:{status:'not-committed'}});
     ctx.store.create = realCreate;
-    // Replay: existing equal-modulo-volatile records skip, the missing tail
-    // creates — ONE chain, exact counts.
+    expect((await ctx.store.get(draft.draftId))!.payload.status).toBe('review');
+    for (const write of draft.writes) expect(await ctx.store.get(write.recordId)).toBeNull();
+    // Retry the same reviewed identity after the proven rollback.
     await service.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
     expect(failedOnce).toBe(true);
     expect((await ctx.store.list({ kind: 'attestation' })).filter(x => x.recordId === attId)).toHaveLength(1);

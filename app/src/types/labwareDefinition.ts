@@ -27,7 +27,7 @@ export interface LabwareDefinition {
     orientation_default?: DefinitionOrientation
     orientation_allowed?: DefinitionOrientation[]
   }
-  capacity: {
+  capacity?: {
     max_well_volume_uL: number
     min_working_volume_uL?: number
   }
@@ -117,18 +117,6 @@ export const LABWARE_DEFINITIONS: LabwareDefinition[] = [
     platform_aliases: [
       { platform: 'opentrons_ot2', alias: 'corning_384_wellplate_112ul_flat' },
       { platform: 'opentrons_flex', alias: 'corning_384_wellplate_112ul_flat' },
-    ],
-  },
-  {
-    ...gridDefinition('opentrons/nest_96_wellplate_2ml_deep@v1', 'NEST 96 Well Plate 2 mL Deep', ['deepwell_96'], 8, 12, 2000, 9, 'plate'),
-    vendor: 'Opentrons',
-    source: 'opentrons',
-    specificity: 'concrete',
-    read_only: true,
-    physical_geometry: { overall_dimensions_mm: { length: 127, width: 85 } },
-    platform_aliases: [
-      { platform: 'opentrons_ot2', alias: 'nest_96_wellplate_2ml_deep' },
-      { platform: 'opentrons_flex', alias: 'nest_96_wellplate_2ml_deep' },
     ],
   },
   {

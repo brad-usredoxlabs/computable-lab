@@ -1,0 +1,33 @@
+
+> @computable/server@1.0.0 test:run
+> vitest run src/transactions/contract.test.ts src/transactions/inventory.test.ts src/transactions/trace.test.ts
+
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+ ✓ src/transactions/trace.test.ts  (3 tests) 18ms
+ ✓ src/transactions/contract.test.ts  (25 tests) 73ms
+ ✓ src/transactions/inventory.test.ts  (4 tests) 25739ms
+
+ Test Files  3 passed (3)
+      Tests  32 passed (32)
+   Start at  11:05:07
+   Duration  28.98s (transform 2.25s, setup 1ms, collect 2.87s, tests 25.83s, environment 1ms, prepare 424ms)
+
+
+Existing acquisition regression suite (full temporary-repository output retained in /tmp/transactions-phase1-storage-tests.log during implementation):
+ ✓ src/storage/acquisitionPackageStatus.test.ts  (16 tests) 36ms
+ ✓ src/storage/acquisition.test.ts  (3 tests) 14201ms
+ ✓ src/storage/acquisitionPackage.test.ts  (20 tests) 91423ms
+ Test Files  3 passed (3)
+      Tests  39 passed (39)
+   Start at  10:59:27
+   Duration  100.01s (transform 5.55s, setup 0ms, collect 16.06s, tests 105.66s, environment 1ms, prepare 302ms)
+
+
+> @computable/server@1.0.0 transactions:inventory
+> npx tsx src/scripts/transactionInventory.ts --check
+
+{"mode":"--check","filesScanned":1916,"filesWithSites":336,"counts":{"filesystem-read":346,"filesystem-write":304,"git-process":18,"git-publication":46,"record-write":332,"repository-write":21}}
+
+Whitespace validation: git diff --check passed.

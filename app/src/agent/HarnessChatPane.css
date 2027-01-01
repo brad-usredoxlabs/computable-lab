@@ -11,21 +11,101 @@
    language, owned by its turn). */
 .harness-chat-pane__honest-wall { margin:.75rem 1rem 0; padding:.6rem .75rem; border:1px solid var(--cl-border, #aaa); border-left:4px solid #b3541e; border-radius:.3rem; background:var(--cl-bg-elev, #f6f8fa); color:var(--cl-text, #1f2328); font-size:.85rem; line-height:1.35; }
 
+/* L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the named-reason state — the
+   selected thread's read returned no messages in this tab (transcript
+   region; clears on the next readable read). */
+.harness-chat-pane__thread-unreadable { margin:.75rem 1rem 0; padding:.6rem .75rem; border:1px solid var(--cl-border, #aaa); border-left:4px solid var(--cl-text, #1f2328); border-radius:.3rem; background:var(--cl-bg-elev, #f6f8fa); color:var(--cl-text, #1f2328); font-size:.85rem; line-height:1.35; }
+
 /* L2-THREAD-SCOPED-1: the per-tab thread picker (thread-scoped chats only). */
-.harness-chat-pane__threads { display:flex; align-items:center; gap:.5rem; margin:.5rem 1rem 0; flex-wrap:wrap; }
-.harness-chat-pane__threads-select { box-sizing:border-box; max-width:60%; padding:.3rem .4rem; border:1px solid var(--cl-border, #aaa); border-radius:.3rem; color:var(--cl-text, #1f2328); background:var(--cl-bg-elev, #f6f8fa); font-size:.8rem; }
+.harness-chat-pane__threads { display:flex; align-items:center; gap:4px; margin:0; }
+.harness-chat-pane__threads-select { box-sizing:border-box; width:100%; padding:.5rem; border:1px solid var(--cl-border, #aaa); border-radius:.3rem; color:var(--cl-text, #1f2328); background:var(--cl-bg-elev, #f6f8fa); font-size:.85rem; }
 .harness-chat-pane__threads-select:disabled { opacity:.5; cursor:default; }
 .harness-chat-pane__threads-new { color:var(--cl-text, #1f2328); background:var(--cl-bg-elev, #f6f8fa); border:1px solid var(--cl-border, #aaa); border-radius:.3rem; padding:.3rem .5rem; font-size:.8rem; }
 .harness-chat-pane__threads-error { font-size:.75rem; color:#b3541e; }
+.harness-chat-pane__history { position:relative; }
+.harness-chat-pane__history summary { display:flex; align-items:center; justify-content:center; list-style:none; cursor:pointer; border:1px solid var(--cl-border); border-radius:5px; color:var(--cl-text-dim); }
+.harness-chat-pane__history summary::-webkit-details-marker { display:none; }
+.harness-chat-pane__history-popup { position:absolute; left:0; bottom:calc(100% + 8px); width:min(280px, calc(88vw - 32px)); max-height:40dvh; overflow:auto; padding:8px; z-index:5; background:var(--cl-bg-elev); border:1px solid var(--cl-border); border-radius:6px; box-shadow:0 4px 20px #0003; }
+.harness-chat-pane .sequence-chat-composer { position:relative; }
+.harness-chat-pane__export-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.harness-chat-pane__export p { margin:4px 0 8px; font-size:12px; }
+.harness-chat-pane__export textarea { font-family:monospace; font-size:12px; }
+.chat-log-message-actions { margin:2px 0 5px; max-width:100%; }
+.sequence-chat .chat-log-message-actions button { padding:4px 7px; min-height:32px; font-size:11px; }
+.chat-log-message-actions p { font-size:11px; }
+.chat-log-message-actions textarea { max-height:12rem; font:11px monospace; }
+/* One action row. Both popups are anchored to the composer, even in a narrow pane. */
+.harness-chat-pane .sequence-chat-composer__actions { flex-wrap:nowrap; }
+.harness-chat-pane .sequence-chat-composer { container-type:inline-size; }
+.harness-chat-pane .harness-chat-pane__history { position:static; }
+.harness-chat-pane .harness-chat-pane__history-popup {
+  box-sizing:border-box; left:8px; bottom:calc(100% - 2px); width:min(320px, 100% - 16px);
+  max-height:min(55dvh, 28rem); overflow:auto; overscroll-behavior:contain;
+}
+.harness-chat-pane__more > .harness-chat-pane__history-popup { display:grid; gap:8px; padding:12px; }
+.harness-chat-pane__more label { display:grid; gap:4px; margin:0; font-size:.85rem; min-width:0; }
+.harness-chat-pane__more label span { font-size:.78rem; color:var(--cl-text-dim); }
+.harness-chat-pane__more select { min-width:0; width:100%; min-height:34px; }
+.harness-chat-pane__more .harness-chat-pane__history-popup :is(summary,button) { height:auto; min-height:34px; }
+@container (max-width: 300px) {
+  .sequence-chat-composer__actions :is(button,summary) { padding-inline:5px; min-width:34px; }
+}
+
+/* L2-P1-RETURN-LEG-1 u4 (LEG C): the cold-reload resume control — stages the
+   last user message verbatim into the composer (nothing auto-sent). */
+.harness-chat-pane__resume { color: var(--cl-text, #1f2328); background: var(--cl-bg-elev, #f6f8fa); border: 1px solid var(--cl-border, #aaa); border-radius: .3rem; padding: .3rem .5rem; font-size: .8rem; }
 
 /* L2-CHAT-1 LEG A (A1): the bubble rows (rendered by ChatLog inside this
    pane) get horizontal breathing room from the pane edges — the 85% max-width
    boxes must not sit flush against the border. */
 .harness-chat-pane .chat-log-msg { margin: 0 .5rem .4rem; }
+.harness-chat-pane__inquiry-history, .harness-chat-pane__references {
+  display: grid;
+  gap: .4rem;
+  overflow-wrap: anywhere;
+  font-size: .86rem;
+}
+.harness-chat-pane__inquiry-history { margin: .5rem 1rem; max-height: 30%; overflow: auto; }
+.harness-chat-pane__inquiry-history small { color: var(--cl-text-dim); }
+.harness-chat-pane__references { margin-top: .6rem; }
+.harness-chat-pane__citation, .harness-chat-pane__inquiry-history button, .harness-chat-pane__references button {
+  color: var(--cl-accent);
+  background: transparent;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+  padding: .25rem 0;
+  font: inherit;
+}
+.harness-chat-pane__references button { border-top: 1px solid var(--cl-border); }
+.harness-chat-pane__references span { display: block; color: var(--cl-text); }
+.harness-chat-pane__citation { padding: 0 .15rem; text-decoration: underline; }
+.harness-chat-pane__draft { margin: .5rem 1rem; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.harness-chat-pane__draft small { color: var(--cl-text-dim); }
+.harness-chat-pane__draft button { font: inherit; font-size: .85rem; color: var(--cl-accent); border: 1px solid var(--cl-border); padding: .35rem .6rem; border-radius: .4rem; background: var(--cl-bg-elev); cursor: pointer; }
+.harness-chat-pane__draft button:disabled { opacity: .55; cursor: default; }
+.harness-chat-pane__draft select { max-width: 100%; min-width: 0; padding: .3rem; background: var(--cl-bg-elev); color: var(--cl-text); border: 1px solid var(--cl-border); border-radius: .4rem; }
 
-/* L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources strip wrapper.
-   The ported chrome (SourcesStrip + AddSourceModal + RunInEventEditorButton)
-   sat inside AiTabPanel's `.ai-tab__section--sources` (padding 8px 12px +
-   bottom border) — that section rule died with the panel, so the wrapper
-   carries the same framing on every surface the pane renders on. */
-.harness-chat-pane__sources { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--cl-border); }
+.harness-chat-pane__requirements {
+  margin: .5rem 0;
+  padding: .65rem;
+  border: 1px solid var(--cl-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font-size: .88rem;
+}
+.harness-chat-pane__requirements summary { cursor: pointer; font-weight: 600; }
+.harness-chat-pane__requirements ul { padding-left: 1.1rem; margin: 0; }
+.harness-chat-pane__requirements li + li { margin-top: .5rem; }
+
+.agent-plan { overflow-wrap: anywhere; }
+.agent-plan summary { cursor: pointer; font-weight: 600; }
+.agent-plan progress { width: 100%; height: .5rem; }
+.agent-plan ol { padding-left: 1.5rem; margin-block: .5rem; }
+.agent-plan li { padding-block: .25rem; }
+.agent-plan li[aria-current] { font-weight: 600; }
+.agent-plan small { display: block; opacity: .8; }
+.agent-plan fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.agent-plan label, .agent-plan textarea { width: 100%; box-sizing: border-box; }
+.agent-plan button { cursor: pointer; padding: .3rem .5rem; border-radius: .4rem; background: var(--cl-bg-elev); color: inherit; border: 1px solid var(--cl-border); }
+.agent-plan button:disabled { opacity: .55; cursor: default; }

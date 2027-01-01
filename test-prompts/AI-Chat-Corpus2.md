@@ -103,6 +103,19 @@ Expectation: Wells A2-H5 now contain 10,000 HepG2 cells * their growth rate calc
 Activity: If a 25ml single channel reservoir isn't a labware type in the system yet, create it - one well, wide enough and deep enough that the whole 8-channel head fits inside it, which at 9mm tip spacing means at least 63mm across - then add an instance to the deck.
 Activity: If the Nile Red and Hoescht aren't in the system, create the material concepts (anchored to their ontology terms where they exist) and then the APExBIO vendor products with the real catalogue numbers.
 
+Implementation clarification (2026-11-18): 10 mL means the **final batch volume**.
+The K2169 source table specifies 10 µL each of Nile Red (1000x) and Hoechst 33342
+(1000x), plus 9.98 mL carrier. Here the carrier is Invitrogen Live Cell Imaging
+Solution. APExBIO identifies the kit components as B8209S1 and A3472S2; these are
+stock reagent products, distinct from the pure dye concepts. The current imaging
+solution catalogue entry is A59688DJ. The 32 transfers consume 3.2 mL and leave
+6.8 mL in the reservoir. These are planned operations, without physical-stock or
+execution attestations.
+
+Sources: [K2169 protocol](https://www.apexbt.com/downloader/document/K2169/Protocol.pdf),
+[kit component identities](https://www.apexbio.cn/product/K2169),
+[Invitrogen imaging solution](https://www.thermofisher.com/order/catalog/product/A59688DJ).
+
 ## Prompt 8 
 
 Prompt: I have just dropped the fluorescence images into the NAS, take us to the image analysis for this run.  

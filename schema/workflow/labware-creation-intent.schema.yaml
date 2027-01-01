@@ -1,0 +1,57 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/labware-creation-intent.schema.yaml
+title: Native labware creation review
+type: object
+additionalProperties: false
+required: [operation, phase, recordId, payload]
+properties:
+  operation: {const: create-labware-record}
+  requestId: {type: string}
+  phase: {enum: [definition, product]}
+  recordId: {type: string, minLength: 1}
+  definitionId: {type: string, minLength: 1}
+  definitionRevision: {type: string, minLength: 1}
+  payload: {type: object}
+allOf:
+  - if:
+      properties: {phase: {const: product}}
+    then:
+      required: [definitionId, definitionRevision]
+$defs:
+  policy:
+    type: object
+    additionalProperties: false
+    required: [version, journey, returnType, surface, reviewAdapter, initialPhase, phases]
+    properties:
+      version: {const: 1}
+      journey: {type: string, minLength: 1}
+      returnType: {type: string, minLength: 1}
+      surface: {type: string, minLength: 1}
+      reviewAdapter: {type: string, minLength: 1}
+      initialPhase: {enum: [definition, product]}
+      phases:
+        type: object
+        additionalProperties: false
+        required: [definition, product]
+        properties:
+          definition: {$ref: '#/$defs/phase'}
+          product: {$ref: '#/$defs/phase'}
+  phase:
+    type: object
+    additionalProperties: false
+    required: [schema, recordSchema, recordKind, idPrefix, output, next]
+    properties:
+      schema: {type: string, minLength: 1}
+      recordSchema: {type: string, minLength: 1}
+      recordKind: {type: string, minLength: 1}
+      idPrefix: {type: string, minLength: 1}
+      output: {type: string, minLength: 1}
+      next: {enum: [definition, product, null]}
+      reference:
+        type: object
+        additionalProperties: false
+        required: [field, output, type]
+        properties:
+          field: {type: string, minLength: 1}
+          output: {type: string, minLength: 1}
+          type: {type: string, minLength: 1}

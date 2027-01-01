@@ -12,8 +12,6 @@ required:
 - kind
 - recordId
 - executionRunRef
-- plannedRunRef
-- robotPlanRef
 - deviationType
 - status
 - compiledIntent
@@ -25,7 +23,16 @@ required:
 - activePolicy
 - severity
 
+allOf:
+- if: {required: [runRef]}
+  then: {required: [planRef]}
+  else: {required: [plannedRunRef, robotPlanRef]}
+
 properties:
+  runRef:
+    $ref: ./datatypes/ref.schema.yaml
+  planRef:
+    $ref: ./datatypes/ref.schema.yaml
   kind:
     const: "execution-deviation"
 

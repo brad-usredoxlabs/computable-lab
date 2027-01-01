@@ -10,15 +10,19 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { ThemeProvider } from '../shared/shell'
 
+vi.mock('../agent/useSurfaceChat', () => ({ useSurfaceChat: () => ({}) }))
+vi.mock('../extensions/loadOverlay', async () => {
+  const { NULL_MANIFEST } = await import('@cla-lab/ai-extension-api')
+  return { NULL_OVERLAY: NULL_MANIFEST, loadManifest: async () => NULL_MANIFEST }
+})
+vi.mock('./paper/PaperReader', () => ({
+  default: () => <div data-testid="paper-reader">Paper PDF</div>,
+}))
 vi.mock('../knowledge/LiteratureExplorer', () => ({
   LiteratureExplorer: () => <div data-testid="explore-panel">explore-panel</div>,
 }))
-vi.mock('../ingestion/IngestionPage', () => ({
-  IngestionPage: () => <div data-testid="ingest-panel">ingest-panel</div>,
-}))
-vi.mock('../extraction/ExtractionDraftsListPage', () => ({
-  ExtractionDraftsListPage: () => <div data-testid="drafts-panel">drafts-panel</div>,
-}))
+vi.mock('./paper/PaperIntake',()=>({default:()=> <div data-testid="intake-panel"/>}))
+vi.mock('./paper/PaperDrafts',()=>({default:()=> <div data-testid="drafts-panel"/>}))
 vi.mock('../extraction/ExtractionReviewPage', () => ({
   ExtractionReviewPage: () => <div data-testid="review-panel">review-panel</div>,
 }))
@@ -75,9 +79,20 @@ describe('LiteraturePage', () => {
     expect(screen.queryByTestId('ingest-panel')).toBeNull()
   })
 
-  it('mounts the ingest panel for ?view=ingest', async () => {
+  it('opens the paper reader from Literature and directly from a saved evidence URL', async () => {
+    renderAt('/literature')
+    fireEvent.click(screen.getByRole('tab', { name: 'Paper PDF' }))
+    await waitFor(() => expect(screen.getByTestId('paper-reader')).toBeTruthy())
+    cleanup()
+    renderAt('/literature?view=paper&paper=PSR-test&paperVersion=REV-test&evidence=selection')
+    await waitFor(() => expect(screen.getByTestId('paper-reader')).toBeTruthy())
+    expect(screen.getByRole('tab', { name: 'Paper PDF' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('opens the dedicated intake from an existing Literature ingest link', async () => {
     renderAt('/literature?view=ingest')
-    await waitFor(() => expect(screen.getByTestId('ingest-panel')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('intake-panel')).toBeTruthy())
+    expect(screen.queryByRole('tablist',{name:'Literature view'})).toBeNull()
   })
 
   it('mounts the drafts panel for ?view=drafts', async () => {
@@ -93,7 +108,7 @@ describe('LiteraturePage', () => {
   it('switches facets when a chip is clicked', async () => {
     renderAt('/literature')
     await waitFor(() => expect(screen.getByTestId('explore-panel')).toBeTruthy())
-    fireEvent.click(screen.getByRole('tab', { name: 'Drafts' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Paper drafts' }))
     await waitFor(() => expect(screen.getByTestId('drafts-panel')).toBeTruthy())
     expect(screen.queryByTestId('explore-panel')).toBeNull()
   })
@@ -106,7 +121,7 @@ describe('LiteraturePage', () => {
   it('marks the active facet chip with aria-selected=true', async () => {
     renderAt('/literature?view=drafts')
     await waitFor(() => expect(screen.getByTestId('drafts-panel')).toBeTruthy())
-    expect(screen.getByRole('tab', { name: 'Drafts' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: 'Paper drafts' }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getByRole('tab', { name: 'Explore' }).getAttribute('aria-selected')).toBe('false')
   })
 })

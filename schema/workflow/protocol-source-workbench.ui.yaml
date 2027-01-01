@@ -1,0 +1,22 @@
+uiVersion: 1
+schemaId: https://computable-lab.com/schema/computable-lab/protocol-source-workbench.schema.yaml
+display:
+  titleField: $.runId
+  icon: protocol
+form:
+  layout: sections
+  sections:
+    - title: Source acquisition
+      fields:
+        - path: $.runId
+          widget: text
+          label: Target run
+          readonly: true
+        - path: $.status
+          widget: text
+          label: Acquisition status
+          readonly: true
+        - path: $.sourceId
+          widget: text
+          label: Saved source
+          readonly: true

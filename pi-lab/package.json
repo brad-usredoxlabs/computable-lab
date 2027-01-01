@@ -1,0 +1,15 @@
+{
+  "name": "pi-lab",
+  "version": "0.1.0",
+  "description": "Computable Lab discovery, CLL, native review and plate maps for Pi",
+  "type": "module",
+  "keywords": ["pi-package", "computable-lab"],
+  "pi": { "extensions": ["./index.js"] },
+  "files": ["index.js", "client.js", "review.js", "README.md", "scientific-principles.md"],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "prepack": "node -e \"const fs = require('node:fs'); fs.copyFileSync('../config/agent/scientific-principles.md', 'scientific-principles.md', fs.constants.COPYFILE_EXCL)\"",
+    "postpack": "node -e \"require('node:fs').unlinkSync('scientific-principles.md')\""
+  },
+  "engines": { "node": ">=24" }
+}

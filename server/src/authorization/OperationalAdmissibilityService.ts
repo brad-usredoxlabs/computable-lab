@@ -13,6 +13,7 @@ import type {
   MethodTrainingRequirementPayload,
   PersonRecordPayload,
   QualificationRecordPayload,
+  SignatureRecordPayload,
   TrainingRecordPayload,
 } from '../types/capabilityAuthorization.js';
 import { EquipmentCapabilityService } from '../capabilities/EquipmentCapabilityService.js';
@@ -72,6 +73,16 @@ function latestByDate<T extends { performedAt?: string; completedAt?: string; ef
     return rightDate.localeCompare(leftDate);
   })[0];
 }
+
+/**
+ * Plan 4 (M2.3): qualification bases that make a training record an EMPIRICAL
+ * competency claim. The bases themselves are schema data
+ * (schema/lab/training-record.schema.yaml `qualificationBasis`); this set only
+ * names which of them require an independent attestation signature under a
+ * regulated posture. `supervised-training` / `legacy-attestation` never do —
+ * POL-SANDBOX/POL-TRACKED stay zero-friction.
+ */
+const EMPIRICAL_QUALIFICATION_BASES = new Set(['method-validation', 'observed-execution']);
 
 export class OperationalAdmissibilityService {
   private readonly policyProfiles = new PolicyProfileService();
@@ -294,6 +305,19 @@ export class OperationalAdmissibilityService {
         ...methodRequirements.filter((requirement) => this.requirementMatches(requirement, input, equipmentClassId)),
       ];
 
+      // Plan 4 (M2.3): under a regulated posture (the bundle's
+      // requireVerifiedSessionIdentity setting — data, never a TS constant),
+      // an empirical competency claim (qualificationBasis method-validation /
+      // observed-execution) only counts when an INDEPENDENT person signed the
+      // training record. Signatures are lazy-loaded once, only when such a
+      // claim is actually encountered.
+      const regulatedPosture = activeProfile.settings.requireVerifiedSessionIdentity === 'deny';
+      let signatureCache: SignatureRecordPayload[] | null = null;
+      const loadSignatures = async (): Promise<SignatureRecordPayload[]> => {
+        if (signatureCache === null) signatureCache = await this.listPayloads<SignatureRecordPayload>('signature');
+        return signatureCache;
+      };
+
       for (const requirement of applicableRequirements) {
         const trainingMaterialIds =
           requirement.kind === 'method-training-requirement'
@@ -344,6 +368,29 @@ export class OperationalAdmissibilityService {
               subject: 'training',
               recordIds: [personTraining.id],
             });
+          }
+
+          // Plan 4 (M2.3): independent-attestation gate for empirical claims.
+          if (
+            regulatedPosture &&
+            personTraining.qualificationBasis !== undefined &&
+            EMPIRICAL_QUALIFICATION_BASES.has(personTraining.qualificationBasis)
+          ) {
+            const signatures = await loadSignatures();
+            const independentlySigned = signatures.some(
+              (signature) =>
+                signature.subject?.recordId === personTraining.id &&
+                signature.signedBy !== personTraining.personRef.id,
+            );
+            if (!independentlySigned) {
+              findings.push({
+                code: 'COMPETENCY_SELF_SIGNED',
+                disposition: 'blocked',
+                message: `Training record ${personTraining.id} claims ${personTraining.qualificationBasis} competency for ${personTraining.personRef.id} without an independent signature; under the active policy bundle a self-signed empirical claim is not admissible.`,
+                subject: 'training',
+                recordIds: [personTraining.id],
+              });
+            }
           }
         }
       }

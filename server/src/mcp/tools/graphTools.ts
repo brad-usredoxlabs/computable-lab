@@ -39,6 +39,7 @@ async function runEngine(ctx: AppContext, query: unknown): Promise<ReturnType<ty
       objects: result.objects,
       relationships: result.relationships,
       summary: result.summary,
+      freshness:result.freshness,
       ...(result.explain ? { explain: result.explain } : {}),
     });
   } catch (err) {
@@ -199,7 +200,7 @@ export function registerGraphTools(server: McpServer, ctx: AppContext, registry?
     async (args) => {
       const svc = svcOf(ctx);
       try {
-        const result = svc.vessels.resolveVesselContexts(args.material);
+        const result = await svc.vessels.resolveVesselContexts(args.material);
         return jsonResult({ material: args.material, ...result });
       } catch (err) {
         return errorResult(`Tool error: ${err instanceof Error ? err.message : String(err)}`);
@@ -212,7 +213,7 @@ export function registerGraphTools(server: McpServer, ctx: AppContext, registry?
     async (args) => {
       const svc = svcOf(ctx);
       try {
-        const nodeIds = svc.collections.getCollection(args.handle) ?? svc.collections.getSelection(args.handle);
+        const nodeIds = await svc.collections.getCollection(args.handle) ?? await svc.collections.getSelection(args.handle);
         if (!nodeIds) return errorResult(`Unknown collection/selection handle: ${args.handle}`);
         return jsonResult({ handle: args.handle, nodeIds });
       } catch (err) {
@@ -226,8 +227,8 @@ export function registerGraphTools(server: McpServer, ctx: AppContext, registry?
     async (args) => {
       const svc = svcOf(ctx);
       try {
-        const handle = svc.collections.createCollection(args.nodeIds);
-        return jsonResult({ handle, nodeIds: args.nodeIds });
+        const handle = await svc.collections.createCollection(args.nodeIds);
+        return jsonResult({ handle, nodeIds:await svc.collections.getCollection(handle) });
       } catch (err) {
         return errorResult(`Tool error: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -239,8 +240,8 @@ export function registerGraphTools(server: McpServer, ctx: AppContext, registry?
     async (args) => {
       const svc = svcOf(ctx);
       try {
-        const handle = svc.collections.createSelection(args.collection, args.nodeIds);
-        return jsonResult({ handle, nodeIds: args.nodeIds });
+        const handle = await svc.collections.createSelection(args.collection, args.nodeIds);
+        return jsonResult({ handle, nodeIds:await svc.collections.getCollection(handle) });
       } catch (err) {
         return errorResult(`Tool error: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -252,7 +253,7 @@ export function registerGraphTools(server: McpServer, ctx: AppContext, registry?
     async (args) => {
       const svc = svcOf(ctx);
       try {
-        const out = svc.collections.toAiContext(args.selection, args.prompt ?? '');
+        const out = await svc.collections.toAiContext(args.selection, args.prompt ?? '');
         if (out.nodeIds.length === 0) return errorResult(`Unknown selection: ${args.selection}`);
         return jsonResult(out);
       } catch (err) {

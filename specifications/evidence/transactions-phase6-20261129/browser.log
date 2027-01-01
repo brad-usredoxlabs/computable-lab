@@ -1,0 +1,5 @@
+[stack] killed frontend (pid 1666971) by recorded pid — transactions-read-only-restart
+[stack] killed backend (pid 1666970) by recorded pid — transactions-read-only-restart
+[stack] killed frontend (pid 1673073) by recorded pid — transactions-phase6
+[stack] killed backend (pid 1673072) by recorded pid — transactions-phase6
+{"output":"/tmp/transactions-phase6-browser-final","status":"passed"}

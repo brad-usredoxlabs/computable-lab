@@ -1,0 +1,65 @@
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { appendLiveOutput, clearLiveOutput, LiveModelOutput } from './liveOutput'
+afterEach(() => {
+  cleanup()
+  clearLiveOutput()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+it('renders only the active stream as plain text and retains it after completion until the next request', () => {
+  vi.useFakeTimers()
+  const view = render(<LiveModelOutput id="one" streaming />)
+  act(() => {
+    appendLiveOutput('two', 'other')
+    appendLiveOutput('one', 'Example ')
+    appendLiveOutput('one', '<b>fragment</b>')
+    vi.advanceTimersByTime(150)
+  })
+  expect(screen.getByText('Example <b>fragment</b>')).toBeVisible()
+  expect(screen.queryByText('other')).toBeNull()
+  view.rerender(<LiveModelOutput id="one" streaming={false} />)
+  expect(screen.getByText(/until next message/)).toBeVisible()
+  expect(screen.getByText(/fragment/)).toBeVisible()
+  act(() => clearLiveOutput())
+  expect(screen.queryByText(/fragment/)).toBeNull()
+})
+
+it('copies only this output, including pending fragments and whitespace', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', {clipboard: {writeText}})
+  appendLiveOutput('two', 'other')
+  appendLiveOutput('one', 'First\n')
+  const view = render(<LiveModelOutput id="one" streaming />)
+  appendLiveOutput('one', '  <last>')
+  await act(async () => screen.getByRole('button', {name:'Copy output'}).click())
+  expect(writeText).toHaveBeenCalledWith('First\n  <last>')
+  expect(screen.getByRole('status')).toHaveTextContent('Copied output so far.')
+  view.rerender(<LiveModelOutput id="one" />)
+  await act(async () => screen.getByRole('button', {name:'Copy output'}).click())
+  expect(screen.getByRole('status')).toHaveTextContent('Output copied.')
+})
+it('offers a selectable snapshot if clipboard access fails', async () => {
+  vi.stubGlobal('navigator', {})
+  appendLiveOutput('one', 'Visible output')
+  render(<LiveModelOutput id="one" />)
+  await act(async () => screen.getByRole('button', {name:'Copy output'}).click())
+  expect(screen.getByRole('textbox')).toHaveValue('Visible output')
+  act(() => clearLiveOutput())
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+it('opens automatically and respects manual collapse while new fragments arrive', async () => {
+  appendLiveOutput('turn', 'Start')
+  const view = render(<LiveModelOutput id="turn" streaming />)
+  const summary = screen.getByText(/Model output · live/)
+  expect(screen.getByText('Start')).toBeVisible()
+  summary.click()
+  act(() => {
+    appendLiveOutput('turn', ' and end')
+  })
+  expect(await screen.findByText('Start and end')).not.toBeVisible()
+  view.rerender(<LiveModelOutput id="turn" />)
+  summary.click()
+  expect(screen.getByText('Start and end')).toBeVisible()
+})

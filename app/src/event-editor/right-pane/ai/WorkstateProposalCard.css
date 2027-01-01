@@ -136,3 +136,13 @@
   color: var(--success, #1a7f37);
   font-weight: 600;
 }
+
+/* Native review fields contain long pins and structured values in the chat's
+   narrow column as well as in the main pane. Keep each field together. */
+.workstate-card { min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.workstate-card__header { flex-wrap: wrap; }
+.workstate-card__identity { min-width: 0; overflow-wrap: anywhere; }
+.workstate-card__record-fields { display: flex; flex-direction: column; min-width: 0; gap: 10px; }
+.workstate-card__record-field { min-width: 0; }
+.workstate-card__record-field-label { font-weight: 600; }
+.workstate-card__record-field-value { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }

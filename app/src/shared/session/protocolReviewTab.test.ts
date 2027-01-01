@@ -21,6 +21,10 @@ const tab: WorkspaceTab = {
 }
 
 describe('protocol-review tab', () => {
+  it('retains the original run when continuing from source acquisition', () => {
+    expect(tabPath({ ...tab, runId: 'RUN-ONE' })).toBe('/ingestion/vendor-pdf/VPDF-1?runId=RUN-ONE')
+    expect(stableTabId({ ...tab, runId: 'RUN-ONE' })).toBe('protocol-review:VPDF-1:RUN-ONE')
+  })
   it('routes to the review surface', () => {
     expect(tabPath(tab)).toBe('/ingestion/vendor-pdf/VPDF-1')
   })

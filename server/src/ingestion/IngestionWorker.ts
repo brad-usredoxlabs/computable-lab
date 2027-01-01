@@ -1,3 +1,7 @@
+import { contentHash } from '../revisions/RecordRevisionService.js';
+import { publishSourceIdentity, verifyPublishSources } from './publishers/publishChunks.js';
+import { recoverRecordDecision } from '../transactions/recordOperation.js';
+import { recordDecision, prepareRecordDecision } from '../transactions/recordOperation.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { ArtifactBlobStore } from './ArtifactBlobStore.js';
 import { extractVendorFormulationHtml } from './adapters/vendorFormulationHtml.js';
@@ -145,6 +149,12 @@ export class IngestionWorker {
   }
 
   async runJob(jobId: string, source?: CreateIngestionArtifactInput, enableThinking?: boolean): Promise<RecordEnvelope<IngestionJobPayload> | null> {
+    if(this.store.transactionRequest && !this.store.preparingRecords?.()){
+      const existing=asJobEnvelope(await this.store.get(jobId));
+      if(existing&&['waiting_for_review','approved_for_publish','published'].includes(existing.payload.status))return existing;
+      if(!await this.markRunning(jobId))return null;
+      return prepareRecordDecision(this.store,{operationId:'ingestion/extract/'+jobId,input:{jobId,source,enableThinking},message:'Prepare ingestion review '+jobId},()=>this.runJob(jobId,source,enableThinking));
+    }
     const running = await this.markRunning(jobId);
     if (!running) return null;
 
@@ -289,12 +299,11 @@ export class IngestionWorker {
       }
       const updatedArtifact = artifactUpdateResult.envelope as RecordEnvelope<IngestionArtifactPayload>;
       artifactPayload = updatedArtifact.payload;
-      // Short-circuit: skip the legacy bundle/candidate path. Mark the job
-      // 'awaiting_review' and return. The dispatch block below (beyond the
-      // ai_assisted branch) must NOT run for this case.
-      pipeline = { bundle: draftEnvelope as unknown as typeof pipeline.bundle, candidates: [], issues: [] };
-      metrics = { rows_extracted: 0, issues_found: 0, candidates_created: draftBody.candidates.length, issues_open: 0, issues_blocking: 0 };
-      // Continue to the common finalization block at end of ai_assisted branch.
+      return this.updateJobEnvelope(currentJob,`Advance ingestion job ${jobId} to review`,payload=>({
+        ...payload,stage:'review',status:'waiting_for_review',
+        metrics:{candidates_created:draftBody.candidates.length,issues_open:0,issues_blocking:0},
+        progress:this.buildProgress({phase:'review',current:1,total:1,unit:'job',message:'Extraction draft ready for review'}),
+      }));
     } else if (running.payload.source_kind === 'vendor_plate_map_pdf' || running.payload.source_kind === 'vendor_plate_map_spreadsheet') {
       const persistedBase64 = await this.resolveStoredContentBase64(artifact, source);
       const extraction = await extractVendorFormulationHtml({
@@ -530,6 +539,7 @@ export class IngestionWorker {
   }
 
   async approveBundle(jobId: string, bundleId: string): Promise<RecordEnvelope<IngestionBundlePayload> | null> {
+    return recordDecision(this.store,{input:{jobId,bundleId},message:'IngestionWorker.approveBundle'},async()=>{
     const job = asJobEnvelope(await this.store.get(jobId));
     if (!job) return null;
     const bundleEnvelope = await this.store.get(bundleId);
@@ -574,9 +584,44 @@ export class IngestionWorker {
       skipLint: true,
     });
     return (result.envelope as RecordEnvelope<IngestionBundlePayload> | undefined) ?? null;
+
+    });
   }
 
   async publishBundle(jobId: string, bundleId: string): Promise<IngestionPublishResult> {
+    const operation={input:{jobId,bundleId},message:'IngestionWorker.publishBundle',operationId:'ingestion/publish/'+bundleId};
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.()){
+      const recovered=await recoverRecordDecision<IngestionPublishResult>(this.store,operation);
+      if(recovered.found)return recovered.value;
+      const bundle=await this.store.get(bundleId) as RecordEnvelope<IngestionBundlePayload>|null;
+      const job=asJobEnvelope(await this.store.get(jobId));
+      if(!bundle||bundle.schemaId!==INGESTION_SCHEMA_IDS.bundle||!job)throw new Error('Import job or bundle not found.');
+      if(bundle.payload.status!=='approved')throw new Error('Approve the import bundle before publishing.');
+      const candidates=(await this.store.list({schemaId:INGESTION_SCHEMA_IDS.candidate,limit:10000}) as Array<RecordEnvelope<IngestionCandidatePayload>>)
+        .filter(candidate=>refId(candidate.payload.bundle_ref)===bundleId).sort((a,b)=>a.recordId.localeCompare(b.recordId));
+      // Bound the final status transition before publishing any output. Large item arrays are chunked below.
+      if(candidates.length>256)throw new Error('Split this import into reviewed bundles of at most 256 candidates before publishing.');
+      const count=candidates.reduce((total,candidate)=>total+(Array.isArray(candidate.payload.payload.items)?candidate.payload.payload.items.length:1),0);
+      if(count>128){
+        const sources:[typeof bundle,...typeof candidates]=[bundle,...candidates];
+        await recordDecision(this.store,{operationId:'ingestion/import/'+bundleId+'/start',input:publishSourceIdentity(sources),message:'Start resumable approved import'},async()=>{
+          await verifyPublishSources(this.store,sources);
+          const path='records/imports/'+contentHash(bundleId)+'.json';
+          const saved=await this.store.transactionRepository!()!.createFile({path,content:JSON.stringify({version:1,bundleId,sourceHash:contentHash(publishSourceIdentity(sources)),chunks:'16 outputs per stage'}),message:'Start ingestion import'});
+          if(!saved.success)throw new Error(saved.error??'Could not save the import checkpoint.');
+          return {bundleId};
+        });
+        const result=bundle.payload.bundle_type==='formulation_family'
+          ?await publishVendorFormulationBundle({store:this.store,bundle,candidates})
+          :await publishCaymanLibraryBundle({store:this.store,bundle,candidates});
+        return recordDecision(this.store,operation,async()=>{
+          await verifyPublishSources(this.store,sources);
+          await this.finishPublish(jobId,bundle,candidates,result);
+          return result;
+        });
+      }
+    }
+    return recordDecision(this.store,{input:{jobId,bundleId},message:'IngestionWorker.publishBundle',operationId:'ingestion/publish/'+bundleId},async()=>{
     const job = asJobEnvelope(await this.store.get(jobId));
     if (!job) throw new Error(`Ingestion job not found: ${jobId}`);
     const bundleEnvelope = await this.store.get(bundleId);
@@ -600,6 +645,15 @@ export class IngestionWorker {
           candidates: bundleCandidates,
         });
 
+    await this.finishPublish(jobId,bundle,bundleCandidates,result);
+
+    return result;
+
+    });
+  }
+  private async finishPublish(jobId:string,bundle:RecordEnvelope<IngestionBundlePayload>,bundleCandidates:Array<RecordEnvelope<IngestionCandidatePayload>>,result:IngestionPublishResult):Promise<void> {
+    const job=asJobEnvelope(await this.store.get(jobId));
+    if(!job)throw new Error('Import job disappeared before publish.');
     for (const candidate of bundleCandidates) {
       await this.store.update({
         envelope: {
@@ -626,7 +680,7 @@ export class IngestionWorker {
           status: 'published',
         },
       },
-      message: `Mark ingestion bundle ${bundleId} published`,
+      message: `Mark ingestion bundle ${bundle.recordId} published`,
       skipLint: true,
     });
 
@@ -656,6 +710,6 @@ export class IngestionWorker {
       skipLint: true,
     });
 
-    return result;
   }
+
 }

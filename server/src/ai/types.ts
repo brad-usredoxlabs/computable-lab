@@ -1,3 +1,5 @@
+import type { projectUse } from '../agent-runtime/ScientificIntent.js';
+import type { documentEvidence, DocumentEvidence } from './DocumentEvidence.js';
 /**
  * Types for the AI agent orchestrator.
  *
@@ -5,6 +7,8 @@
  * agent request/response shapes, and streaming event types.
  */
 
+import type { committedChat, ChatScope } from './warm/ChatWarmup.js';
+import type { decisionHistoryKey } from './surfaceDiscovery.js';
 import type { ExecutionScalePlan, InstrumentApplianceJob } from '../compiler/pipeline/CompileContracts.js';
 import type { AssuranceResult } from './assurance.js';
 import type { DraftTermUse } from './draftTermManifest.js';
@@ -53,6 +57,7 @@ export interface CompletionRequest {
   tool_choice?: 'auto' | 'none' | 'required' | { type: 'function'; function: { name: string } };
   temperature?: number;
   max_tokens?: number;
+  reasoning_budget_tokens?: number;
   response_format?:
     | { type: 'json_object' }
     | { type: 'json_schema'; json_schema: { name: string; schema: Record<string, unknown>; strict?: boolean } };
@@ -114,15 +119,19 @@ export interface CompletionResponse {
   }>;
   usage?: {
     prompt_tokens: number;
+    prompt_tokens_details?: {cached_tokens?:number};
     completion_tokens: number;
     total_tokens: number;
   };
   /** Present on llama.cpp servers; absent elsewhere. */
   timings?: LlamaTimings;
+  /** Present when the inference client relaxed a forced tool_choice to 'auto' (Qwen thinking incompatibility or provider 400 rejection); absent otherwise. */
+  toolChoiceDowngraded?: { reason: 'qwen-thinking' | 'provider-400-tool-choice'; model: string };
 }
 
 export interface StreamChunk {
   id: string;
+  usage?: CompletionResponse['usage'];
   choices: Array<{
     index: number;
     delta: Partial<ChatMessage>;
@@ -165,6 +174,16 @@ export interface ResolveMentionDeps {
   fetchProtocol?: (id: string) => Promise<Record<string, unknown> | null>;
   fetchGraphComponent?: (id: string) => Promise<Record<string, unknown> | null>;
   searchLabwareByHint?: (hint: string) => Promise<Array<{ recordId: string; title: string }>>;
+  // L2-P1-ABSENCE-PROBE-TIERS-1 (u1probe): the DEFINITION tier of the two-tier
+  // absence probe. The empty-turn absence probe (clarifications.ts
+  // emptyTurnAbsenceRequests) must probe BOTH tiers before asserting absence:
+  // the record tier (searchLabwareByHint, kind:'labware' = held stock) and the
+  // definition tier (this, kind:'labware-definition' display names = what the
+  // lab knows). Optional — callers without it keep the single-tier behavior.
+  // Placed beside the record-tier slot on ResolveMentionDeps (the orchestrator
+  // deps type AgentOrchestratorDeps extends this), the same seam the two
+  // absence call sites already read searchLabwareByHint from.
+  searchLabwareDefinitionsByHint?: (hint: string) => Promise<Array<{ recordId: string; title: string }>>;
 }
 
 // ============================================================================
@@ -172,6 +191,12 @@ export interface ResolveMentionDeps {
 // ============================================================================
 
 export interface AgentRequest {
+  chatThinkingLevel?: string;
+  /** Direct SSE sink, deliberately separate from recorded agent events. */
+  onPromptInspection?: import('./promptInspection.js').PromptSink;
+  onLocalModelOutput?: (fragment: string) => void;
+  /** A server-owned native owner's read capability; never taken from an HTTP body. */
+  nativeReadTool?:import('./NativeReadTools.js').NativeReadTools['execute'];
   /** The user's natural-language instruction. */
   prompt: string;
   /** Recent conversational turns prior to the current prompt. */
@@ -354,35 +379,67 @@ export interface AttachedProtocolInstrumentRole {
  */
 export interface AttachedProtocolContext {
   recordId: string;
+  readOnly?: boolean;
+  revisionRef?: {id:string};
+  sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string};
   sha?: string;
   steps: AttachedProtocolStep[];
+  procedures?: Array<{parentStepId:string; recordId:string; revisionRef:{id:string}; title:string; steps:AttachedProtocolStep[]}>;
   labwareRoles?: AttachedProtocolLabwareRole[];
   instrumentRoles?: AttachedProtocolInstrumentRole[];
 }
 
 export interface ActiveDeckScope {
+  locked?: boolean;
   runId?: string;
   platformId: string;
   variantId: string;
   allowedSurfaces: Array<'slot' | 'lawn'>;
   allowedSlots: string[];
-  allowedLabwareIds: string[];
+  existingLabwareIds?: string[]
+  /** Legacy inventory snapshot, never a placement constraint. */
+  allowedLabwareIds?: string[];
   focusedLabwareId?: string;
 }
 
+export interface MaterialJourneyReturn {
+  checkpoint: JourneyCheckpointRef;
+  materialId: string; materialRevision: string;
+  productId?: string; productRevision?: string;
+  formulation?: {specId:string;specRevision:string;recipeId:string;recipeRevision:string};
+  preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
+}
+
 export interface EditorContext {
+  activeTabKind?: string;
+  draftDeck?: unknown;
+  deckInspection?: unknown;
+  intendedUse?: string;
+  [projectUse]?: {
+    startObjectives?:(steps:Array<{title:string;check:'answer'|'preview'|'navigation'}>)=>Promise<void>;
+    resumeObjectives?:string[];
+    onDeck?:boolean; graphFallback?:import('./graphFallback.js').GraphFallback; planning?:import('../agent-runtime/ObjectiveLoop.js').ObjectivePrompt; examples?:()=>Promise<string>; projectId?:string; preview?:true; inspection?:ReturnType<typeof import('../agent-runtime/editorInspection.js').draftInspection>; priorDesign?:import('../cll/chat.js').CllDesign; priorDraft?:string; draftObservation?:string; answerTurns?: import('./reconcileDraftQuantities.js').AnswerTurns; current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
+  [documentEvidence]?: DocumentEvidence;
+  [committedChat]?: ChatScope;
+  /** Registry decisions from prior delivered turns in this actor's conversation. */
+  [decisionHistoryKey]?: import('./surfaceDiscovery.js').SurfaceDecision[];
+  /** Server-resolved prior citations; browser-supplied values are replaced. */
+  sourceCitations?:import('../retrieval/types.js').ResolvedCitationReference[];
+  recordFacets?:Record<string,unknown>[];
+  agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
+  agentDiscussionInstruction?:string;
+  agentDiscussionTool?:{intent:string;inputField:string;schema?:Record<string,any>};
+  agentDiscussionReadTools?:ToolDefinition[];
+  nativeInteraction?:Record<string,unknown>
+  runExecution?:Record<string,unknown>
+  protocolLibrary?:Record<string,unknown>;
+  materialReturn?: MaterialJourneyReturn;
+  recordReturn?: {checkpoint:JourneyCheckpointRef;recordId:string;recordKind:string;revision:string};
+  journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string; messageMetadata?: Record<string, unknown> };
+  journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };
   /** Current labware definitions. */
   labwares: LabwareSummary[];
-  /**
-   * L2-FREEFORM-1 H4 (OQ4 ruling): the conversation's per-requestId ask
-   * ledger from the PREVIOUS done result (result.loopAskCounts) — the
-   * fold-free re-extraction seam. A non-1:1 clarification answer drop
-   * consumes the held intent and re-extracts (zero model calls); without
-   * this wire channel the occurrence count would reset there and a
-   * paraphrase loop could never flip. Absent on every context that carries
-   * no prior ledger (exactOptionalPropertyTypes: key ABSENT, never
-   * undefined).
-   */
+  /** Diagnostic counts from the prior delivery. They never block discussion. */
   loopAskCounts?: Record<string, number>;
   /** Current event summary — string from frontend, or structured object. */
   eventSummary: string | {
@@ -508,11 +565,18 @@ export interface LabwareSummary {
   /** Grid addressing — may be a structured object or flat rows/columns. */
   addressing?: {
     type?: 'grid' | 'linear' | 'single';
+    linearLabels?: string[];
+    rowLabels?: string[];
+    columnLabels?: string[];
     rows?: string[] | number;
     columns?: string[] | number;
   };
   rows?: number;
   columns?: number;
+  wellIds?: string[];
+  definitionId?: string;
+  maxVolumeUl?: number;
+  layoutFamily?: string;
 }
 
 export interface DeckPlacementSummary {
@@ -581,7 +645,33 @@ export interface AgentClarification {
   allowCreateLocal?: boolean;
 }
 
+export interface JourneyCheckpointRef {
+  checkpointId: string;
+  threadId: string;
+  endpoint: string;
+  scope?: string;
+  originRecordRevisions?: Array<{ record_id: string; revision: string }>;
+}
+
 export interface AgentClarificationRequest {
+  protocolFormulationName?: string
+  inspectionChoice?: 'sourceMap' | 'plate'
+  cllDecision?: {
+    revision: string
+    field: string
+    role?: string
+    expected?: string
+    suggestions?: string[]
+    existingTarget?: { slot: string; expected: 'text' | 'labware' }
+    deckNames?: string[]
+    labwareLabel?: boolean
+    label?: string
+    group?: 'cells' | 'requirements'
+    error?: string
+  }
+  /** Issued by the controller to resolve a conflicting answer. */
+  conflictWithTurn?: string;
+  pendingCheckpoint?: JourneyCheckpointRef;
   id: string;
   kind: AgentClarificationKind;
   prompt: string;
@@ -602,6 +692,14 @@ export interface AgentClarificationRequest {
   sourceSpan?: { start?: number; end?: number };
   options: AgentClarificationOption[];
   allowCreateLocal?: boolean;
+  /**
+   * L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): the DECLARED creation journey
+   * an unbound MATERIAL noun is created through. The door list is projected
+   * from config/journey/declarations/noun-create.yaml by
+   * compiler/journey/journeyDeclarationDoors.ts and rides the clarification
+   * verbatim (the card renders these ids/surfaces — it coins none).
+   */
+  journey?: import('../compiler/resolution/types.js').ClarificationJourneyFact;
   /**
    * Which material LAYER this question is about. The answer's options must be
    * drawn from that layer only — offering a bare concept beside a formulation and
@@ -632,11 +730,23 @@ export interface AgentClarificationRequest {
    * key is ABSENT via a conditional spread, never `undefined` — bait 5).
    */
   clarifyControl?:
-    | { kind: 'quantity'; label: string; value: number; unit: string; source: string; question: string }
+    | { kind: 'quantity'; label: string; value?: number; unit: string; source: string; question: string; calculation?: { run: string; step: { protocolId: string; revisionId: string; stepId: string }; target: string; proposal?: import('../knowledge/FormulaProposal.js').FormulaProposal } }
     | { kind: 'wells'; question: string };
+  /**
+   * L2-P1-CREATE-DOOR-1 (unit absdoor): a DECLARED ABSENCE — set (via
+   * conditional spread, the key ABSENT and never `absence: undefined`) when a
+   * binding blocker named a noun this lab's records do not hold and offered no
+   * candidates: a NAMED unresolved slot (context §2.7), not an empty option
+   * list. `reason` is ONE server-side phrase matching the shipped slash-menu
+   * diagnostic (resolvers.ts:568, "Not in this lab's records") — the card
+   * renders the server's words verbatim; it never composes a second one.
+   */
+  absence?: { mention: string; reason: string };
 }
 
 export interface AgentClarificationAnswer {
+  /** Source message ID of a confirmed value explicitly being replaced. */
+  supersedes?: string
   requestId: string;
   optionId?: string;
   label?: string;
@@ -727,6 +837,28 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  procedureSource?: {sourceId:string; sourceToken:string; title:string}
+  workingLink?: {role:'protocol'|'formulation';runId:string;sourceId:string;sourceToken:string}
+  procedureDraft?: {runId:string; sourceId:string; sourceToken:string}
+  cllDesign?: import('../cll/chat.js').CllDesign;
+  /** Diagnostic evidence only. Never a compiled proposal. */
+  derivations?: import('./compilerFeedback.js').Derivation[];
+  shorthandRejections?: import('./shorthandRepair.js').RejectedDraft[];
+  planTitles?: string[];
+  requirementsReview?:import('../compiler/scientistIntent/previewRequirements.js').RequirementsReview;
+  reasoningIntent?: { fields: unknown; model: string };
+  inquiryProposal?: import('../knowledge/InquiryProposal.js').ChatProposal;
+  surfaceDecisions?: import('./surfaceDiscovery.js').SurfaceDecision[];
+  /** Exact actor-authorized references retained with this delivery, without source excerpts. */
+  sourceCitations?:import('../retrieval/types.js').ChatCitation[];
+  componentTransition?:{transitionId:string};
+  /** Unaccepted proposal for the server-bound native component. The task
+   * controller validates/compiles it; no client action is authorized by it. */
+  nativeProposal?: Record<string,unknown>;
+  workstateProposal?: Record<string,unknown>;
+  gcReviewProposal?: Record<string,unknown>;
+  runExecutionProposal?: Record<string,unknown>;
+  protocolMethodProposal?: Record<string,unknown>;
   sequenceProposal?: Record<string, unknown>;
   /** Whether the agent completed successfully. */
   success: boolean;
@@ -851,6 +983,7 @@ export interface AgentResult {
    * The op shape is schema-owned DATA, so `ops` stays an opaque validated
    * array here rather than a hand-rolled TypeScript mirror of the union.
    */
+  savedEventEdit?: import('./savedEventEdit.js').SavedEventEdit
   protocolEdit?: { ops: unknown[]; protocolId?: string };
   /** Semantic interpretation of the parsed prompt — operations, materials, parameters. */
   interpretation?: {
@@ -984,7 +1117,8 @@ export interface AgentActionPayload {
 }
 
 export type AgentEvent =
-  | { type: 'status'; message: string }
+  | { type: 'agent_task'; view: ReturnType<typeof import('../agent-runtime/TaskProjection.js').projectAgentTask> }
+  | { type: 'status'; message: string; recoveredFrom?: import('./AgentOrchestrator.js').RecoveredDraft }
   | { type: 'tool_call'; toolName: string; args: Record<string, unknown> }
   | { type: 'tool_result'; toolName: string; success: boolean; durationMs: number }
   | { type: 'thinking'; content: string }
@@ -1003,6 +1137,9 @@ export type AgentEvent =
    * compilation trust boundary (OQ1 ruling, spec §4).
    */
   | { type: 'workstate_proposal'; workstate: Record<string, unknown> }
+  | { type:'run_execution_proposal';runExecution:Record<string,unknown> }
+  | {type:'gc_review_proposal';gcReview:Record<string,unknown>}
+  | { type: 'protocol_method_proposal'; protocolMethod: Record<string, unknown> }
   /**
    * PB-CH-5 — the model's analysis INTENT, retained verbatim (compose_analysis).
    * This is NOT a compiled draft and is NOT actionable alone: the drafts compile
@@ -1024,7 +1161,7 @@ export type AgentEvent =
    * DRAFT envelope; nothing here writes a record (thin-event design — same
    * shape as workstate_proposal / analysis_proposal).
    */
-  | { type: 'record_draft_proposal'; recordDraft: Record<string, unknown> }
+  | { type: 'record_draft_proposal'; recordDraft: Record<string, unknown>; target?: {recordId:string;expectedSha:string} }
   /**
    * MATRES-RECV (OQ-2 ratified) — the model's receiving-attestation INTENT,
    * retained verbatim (compose_receiving, case 4 retrospective chat). This is
@@ -1068,7 +1205,9 @@ export type AgentEvent =
 // ============================================================================
 
 export interface InferenceClient {
-  complete(request: CompletionRequest): Promise<CompletionResponse>;
+  /** Read-only model metadata; absent when the provider does not advertise it. */
+  getModelOutputLimit?(model: string): Promise<number | undefined>;
+  complete(request: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse>;
   completeStream(request: CompletionRequest): AsyncIterable<StreamChunk>;
 }
 

@@ -1,0 +1,77 @@
+# Controls Plan 2 — scalar-comparator evaluator POLICY (DATA).
+#
+# Zero domain magic numbers in the evaluator TypeScript
+# (server/src/semantics/evaluateControls.ts): this file declares
+#  - the comparator fallback chain for control WRA-* role types,
+#  - the generic decision rules interpreted per declared `expected_behavior`
+#    (the WRA controlled vocabulary — data, never TS literals),
+#  - the minimum per-well coverage a control group must keep before a
+#    comparison is considered interpretable.
+#
+# Precedent: config/drafting/execute-chain-arithmetic.yaml ("evaluator
+# interprets the config"). PER-CALL load (a data edit needs no restart);
+# malformed data THROWS naming the path; an ABSENT file is LOUD off
+# (console.warn, every evaluation inconclusive with an explicit reason) —
+# the evaluator never fabricates thresholds.
+policyVersion: 1
+
+# Comparator fallback chain (DATA): when a control declaration carries no
+# explicit comparator, the first role in this chain that has values on the
+# SAME channel wins. The first entry is the control's own subject group
+# (a vehicle control's comparator is its own sample wells); later entries
+# are other control declarations on the same (measurement_context,
+# readout_def) pair.
+comparatorPreference:
+  - vehicle_control
+  - negative_control
+  - blank
+
+# Minimum fraction of the control group's declared wells that must carry a
+# same-channel value in the selected measurement before fold-change/delta
+# comparison is interpretable. Below it the evaluation is inconclusive
+# (explicit reason), never supports/refutes.
+minChannelCoverage: 0.5
+
+# Generic decision rules over the declared `expected_behavior` (the WRA
+# controlled enum). Every operator is generic arithmetic over declared
+# statistics (foldChange = subjectMean / comparatorMean, delta =
+# subjectMean - comparatorMean); every number is DATA declared here.
+rules:
+  - behavior: increase
+    comparator:
+      operator: ratioAtLeast
+      threshold: 1.5
+    subject:
+      operator: aboveComparator
+  - behavior: decrease
+    comparator:
+      operator: ratioAtMost
+      threshold: 0.75
+    subject:
+      operator: belowComparator
+  - behavior: present
+    comparator:
+      operator: ratioAtLeast
+      threshold: 1.5
+    subject:
+      operator: aboveComparator
+  - behavior: absent
+    # Absence: the subject must sit at/below the comparator's own spread.
+    # toleranceFactor multiplies the comparator CV% into an allowed band.
+    subject:
+      operator: atOrBelowComparator
+      toleranceFactor: 1
+  - behavior: stable
+    subject:
+      operator: withinRelativeTolerance
+      tolerance: 0.25
+
+# Verdict copy fragments (DATA) — diagnostics name the rule, never a TS literal.
+diagnostics:
+  missingMeasurement: "No measurement is linked to this measurement context yet; the control cannot be evaluated."
+  missingExpectedBehavior: "No expected response was recorded for this control; record one before evaluating."
+  missingComparator: "No comparator ({role}) values exist on this channel; a fold-change/delta verdict cannot be computed."
+  lowCoverage: "Only {coverage} of the control group's wells carry values on this channel; below the declared {minCoverage} minimum, comparison is inconclusive."
+  unknownBehavior: "The expected behavior '{behavior}' has no declared evaluation rule in the control policy."
+  noPolicy: "The scalar-comparator control policy is absent or empty; evaluation is off (declared-data gap, never silent)."
+  missingArtifact: "The analysis artifact carries no {selector} for this observable; nothing to evaluate."

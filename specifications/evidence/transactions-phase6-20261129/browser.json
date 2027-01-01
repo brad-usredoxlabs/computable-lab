@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "status": "passed",
+  "scope": "Real browser five-folder acceptance, refresh, reload and retry; no AI, instrument or integration execution.",
+  "startedAt": "2026-11-30T00:24:07.303Z",
+  "rollback": {
+    "restarted": true,
+    "publicationMode": "read-only",
+    "newSaveStatus": 503,
+    "acceptedRetryStatus": 200,
+    "commits": 0,
+    "readableAfterReload": true
+  },
+  "ports": {
+    "backend": 3198,
+    "frontend": 5298,
+    "probe": [
+      {
+        "port": 3198,
+        "free": true,
+        "note": "backend candidate"
+      },
+      {
+        "port": 5298,
+        "free": true,
+        "note": "frontend candidate"
+      }
+    ]
+  },
+  "commits": 1,
+  "samples": 5,
+  "acceptResponseMs": 23906.935165000003,
+  "visibleMs": 26746.65993000001,
+  "reloaded": true,
+  "retryCommits": 0,
+  "collectionRef": {
+    "kind": "record",
+    "id": "GCCOL-BBAABF84FDFF3B36DA3B00AC",
+    "type": "gc-sample-collection",
+    "revisionRef": {
+      "kind": "record",
+      "type": "record-revision",
+      "id": "REV-E1CC083430D4B29210C20081F4D33173"
+    }
+  },
+  "diagnostics": {
+    "publicationMode": "enabled",
+    "capabilities": {
+      "version": 1,
+      "backend": "embedded-git",
+      "atomicPublication": true,
+      "snapshotReads": true,
+      "compareAndSwap": true,
+      "crossProcessCoordination": true,
+      "durableReceipts": true,
+      "durabilities": [
+        "embedded-bare"
+      ]
+    },
+    "process": {
+      "startedAt": "2026-11-30T00:24:30.207Z",
+      "attempts": 7,
+      "committed": 6,
+      "replayed": 1,
+      "refused": 0,
+      "unknown": 0,
+      "unchanged": 0,
+      "postCommitPendingObservations": 1,
+      "totalMs": 34859.902673000004,
+      "maxMs": 20485.770107999997,
+      "largestWriteSet": 136
+    }
+  },
+  "pageErrors": [],
+  "liveData": {
+    "before": {
+      "path": "/home/brad/.computable-lab",
+      "exists": true,
+      "digest": "0f92131502fade1cb3eddaf50b367b32b6f676130eca34e9179b2b315746ce9a",
+      "identity": "31:469214"
+    },
+    "after": {
+      "path": "/home/brad/.computable-lab",
+      "exists": true,
+      "digest": "0f92131502fade1cb3eddaf50b367b32b6f676130eca34e9179b2b315746ce9a",
+      "identity": "31:469214"
+    }
+  },
+  "liveDataUnchanged": true,
+  "finishedAt": "2026-11-30T00:26:25.410Z"
+}

@@ -112,3 +112,20 @@ export type Change = {
   decision?: { actor: string; at: string; outcome: 'released' | 'rejected'; reason: string }
 }
 export type PolicyState = { version: number; changes: Change[] }
+
+export type UseAssociation<Input> = {
+  id: string
+  requester: string
+  input: Input
+  purpose: string
+  authority: string
+  destinationHash: string
+  sourceHash: string
+  scope: string
+  policyHash: string
+  status: 'pending' | 'accepted' | 'declined' | 'withdrawn'
+  reason: string
+  reviewer?: string
+  expires?: string
+  at: string
+}

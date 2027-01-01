@@ -1,3 +1,6 @@
+import {PhysicalWorkspace} from '../../WorkspaceView'
+import {ProtocolReplayControls} from '../../protocol/ProtocolReplayControls'
+import {ProtocolLibrarySurface} from '../../../run/ProtocolLibrarySurface'
 /**
  * DeckViewer — workspace viewer for `kind: 'deck'` tabs.
  *
@@ -14,6 +17,7 @@
 
 import { useEventEditor } from '../../EventEditorContext'
 import { DeckStage } from '../../deck/DeckStage'
+import { LabwareOperationTimeline } from '../../timeline/LabwareOperationTimeline'
 
 export function DeckViewer() {
   const { state } = useEventEditor()
@@ -22,6 +26,25 @@ export function DeckViewer() {
     return (
       <div className="viewer-placeholder viewer-placeholder--deck">
         <div className="splash">Loading platforms…</div>
+      </div>
+    )
+  }
+
+  if (state.loadState === 'missing') {
+    // danglingplan: 404 on the plan graph is a stale pointer — name the missing
+    // graph and the way back to the run (neutral .splash, not the red --error).
+    return (
+      <div className="viewer-placeholder viewer-placeholder--deck">
+        <div className="splash">
+          This surface points at plan graph <span>{state.missingGraphId ?? 'unknown graph'}</span>, which
+          does not exist yet. Rebuild the plan graph from the run workspace.
+          {state.runId ? (
+            <>
+              <br />
+              <a href={`/runs/${state.runId}`}>Back to run {state.runId}</a>
+            </>
+          ) : null}
+        </div>
       </div>
     )
   }
@@ -42,7 +65,9 @@ export function DeckViewer() {
   // (no longer the page root class).
   return (
     <div className="event-editor event-editor__stage-host">
-      <DeckStage />
+      {state.preview?.designReferences ? <DeckStage /> : <ProtocolLibrarySurface><ProtocolReplayControls />
+      <PhysicalWorkspace key={state.eventGraphId ?? state.runId ?? 'draft'}><DeckStage /></PhysicalWorkspace>
+      <LabwareOperationTimeline /></ProtocolLibrarySurface>}
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 Status: Active
 Date: 2026-04-16
-Supersedes: `specifications/*.md`
+Supersedes the compiler documents listed in section 3.
 
 ---
 
@@ -10,7 +10,7 @@ Supersedes: `specifications/*.md`
 
 This document declares which specification is authoritative for each concept in computable-lab, following the decision to re-center the system around a biology compiler.
 
-The specifications in `compiler-specs/` are the authoritative source. The prior documents in `specifications/` are deprecated; their content is redistributed across the new suite (table below).
+This suite governs the compiler and its interfaces. The [foundational principles](../specifications/computable-lab-principles.md) remain canonical for the product. Section 3 identifies the retired compiler specifications.
 
 This is not a rewrite for its own sake. The prior documents carried overlapping claims (three specs all touched material identity; two specs both defined verbs; one document was aspirational and two were status-quo). The new suite has one authoritative home per concept.
 
@@ -23,10 +23,12 @@ Reading order follows dependency order. Each spec depends on the ones before it.
 | # | File | Owns |
 |---|---|---|
 | 10 | `10-charter.md` | Design principles, rationale for compiler-centered pivot, non-goals |
+| 12 | [Conversation ownership](12-conversation-ownership.md) | Tab continuity, AI direction, workspace routing and authority boundaries |
 | 20 | `20-event-graph-ir.md` | Canonical event graph: nodes, edges, event-type catalog, 5-family grouping, transfer/aliquot semantics, event preconditions |
 | 30 | `30-context.md` | Contexts (computed from events), time coordinates, partial contexts, plate-contexts, context diffs, context promotion |
 | 40 | `40-knowledge.md` | Claims (literature triples), assertions (scope-generalized), context-roles, evidence, retraction |
 | 50 | `50-protocol-lifecycle.md` | High-level-protocol, local-protocol, planned-run, executed-run, deviations, lab-state, planning/binding UX |
+| 55 | [Scientific maturity](55-scientific-maturity.md) | Intended use, requirements review and design previews |
 | 60 | `60-compiler.md` | Kernel, per-input-type entrypoints, data-driven pipelines, diagnostics, caching, testing, policy profiles |
 | 70 | `70-derivation-models.md` | YAML multi-step worksheet engine, model versioning, context pinning, unit checking |
 | 80 | `80-ai-pre-compiler.md` | Extraction drafts, mention resolution, ambiguity resolution UX, configurable model backend |
@@ -165,6 +167,7 @@ Where to find authoritative content for a given topic:
 
 | Topic | Authoritative spec |
 |---|---|
+| Conversation and workspace ownership | [12](12-conversation-ownership.md) |
 | Design principles, non-goals | `10-charter.md` |
 | Event types, verbs, 5 families | `20-event-graph-ir.md` |
 | Transfer semantics, aliquot | `20-event-graph-ir.md` |

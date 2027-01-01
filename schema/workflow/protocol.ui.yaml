@@ -45,6 +45,26 @@ form:
     - path: "$.steps"
       widget: "protocol-step-roles"
       label: "Steps"
+    - path: "$.parameters"
+      widget: "array"
+      label: "Named parameters and results"
+      help: "Declare the name, type and unit used by later instructions. A manual measurement has no default value."
+      items:
+        path: "$.item"
+        widget: "object"
+        label: "Parameter"
+        fields:
+        - {path: "name", widget: "text", label: "Parameter name"}
+        - path: "type"
+          widget: "select"
+          label: "Parameter type"
+          options:
+          - {value: "number", label: "Number"}
+          - {value: "integer", label: "Integer"}
+          - {value: "string", label: "Text"}
+          - {value: "boolean", label: "Boolean"}
+        - {path: "unit", widget: "text", label: "Parameter unit"}
+        - {path: "description", widget: "text", label: "Parameter description"}
     - path: "$.notes"
       widget: "protocol-prose-authoring"
       label: "Notes"

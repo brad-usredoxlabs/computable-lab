@@ -1,3 +1,5 @@
+import {GcAnalysisPage} from '../run/gc/GcAnalysisPage'
+import {useParams} from 'react-router-dom'
 /**
  * AnalysisPage — the `/analysis` work surface.
  *
@@ -200,7 +202,8 @@ const DEFAULT_ENTRY = `def run(ctx):
     ctx.metric('total_area', area, unit='a.u.', label='Area under window')
     ctx.view('results', 'table', artifact='peak_results')`
 
-export function AnalysisPage() {
+export function AnalysisPage(){const {runId}=useParams();return runId?<GcAnalysisPage/>:<StandaloneAnalysisPage/>}
+function StandaloneAnalysisPage() {
   const [revisions, setRevisions] = useState<Array<{ recordId: string; payload: RevPayload }>>([])
   const [runs, setRuns] = useState<Array<{ recordId: string; payload: RunPayload }>>([])
   const [title, setTitle] = useState('')

@@ -1,5 +1,7 @@
+import { createRequire } from 'node:module'
 import { defineConfig, type Plugin } from 'vite'
 import { resolve } from 'node:path'
+import { realpathSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -30,6 +32,29 @@ function aiOverlayPlugin(): Plugin {
       return target
         ? `export { manifest } from '${target}'`
         : `export const manifest = { slots: {}, aiClient: null }`
+    },
+  }
+}
+
+/**
+ * Disposable GC sample-summary preview (QA only). When GC_SUMMARY_PREVIEW is
+ * set, /runs/RUN-GC-SUMMARY-QA/analysis serves the self-contained synthetic
+ * fixture (e2e/fixtures/gc-sample-summary.tsx) instead of the app shell, so a
+ * reviewer can open the preview URL directly with no backend. Off by default;
+ * unset in every normal dev/build configuration.
+ */
+function gcSummaryPreviewPlugin(): Plugin | null {
+  if (!process.env.GC_SUMMARY_PREVIEW) return null
+  const PATH = '/runs/RUN-GC-SUMMARY-QA/analysis'
+  return {
+    name: 'gc-summary-preview',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0]
+        if (url !== PATH) return next()
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script type="module">import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script><script type="module" src="/e2e/fixtures/gc-sample-summary.tsx"></script></head><body><div id="root"></div></body></html>`)
+      })
     },
   }
 }
@@ -87,6 +112,28 @@ export default defineConfig({
     watch: {
       ignored: ['!**/node_modules/@cla-lab/ai-overlay-appliance/**'],
     },
+    // Worktrees symlink `node_modules` to the canon checkout (e.g.
+    // /mnt/vast/home/brad/git/computable-lab/node_modules). Vite serves dependency
+    // files by their REAL path through /@fs/..., so its default root-derived allow
+    // list rejects them with 403 and the app dies on a dynamic import. Allow the
+    // dependency realpath explicitly instead of widening everything.
+    fs: {
+      allow: [
+        resolve(__dirname, '..'),
+        resolve(__dirname, '..', '..'),
+        ...((): string[] => {
+          try {
+            return [
+              realpathSync(resolve(__dirname, '..', 'node_modules')),
+              // KaTeX fonts can live under a separately linked app dependency tree.
+              resolve(createRequire(import.meta.url).resolve('katex/dist/katex.min.css'), '../fonts'),
+            ]
+          } catch {
+            return []
+          }
+        })(),
+      ],
+    },
     host: true,
     port: 5174,
     allowedHosts: ['computable', 'appliance-01', 'appliance-2', '.ts.net'],
@@ -130,6 +177,7 @@ export default defineConfig({
     ],
   },
   plugins: [
+    gcSummaryPreviewPlugin(),
     aiOverlayPlugin(),
     tailwindcss(),
     react(),

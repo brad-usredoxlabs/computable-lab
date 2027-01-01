@@ -9,6 +9,22 @@ type: object
 unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+- # Conditional validation (Plan 4 M2): observed-execution / method-validation
+  # competency requires at least one evidence ref. Nested in allOf because a
+  # TOP-LEVEL if/then mis-evaluates unevaluatedProperties annotations in Ajv
+  # strict mode (store-stamped createdAt/updatedAt/createdBy would be flagged).
+  if:
+    required: [ qualificationBasis ]
+    properties:
+      qualificationBasis:
+        enum: [ observed-execution, method-validation ]
+  then:
+    required:
+    - evidenceRefs
+    properties:
+      evidenceRefs:
+        type: array
+        minItems: 1
 
 required:
 - kind
@@ -70,6 +86,11 @@ properties:
     items:
       $ref: "./datatypes/ref.schema.yaml"
     uniqueItems: true
+
+  qualificationBasis:
+    type: string
+    enum: [ observed-execution, method-validation, supervised-training, legacy-attestation ]
+    description: "How competency was established. method-validation requires evidenceRefs with passing controls."
 
   limitations:
     type: array

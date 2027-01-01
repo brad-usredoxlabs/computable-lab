@@ -83,6 +83,15 @@ async function journalFiles(dir: string): Promise<string[]> {
 const PUT_BODY = { tabs: [{ kind: 'run', runId: 'RUN-1', title: 'ROS run' }], activeTabId: 'run:RUN-1' };
 
 describe('PUT /api/session — journal capture seam (PB-CH-8 row 1 route extension)', () => {
+  it('preserves the active route in the captured workspace',async()=>{
+    const h=await makeHarness(),route='/runs/RUN-1/editor/results?id=EVG-1';
+    const put=await h.app.inject({method:'PUT',url:'/session',headers:{'x-user-id':'USR-BRAD'},payload:{...PUT_BODY,route}});
+    expect(put.statusCode).toBe(200);
+    const files=await journalFiles(h.journalDir('USR-BRAD'));
+    expect(files).toHaveLength(1);
+    const entry=parse(await readFile(join(h.journalDir('USR-BRAD'),files[0]!), 'utf8'));
+    expect(entry.snapshot.route).toBe(route);
+  });
   it('a resolved actor appends EXACTLY one journal entry and main.yaml still round-trips', async () => {
     const h = await makeHarness();
     const put = await h.app.inject({ method: 'PUT', url: '/session', headers: { 'x-user-id': 'USR-BRAD' }, payload: PUT_BODY });

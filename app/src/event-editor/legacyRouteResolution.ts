@@ -9,7 +9,7 @@
  *
  * When any step fails (missing record, unresolved links), fall through to
  * the `STU-scratch` study so the redirect can't dead-end. The scratch
- * study is real — see records/studies/STU-scratch__scratch.yaml — so the
+ * study is real — initialized from records/seed/study/STU-scratch__scratch.yaml — so the
  * workspace shell renders the same way it does for any study.
  */
 

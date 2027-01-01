@@ -11,18 +11,10 @@
  *   - the run workspace's rail "Open" affordance opens it in a NEW tab, so a run
  *     and an extraction can be on screen together.
  *
- * Full-width single pane on purpose: this surface is a document and its
- * extraction, not a chat page (the AI panel that used to live here is what made
- * it feel like an AI tab — see specifications/protocol-worldview.md D2).
- * WAVE-2 OVERRIDE (W2-9): the task deliberately re-adds an AI rightPane —
- * assistance grounded on the SAID document + the MEANT draft (D7+D8). The
- * panel writes nothing itself; an accepted chat edit bumps `draftNonce`, which
- * remounts the left pane so BOTH panes re-read the XDR without any W2-8 file
- * edit (F-W29-7: unsaved direct edits are discarded by the remount — the
- * expectedSha lock is the correctness backstop either way).
  */
+import { ReviewWorkingState, type WorkingReview } from './protocol-review/ReviewWorkingState'
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
 import { WorkspaceTabStrip } from '../shared/shell/WorkspaceTabStrip'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
@@ -33,12 +25,11 @@ import { ReviewAiPanel } from './protocol-review/ReviewAiPanel'
 
 export function ProtocolReviewHostPage() {
   const { recordId } = useParams<{ recordId: string }>()
+  const [searchParams] = useSearchParams()
+  const runId = searchParams.get('runId')
   const openTabs = useOptionalOpenTabs()
   const [title, setTitle] = useState<string | null>(null)
-  // Bumped when an accepted chat edit lands: the key below remounts the left
-  // pane so it re-reads the XDR (no W2-8 file may be edited to add a refresh
-  // hook). Unsaved direct edits are discarded by the remount — disclosed
-  // F-W29-7; the expectedSha lock keeps writes safe either way.
+  const [working, publish] = useState<WorkingReview | null>(null)
   const [draftNonce, setDraftNonce] = useState(0)
   const onDraftApplied = () => setDraftNonce((n) => n + 1)
 
@@ -68,20 +59,31 @@ export function ProtocolReviewHostPage() {
   useEffect(() => {
     if (!recordId || !navigateActiveTab) return
     navigateActiveTab({
-      id: protocolReviewTabId(recordId),
+      id: protocolReviewTabId(recordId, runId ?? undefined),
       kind: 'protocol-review',
       recordId,
+      ...(runId ? { runId } : {}),
       title: title ?? recordId,
     })
-  }, [recordId, title, navigateActiveTab])
+  }, [recordId, title, navigateActiveTab, runId])
 
   return (
+    <ReviewWorkingState.Provider value={{current:working, publish}}>
     <AppShell
       brand={title ?? 'Protocol review'}
       layout="workspace"
+      mainPaneDefaultSize={74}
       topbarTabs={<WorkspaceTabStrip />}
-      leftPane={<VendorPdfReviewPage key={`${recordId}:${draftNonce}`} embedded />}
-      {...(recordId ? { rightPane: <ReviewAiPanel recordId={recordId} onDraftApplied={onDraftApplied} /> } : {})}
+      leftPane={<>
+        {runId && <div className="protocol-review-run-context" style={{ padding: '12px 24px', borderBottom: '1px solid var(--color-border, #7776)' }}>
+          <Link to={`/runs/${encodeURIComponent(runId)}/protocol`}>Back to source workbench</Link>{' · '}
+          <Link to={`/runs/${encodeURIComponent(runId)}`}>Return to run</Link>
+          <span style={{ display: 'block', marginTop: 4 }}>Source for run {runId}. Review the extracted text here. Check the workbench for lab changes and attachment status.</span>
+        </div>}
+        <VendorPdfReviewPage key={`${recordId}:${draftNonce}`} embedded />
+      </>}
+      {...(recordId ? { rightPaneHasChat: true, rightPane: <ReviewAiPanel key={recordId} recordId={recordId} onDraftApplied={onDraftApplied} /> } : {})}
     />
+    </ReviewWorkingState.Provider>
   )
 }

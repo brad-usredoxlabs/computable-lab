@@ -16,6 +16,7 @@ import {
   type RoleDefinitionDraft,
 } from './state'
 import { ContextRoleWizard, type WizardSubmitResult } from './wizard'
+import { RecordedPlateMeaning } from './RecordedPlateMeaning'
 
 interface Props {
   placementId: string
@@ -169,6 +170,7 @@ export function KnowledgeRailSection({ placementId, selectedWells }: Props) {
 
   return (
     <section className="plate-rail__section" data-section="groups">
+      <RecordedPlateMeaning placementId={placementId} selectedWells={selectedWells} drafts={draft.groups} />
       <div className="plate-rail__section-header-row">
         <h3 className="plate-rail__section-title">Groups</h3>
         <button type="button" className="plate-rail__secondary-btn" onClick={openWizardForNew}>
@@ -249,6 +251,7 @@ export function KnowledgeRailSection({ placementId, selectedWells }: Props) {
           </div>
 
           <div className="plate-rail__group-meta">
+            <span>Plate draft · use Meaning by readout to record this group’s role</span>
             <span>
               {group.wells.length === 0
                 ? 'No wells assigned'

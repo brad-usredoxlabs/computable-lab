@@ -8,11 +8,11 @@
 
 /**
  * A primitive plate event emitted by a verb expander.
- * Allowed event_types: create_container, add_material, transfer, incubate, mix, read, centrifuge
+ * Includes native aspiration/wash operations and explicit transfer primitives.
  */
 export interface PlateEventPrimitive {
   eventId: string;                    // unique per emitted event
-  event_type: 'create_container' | 'add_material' | 'transfer' | 'incubate' | 'mix' | 'read' | 'centrifuge' | 'load_plate' | 'set_well_contents';
+  event_type: 'aspirate' | 'wash' | 'create_container' | 'add_material' | 'transfer' | 'incubate' | 'move_labware' | 'mix' | 'read' | 'centrifuge' | 'load_plate' | 'set_well_contents';
   details: Record<string, unknown>;
   labwareId?: string | undefined;
   t_offset?: string;                  // e.g. 'PT0M', 'PT4H'
@@ -51,6 +51,26 @@ export function registerVerbExpander(expander: BiologyVerbExpander): void {
  */
 export function getExpander(verb: string): BiologyVerbExpander | undefined {
   return _registry.get(verb);
+}
+
+/**
+ * Result of a verb-expander lookup — named error, never a silent drop;
+ * the caller decides whether an unexpanded step is fatal.
+ */
+export type ExpanderLookupResult =
+  | { ok: true; expander: BiologyVerbExpander }
+  | { ok: false; code: 'NO_EXPANDER'; verb: string };
+
+/**
+ * Require an expander for the given verb. Returns a typed result:
+ * a hit yields `{ ok, expander }`, a miss yields `{ ok: false, code: 'NO_EXPANDER', verb }`.
+ */
+export function requireExpander(verb: string): ExpanderLookupResult {
+  const expander = _registry.get(verb);
+  if (expander) {
+    return { ok: true, expander };
+  }
+  return { ok: false, code: 'NO_EXPANDER', verb };
 }
 
 /**

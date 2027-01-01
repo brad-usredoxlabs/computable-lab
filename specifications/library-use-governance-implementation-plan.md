@@ -2,13 +2,13 @@
 
 **Implementation plan · proposed · 30 December 2026**
 
-The [three-axis governance plan](three-axis-governance-implementation-plan.md) extends this pilot to cross-object inspection and previews under principles 15 and 16.
+The [three-axis governance plan](three-axis-governance-implementation-plan.md) extends this pilot to cross-object inspection and previews under principles 26 and 27.
 
 ## Principle for Computable Lab
 
 **Govern the change in use where the work happens.** Every governed class and operation must describe itself through CLL. AI can discover what the class means, recognize a proposed use, gather authorized evidence, identify the applicable obligations through the compiler and ask the right person for the smallest outstanding decision. The deterministic compiler evaluates policy, produces the preview and directs the authorized service to apply the exact reviewed effect. Only a verified receipt establishes completion.
 
-This extends [principles 12 and 14](computable-lab-principles.md) and [CLL sections 5.4, 6 and 7](computable-lab-language.md). It applies equally to sharing a dataset, adopting a method, changing an access policy and releasing a controlled document. No routine workflow asks a scientist to advance a status.
+This extends [principles 12 and 17](computable-lab-principles.md) and [CLL sections 5.4, 6 and 7](computable-lab-language.md). It applies equally to sharing a dataset, adopting a method, changing an access policy and releasing a controlled document. No routine workflow asks a scientist to advance a status.
 
 **First release test.** Maya adds an eligible paper. Luis can find the paper without seeing Maya's notebook. Maya quotes it in a draft, later uses a particular table to justify a method choice, then proposes the method for controlled use. CL notices each change. It asks one meaningful question at the first ambiguity, routes the review to an eligible person, and blocks only the unsupported use. A second project still sees ordinary literature. Replay the same journey without inference.
 

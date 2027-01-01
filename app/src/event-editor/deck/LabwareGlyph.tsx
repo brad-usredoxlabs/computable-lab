@@ -17,6 +17,7 @@ import { InstrumentGlyph } from './InstrumentGlyphs'
  */
 
 interface LabwareGlyphProps {
+  protocolStepStatus?:ReadonlyMap<WellId,'past'|'current'>
   labware: Labware
   orientation: LabwareOrientation
   /**
@@ -46,7 +47,8 @@ const PAD = 2
  * four-way bench rack's 4×8 of 0.5 mL tubes draws finer than its 4×8 of 1.5/2 mL
  * tubes. Log scale between a 0.2 mL floor and a 50 mL ceiling → 0.30–0.46 CELL.
  */
-function tubesetWellRadius(maxVolumeUl: number): number {
+function tubesetWellRadius(maxVolumeUl?: number): number {
+  if (maxVolumeUl === undefined) return CELL * 0.34
   const MIN_UL = 200
   const MAX_UL = 50000
   const clamped = Math.min(Math.max(maxVolumeUl, MIN_UL), MAX_UL)
@@ -161,54 +163,25 @@ function FlaskSvg({ color }: GlasswareSvgProps) {
   )
 }
 
-/**
- * Side-view SVG of a rectangular cell-culture (T-) flask: tapered neck + cap at
- * the top, flat rectangular body, rounded back corner. Distinct from the
- * Erlenmeyer so a T25/T75 reads instantly as a culture flask.
- */
+/** Flat culture flask with a raised, capped neck and graduated side. */
 function CultureFlaskSvg({ color }: GlasswareSvgProps) {
   return (
-    <svg
-      className="tile__glyph"
-      viewBox="0 0 50 50"
-      preserveAspectRatio="xMidYMid meet"
-      aria-hidden
-    >
-      {/* Neck */}
-      <path
-        d="M 17 3 L 17 10 L 26 14 L 26 8 Z"
-        fill={color}
-        fillOpacity={0.18}
-        stroke={color}
-        strokeWidth={1.3}
-      />
-      {/* Cap (vented lid) */}
-      <rect x={15} y={1} width={12} height={4} rx={1} fill={color} fillOpacity={0.35} stroke={color} strokeWidth={1} />
-      {/* Rectangular body with angled shoulder + rounded back */}
-      <path
-        d="M 26 8 L 26 14 L 14 14 L 8 30 L 44 30 L 44 44 L 8 44 L 8 40 L 14 40 Z"
-        fill={color}
-        fillOpacity={0.22}
-        stroke={color}
-        strokeWidth={1.5}
-      />
-      {/* Base line */}
-      <path
-        d="M 8 42 L 44 42"
-        stroke={color}
-        strokeWidth={1.6}
-      />
-      {/* Culture surface fill hint (flat floor) */}
-      <path
-        d="M 12 32 L 40 32 L 40 40 L 12 40 Z"
-        fill={color}
-        fillOpacity={0.12}
-      />
+    <svg className="tile__glyph" viewBox="0 0 76 42" aria-hidden>
+      <g stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M7 12H45Q49 12 52 10L60 5L66 15L58 20L52 34Q51 37 47 37H7Q3 37 3 33V16Q3 12 7 12Z"
+          fill={color} fillOpacity=".09" />
+        <path d="M6 26Q17 23 28 26T52 26L48 34H6Z" fill={color} fillOpacity=".32" stroke="none" />
+        <path d="M11 17H16M11 21H14M11 25H16M11 29H14M6 34H48" fill="none" />
+        <g transform="translate(59 5) rotate(-30)">
+          <rect y="-1" width="9" height="15" rx="1.5" fill={color} />
+          <path d="M3 2V11M6 2V11" stroke="white" strokeOpacity=".6" strokeWidth="1" />
+        </g>
+      </g>
     </svg>
   )
 }
 
-export function LabwareGlyph({ labware, orientation, affectedWells }: LabwareGlyphProps) {
+export function LabwareGlyph({ labware, orientation, affectedWells,protocolStepStatus }: LabwareGlyphProps) {
   const profile = inferProfile(labware)
   const glasswareType = inferGlasswareType(labware)
   // Fall back to currentColor (the tile text color) — SVG presentation
@@ -312,12 +285,12 @@ export function LabwareGlyph({ labware, orientation, affectedWells }: LabwareGly
     const mark = (row: number, col: number) => {
       const id = wellIdAt(row, col)
       if (id === null || !affectedWells?.has(id)) return {}
-      return { 'data-well-id': id, 'data-affected-well': 'true' }
+      return { 'data-well-id': id, 'data-affected-well': 'true','data-protocol-step-status':protocolStepStatus?.get(id) }
     }
     const markOff = (row: number, col: number) => {
       const id = wellIdAt(row, col)
       if (id === null) return {}
-      return { 'data-well-id': id }
+      return { 'data-well-id': id,'data-protocol-step-status':protocolStepStatus?.get(id) }
     }
     for (let row = 0; row < drawnRows; row++) {
       for (let col = 0; col < drawnCols; col++) {

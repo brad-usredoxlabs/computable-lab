@@ -1,0 +1,11 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+ ✓ src/transactions/trace.test.ts  (3 tests) 10ms
+ ✓ src/transactions/httpDecisions.test.ts  (3 tests) 4310ms
+ ✓ src/transactions/inventory.test.ts  (5 tests) 31191ms
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Start at  18:48:55
+   Duration  34.52s (transform 2.57s, setup 1ms, collect 5.75s, tests 35.51s, environment 1ms, prepare 881ms)

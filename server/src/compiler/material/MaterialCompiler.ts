@@ -1,3 +1,4 @@
+import { recordDecision } from '../../transactions/recordOperation.js';
 import type { RecordEnvelope, RecordStore } from '../../store/types.js';
 import { CompilerKernel } from '../CompilerKernel.js';
 import type { CandidateBinding, CompilerDiagnostic, CompilerProvenanceSource, NormalizedIntent, RemediationSuggestion } from '../types.js';
@@ -384,6 +385,7 @@ export class MaterialCompilerService {
   constructor(private readonly store: RecordStore) {}
 
   async compile(request: MaterialCompilerRequest): Promise<MaterialCompilerResult> {
+  return recordDecision(this.store,{input:{request},message:'compile'},async()=>{
     const persist = request.persist ?? true;
     const materialPolicy = resolveMaterialPolicy(request.policyProfiles, request.activeScope);
     const activePolicy = this.policyProfileService.resolveActiveProfile(request.policyProfiles, request.activeScope);
@@ -556,7 +558,9 @@ export class MaterialCompilerService {
       ...(eventDraft ? { eventDraft } : {}),
       createdRecordIds,
     };
-  }
+
+  });
+}
 
   private findSemanticMatch(records: RecordEnvelope[], name: string): SemanticMatch | undefined {
     const exact = records

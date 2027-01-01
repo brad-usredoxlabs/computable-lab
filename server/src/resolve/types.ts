@@ -23,6 +23,7 @@ export type ResolveSource =
   | 'canonical-term' // tier 0 (canonical term node — alias-first)
   | 'local-record' //   tier 1
   | 'oak' //            tier 2 (on-box local ontology service)
+  | 'local-obo' //      tier 2 (shipped .obo sources, same tier as OAK)
   | 'ols4' //           tier 3 (remote EBI OLS4)
   | 'vendor' //         tier 4
   | 'mint'; //          tier 5 (affordance, not a search hit)
@@ -42,6 +43,8 @@ export interface ProviderHit {
   level?: MaterialLevel;
   /** Term definition / description text, when the provider has one. */
   definition?: string;
+  /** Saved name/synonym that actually matched, independent of display label. */
+  matchedAlias?: string;
   /** Term kind when the hit is a canonical term (material|organism|condition|...). */
   termKind?: string;
   /** Material/physical domain hint when the hit carries one (e.g. cell_line). */
@@ -66,6 +69,8 @@ export interface RankedCandidate {
   uri?: string;
   /** Term definition / description text, when the source ontology or record has one. */
   definition?: string;
+  /** Saved name/synonym that actually matched, independent of display label. */
+  matchedAlias?: string;
   /** Term kind when the hit is a canonical term (material|organism|condition|...). */
   termKind?: string;
   /** Material/physical domain hint when the hit carries one (e.g. cell_line). */
@@ -78,15 +83,27 @@ export interface RankedCandidate {
 }
 
 /**
- * Per-call resolution options.
+ * Per-source search coverage. Inactive sources are reported when requested.
  */
+export interface ProviderReport {
+  source: ResolveSource;
+  status: 'ok' | 'unavailable' | 'timeout' | 'failed' | 'partial';
+  failures?: string[];
+  truncated?: boolean;
+}
+
 export interface ResolveOptions {
+  /** Restrict discovery before ranking and deduplication. */
+  sources?: ResolveSource[];
+  onProvider?: (report: ProviderReport) => void;
   /** Active surface / grounding profile (biases level + ontology selection). */
   surface?: string;
   /** Restrict to candidate kinds (e.g. ['material','labware']). */
   kinds?: string[];
   /** Bias toward a material layer (concept/spec/instance/aliquot). */
   level?: MaterialLevel;
+  /** CURIE prefixes requested by the picker, applied before result limits. */
+  namespaces?: string[];
   /** Max candidates to return (default 20). */
   limit?: number;
   /**
@@ -104,4 +121,6 @@ export type ResolveProvider = (
   term: string,
   limit: number,
   signal: AbortSignal,
+  namespaces?: string[],
+  report?: (issue: 'failed' | 'truncated', part: string) => void,
 ) => Promise<ProviderHit[]>;

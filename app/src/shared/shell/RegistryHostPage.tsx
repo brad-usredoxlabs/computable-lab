@@ -81,7 +81,7 @@ export function RegistryHostPage() {
         mainPaneDefaultSize={74}
         topbarTabs={<WorkspaceTabStrip />}
         leftPane={<RecordRegistryPage />}
-        rightPane={<RightPane />}
+        rightPaneHasChat rightPane={<RightPane />}
       />
     </WorkspaceProvider>
   )

@@ -1,0 +1,11 @@
+version: 1
+journey: journey-noun-create
+returnType: MaterialReference
+surface: material-acquisition
+reviewAdapter: vendor-product-ingestion
+layers:
+  concept: material
+  product: vendor-product
+  productConceptField: material_ref
+  nameField: name
+  aliasesField: synonyms

@@ -1,0 +1,68 @@
+.protocol-workbench { padding: 24px 32px 48px; max-width: 1120px; margin: 0 auto; color: var(--text, inherit); }
+.protocol-workbench h1 { margin: 12px 0; font-size: 26px; }
+.protocol-workbench h2 { margin: 20px 0 8px; font-size: 20px; }
+.protocol-workbench h3 { margin: 12px 0 8px; font-size: 17px; }
+.protocol-workbench p { margin: 8px 0 14px; line-height: 1.5; }
+.protocol-workbench a { color: var(--accent, #5389ce); }
+.protocol-workbench button, .protocol-workbench__continue { padding: 8px 14px; border: 1px solid var(--border, #7776); border-radius: 6px; background: var(--surface, transparent); color: inherit; cursor: pointer; font: inherit; }
+.protocol-workbench button:disabled { cursor: wait; opacity: .65; }
+.protocol-workbench__run span { display: block; font-size: 12px; opacity: .7; }
+.protocol-workbench__steps { display: flex; gap: 24px; padding: 16px 0; margin: 16px 0; list-style: none; border-block: 1px solid var(--border, #7776); }
+.protocol-workbench__steps [aria-current] { font-weight: 700; color: var(--accent, #5389ce); }
+.protocol-workbench__search label { display: block; margin-bottom: 8px; }
+.protocol-workbench__search > div { display: flex; gap: 8px; }
+.protocol-workbench input[type=search] { min-width: 0; flex: 1; padding: 10px; border: 1px solid var(--border, #7776); border-radius: 6px; background: var(--surface, transparent); color: inherit; font: inherit; }
+.protocol-workbench__results article, .protocol-workbench__status { border: 1px solid var(--border, #7776); border-radius: 8px; padding: 16px; margin: 16px 0; }
+.protocol-workbench__results h3 { margin-top: 0; }
+.protocol-workbench__excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.protocol-workbench__source-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+.protocol-workbench__document { display: block; width: 100%; height: 480px; object-fit: contain; margin: 16px 0; border: 1px solid var(--border, #7776); border-radius: 6px; }
+.protocol-workbench pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; padding: 16px; background: var(--surface, #7771); border-radius: 6px; }
+.protocol-workbench footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border, #7776); }
+.protocol-workbench__continue { display: inline-block; text-decoration: none; }
+
+.protocol-workbench__source-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 210px; }
+.protocol-workbench a.protocol-workbench__continue { color: #fff; background: var(--accent, #0969da); border-color: var(--accent, #0969da); text-align: center; }
+.protocol-drafting { margin: 18px 0 32px; }
+.protocol-drafting fieldset { border: 1px solid var(--border, #d0d7de); border-radius: 8px; padding: 16px; margin: 14px 0; }
+.protocol-drafting legend { padding: 0 6px; font-weight: 600; }
+.protocol-drafting fieldset > label { display: inline-flex; align-items: center; gap: 6px; margin: 8px 22px 8px 0; cursor: pointer; }
+.protocol-drafting__evidence { margin-top: 10px; padding: 10px 12px; background: var(--surface, #f6f8fa); border-radius: 6px; font-size: 13px; line-height: 1.5; }
+.protocol-drafting__evidence q { display: block; margin-bottom: 8px; }
+.protocol-drafting__native { border: 2px dashed var(--accent, #0969da); border-radius: 8px; padding: 16px; margin: 18px 0; }
+.protocol-drafting__native--saved { border-style: solid; border-color: var(--border, #d0d7de); }
+.protocol-drafting__save { margin: 20px 0; border-top: 1px solid var(--border, #d0d7de); padding-top: 12px; }
+.protocol-drafting__notice { padding: 10px 14px; border-left: 4px solid var(--accent, #0969da); background: var(--surface, #f6f8fa); font-weight: 600; }
+.protocol-drafting li { margin: 8px 0; }
+.protocol-workbench__source-evidence { margin-top: 18px; }
+.protocol-workbench summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+
+.protocol-local-method {margin:1rem 0;padding:1rem;border:1px solid var(--cl-border, #cbd5e1);border-radius:8px;min-width:0;color:var(--cl-text, #111827)}
+.protocol-local-method label {display:block;margin:.75rem 0;font-weight:500}
+.protocol-local-method input,.protocol-local-method textarea,.protocol-local-method select {display:block;width:100%;box-sizing:border-box;padding:.5rem;margin-top:.3rem;color:var(--cl-text, #111827);background:var(--cl-bg, #fff);border:1px solid var(--cl-border, #94a3b8);border-radius:5px}
+.protocol-local-method textarea {min-height:4rem}
+.protocol-local-method ul {padding-left:1rem}
+.protocol-local-method section {border-top:1px solid var(--cl-border, #cbd5e1);padding:.7rem 0}
+[data-testid="local-method-summary"] pre {max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.protocol-drafting .protocol-local-method > label {display:block;margin:.75rem 0;max-width:100%}
+.protocol-local-method button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.protocol-workbench {box-sizing:border-box;width:100%;min-width:0;overflow-wrap:anywhere}
+.protocol-drafting__native {min-width:0;max-width:100%;overflow-x:auto}
+.protocol-drafting__save p {overflow-wrap:anywhere}
+@media(max-width:600px){
+ .protocol-workbench {padding:16px calc(12px + 8.8vw) 32px 12px}
+ .protocol-workbench__steps {gap:10px;flex-wrap:wrap}
+ .protocol-workbench__source-heading {display:block}
+ .protocol-workbench__source-actions {min-width:0;justify-content:flex-start}
+ .protocol-drafting fieldset {padding:12px}
+}
+
+.lab-review-links { display: flex; flex-wrap: wrap; gap: 1rem; padding: .75rem 0; }
+.protocol-drafting summary { cursor: pointer; }
+.protocol-workbench__matches { margin: 16px 0; padding: 16px; background: var(--surface, #7771); border-radius: 8px; }
+.protocol-workbench__matches input { margin-left: 8px; width: min(420px, 90%); }
+.protocol-workbench__matches button { display: block; text-align: left; margin-top: 6px; overflow-wrap: anywhere; }
+.protocol-workbench__matches strong { margin-right: 10px; }
+.protocol-workbench__sheet { max-height: 58vh; overflow: auto; background: #e6ebee; padding: 14px; margin: 12px 0; }
+.protocol-workbench__sheet canvas { display: block; width: min(100%, 840px); margin: auto; box-shadow: 0 2px 6px #0002; }

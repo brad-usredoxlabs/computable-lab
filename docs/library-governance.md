@@ -1,6 +1,6 @@
 # Governance follows use
 
-This is a pilot implementation of [principle 15](../specifications/computable-lab-principles.md) in the QMS checkout. The [delivery plan](../specifications/library-use-governance-implementation-plan.md) defines the production release gates.
+This is a pilot implementation of [principle 26](../specifications/computable-lab-principles.md) in the QMS checkout. The [delivery plan](../specifications/library-use-governance-implementation-plan.md) defines the production release gates.
 
 ## Walk through a decision
 

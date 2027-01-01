@@ -47,6 +47,11 @@ verbs:
     class: simple
     policyRef: hint-authority
     args:
+      - name: instrument
+        kind: resolvable
+        required: false
+        domain: instrument
+        teaching: 'Preserve the named incubator or selected equipment identity. A physical instrument must resolve to a saved record; never invent one.'
       - name: labware
         kind: resolvable
         required: false
@@ -63,9 +68,41 @@ verbs:
       - name: temperatureC
         kind: quantity
         required: false
+        teaching: 'Explicit Celsius setting, e.g. "37 degree" -> temperatureC: 37.'
+      - name: co2Percent
+        kind: quantity
+        required: false
+        teaching: 'Explicit carbon dioxide setting, e.g. "5% CO2" -> co2Percent: 5. Preserve stated incubation conditions; omit unstated ones.'
+      - name: targetWells
+        kind: wells
+        required: false
+        teaching: 'Only include a well subset when explicitly requested. An incubated plate is otherwise whole labware.'
       - name: rpm
         kind: quantity
         required: false
+  - name: move_labware
+    class: simple
+    policyRef: hint-authority
+    args:
+      - name: labware
+        kind: resolvable
+        required: true
+        domain: labware
+        hintEligible: true
+        teaching: 'Move an intact vessel without transferring contents. Keep its instance identity.'
+      - name: instrument
+        kind: resolvable
+        required: false
+        domain: instrument
+        teaching: 'When a location is a named instrument, put its name here and use equipment for the corresponding from or to value.'
+      - name: from
+        kind: scalar
+        required: true
+        teaching: 'Current physical location: bench, side, slot:<id>, equipment:<recordId>, storage:<id> or unknown.'
+      - name: to
+        kind: scalar
+        required: true
+        teaching: 'Destination: bench, side, slot:<id>, equipment:<recordId> or storage:<id>. Use existing identifiers.'
   - name: mix
     class: simple
     policyRef: hint-authority
@@ -299,7 +336,10 @@ verbs:
         # (declared :297, honored at simpleVerbs.ts lowering) SATISFIES this
         # required contract — the §5.2 sweep's present-check reads this alias
         # list generically (no name literal in TS). NO other verb gets the slot.
-        satisfiedBy: [volume]
+        # A count-based dose derives its volume from the selected source's
+        # declared density. Missing density stays unresolved in native source
+        # preparation; an assumed liquid volume must not replace that count.
+        satisfiedBy: [volume, count]
       - name: volume
         kind: quantity
         required: false
@@ -325,7 +365,7 @@ verbs:
       - name: labware
         kind: resolvable
         required: false
-        domain: labware
+        domain: [labware, labware-definition]
         hintEligible: true
       - name: source_name
         kind: scalar
@@ -334,6 +374,12 @@ verbs:
     class: simple
     policyRef: hint-authority
     args:
+      - name: channels
+        kind: quantity
+        required: false
+        teaching: >-
+          Carry an explicitly requested pipette channel count. Volume is per
+          destination well, including when all channels draw from one trough.
       - name: source
         kind: resolvable
         required: false
@@ -596,7 +642,7 @@ verbs:
       - name: material
         kind: resolvable
         required: false
-        domain: material
+        domain: [material, material-spec, material-instance, aliquot, vendor-product]
         # SPINE-8-LEVELFOR: a wash's material must land at the aliquot layer.
         # This DECLARED level is the single source of the (verb,arg)->MaterialLevel
         # mapping: the resolve_nouns pass reads it into deps.levelFor and the
@@ -613,6 +659,10 @@ verbs:
       - name: duration
         kind: scalar
         required: false
+      - name: targetWells
+        kind: wells
+        required: false
+        teaching: 'An omitted subset means whole labware. Emit one wash action with the stated cycles; the compiler keeps every cycle distinct.'
   - name: elute
     class: compound
     policyRef: hint-authority
@@ -906,6 +956,16 @@ verbs:
       - name: cycles
         kind: quantity
         required: false
+  - name: aspirate
+    class: simple
+    policyRef: hint-authority
+    args:
+      - {name: labware, kind: resolvable, required: false, domain: labware, hintEligible: true}
+      - {name: source, kind: resolvable, required: false, domain: labware, hintEligible: true}
+      - {name: targetWells, kind: wells, required: false}
+      - {name: sourceWells, kind: wells, required: false}
+      - {name: volumeUl, kind: quantity, required: false, teaching: 'Omit when removing all liquid; never invent a volume.'}
+      - {name: assumedDoublingTimeHours, kind: quantity, required: false, teaching: 'Only an explicitly approved doubling-time assumption. Never infer a cell-specific default.'}
 # MATRES-ELIG (spec §7.3, memo Q1 RATIFIED 2026-10-20): the canonical
 # referent-level list declared IN the vocabulary data as the lint authority for
 # every argument's `levels` value (lint P7 allIn against this list — no new
@@ -1024,6 +1084,19 @@ policies:
       min: 0.7
       max: 1
     strategyRef: declaration_precedence  # Ruling 11a181c0 Q1
+    # A generic design can start a draft without identifying a purchased item.
+    # Qualifiers, vendor names, and catalog numbers do not match these aliases.
+    defaultBindings:
+      - verb: create_container
+        argument: labware
+        labels: [96-well plate, generic 96-well plate]
+        recordId: lbw-def-generic-96-well-plate
+    # L2-P1-AMBIGUITY-TIER-RULE-1 u1 (ruling DEFINITION-IDENTITY-UNIQUENESS):
+    # legacy labware INELIGIBLE where the labware-definition candidate matches the
+    # SAME normalized label at the same demanded referent role — DATA; declaration_precedence applies it.
+    candidatePrecedence:
+      - whenKinds: [labware, labware-definition]
+        supersededByKind: labware-definition
     # Identity policy l2t2030: same (normalized_label, candidate_level) is ONE identity — the
     # store may not carry two local terms for one entity. survivor is an ORDERED list of policy
     # ids; each pass is fail-safe (never empties the set). ABSENT => no collapse, pre-fix bytes.

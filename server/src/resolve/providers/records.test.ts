@@ -104,6 +104,15 @@ const addMaterialContract: ScientistIntentArgContract = {
 };
 
 describe('record provider (tier 1) — vendor-product kind carries its level', () => {
+  it.each(['DMEM', 'growth feed'])('keeps the saved lab synonym %s through the shared spine even without overlap with the preferred name', async (spelling) => {
+    const store = new RecordsFixtureStore([{
+      recordId: 'MAT-dmem', schemaId: SCHEMA('material'),
+      payload: { kind: 'material', name: "Dulbecco's Modified Eagle Medium", synonyms: ['DMEM', 'growth feed'], description: 'Culture medium' },
+    }]);
+    const spine = createResolveSpine({ recordProvider: createRecordProvider(store) });
+    const out = await spine.resolve(spelling, { localOnly: true });
+    expect(out[0]).toMatchObject({ curie: 'local:MAT-dmem', level: 'concept' });
+  });
   it('a kind:vendor-product record hit carries level vendor-product (not unknown)', async () => {
     const store = new RecordsFixtureStore(fixtureRecords());
     const provider = createRecordProvider(store);
@@ -226,4 +235,92 @@ describe('record provider (tier 1) — formulationDeclared fact', () => {
     expect(hit).toBeDefined();
     expect('formulationDeclared' in hit!).toBe(false);
   });
+});
+
+describe('record provider (tier 1) — g3 D2: display_name-only definition is matchable', () => {
+  /** Shipped labware-definition shape (records/seed/labware-definition/):
+   *  these records carry `display_name` and NO name/title/label. The
+   *  fixture mirrors the shipped payload field-for-field. */
+  function displayOnlyDefinition(): RecordEnvelope[] {
+    return [
+      {
+        recordId: 'lbw-def-generic-1-5ml-microfuge-tube',
+        schemaId: SCHEMA('labware-definition'),
+        payload: {
+          kind: 'labware-definition',
+          id: 'generic/tube_1.5ml@v1',
+          display_name: 'Generic 1.5 mL Microfuge Tube',
+        },
+      },
+    ];
+  }
+
+  it('a display_name-only labware-definition resolves as a concept hit labeled from display_name (not the recordId)', async () => {
+    const store = new RecordsFixtureStore(displayOnlyDefinition());
+    const provider = createRecordProvider(store, ['labware-definition']);
+    const hits = await provider('microfuge', 20, new AbortController().signal);
+    expect(hits.length).toBe(1);
+    expect(hits[0].curie).toBe('local:lbw-def-generic-1-5ml-microfuge-tube');
+    expect(hits[0].label).toBe('Generic 1.5 mL Microfuge Tube');
+  });
+
+  it('display_name extends the match set after name/title/label: a name-bearing definition keeps labelling from name', async () => {
+    const store = new RecordsFixtureStore([
+      {
+        recordId: 'lbw-def-both-fields-1',
+        schemaId: SCHEMA('labware-definition'),
+        payload: {
+          kind: 'labware-definition',
+          name: 'lw-96-deep',
+          display_name: 'Deep Well Plate 96 (served display)',
+        },
+      },
+    ]);
+    const provider = createRecordProvider(store, ['labware-definition']);
+    const hits = await provider('deep well', 20, new AbortController().signal);
+    expect(hits.length).toBe(1);
+    expect(hits[0].label).toBe('lw-96-deep');
+  });
+
+  it('a non-string display_name is skipped (same guard as name/title/label)', async () => {
+    const store = new RecordsFixtureStore([
+      {
+        recordId: 'lbw-def-nondisplay-1',
+        schemaId: SCHEMA('labware-definition'),
+        payload: {
+          kind: 'labware-definition',
+          display_name: 42,
+        },
+      },
+    ]);
+    const provider = createRecordProvider(store, ['labware-definition']);
+    const hits = await provider('anything', 20, new AbortController().signal);
+    expect(hits.length).toBe(0);
+  });
+});
+
+it('carries saved formulation evidence for a physical stock, but refuses a missing specification or a bare concentration', async () => {
+  const stock: RecordEnvelope = {recordId:'MINST-prepared',schemaId:SCHEMA('material-instance'),payload:{kind:'material-instance',name:'1 mM compound in solvent',material_spec_ref:{kind:'record',type:'material-spec',id:'MSP-prepared'},concentration:{value:1,unit:'mM'}}};
+  const spec: RecordEnvelope = {recordId:'MSP-prepared',schemaId:SCHEMA('material-spec'),payload:{kind:'material-spec',formulation:{concentration:{value:1,unit:'mM'},solvent_ref:{kind:'ontology',namespace:'TEST',id:'TEST:solvent'}}}};
+  const store = new RecordsFixtureStore([stock,spec]);
+  const provider = createRecordProvider(store,['material-instance']);
+  const hits = await provider('compound',10);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toMatchObject({curie:'local:MINST-prepared',level:'instance',formulationDeclared:true});
+  store.records.pop();
+  expect((await provider('compound',10))[0]).not.toHaveProperty('formulationDeclared');
+});
+
+it('recognizes a measured multi-component formulation through a stock specification without requiring a fictitious primary solute',async()=>{
+ const records:RecordEnvelope[]=[
+  {recordId:'MINST-mix',schemaId:SCHEMA('material-instance'),payload:{kind:'material-instance',name:'Medium with serum',material_spec_ref:{kind:'record',id:'MSP-mix'}}},
+  {recordId:'MSP-mix',schemaId:SCHEMA('material-spec'),payload:{kind:'material-spec',name:'Medium with serum',formulation:{composition:[
+   {component_ref:{kind:'record',id:'MAT-medium'},role:'other',concentration:{value:90,unit:'% v/v',basis:'volume_fraction'}},
+   {component_ref:{kind:'record',id:'MAT-serum'},role:'additive',concentration:{value:10,unit:'% v/v',basis:'volume_fraction'}},
+  ]}}},
+ ];
+ const provider=createRecordProvider(new RecordsFixtureStore(records),['material-instance']);
+ expect((await provider('Medium',10))[0]).toMatchObject({curie:'local:MINST-mix',formulationDeclared:true});
+ delete (records[1]!.payload as any).formulation.composition[1].concentration;
+ expect((await provider('Medium',10))[0]).not.toHaveProperty('formulationDeclared');
 });

@@ -26,6 +26,46 @@
 # that emits shorthand anyway raises a clarification that can never fold.
 surfaces: [run-workspace, event-editor]
 
+# Only these intended uses can defer missing inventory identities on read-only
+# project previews. Removing the list restores all compiler questions.
+deferInventoryFor: [explore, design]
+
+# Structural validity alone does not establish that a stated mixture was extracted.
+# Re-ask the model from compiler evidence; the harness never parses chemistry prose.
+compositionDrafting:
+  repairReasons: [unrealized-mixture-blob-material]
+  contextualRepairs:
+    - reason: missing-required-argument
+      argument: targetWells
+      contextArrayPaths: [selectedWells, selectedWells.wells]
+  guidance: >-
+    A stated concentration of a solute in a solvent is a composition, just like
+    a ratio or a medium with additives. Emit each named component in composition
+    (or params.composition). Use material for each component name. Include
+    the solute with role: solute and its stated
+    concentration: {value: <number>, unit: <unit>}, and the solvent with role:
+    solvent. Keep the addition's volumeUl separate from the solute concentration.
+    Do not put the complete solution phrase in material as the only noun.
+    Do not infer solvent fractions, preparation volumes, stock strengths, or
+    final well concentrations. Preserve the specified labware and targetWells;
+    selected wells are supplied context, not a question to ask again.
+  repairInstruction: >-
+    The deterministic compiler rejected an unresolved mixture description.
+    Correct the extraction, using the original request and rejected shorthand
+    below. Return agent_intent with event_shorthand and a complete corrected
+    scientist-intent YAML document. Extract the stated components, roles and
+    concentrations into composition. For an omitted target selection, use the
+    supplied selected wells or the scientist's explicit target instructions.
+    Keep all other actions, volumes, labware,
+    target wells and the intentId. Do not ask the scientist to create the whole
+    phrase as a material or restate information already supplied. Do not invent
+    scientific details. The corrected document will be compiled again.
+  status: 'The AI omitted supplied details; asking it to correct the shorthand…'
+  failure: >-
+    The AI could not extract a usable composition or target selection from this request.
+    Nothing was applied. Retry the instruction or review its shorthand; the
+    complete solution phrase has not been offered as a material to create.
+
 # SH-QA-3 (OQ1 ruling): the NOUN-SHAPE policy — what counts as a CURIE-worthy
 # lab term vs a prose sentence is DECLARED DATA, never a TypeScript branch and
 # never a magic character count (bait B1). Loaded PER call (the drafting-config
@@ -71,6 +111,13 @@ nounShape:
   residueIgnorePatterns:
     - "(?<![\\p{L}\\p{N}-])\\d+(?![\\p{L}\\p{N}-])"
     - "(?<![\\p{L}\\p{N}-])(?:ul|\\u00b5l|ml|l|cells|cell|well|wells|per)(?![\\p{L}\\p{N}-])"
+  # A concentration is descriptive glue only when its value and unit are
+  # already carried by a component. A mismatched dose must remain unresolved.
+  declaredQuantityResidues:
+    - valuePath: concentration.value
+      unitPath: concentration.unit
+      pattern: '(?<![\p{L}\p{N}-])(?<value>(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*(?<unit>[\p{L}µμ]+(?:\s*/\s*[\p{L}µμ]+)?)(?![\p{L}\p{N}-])'
+      unitAliases: {'µ': u, 'μ': u}
   # FIX c2/D3 (spec B7 "must NOT touch labware/source/target"): the domains
   # whose vocabulary-DECLARED scalar args the redundancy strip may touch. The
   # strip skips any arg whose declared `domain:` is not listed here — a DATA
@@ -105,3 +152,31 @@ assumedValues:
     - verb: add_material
       argument: targetWells
       question: 'Which wells? Name a range (A2:B3) or pick wells on the deck.'
+
+# Additional quantity dimensions for the shared statement-grounding grammar.
+# Match the declared field's own value and unit, never an unrelated count or %.
+quantityStatementPatterns:
+  factor: '(?:\bfactor\s*(?:is|of|=)?\s*(?:1\s*:\s*)?|(?<![\w.:])1\s*:\s*(?=\d+(?:\.\d+)?\s+dilution\b))(\d+(?:\.\d+)?)(?![\w:]|\.\d|\s*:)'
+  points: '(?<![\w.:])(\d+)\s+(?:dilution\s+)?points?\b'
+  channels: '(?<![\w.])(\d+)[-\s]*channels?\b'
+  cycles: '(?<![\w.])(\d+)\s*(?:[x×](?!\w)(?=\s*(?:with\b|using\b|then\b|[.,;]|$))|times?\b|cycles?\b|washes\b)'
+  assumedDoublingTimeHours: '(?<![\w.])(\d+(?:\.\d+)?)[-\s]*(?:hours?|hrs?|h)\s+(?:cell\s+)?doubling\s*time\b'
+  temperatureC: '(?<![\w.])(-?\d+(?:\.\d+)?)\s*(?:°\s*C\b|degrees?(?:\s*(?:Celsius|C)\b)?\b(?!\s*(?:Fahrenheit|F|Kelvin|K)\b)|Celsius\b|C\b)'
+  co2Percent: '(?<![\w.])(\d+(?:\.\d+)?)\s*%\s*(?:CO2|CO₂|carbon\s+dioxide)(?![\w₂])'
+
+# Short answers are meaningful only alongside the saved clarification question.
+# Each answer must match in full. Capture 1 is the scalar in the draft's units.
+quantityAnswerPatterns:
+  serial_dilution:
+    factor:
+      question: '\bdilution[ -]factor\b|^What value should the draft use for factor\?$'
+      answer: '^(?:1\s*:\s*)?(\d+(?:\.\d+)?)(?:[ -]?fold|[x×])?$'
+    points:
+      question: '\bdilution[ -](?:points?\b|steps?\s*\(points?\))|^What value should the draft use for points\?$'
+      answer: '^(\d+)(?:\s+(?:dilution\s+)?points?)?$'
+    volumeUl:
+      question: '^(?:what|which) (?:final )?volume per well should the dilution series use\s*(?:\([^)]*?[µμu]l\))?\?$'
+      answer: '^(\d+(?:\.\d+)?)\s*[µμu]l$'
+
+# Whole commands only. Any requested change or additional decision needs interpretation.
+protocolStepRequest: '^\s*(?:please\s+)?(?:implement|draft)\s+step\s*#?\s*([1-9]\d*)[.!]?\s*$'

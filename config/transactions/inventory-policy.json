@@ -1,0 +1,709 @@
+[
+  {
+    "prefix": "scripts/queries/smoke-live.mts",
+    "owner": "composable-query-release",
+    "boundary": "Explicit authenticated read-only HTTP probes against an already running lane; bounded selected metadata and exact source reopening only. New private non-overwriting evidence output.",
+    "migration": "composable-query-phase-7",
+    "notes": "No server initialization, live scientific Save, job dispatch, model call, recovery import or publication. Scientific branch is checked before and after; output omits document text."
+  },
+  {
+    "prefix": "scripts/queries/qualify-ui.mts",
+    "owner": "composable-query-ui-qualification",
+    "boundary": "Disposable synthetic Git and actor-private history only; actual Find, contextual and evidence components over shared HTTP/native readers, with a new private evidence output directory.",
+    "migration": "composable-query-phase-6",
+    "notes": "Fixture creation is batched before measured read-only inspection. No live configuration, scientific Save, engine dispatch or external publication. Owned browser/server handles close before fixture cleanup."
+  },
+  {
+    "prefix": "scripts/provenance/qualify-browser.ts",
+    "owner": "retrieval-qualification",
+    "boundary": "Disposable synthetic Git and actor-private history only; real browser/shared readers; exported qualification evidence in a new private output directory. No live configuration, scientific Save or engine dispatch.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "Exact script boundary; output reservation refuses overwrite. Canonical fixture setup precedes measured read-only inspection."
+  },
+  {
+    "prefix": "scripts/provenance/qualify.ts",
+    "owner": "retrieval-qualification",
+    "boundary": "New private qualification output directory with source fingerprints, logs and measured results; child campaigns use disposable fixtures, never live lanes.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "No canonical result publication; source changes invalidate qualification."
+  },
+  {
+    "prefix": "scripts/provenance/recover-history.ts",
+    "owner": "historical-provenance-recovery",
+    "boundary": "Read-only inventory by default; explicit --apply invokes authenticated actor-private recovery projections through existing server. New optional 0600 summary report, no prompt text, no scientific writes.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "Bounded pages and resumable native checkpoints. No startup over live data, AI dispatch, fabricated timestamps or retrospective confirmation."
+  },
+  {
+    "prefix": "server/src/provenance/HistoricalRecovery.ts",
+    "owner": "historical-provenance-recovery",
+    "boundary": "Separate actor-private immutable observations, target bindings and resumable checkpoint via DurableActionJournal; no canonical record, signed result or Git receipt rewrite.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "Imports explicit validated identity/path facts only; current source access rechecked. Missing historical wording, times and confirmations remain gaps."
+  },
+  {
+    "prefix": "server/src/test-support/retrievalFixture.ts",
+    "owner": "retrieval-qualification",
+    "boundary": "Owned disposable test-root metadata, JSON-LD, graph and passage SQLite indexes; all handles close before fixture removal. No canonical record or Git publication.",
+    "migration": "provenance-retrieval-phase-5",
+    "notes": "Actual source reads and current actor authorization over real schemas and disposable Git. Numeric artifacts use metadata for graph bootstrapping; no live workspace or scientific engine is called."
+  },
+  {
+    "prefix": "server/src/retrieval/PassageIndex.ts",
+    "owner": "versioned-passage-index",
+    "boundary": "Derived local SQLite manifests, passages and resumable extraction queue only; exact committed source reads, no canonical records, Git publication or execution.",
+    "migration": "provenance-retrieval-phase-4",
+    "notes": "Only explicitly admitted scalar text adapters. Search and reopen recheck current source permissions. Save queues metadata; extraction runs later in bounded batches."
+  },
+  {
+    "prefix": "server/src/retrieval/",
+    "owner": "versioned-passage-index",
+    "boundary": "Derived local SQLite manifests, passages and resumable extraction queue only; exact committed source reads, no canonical records, Git publication or execution.",
+    "migration": "provenance-retrieval-phase-4",
+    "notes": "Only explicitly admitted scalar text adapters. Search and reopen recheck current source permissions. Save queues metadata; extraction runs later in bounded batches."
+  },
+  {
+    "prefix": "server/src/index/MetadataCache.ts",
+    "owner": "record-indexing",
+    "boundary": "Atomic local SQLite metadata snapshot or committed receipt delta; no canonical record or Git writes.",
+    "migration": "provenance-retrieval-phase-3",
+    "notes": "Rebuildable headers only. A watermark advances through an unbroken sequence of committed receipts; another process can refresh a request-scoped snapshot without reloading numeric source bodies."
+  },
+  {
+    "prefix": "server/src/provenance/ActionProvenanceService.ts",
+    "owner": "action-provenance",
+    "boundary": "Required request/revision/audit and private ACL writes join the existing native transaction; background materialization publishes bounded recovered batches.",
+    "migration": "prompt-provenance-phase-2",
+    "notes": "Canonical admission remains off until authorization qualification. Actor-private journal capture precedes dispatch; no inference, device execution, scientific permission or human confirmation is inferred from persistence."
+  },
+  {
+    "prefix": "server/src/provenance/DurableActionJournal.ts",
+    "owner": "action-provenance-journal",
+    "boundary": "Actor-private local journal under the existing task root: exclusive lock, synced 0600 temporary file, atomic rename and directory sync.",
+    "migration": "prompt-provenance-phase-2",
+    "notes": "Required capture propagates failures. Journal files and pending markers are outside Git; they are not scientific records and do not expose a file transport."
+  },
+  {
+    "prefix": "scripts/gc/qualify-standard.ts",
+    "owner": "gc-standard-qualification",
+    "boundary": "One synthetic browser campaign in its owned disposable fixture and a new non-overwriting evidence directory.",
+    "migration": "scientist-first-phase-4",
+    "notes": "Real native owners, Git, decoder and runner; ephemeral browser/server. Never loads live app configuration or takes a live scientific root."
+  },
+  {
+    "prefix": "scripts/gc/qualify-visual.ts",
+    "owner": "gc-visual-qualification",
+    "boundary": "One synthetic browser campaign in its owned disposable fixture and a new non-overwriting evidence directory.",
+    "migration": "scientist-first-phase-3",
+    "notes": "Real native owners, Git, decoder and runner; ephemeral browser/server. Never loads live app configuration or takes a live scientific root."
+  },
+  {
+    "prefix": "server/src/analysis/WorkingAnalysis.ts",
+    "owner": "working-analysis-runtime",
+    "boundary": "One private unreleased session checkpoint under recordDecision; restricted workingContext writes join the native prepared plan or existing runner result unit.",
+    "migration": "scientist-first-phase-2",
+    "notes": "Authenticated owner, expected input version and stable request identities. Preparation and compute occur outside record transactions. Session persistence confers no scientific approval; adopted source updates and deletes are prohibited."
+  },
+  {
+    "prefix": "scripts/transactions/qualify-browser.ts",
+    "owner": "transaction-qualification",
+    "boundary": "Explicit disposable transaction qualification and new evidence output.",
+    "migration": "phase-6-tooling",
+    "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+  },
+  {
+    "prefix": "server/src/scripts/qualifyTransactions.ts",
+    "owner": "transaction-qualification",
+    "boundary": "Explicit disposable transaction qualification and new evidence output.",
+    "migration": "phase-6-tooling",
+    "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+  },
+  {
+    "prefix": "server/src/api/handlers/RecordAuthoringBoundary.ts",
+    "owner": "http-record-authoring",
+    "boundary": "One authenticated ordinary record create/edit/delete, draft copy or graph acceptance.",
+    "migration": "phase-4-complete",
+    "notes": "Git entry points bind the actor before validation and stage all associated records; post-commit warming is deferred. Filesystem ordinary APIs retain explicit weaker semantics."
+  },
+  {
+    "prefix": "server/src/api/handlers/RecordHandlers.ts",
+    "owner": "http-record-authoring",
+    "boundary": "One ordinary CRUD/lifecycle, draft-copy or graph-accept action including policies, snapshots and audits.",
+    "migration": "phase-4-complete",
+    "notes": "Git mutation handlers use RecordAuthoringBoundary. Derived index Git rebuilds are suppressed inside the unit. Read/list endpoints remain read-only; legacy filesystem APIs retain their old weaker boundary."
+  },
+  {
+    "prefix": "server/src/drafts/AcceptanceSettlement.ts",
+    "owner": "shared-draft-authoring",
+    "boundary": "One durable post-commit acknowledgement for controller/journey settlement.",
+    "migration": "phase-4-external-metadata",
+    "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+  },
+  {
+    "prefix": "server/src/drafts/FormDraftService.ts",
+    "owner": "shared-draft-authoring",
+    "boundary": "One reviewed acceptance, including revalidation, accept hooks and accepted draft status.",
+    "migration": "phase-4-complete",
+    "notes": "Stable actor-bound review identity; one Git publication with policies/revisions. Legacy incomplete recovery retains prior records and verifies ancestor pins. Compile/reject are separate draft decisions. Post-commit settlement replays without AI or scientific re-execution. New multi-record acceptance fails closed on filesystem adapters."
+  },
+  {
+    "prefix": "server/src/transactions/recordOperation.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "Trusted short record decisions, isolated preparation, verified cached results and explicit resumable chunks.",
+    "migration": "phase-5-complete",
+    "notes": "Configured durability and one accepting actor; compiler staging publishes nothing. Raw files cannot write YAML or reserved metadata. Nested failures poison the parent; prepared sources must still match at save."
+  },
+  {
+    "prefix": "server/src/test-support/transactionFixtures.ts",
+    "owner": "contract-fixtures",
+    "boundary": "Create and inspect a disposable real Git fixture.",
+    "migration": "test-support",
+    "notes": "Explicit test infrastructure, never live configuration. Canonical assertions exclude mutable draft metadata and read-generation decorations while retaining actual content/policy bytes."
+  },
+  {
+    "prefix": "server/src/repo/LocalRepoAdapter.ts",
+    "owner": "repository-storage",
+    "boundary": "Legacy filesystem-only file mutation; transaction-required calls fail closed.",
+    "migration": "weaker-backend-explicit",
+    "notes": "No atomic generation/journal publisher exists. Capabilities advertise no transaction durability and publish returns unsupported without writing."
+  },
+  {
+    "prefix": "server/src/graph-query/ComposableCatalog.ts",
+    "owner": "composable-query-contracts",
+    "boundary": "Read the installed query grammar catalog and resource policy; no persistence or scientific mutation.",
+    "migration": "composable-query-phase-2",
+    "notes": "Ajv validates the installed catalog. A query cannot replace its vocabulary, reader, authorization or budgets. Qualified source adapters remain a separate read boundary."
+  },
+  {
+    "prefix": "server/src/graph-query/QualifiedProjection.ts",
+    "owner": "composable-query-sources",
+    "boundary": "Read the installed qualified-source projection policy; only disposable graph projections are cached.",
+    "migration": "composable-query-phase-3",
+    "notes": "The existing Ajv registry validates domain mappings. Current authorization and exact-version readers own source admission; no canonical record, private journal or laboratory result is written on read."
+  },
+  {
+    "prefix": "server/src/graph-query/QuestionPolicy.ts",
+    "owner": "composable-question-planning",
+    "boundary": "Read the installed question vocabulary, deterministic templates and their validation schema; no scientific persistence or canonical Git publication.",
+    "migration": "composable-query-phase-5",
+    "notes": "Ajv owns policy validation. Models propose bounded read queries; the compiler, independent meaning obligations and currently authorized source reader own admission. Original questions and outcomes use the existing actor-private provenance journal."
+  },
+  {
+    "prefix": "server/src/graph-query/QueryAdmission.ts",
+    "owner": "composable-query-admission",
+    "boundary": "Read installed schema and YAML admission policy only. Current server configuration narrows installed version/component/operator scope; no canonical writes or source access grant.",
+    "migration": "composable-query-phase-7",
+    "notes": "Ajv validates overrides; v2-only rollback preserves source capture, exact citations and legacy queries."
+  },
+  {
+    "prefix": "server/src/graph-query/",
+    "owner": "graph-indexing",
+    "boundary": "One post-commit derived graph-index update or rebuild.",
+    "migration": "phase-5-staging-or-derived-state",
+    "notes": "Native staging helpers publish through FormDraftService. Derived SQLite/cache I/O follows committed records; any scientific mutation requires a symbol-specific writer boundary."
+  },
+  {
+    "prefix": "server/src/jsonld-index/",
+    "owner": "jsonld-indexing",
+    "boundary": "One post-commit batch of derived JSON-LD changes.",
+    "migration": "phase-3-complete",
+    "notes": "A cross-process projection lock precedes the current committed read. SQLite applies one write set and its receipt acknowledgement atomically; failed batches replay without scientific commits. Authorization reads committed records."
+  },
+  {
+    "prefix": "server/src/scripts/benchmarkRecordBatch.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "One isolated fixture benchmark invocation and report.",
+    "migration": "phase-3-tooling",
+    "notes": "No live configuration or scientific records are loaded; output is append-only CLI evidence."
+  },
+  {
+    "prefix": "server/src/scripts/benchmarkTransactions.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "One isolated fixture benchmark invocation and report.",
+    "migration": "phase-4-tooling",
+    "notes": "No live configuration or scientific records are loaded; output is append-only CLI evidence."
+  },
+  {
+    "prefix": "server/src/scripts/transactionInventory.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "One explicitly requested inventory check or regenerated source manifest.",
+    "migration": "phase-1-tooling",
+    "notes": "Source/configuration evidence only; no application record writes."
+  },
+  {
+    "prefix": "server/src/measurement/rawFileResolver.ts",
+    "owner": "measurement-storage",
+    "boundary": "Resolve repository metadata and raw bytes from the same committed snapshot.",
+    "migration": "phase-2-complete",
+    "notes": "Git metadata and raw bytes use one pinned committed snapshot. Direct filesystem fallback exists only for legacy/filesystem-only adapters; device storage remains external."
+  },
+  {
+    "prefix": "server/src/api/handlers/WorkspaceHandlers.ts",
+    "owner": "workspace-ui-state",
+    "boundary": "Per-study UI workspace sidecar, atomically replaced and excluded from scientific record indexing.",
+    "migration": "phase-5-external-ui-state",
+    "notes": "Only tabs/panes/layout. The Git publisher stages an explicit manifest/private index, never this dirty working-copy sidecar; IndexManager excludes workspace.yaml. No scientific save or durability claim."
+  },
+  {
+    "prefix": "server/src/index/IndexManager.ts",
+    "owner": "record-indexing",
+    "boundary": "Rebuild/refresh derived indexes from one committed Git snapshot without Git writes.",
+    "migration": "phase-5-complete",
+    "notes": "In-memory generation avoids overwriting newer batches; legacy Local alone retains persisted JSONL. Post-commit record notifications drive batch updates."
+  },
+  {
+    "prefix": "server/src/sequences/sequenceRuntime.ts",
+    "owner": "sequence-runtime",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/tools/protocolFoundryLoopControl.ts",
+    "owner": "foundry-operations",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/transactions/",
+    "owner": "transaction-infrastructure",
+    "boundary": "Inventory/benchmark invocation; synthetic fixture writes are isolated from application data.",
+    "migration": "phase-1-tooling",
+    "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
+  },
+  {
+    "prefix": "server/src/contracts/",
+    "owner": "contract-fixtures",
+    "boundary": "One explicit fixture setup or contract operation.",
+    "migration": "test-support",
+    "notes": "Synthetic fixture data only; do not turn fixtures into production transaction entry points."
+  },
+  {
+    "prefix": "server/src/repo/",
+    "owner": "repository-storage",
+    "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers.",
+    "migration": "phase-2-complete",
+    "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
+  },
+  {
+    "prefix": "server/src/store/",
+    "owner": "record-store",
+    "boundary": "Join the caller unit of work; standalone record mutations include their required metadata.",
+    "migration": "phase-3-complete",
+    "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+  },
+  {
+    "prefix": "server/src/security/",
+    "owner": "authorization",
+    "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots.",
+    "migration": "phase-3-committed-authority",
+    "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
+  },
+  {
+    "prefix": "server/src/revisions/",
+    "owner": "record-revisions",
+    "boundary": "Join the caller unit of work for source edits and immutable snapshots.",
+    "migration": "phase-3-joining",
+    "notes": "Revision helpers using the bound root store join its instance-scoped transaction; content identities and verified ancestor pins remain intact. Standalone helpers without store actor attribution retain compatibility semantics until phase-four/five migration."
+  },
+  {
+    "prefix": "server/src/governance/",
+    "owner": "governance-audit",
+    "boundary": "Join the caller mutation or enqueue an external audit effect by durable event ID.",
+    "migration": "phase-3-joining",
+    "notes": "Lifecycle bypass audits are awaited and staged with the scoped record mutation; ignored record failures abort the unit. Independent services/external sinks still need entry-point boundaries in later phases."
+  },
+  {
+    "prefix": "server/src/drafts/",
+    "owner": "shared-draft-authoring",
+    "boundary": "One reviewed acceptance; compile-time staging stays read-only and draft creation is a separate decision.",
+    "migration": "phase-5-staging-or-derived-state",
+    "notes": "Native staging helpers publish through FormDraftService. Derived SQLite/cache I/O follows committed records; any scientific mutation requires a symbol-specific writer boundary."
+  },
+  {
+    "prefix": "server/src/api/",
+    "owner": "http-api",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/mcp/",
+    "owner": "mcp-tools",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/analysis/",
+    "owner": "analysis-runtime",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/execution/",
+    "owner": "execution-runtime",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/ingestion/",
+    "owner": "ingestion-publishing",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/protocol/",
+    "owner": "protocol-authoring",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/protocol-intake/",
+    "owner": "protocol-intake",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/protocols/",
+    "owner": "protocol-bootstrap",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/materials/",
+    "owner": "material-authoring",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/vendor-products/",
+    "owner": "vendor-product-intake",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/vendor-documents/",
+    "owner": "vendor-document-intake",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/sequences/",
+    "owner": "sequence-analysis",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/lab-sync/",
+    "owner": "lab-sync",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/measurement/",
+    "owner": "measurement-authoring",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/compiler/",
+    "owner": "compiler-authoring",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/terms/",
+    "owner": "term-authoring",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/semantics/",
+    "owner": "semantic-authoring",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/ui/",
+    "owner": "record-editor",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/services/",
+    "owner": "application-services",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/workspace/",
+    "owner": "workspace-services",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/index/",
+    "owner": "record-index",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/jsonld/",
+    "owner": "jsonld-index",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/storage/",
+    "owner": "external-storage",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/scripts/",
+    "owner": "operational-cli",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/tools/",
+    "owner": "operational-tools",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/scripts/",
+    "owner": "campaign-tools",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "scripts/",
+    "owner": "repository-tools",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/agent-runtime/",
+    "owner": "native-controller",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/ai-threads/",
+    "owner": "ai-threads",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/workspace-session/",
+    "owner": "workspace-session",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/shared/",
+    "owner": "shared",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/ai/",
+    "owner": "ai",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/config/",
+    "owner": "config",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/schema/",
+    "owner": "schema",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/registry/",
+    "owner": "registry",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/lint/",
+    "owner": "lint",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/journeys/",
+    "owner": "journeys",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/surfaces/",
+    "owner": "surfaces",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/validation/",
+    "owner": "validation",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/server.ts",
+    "owner": "application-bootstrap",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/attestation/",
+    "owner": "attestation-authoring",
+    "boundary": "One reviewed attestation acceptance; preserve signature and revision authority.",
+    "migration": "phase-5-staging-or-derived-state",
+    "notes": "Native staging helpers publish through FormDraftService. Derived SQLite/cache I/O follows committed records; any scientific mutation requires a symbol-specific writer boundary."
+  },
+  {
+    "prefix": "server/src/chain/",
+    "owner": "chain-authoring",
+    "boundary": "Join the reviewed chain decision; preparation and arithmetic staging remain unpublished until acceptance.",
+    "migration": "phase-5-staging-or-derived-state",
+    "notes": "Native staging helpers publish through FormDraftService. Derived SQLite/cache I/O follows committed records; any scientific mutation requires a symbol-specific writer boundary."
+  },
+  {
+    "prefix": "server/src/foundry/",
+    "owner": "foundry-jobs",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/aiChannels/",
+    "owner": "aiChannels",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/corpus/",
+    "owner": "corpus",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/extract/",
+    "owner": "extract",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/fulfillment/",
+    "owner": "fulfillment",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/knowledge/",
+    "owner": "knowledge",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/labProfile/",
+    "owner": "labProfile",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/lifecycle/",
+    "owner": "lifecycle",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/ontology/",
+    "owner": "ontology",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/platform-registry/",
+    "owner": "platform-registry",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/policy/",
+    "owner": "policy",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/resolve/",
+    "owner": "resolve",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  },
+  {
+    "prefix": "server/src/run-workspace/",
+    "owner": "run-workspace",
+    "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary.",
+    "migration": "phase-5-external-or-declared-reader",
+    "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+  }
+]

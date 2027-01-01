@@ -1,0 +1,83 @@
+
+ RUN  v1.6.1 /tmp/transactions-phase4-baseline/server
+
+ ❯ src/drafts/recordDraftCompile.humanReviewed.test.ts  (7 tests | 1 failed | 6 skipped) 913ms
+   ❯ src/drafts/recordDraftCompile.humanReviewed.test.ts > record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RULING OPTION A) > the flag is adapter-scoped: the shipped config flags only explicitly human-reviewed native adapters
+     → expected [ 'sequence-library', …(22) ] to deeply equal [ 'sequence-specificity', …(21) ]
+ ❯ src/receiving/ReceiveElicitation.test.ts  (22 tests | 1 failed | 21 skipped) 1126ms
+   ❯ src/receiving/ReceiveElicitation.test.ts > parse/menu regression (§5.4 mirror of submitSuggestionTool.test) > the menu carries compose_receiving and ALL existing intents stay pinned in order
+     → expected [ 'event_graph', 'deck_layout', …(14) ] to deeply equal [ 'event_graph', 'deck_layout', …(11) ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/drafts/recordDraftCompile.humanReviewed.test.ts > record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RULING OPTION A) > the flag is adapter-scoped: the shipped config flags only explicitly human-reviewed native adapters
+AssertionError: expected [ 'sequence-library', …(22) ] to deeply equal [ 'sequence-specificity', …(21) ]
+
+- Expected
++ Received
+
+  Array [
++   "sequence-library",
+    "sequence-specificity",
+    "primer-design",
+    "conservation-regions",
+    "sequence-search",
+    "run-execution",
+    "protocol-publication",
+    "protocol-instantiation",
+    "local-record-creation",
+    "labware-creation",
+    "gc-review",
+    "vendor-product-ingestion",
+    "oligo-placement",
+    "dna-alignment",
+    "sequence-ingestion",
+    "sequence-collection",
+    "local-method",
+    "protocol-workbench",
+    "formulation-preparation",
+    "sequence-authoring",
+    "record-drafting",
+    "receiving",
+    "chain",
+  ]
+
+ ❯ src/drafts/recordDraftCompile.humanReviewed.test.ts:174:21
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/receiving/ReceiveElicitation.test.ts > parse/menu regression (§5.4 mirror of submitSuggestionTool.test) > the menu carries compose_receiving and ALL existing intents stay pinned in order
+AssertionError: expected [ 'event_graph', 'deck_layout', …(14) ] to deeply equal [ 'event_graph', 'deck_layout', …(11) ]
+
+- Expected
++ Received
+
+  Array [
+    "event_graph",
+    "deck_layout",
+    "create_record",
+    "protocol_edit",
+    "workspace_action",
++   "run_execution",
++   "gc_review",
++   "protocol_method",
+    "compose_workstate",
+    "compose_analysis",
+    "query_workstate_history",
+    "event_shorthand",
+    "compose_record_draft",
+    "compose_receiving",
+    "compose_execute_chain",
+    "answer",
+  ]
+
+ ❯ src/receiving/ReceiveElicitation.test.ts:529:32
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 27 skipped (29)
+   Start at  14:03:03
+   Duration  4.33s (transform 1.94s, setup 0ms, collect 5.42s, tests 2.04s, environment 0ms, prepare 174ms)

@@ -55,7 +55,7 @@ describe('signed revision enforcement', () => {
     const edit = await update({ ...(approved.payload as any), body: 'Mutated' }, []);
     expect((edit.result as any).error).toBe('CONTROLLED_RECORD_LOCKED');
     const signed = await revisions.capture(approved, 'USR-REVIEWER', 'signature');
-    put({ recordId: 'SIG-2', schemaId: 'sig', payload: { kind: 'signature', signedBy: 'USR-REVIEWER', action: 'approved', subject: { recordId: doc.recordId, revisionRef: revisionRef(signed.recordId), contentHash: signed.payload.contentHash } } });
+    put({ recordId: 'SIG-2', schemaId: 'sig', payload: { kind: 'signature', signedBy: 'USR-REVIEWER', action: 'released_effective', subject: { recordId: doc.recordId, revisionRef: revisionRef(signed.recordId), contentHash: signed.payload.contentHash } } });
     expect((await update({ ...(approved.payload as any), state: 'effective' }, ['SIG-2'])).status).toBe(200);
   });
 });

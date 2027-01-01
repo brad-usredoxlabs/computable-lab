@@ -1,0 +1,75 @@
+.labware-layout {
+  padding: 1rem;
+  border: 1px solid var(--cl-border);
+  border-radius: 10px;
+  margin: 1rem 0;
+}
+.labware-layout > div > strong {
+  display: inline-block;
+  min-width: 8rem;
+}
+.labware-layout p {
+  margin: 0.4rem 0;
+  font-size: 0.9rem;
+}
+.labware-layout button,
+.labware-file-query input {
+  padding: 0.55rem 0.75rem;
+  margin: 0.45rem 0.4rem 0 0;
+  border: 1px solid var(--cl-border);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--cl-bg-elev);
+  overflow-wrap: anywhere;
+}
+.labware-layout button,
+[data-testid='lab-labware-new-page'] summary {
+  cursor: pointer;
+}
+.labware-layout button[aria-pressed='true'],
+.labware-layout button:hover {
+  color: var(--cl-accent);
+  background: var(--cl-accent-soft);
+  border-color: currentColor;
+}
+.labware-layout details {
+  margin: 0.75rem 0;
+}
+.labware-grid {
+  display: grid;
+  align-items: center;
+  width: min(100%, 320px);
+  margin: 0.75rem auto 0;
+  font-size: 0.72rem;
+  text-align: center;
+  gap: 2px;
+}
+.labware-grid i {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--cl-border);
+  background: var(--cl-bg);
+}
+.labware-grid i.tube {
+  border: 3px double var(--cl-accent);
+  background: var(--cl-accent-soft);
+}
+.labware-layout .template-list {
+  max-height: 12rem;
+  overflow: auto;
+  margin-top: .4rem;
+}
+.labware-layout .template-summary {
+  padding: .5rem .8rem;
+  margin-bottom: .75rem;
+  background: var(--cl-accent-soft);
+  border-radius: 6px;
+}
+.labware-layout input[type="search"] {
+  width: 100%;
+  padding: .5rem;
+  background: var(--cl-bg-elev);
+  color: inherit;
+  border: 1px solid var(--cl-border);
+  border-radius: 6px;
+}

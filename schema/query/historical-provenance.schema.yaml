@@ -1,0 +1,470 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/historical-provenance.schema.yaml
+title: Read-only historical inventory and actor-private recovered projection
+$defs:
+  query:
+    type: object
+    additionalProperties: false
+    required: []
+    properties:
+      limit:
+        type: integer
+        minimum: 1
+        maximum: 20
+      cursor:
+        type: string
+        maxLength: 4096
+      restart:
+        type: boolean
+  item:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - identity
+    - source
+    - coverage
+    - availability
+    - requests
+    - links
+    - gaps
+    properties:
+      kind: &id003
+        enum:
+        - task
+        - conversation
+        - native-record
+        - transaction-receipt
+      identity: &id004
+        type: string
+      source: &id005
+        type: object
+        additionalProperties: false
+        required:
+        - kind
+        - identity
+        - contentHash
+        properties:
+          kind:
+            enum:
+            - private-file
+            - record-commit
+            - transaction-receipt
+          identity:
+            type: string
+            minLength: 1
+          contentHash: &id001
+            type: string
+            pattern: ^[a-f0-9]{64}$
+          path:
+            type: string
+          recordId:
+            type: string
+          commit:
+            type: string
+          repositoryId:
+            type: string
+      coverage: &id006
+        enum:
+        - exact
+        - partial
+        - missing
+      availability: &id007
+        enum:
+        - available
+        - retained-capture
+      requests: &id008
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - text
+          - fieldPath
+          - redacted
+          properties:
+            messageId:
+              type: string
+            taskId:
+              type: string
+            text:
+              type: string
+            fieldPath:
+              type: string
+            occurredAt: &id002
+              type: string
+              format: date-time
+            redacted:
+              type: boolean
+            authorId:
+              type: string
+            status:
+              type: string
+              minLength: 1
+      links: &id009
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - relation
+          - target
+          - proof
+          properties:
+            relation:
+              enum:
+              - explicit-reference
+              - task-owner
+              - native-review
+              - transaction-receipt
+            target:
+              type: object
+              additionalProperties: false
+              required:
+              - kind
+              - id
+              properties:
+                kind:
+                  enum:
+                  - record
+                  - task
+                  - receipt
+                id:
+                  type: string
+                taskId:
+                  type: string
+                actionId:
+                  type: string
+                revision:
+                  type:
+                  - string
+                  - integer
+                reviewHash:
+                  type: string
+                occurredAt:
+                  type: string
+                  format: date-time
+            proof:
+              type: object
+              additionalProperties: false
+              required:
+              - fieldPath
+              - sourceHash
+              properties:
+                fieldPath:
+                  type: string
+                sourceHash: *id001
+                receiptSource:
+                  type: object
+                  additionalProperties: false
+                  required: [kind, identity, path, repositoryId, commit, contentHash]
+                  properties:
+                    kind: {const: transaction-receipt}
+                    identity: {type: string, pattern: '^TXN-[A-F0-9]{64}$'}
+                    path: {type: string, pattern: '^\.computable/transactions/TXN-[A-F0-9]{64}\.json$'}
+                    repositoryId: {type: string, minLength: 1}
+                    commit: {type: string, pattern: '^[a-f0-9]{40,64}$'}
+                    contentHash: *id001
+      gaps: &id010
+        type: array
+        items:
+          type: string
+      occurredAt: *id002
+      status: &id011
+        type: string
+  projection:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - identity
+    - source
+    - coverage
+    - availability
+    - requests
+    - links
+    - gaps
+    - id
+    - actor
+    - schemaVersion
+    - policyHash
+    - capturedAt
+    - meaning
+    - confirmation
+    properties:
+      kind: *id003
+      identity: *id004
+      source: *id005
+      coverage: *id006
+      availability: *id007
+      requests: *id008
+      links: *id009
+      gaps: *id010
+      occurredAt: *id002
+      status: *id011
+      id: &id012
+        type: string
+        pattern: ^[A-Za-z0-9_-]+$
+        maxLength: 256
+      actor: *id012
+      schemaVersion:
+        const: 1
+      policyHash: *id001
+      capturedAt: *id002
+      meaning:
+        const: historical-observation
+      confirmation:
+        const: not-inferred
+  page:
+    type: object
+    additionalProperties: false
+    required:
+    - items
+    - coverage
+    - gaps
+    - sourceSetHash
+    properties:
+      items:
+        type: array
+        items:
+          $ref: '#/$defs/item'
+      coverage:
+        enum:
+        - exact
+        - partial
+        - missing
+      gaps:
+        type: array
+        items:
+          type: string
+      nextCursor:
+        type: string
+      sourceSetHash: *id001
+  history:
+    type: object
+    additionalProperties: false
+    required:
+    - entries
+    - coverage
+    - gaps
+    properties:
+      entries:
+        type: array
+        items:
+          $ref: '#/$defs/projection'
+      coverage:
+        enum:
+        - exact
+        - partial
+        - missing
+      gaps:
+        type: array
+        items:
+          type: string
+      citations:
+        type: array
+        items:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/citation
+  checkpoint:
+    type: object
+    additionalProperties: false
+    required:
+    - actor
+    - policyHash
+    - sourceSetHash
+    - complete
+    properties:
+      actor: *id012
+      policyHash: *id001
+      sourceSetHash: *id001
+      cursor:
+        type: string
+      complete:
+        type: boolean
+  binding:
+    type: object
+    additionalProperties: false
+    required:
+    - actor
+    - ids
+    properties:
+      actor: *id012
+      ids:
+        type: array
+        items: *id012
+  policy:
+    type: object
+    additionalProperties: false
+    required:
+    - version
+    - limits
+    - privateSources
+    - receipts
+    - recordAdapters
+    - task
+    - conversation
+    - semantics
+    properties:
+      version:
+        const: 1
+      limits:
+        type: object
+        additionalProperties: false
+        required:
+        - maxCandidates
+        - maxBatch
+        - maxSourceBytes
+        - maxBatchBytes
+        - maxEntriesPerSource
+        - maxScanMs
+        - maxHistory
+        - maxHistoryBytes
+        - maxPromptChars
+        - maxMetadataEntries
+        properties:
+          maxCandidates:
+            type: integer
+            minimum: 1
+          maxBatch:
+            type: integer
+            minimum: 1
+          maxSourceBytes:
+            type: integer
+            minimum: 1
+          maxBatchBytes:
+            type: integer
+            minimum: 1
+          maxEntriesPerSource:
+            type: integer
+            minimum: 1
+          maxScanMs:
+            type: integer
+            minimum: 1
+          maxHistory:
+            type: integer
+            minimum: 1
+          maxHistoryBytes:
+            type: integer
+            minimum: 1
+          maxPromptChars:
+            type: integer
+            minimum: 1
+          maxMetadataEntries:
+            type: integer
+            minimum: 1
+      privateSources:
+        type: object
+      receipts:
+        type: object
+        additionalProperties: false
+        required:
+        - directory
+        - journalGroup
+        properties:
+          directory:
+            type: string
+          journalGroup:
+            const: actions
+      recordAdapters:
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required:
+          - format
+          - ownerPath
+          properties:
+            format:
+              enum:
+              - conversation
+              - native-record
+            ownerPath:
+              type: string
+            timePath:
+              type: string
+            statusPath:
+              type: string
+            taskOwnerPaths:
+              type: array
+              items:
+                type: string
+            recordPaths:
+              type: array
+              items:
+                type: string
+            reviewPaths:
+              type: array
+              items:
+                type: string
+      task:
+        type: object
+        additionalProperties: false
+        required:
+        - requestPaths
+        - sourcePaths
+        - actionRecordPaths
+        - reviewPaths
+        properties:
+          requestPaths:
+            type: array
+            items:
+              type: string
+          sourcePaths:
+            type: array
+            items:
+              type: string
+          actionRecordPaths:
+            type: array
+            items:
+              type: string
+          reviewPaths:
+            type: array
+            items:
+              type: string
+      conversation:
+        type: object
+        additionalProperties: false
+        required:
+        - messageIdPaths
+        - recordPaths
+        properties:
+          messageIdPaths:
+            type: array
+            items:
+              type: string
+          recordPaths:
+            type: array
+            items:
+              type: string
+      semantics:
+        type: object
+        additionalProperties: false
+        required:
+        - meaning
+        - confirmation
+        - missingLink
+        - timestampMatch
+        - identicalTextMatch
+        properties:
+          meaning:
+            const: historical-observation
+          confirmation:
+            const: not-inferred
+          missingLink:
+            const: report-gap
+          timestampMatch:
+            const: never-causal
+          identicalTextMatch:
+            const: never-causal
+  privateThread:
+    type: object
+    required:
+    - userId
+    - endpoint
+    - messages
+    properties:
+      userId: *id012
+      endpoint:
+        $ref: https://computable-lab.com/schema/computable-lab/conversation.schema.yaml#/properties/endpoint
+      messages:
+        $ref: https://computable-lab.com/schema/computable-lab/conversation.schema.yaml#/properties/messages

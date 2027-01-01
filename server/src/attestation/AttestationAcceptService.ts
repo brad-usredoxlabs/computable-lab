@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 /**
  * AttestationAcceptService — MATRES-ATTEST §2b.
  *
@@ -170,6 +171,7 @@ export class AttestationAcceptService {
    *  5. stamp attestedAt from the injected clock, create the record.
    */
   async accept(input: { draft: AttestationDraft; draftId: string; revision: number; reviewHash: string }): Promise<AttestationReceipt> {
+    return recordDecision(this.ctx.store,{operationId:'attestation/'+input.draftId+'/'+input.revision,input,message:'Accept reviewed attestation'},async()=>{
     const { draft } = input;
     if (input.draftId !== draft.draftId || input.revision !== draft.revision) {
       throw new DraftError('Draft changed. Review the current revision before accepting.', 409);
@@ -225,6 +227,7 @@ export class AttestationAcceptService {
       reviewHash: input.reviewHash,
       attestedAt,
     };
+    });
   }
 
   private receiptOf(envelope: RecordEnvelope, draft: AttestationDraft, reviewHash: string): AttestationReceipt {

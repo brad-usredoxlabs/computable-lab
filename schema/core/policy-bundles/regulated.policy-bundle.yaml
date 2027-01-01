@@ -4,6 +4,14 @@ label: "Regulated"
 level: 3
 description: "Full QMS enforcement. Expired training, authorizations, and stale calibrations block execution. Operator binding required. For GxP and publication-grade work."
 settings:
+  operationConsent:
+    scientificCommitment: confirm
+    regulatedRelease: confirm
+    physicalCommand: confirm
+    destructiveEvidence: confirm
+    externalDisclosure: confirm
+    systemDeployment: deny
+    analyticalPreRun: []
   allowAutoCreate: deny
   allowSubstitutions: confirm
   allowPlaceholders: deny
@@ -15,4 +23,8 @@ settings:
   allowUnqualifiedEquipment: deny
   enforceTransitionRoles: deny
   authoringGate: deny
+  requireVerifiedSessionIdentity: deny
+  # Controls & QMS Plan 5: the regulated posture offers evidence-pinned
+  # deviation drafts for human review (Accept is never a regulated signature).
+  deviationDrafting: allow
   approvalAuthority: qa-reviewer
