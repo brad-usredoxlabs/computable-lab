@@ -1,5 +1,8 @@
 # Scientific component contract
 
+See the [component developer guide](../docs/component-developer-guide.md) for a tested implementation.
+
+
 **Version:** 1.5 · **Date:** 2026-11-29
 
 **Interaction policy:** [Biologist intent and surface design](biologist-intent-and-surface-design.md)

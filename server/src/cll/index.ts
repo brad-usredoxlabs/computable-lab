@@ -594,6 +594,17 @@ function parse(source: string, proposalMode = false) {
       take('SHOW');
       if (word('PREDICATES', true))
         return { kind: 'inspect', command: 'SHOW', topic: 'PREDICATES', target: null, span: span(from) };
+      if (word('COMPARISONS', true)) {
+        take('FOR');
+        const target = reference();
+        const number = word('ROW', true) ? Number(take('number').raw) : undefined;
+        const against = word('AGAINST', true) ? reference() : undefined;
+        if (target.form !== 'key' || (against && against.form !== 'key'))
+          throw new CllSyntaxError(source, current(), [], 'Use record IDs.');
+        const criterion = Boolean(eat('AS') && word('CRITERION'));
+        return { kind: 'inspect', command: 'SHOW', topic: 'COMPARISONS', target, criterion,
+          ...(number !== undefined ? { number } : {}), ...(against ? { against: against.value } : {}), span: span(from) };
+      }
       if (word('KNOWLEDGE', true)) {
         take('FOR');
         const target = is('string') ? String(JSON.parse(take('string').raw)) : reference();

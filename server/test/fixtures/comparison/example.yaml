@@ -1,0 +1,7 @@
+reading: {well: A1, metric: concentration, channelId: blue, value: 12, unit: mg/L}
+conditions: {population: calibration standards, method: optical, instrument: reader-A}
+definition: DEF-CONCENTRATION
+actors: {author: USR-CONTRACT, other: USR-OTHER}
+intervals:
+  - {id: ASN-A, lower: 8, upper: 10, instrument: reader-A, expected: above, distance: 2}
+  - {id: ASN-B, lower: 9, upper: 13, instrument: reader-B, expected: within, distance: 0}

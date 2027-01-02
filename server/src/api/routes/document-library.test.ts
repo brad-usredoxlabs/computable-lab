@@ -1,3 +1,4 @@
+import * as mail from '../../workspace/GoogleMail.js'
 import { ReadAccessError } from '../../security/SourceReadService.js'
 import { it, expect, vi } from 'vitest'
 import { syntheticPdf } from '../../benchmark/syntheticManual.js'
@@ -269,6 +270,83 @@ it('accepts a mixed Gather batch, preserves FASTA bytes, and checks the receipt 
     expect((await app.inject({ url, headers: { actor: 'USR-b' } })).statusCode).toBe(404)
     expect((await app.inject({ url: '/workspace/unread', headers })).json().count).toBe(1)
   } finally {
+    await app.close()
+    await rm(workspaceRoot, { recursive: true, force: true })
+  }
+})
+
+it('stages a vendor delivery in the custodian’s private Gather queue and deduplicates retries', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'library-test-'))
+  const app = Fastify()
+  const records = new Map()
+  const store = {
+    get: async (id: string) =>
+      id.startsWith('USR-') ? { payload: { kind: 'user', status: 'active' } } : records.get(id),
+    exists: async (id: string) => records.has(id),
+    create: vi.fn(async ({ envelope }) => {
+      records.set(envelope.recordId, envelope)
+      return { success: true }
+    }),
+  }
+  const ensureOwnerPolicy = vi.fn()
+  const ctx = {
+    workspaceRoot,
+    store,
+    authorizationService: { ensureOwnerPolicy, canAccess: async () => true },
+    localIdentityService: {
+      resolveRequestUser: async (req: { headers: Record<string, string> }) => ({ userId: req.headers.actor }),
+    },
+    sourceReads: {
+      view: async ({ userId }: { userId: string }) => ({
+        entries: new Map(),
+        ids: new Set(userId === 'USR-a' ? records.keys() : []),
+      }),
+    },
+  } as unknown as AppContext
+  const docs = createVendorSearchHandlers({ workspaceRoot, store: ctx.store })
+
+  const connector = vi.spyOn(mail, 'googleMail')
+  try {
+    await registerDocumentLibrary(app, ctx, docs)
+    const deliver = connector.mock.calls[0]![4]
+    const receipt = {
+      sender: 'billing@vendor.test',
+      matched: 'billing@vendor.test',
+      mailbox: 'inbox@lab.test',
+      message: 'first',
+      configuredBy: 'USR-admin',
+      acceptedAt: new Date().toISOString(),
+      version: 'rule1',
+    }
+    const body = {
+      author: receipt.sender,
+      manifest: {
+        id: '0123456789abcdef',
+        purpose: 'Email attachments',
+        reference: true,
+        items: [{ id: '0123456789abcde0', value: 'order.txt', kind: 'file', acquisition: 'email' }],
+      },
+      contents: [Buffer.from('Invoice 123').toString('base64')],
+    }
+    const read = async (actor: string) =>
+      (await app.inject({ url: '/gather', headers: { actor, 'x-cl-session': 'test' } })).json().batches
+    await app.ready()
+    await deliver('USR-a', body, receipt)
+    await deliver('USR-a', body, receipt)
+    await vi.waitFor(async () => expect((await read('USR-a'))[0]?.items[0].state).toBe('saved'), {
+      timeout: 10000,
+    })
+    const entries = await read('USR-a')
+    expect(entries).toHaveLength(1)
+    expect(entries[0].mail.sender).toBe(receipt.sender)
+    expect(await read('USR-admin')).toEqual([])
+    expect(ensureOwnerPolicy).toHaveBeenCalledWith(expect.anything(), 'USR-a')
+    expect(
+      (await app.inject({ url: '/connectors/google-mail', method: 'POST', payload: { action: 'settings' } }))
+        .statusCode,
+    ).toBe(403)
+  } finally {
+    connector.mockRestore()
     await app.close()
     await rm(workspaceRoot, { recursive: true, force: true })
   }

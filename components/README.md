@@ -1,5 +1,7 @@
 # Component packages
 
+Start with the [component developer guide](../docs/component-developer-guide.md) for the working reference comparison and conformance checks.
+
 Use one directory per component ID. Run `node server/scripts/cll.mjs query 'SHOW COMPONENTS;'` from the repository root to list public declarations. The same inventory is available through chat CLL, `GET /api/agent/components?view=inventory` and MCP `component_catalogue` with `{"view":"inventory"}`. Chat may limit rows to fit its response budget. For live installation diagnostics use the existing component catalogue. The inventory includes reserved IDs and grants no permissions.
 
 ## Registering a native owner

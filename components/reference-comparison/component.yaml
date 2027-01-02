@@ -1,0 +1,13 @@
+format: 1
+id: reference-comparison
+version: 1.0.0
+owner: Computable Lab
+title: Reference interval comparison
+description: Compare a scalar with a bounded reference interval. For authorized records use SHOW COMPARISONS FOR @"measurement-id" ROW 1; in live CLL. A preview establishes arithmetic only.
+terms: [reference interval, reference range, within range, outside range, comparison]
+operations:
+  - name: bundle_reference_comparison
+    inputs: schemas/reading.yaml
+    outputs: schemas/comparison.yaml
+    rules: compiler/compare.yaml
+    handler: handler.mjs

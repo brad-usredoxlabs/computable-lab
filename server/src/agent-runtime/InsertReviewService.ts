@@ -433,6 +433,11 @@ export class InsertReviewService {
       for (const link of await scientificLinks(this.ctx, this.actor, payload))
         if (!dependencies.some((d) => d.id === link.id)) dependencies.push(link);
     }
+    if (spec.kind === 'assertion' && ['referenceComparison', 'referenceComparisonRequest'].some(key => Object.hasOwn(object(payload.outcome), key))) {
+      const { reviewedComparison } = await import('../comparison/save.js');
+      for (const link of await reviewedComparison(this.ctx, this.actor, payload))
+        if (!dependencies.some((d) => d.id === link.id)) dependencies.push(link);
+    }
     if (spec.kind.startsWith('library-')) {
       const { libraryLinks } = await import('../library/links.js');
       dependencies.push(...(await libraryLinks(this.ctx, this.actor, payload)));

@@ -109,6 +109,8 @@ export type Statement =
       | {
           kind: 'inspect';
           command: 'SHOW' | 'DESCRIBE' | 'EXPLAIN';
+          against?: string;
+          criterion?: boolean;
           topic: string;
           offset?: number;
           version?: string;

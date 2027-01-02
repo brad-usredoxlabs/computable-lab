@@ -232,3 +232,20 @@ test('switching drafts cancels a pending draft edit',async t=>{
   assert.equal(response.code,409)
   assert.equal(workers[0].sent.at(-1).index,-1)
 })
+
+test('a revoked comparison source blocks both tool and direct read history', async t => {
+  for (const type of ['result', 'note']) {
+    let allowed = true
+    const {send, workers} = setup(t, async (_, ref) => allowed && ref.recordId === 'ASN-test')
+    await send(ask)
+    const emit = msg => workers[0].emit('message', msg)
+    emit({type, pins:[{recordId:'ASN-test',revision:'test'}],text:'private'})
+    emit({type:'delta',text:'interpretation'})
+    emit({type:'done'})
+    assert.ok((await send()).messages)
+    allowed = false
+    const denied = await send()
+    assert.equal(denied.code,403)
+    assert.equal(denied.messages,undefined)
+  }
+})

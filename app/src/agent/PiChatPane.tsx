@@ -1,3 +1,4 @@
+import { RangePlots } from './RangePlots'
 import { piTab, tabKey } from './analysisApi'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { API_BASE, getSessionToken, setCurrentUserId } from '../shared/api/base'
@@ -651,6 +652,8 @@ function PiChatPane() {
             ) : m.role === 'assistant' ? (
               <ScientificMarkdown text={m.text} streaming={state.busy && i === state.messages.length - 1} />
             ) : m.role === 'tool' ? (
+              <>
+              <RangePlots text={m.output} />
               <details>
                 <summary>
                   {m.error ? 'Failed' : m.output === undefined ? 'Calling' : 'Result'} · {m.text}
@@ -658,8 +661,9 @@ function PiChatPane() {
                 <pre>{m.input}</pre>
                 <pre>{m.output}</pre>
               </details>
+              </>
             ) : m.role === 'note' ? (
-              <LabNote text={m.text} />
+              <RangePlots text={m.text} fallback={<LabNote text={m.text} />} />
             ) : (
               m.text
             )}

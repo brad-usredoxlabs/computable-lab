@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """One read-only IMAP pass for a dedicated Gather folder. Run from a user timer."""
+import base64
 import hashlib
 import imaplib
 import json
@@ -26,7 +27,7 @@ def sender(message, config):
     if len(fields) != 1 or fields[0].defects or len(fields[0].addresses) != 1:
         raise Refused('ambiguous author')
     address = fields[0].addresses[0].addr_spec.lower()
-    if address not in config['senders']:
+    if address not in config['senders'] and address.rsplit('@', 1)[-1] not in config.get('domains', []):
         raise Refused('unknown author')
     domain = re.escape(address.rsplit('@', 1)[1])
     results = []
@@ -64,6 +65,8 @@ def attachments(raw, config):
             return
         name = part.get_filename()
         if not name or not re.fullmatch(r'[^/\\\x00-\x1f\x7f]{1,175}\.(pdf|txt|csv|tsv|fa|faa|fna|fasta)',name,re.I):
+            return
+        if 'extensions' in config and name.rsplit('.',1)[1].lower() not in config['extensions']:
             return
         data = part.get_payload(decode=True)
         if not data or part.defects:
@@ -105,27 +108,40 @@ def connect(config):
     return request
 
 
-def submit(raw, config, request):
+def prepare(raw, config):
     author, files = attachments(raw, config)
-    project = config['senders'][author]
+    if 'routes' in config:
+        route = config['routes'].get(author) or config['routes'].get('@'+author.rsplit('@',1)[1])
+        if not route or not route.get('accepted'):
+            raise Refused('custody not accepted')
+        config = dict(config, actor=route['custodian'])
+        project = route['project']
+    else:
+        project = config['senders'].get(author, config.get('project'))
     # Stable across re-delivery and a crash between registration and upload.
     identity = json.dumps([config['actor'], author, project, sorted(files)])
     batch = hashlib.sha256(identity.encode()).hexdigest()
     ordered = sorted(files)
     items = [dict(id=hashlib.sha256((batch + d).encode()).hexdigest(), kind='file',
                   value=files[d][0], acquisition='email') for d in ordered]
+    manifest = dict(id=batch, purpose='Email attachments', items=items, reference=True)
+    if project:
+        manifest['project'] = project
+    return manifest, [files[d][1] for d in ordered], author
+
+
+def submit(raw, config, request):
+    manifest, contents, _ = prepare(raw, config)
+    batch, items = manifest['id'], manifest['items']
     prior = request('/gather?batch=' + batch)['batches']
     if prior:
         pending = {item['id']: item['name'] for item in prior[0]['items'] if item['state']=='pending'}
     else:
-        manifest = dict(id=batch, purpose='Email attachments', items=items, reference=True)
-        if project:
-            manifest['project'] = project
         request('/gather', manifest)
         pending = {i['id']:i['value'] for i in items}
-    for item, digest in zip(items, ordered):
+    for item, data in zip(items, contents):
         if item['id'] in pending:
-            request('/documents/uploads', files[digest][1], {
+            request('/documents/uploads', data, {
                 'Content-Type':'application/octet-stream', 'x-upload-id':item['id'],
                 'x-file-name':quote(pending[item['id']], safe='')})
     return batch
@@ -160,6 +176,15 @@ def poll(mail, config, request, state):
 
 def main():
     os.umask(0o077)
+    if sys.argv[1:] == ['--parse']:
+        # Local pipe only. No session or Google credentials enter this process.
+        config = json.loads(sys.stdin.buffer.readline(65536))
+        try:
+            manifest, contents, author = prepare(sys.stdin.buffer.read(LIMIT+1), config)
+            print(json.dumps(dict(author=author, manifest=manifest, contents=[base64.b64encode(data).decode('ascii') for data in contents])))
+        except Refused as error:
+            print(json.dumps(dict(skipped=str(error))))
+        return
     config_file = Path.home()/'.config/pi-lab/gather-mail.json'
     if config_file.stat().st_mode & 0o077:
         raise PermissionError('Make configuration private')

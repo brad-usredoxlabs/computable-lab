@@ -211,3 +211,7 @@ In Library, open a paper's evidence review, select a finding or passage, and ask
 `lab_draft` describes the draft, inspects evidence and applies a confirmed edit. Pi holds the version pin for the current turn. The server rechecks ownership, permissions, the source and the operation schema. Changing the draft invalidates the pin. A successful edit persists in the unpublished draft. Publication stays in native review.
 
 A component can offer a reversible working operation by declaring `draftEdit: true` on the operation in its native bundle. It must also be a native proposal with user-request acceptance, only workflow state changes and only working-state consequences. The operation must pass the installed consent policy. The tool cannot freeze an analysis, schedule computation, publish a record or supply an approval.
+
+### Direct scientific reads
+
+Use `/lab-read SHOW COMPARISONS FOR @"measurement-id" ROW 1;` in a connected Pi CLI or paste the statement alone into Pi web. The [component guide](../docs/component-developer-guide.md) covers range plots, evidence and reviewed saves.

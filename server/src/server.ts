@@ -658,7 +658,7 @@ export async function initializeApp(
     policy: () => policyBundleService.getBundle(ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'),
   });
   store.setBoundary(boundary);
-  if (repoAdapter.publicationMode?.() !== 'read-only') await localIdentityService.ensureLocalAdminUser();
+  if (repoAdapter.publicationMode?.() !== 'read-only') await localIdentityService.initializeAccounts();
   // Initialize index manager
   const indexManager = createIndexManager(repoAdapter, {
     catalogDefaults,

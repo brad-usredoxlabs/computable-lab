@@ -48,6 +48,15 @@ export class LocalIdentityService {
     return null;
   }
 
+  // The operator CLI can provision a credential before the account exists.
+  async initializeAccounts(): Promise<void> {
+    if (await this.hasCredential?.(LOCAL_ADMIN_USER_ID)) {
+      if (!(await this.store.get(LOCAL_ADMIN_USER_ID))) await this.upsertAdminRecord();
+      return;
+    }
+    await this.ensureLocalAdminUser();
+  }
+
   async ensureLocalAdminUser(): Promise<RecordEnvelope | null> {
     const existingUsers = await this.store.list({ kind: 'user', limit: 1000 });
     const activeUser = existingUsers.find((user) => isActiveUser(user) && user.recordId !== LOCAL_ADMIN_USER_ID);

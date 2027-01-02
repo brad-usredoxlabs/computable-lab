@@ -9,6 +9,8 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { GoogleMailSection } from './settings/GoogleMailSection'
+import { LabAdminSetup } from './settings/LabAdminSetup'
 import { SearchKeysSection } from './settings/SearchKeysSection'
 import { useServerMeta } from '../shared/hooks/useServerMeta'
 import { useConfig } from '../shared/hooks/useConfig'
@@ -118,9 +120,14 @@ export function SettingsPage() {
         </div>
       )}
 
+      <LabAdminSetup />
       <div className="settings-grid">
         <SearchKeysSection integrations={config?.integrations ?? null} editingSection={editingSection}
           onEditChange={setEditingSection} onSave={handleSave} saving={saving} />
+
+        <Section title="Connectors">
+          <GoogleMailSection />
+        </Section>
 
         <Section title="Gather folder">
           <p>Choose a local folder for PDFs saved with Print to Gather on this computer.</p>

@@ -184,7 +184,12 @@ export function client({
       if (!data.success || !data.token) throw Error('The lab did not return a session.');
       return data.token;
     },
-    async gatherAction({ batch, search, retryId, items, project, purpose, reference }, signal) {
+    async gatherAction({ googleMail, batch, search, retryId, items, project, purpose, reference }, signal) {
+      if (googleMail !== undefined) {
+        if (!['status','sync'].includes(googleMail) || [batch,search,retryId,items,project,purpose,reference].some(v=>v!==undefined))
+          throw Error('Choose Google Mail status or sync alone.');
+        return request('connectors/google-mail', { action: googleMail }, signal);
+      }
       if ([batch, search, retryId, items].filter((x) => x !== undefined).length > 1)
         throw Error('Choose one of search, items, batch or retryId.');
       if (search) return this.gatherWeb(search, signal);

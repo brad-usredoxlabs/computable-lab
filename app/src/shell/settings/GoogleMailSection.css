@@ -1,0 +1,206 @@
+.settings-grid > .settings-section:has(.gather-mail > [aria-expanded="true"]) {
+  grid-column: 1 / -1;
+}
+.gather-mail {
+  container-type: inline-size;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.gather-mail fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.gather-mail button {
+  padding: 7px 13px;
+  border: 1px solid var(--cl-border-strong);
+  background: var(--cl-bg);
+  color: var(--cl-text);
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 36px;
+  width: fit-content;
+  max-width: 100%;
+}
+.gather-mail button.gm-primary {
+  background: var(--cl-accent);
+  color: var(--cl-on-accent);
+  border-color: transparent;
+}
+.gather-mail button.gm-danger,
+.gather-mail [role="alert"] {
+  color: var(--cl-danger);
+}
+.gather-mail > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 4px 0;
+  color: var(--cl-accent);
+  font-size: 16px;
+}
+.gather-mail > button span:last-child {
+  margin-left: auto;
+}
+.gather-mail > button span:first-child:not(:last-child) {
+  font-size: 13px;
+  color: var(--cl-text-dim);
+  font-weight: 400;
+}
+.gather-mail button:hover:enabled {
+  border-color: var(--cl-accent);
+  color: var(--cl-accent);
+  background: var(--cl-accent-soft);
+}
+.gather-mail button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.gather-mail :is(input, button):focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+.gather-mail .gm-active {
+  color: var(--cl-success);
+}
+.gather-mail small {
+  display: block;
+  color: var(--cl-text-dim);
+  font-size: 13px;
+  margin-top: 3px;
+}
+.gather-mail h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+.gather-mail .gm-row,
+.gather-mail form,
+.gather-mail .gm-preferences {
+  border-top: 1px solid var(--cl-border);
+  padding-block: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.gather-mail form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 20px 4px;
+}
+.gather-mail form .gm-row {
+  padding-bottom: 0;
+}
+.gather-mail .gm-rule {
+  background: var(--cl-bg-elev-2);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.gather-mail .gm-rule legend {
+  float: left;
+  font-size: 12px;
+  color: var(--cl-text-dim);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.gather-mail .gm-fields {
+  clear: both;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.gather-mail .gm-fields label {
+  flex: 1 1 145px;
+  min-width: 0;
+}
+.gather-mail .gm-fields label:first-child {
+  flex: 2 1 230px;
+}
+.gather-mail label,
+.gather-mail .gm-types legend {
+  font-size: 13px;
+  font-weight: 600;
+}
+.gather-mail input:not([type="checkbox"]),
+.gather-mail code {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: 8px 10px;
+  margin-top: 4px;
+  border: 1px solid var(--cl-border-strong);
+  background: var(--cl-bg);
+  color: var(--cl-text);
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.gather-mail .gm-preferences {
+  justify-content: start;
+  gap: 18px 40px;
+  padding-bottom: 0;
+}
+.gather-mail .gm-types div,
+.gather-mail .gm-types label,
+.gather-mail .gm-interval {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gather-mail .gm-types label {
+  padding: 6px 8px 6px 0;
+  cursor: pointer;
+}
+.gather-mail input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cl-accent);
+}
+.gather-mail .gm-interval input[type="number"] {
+  width: 82px;
+  margin: 0;
+}
+.gather-mail a {
+  color: var(--cl-accent);
+  text-decoration: underline;
+}
+@container (max-width: 540px) {
+  .gather-mail .gm-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gather-mail button {
+    min-height: 42px;
+  }
+}
+.gather-mail input::file-selector-button {
+  margin-right: 12px;
+  padding: 5px 10px;
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
+  border: 1px solid var(--cl-accent);
+  border-radius: 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gather-mail > p {
+  margin-block: 10px;
+}
+.gather-mail [role="alert"] {
+  padding: 10px;
+  background: var(--cl-danger-soft);
+  border-radius: 6px;
+}

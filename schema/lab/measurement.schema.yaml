@@ -4,6 +4,7 @@ title: "Measurement"
 description: >
   Instrument measurement dataset. FAIR record (1 per read event).
   Contains parsed instrument output with per-well data.
+  For a reference interval check use SHOW COMPARISONS FOR @"measurement-id" ROW 1;
 
 type: object
 unevaluatedProperties: false
@@ -149,6 +150,8 @@ properties:
       additionalProperties: false
       required: [ well, metric, value ]
       properties:
+        comparisonContext:
+          $ref: 'https://computable-lab.com/schema/computable-lab/assertion.schema.yaml#/$defs/comparisonContext'
         well:
           type: string
         channelId:

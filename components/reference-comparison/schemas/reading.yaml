@@ -1,0 +1,7 @@
+reading: {type: number, label: Exact scalar}
+unit: {type: string, label: Reading unit (g/L mg/L ug/L µg/L)}
+lower: {type: number, label: Lower endpoint}
+upper: {type: number, label: Upper endpoint}
+range_unit: {type: string, label: Interval unit (g/L mg/L ug/L µg/L)}
+include_lower: {type: boolean, label: Include lower endpoint}
+include_upper: {type: boolean, label: Include upper endpoint}

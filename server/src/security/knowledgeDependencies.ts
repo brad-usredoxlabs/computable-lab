@@ -20,6 +20,10 @@ export function knowledgeDependencyIds(value: unknown): string[] {
   const p = object(value);
   let sources: unknown;
   switch (p.kind) {
+    case 'assertion': {
+      const pins = object(object(p.outcome).referenceComparison).pins;
+      return Array.isArray(pins) ? pins.map(pin => String(object(pin).recordId)) : [];
+    }
     case 'derivation-model':
       sources = p.previous;
       break;

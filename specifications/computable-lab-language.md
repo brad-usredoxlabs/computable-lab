@@ -899,3 +899,7 @@ SHOW CITATIONS OF @"id";
 Use hint.nextOffset for the next page of results or the next text segment. NUMBER is the one-based ordinal within a part kind. Use the returned label for the printed number. References are mentions of figures or tables in the text. Citations list visible evidence records that directly reference the source across versions.
 
 Layout candidates come from English headings, captions and text spacing. Compare them with the original. Missing captions, merged columns, unlabelled graphics and OCR errors can make candidates incomplete. A saved selection pins the chosen passage and panel to its original version. Evidence proposals can carry publication, paperVersion, page, quote and an optional saved panel anchorId alongside the required target, context and result. The reviewer can reopen the exact source.
+
+### Live reference comparisons
+
+`SHOW COMPARISONS FOR @"measurement-id" [ROW n] [AGAINST @"assertion-id"] [AS CRITERION];` reads authorized inline measurements and scoped reference assertions. ROW is one-based and required for multiple readings. AS CRITERION inspects obligations without adopting the criterion. See the [component guide](../docs/component-developer-guide.md) for examples and limits.

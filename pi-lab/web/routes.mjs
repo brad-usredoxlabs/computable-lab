@@ -137,6 +137,13 @@ export function registerPi(app, authenticate, start = launch, resolve = async ()
     child.on('message', (e) => {
       if (chats.get(key) !== c || c.failed) return
       c.version++
+      // Recheck derived reads before exposing either live or restored conversation text.
+      if (Array.isArray(e.pins)) {
+        for (const { recordId } of e.pins) {
+          if (!c.refs.some(r => r.kind === 'record' && r.recordId === recordId))
+            c.refs.push({ kind: 'record', recordId })
+        }
+      }
       switch (e.type) {
         case 'analysis':
           void analyze(e)

@@ -509,6 +509,9 @@ export function registerRoutes(
     fastify.post('/lab-sync/stop', labSyncHandlers.stop.bind(labSyncHandlers));
   }
   if (authHandlers) {
+    fastify.get('/auth/lab-setup', authHandlers.labSetup);
+    fastify.post<{ Body: { userId: string } }>('/auth/lab-setup', (request, reply) =>
+      authHandlers.assignInitialAdmin(request, reply, recordHandlers));
     fastify.post('/auth/login', authHandlers.login.bind(authHandlers));
     fastify.post('/auth/logout', authHandlers.logout.bind(authHandlers));
     fastify.post('/auth/set-password', authHandlers.setPassword.bind(authHandlers));

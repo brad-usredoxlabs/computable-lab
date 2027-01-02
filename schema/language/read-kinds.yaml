@@ -1,5 +1,9 @@
 # Public query aliases and scalar links. Only targets visible in the same read view are projected.
 # Table names, synonyms and relationship names are language metadata, independent of any client.
+measurement:
+  table: measurement
+  terms: [measurement, dataset, reading, reference interval, reference range]
+  aliases: [measurements]
 library_document:
   table: library_documents
   terms: [book, document, publication]

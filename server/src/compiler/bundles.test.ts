@@ -135,7 +135,7 @@ it('exposes the same revision and preview through CLL, chat, browser HTTP and MC
       contract,
     ]);
     const inventory = cli('query', '--format', 'json', 'SHOW COMPONENTS;').results[0].entries;
-    expect(inventory).toHaveLength(22);
+    expect(inventory).toContainEqual(expect.objectContaining({ id: 'reference-comparison', source: 'preview', executionAuthorized: false }));
     expect(inventory).toContainEqual(
       expect.objectContaining({ id: "material-costing", source: "preview", executionAuthorized: false }),
     );

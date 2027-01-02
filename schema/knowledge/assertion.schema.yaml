@@ -71,6 +71,53 @@ properties:
     description: "Optional structured outcome summary."
     additionalProperties: false
     properties:
+      referenceComparisonRequest:
+        type: object
+        additionalProperties: false
+        required: [measurement, interval, row, digest]
+        properties:
+          measurement: {type: string}
+          interval: {type: string}
+          row: {type: integer, minimum: 1}
+          digest: {type: string, pattern: "^[a-f0-9]{64}$"}
+      referenceComparison:
+        type: object
+        description: Exploratory comparison recomputed during reviewed insertion.
+        required: [measurement, interval, row, digest, pins, inputs, output, operation, revision, control, scientific, stewardship]
+        properties:
+          measurement: {type: string}
+          interval: {type: string}
+          row: {type: integer, minimum: 1}
+          digest: {type: string, pattern: '^[a-f0-9]{64}$'}
+          operation: {const: bundle_reference_comparison}
+          revision: {type: string}
+          inputs: {type: object}
+          output: {type: object}
+          scientific: {type: object}
+          control: {type: object, required: [authorized], properties: {authorized: {const: false}}}
+          stewardship: {type: object}
+          pins:
+            type: array
+            minItems: 3
+            items:
+              type: object
+              required: [recordId, revision]
+              properties:
+                recordId: {type: string}
+                revision: {type: string}
+      referenceInterval:
+        type: object
+        additionalProperties: false
+        required: [conditions, lower, upper, unit, includeLower, includeUpper, origin, locator]
+        properties:
+          conditions: {$ref: '#/$defs/comparisonContext'}
+          lower: {type: number}
+          upper: {type: number}
+          unit: {type: string, minLength: 1}
+          includeLower: {type: boolean}
+          includeUpper: {type: boolean}
+          origin: {enum: [reported, historical]}
+          locator: {type: string, minLength: 1, maxLength: 300}
       measure:
         type: string
       target:
@@ -131,3 +178,21 @@ properties:
       superseded_by:
         $ref: "./datatypes/ref.schema.yaml"
         description: "Replacement record id, if any."
+
+$defs:
+  comparisonContext:
+    type: object
+    additionalProperties: false
+    required: [definition]
+    properties:
+      definition:
+        type: object
+        required: [kind, type, id]
+        additionalProperties: false
+        properties:
+          kind: {const: record}
+          type: {const: measurement-definition}
+          id: {type: string, minLength: 1}
+      method: {type: string, minLength: 1}
+      instrument: {type: string, minLength: 1}
+      population: {type: string, minLength: 1}

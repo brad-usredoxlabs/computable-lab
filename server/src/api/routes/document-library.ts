@@ -1,3 +1,6 @@
+import { homedir } from 'node:os'
+import { googleMail } from '../../workspace/GoogleMail.js'
+import { isActiveUser, LOCAL_ADMIN_USER_ID } from '../../security/LocalIdentityService.js'
 import { validatePdfBytes } from '../../vendor-documents/pdfAcquisition.js'
 import {
   fetchPaperResource,
@@ -32,7 +35,6 @@ import Database from 'better-sqlite3'
 import type { AppContext } from '../../server.js'
 import type { LibraryResult, VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js'
 import { documentFormatFor } from '../../extract/decodeAttachment.js'
-import { isActiveUser } from '../../security/LocalIdentityService.js'
 
 const maxBytes = 128 * 1024 * 1024
 type Job = {
@@ -410,12 +412,169 @@ export async function registerDocumentLibrary(
           worker = undefined
         })
   }
+  async function stageUpload(
+    actor: string,
+    id: string,
+    name: string,
+    input: Readable,
+    policy: string,
+    replacing = false,
+  ) {
+    const member = gather.item(actor, id)
+    const path = randomUUID()
+    const full = join(root, path)
+    const hash = createHash('sha256')
+    let size = 0,
+      keep = false
+    try {
+      await pipeline(
+        input,
+        new Transform({
+          transform(chunk, _encoding, callback) {
+            size += chunk.length
+            if (size > maxBytes) return callback(fail(413, 'Choose a document up to 128 MiB.'))
+            hash.update(chunk)
+            callback(null, chunk)
+          },
+        }),
+        createWriteStream(full, { flags: 'wx', mode: 0o600 }),
+      )
+      if (!size) throw fail(400, 'This file is empty.')
+      const sha = hash.digest('hex')
+      const prior = db.prepare('SELECT sha,state,name FROM jobs WHERE actor=? AND id=?').get(actor, id) as
+        | { sha: string; state: string; name: string }
+        | undefined
+      if (
+        replacing &&
+        (prior?.state === 'failed' || prior?.state === 'review' || prior?.state === 'abstract-only')
+      ) {
+        if (!(await documentFormatFor(name))) throw fail(415, 'Unsupported document type.')
+        db.transaction(() => {
+          const match = db
+            .prepare(
+              "UPDATE jobs SET path=?,sha=?,recordId=?,state='waiting',issue=NULL WHERE actor=? AND id=? AND (state='failed' OR (state IN ('review','abstract-only') AND recordId LIKE 'PSR-%'))",
+            )
+            .run(path, sha, 'VPDF-' + sha.slice(0, 12).toUpperCase(), actor, id)
+          if (!match.changes) throw fail(409, 'Source is no longer waiting for upload.')
+          db.prepare('UPDATE gathered SET attachment=?,route=NULL WHERE actor=? AND id=?').run(
+            name,
+            actor,
+            id,
+          )
+          gather.changed(actor, id)
+        })()
+        keep = true
+      } else if (prior?.state === 'pending' && member && prior.name === name) {
+        keep = !!db
+          .prepare(
+            "UPDATE jobs SET path=?,sha=?,recordId=?,state='waiting' WHERE actor=? AND id=? AND state='pending'",
+          )
+          .run(path, sha, 'VPDF-' + sha.slice(0, 12).toUpperCase(), actor, id).changes
+        if (!keep) throw fail(409, 'Transfer changed.')
+      } else if (prior && prior.sha !== sha) throw fail(409, 'Upload ID already used.')
+      if (!prior) {
+        db.prepare(
+          "INSERT INTO jobs(actor,id,name,path,sha,recordId,state,policy) VALUES(?,?,?,?,?,?,'waiting',?)",
+        ).run(actor, id, name, path, sha, 'VPDF-' + sha.slice(0, 12).toUpperCase(), policy)
+        keep = true
+      }
+      setImmediate(start)
+      return { id }
+    } finally {
+      if (!keep) await rm(full, { force: true })
+    }
+  }
+
   app.addHook('onClose', async () => {
     stopping = true
     await worker
     await workspace.jobs.close()
     db.close()
   })
+  const mailboxDir = join(
+    homedir(),
+    '.config',
+    'computable-lab',
+    'connectors',
+    createHash('sha256').update(resolve(ctx.workspaceRoot)).digest('hex'),
+  )
+  const admin = async (actor: string) => {
+    if (!isActiveUser(await ctx.store.get(actor))) return false
+    if (actor === LOCAL_ADMIN_USER_ID) return true
+    return (await ctx.store.list({ kind: 'role-grant' })).some((record) => {
+      const grant = record.payload as Record<string, unknown>
+      return (
+        grant.userId === actor &&
+        !grant.lifecycleId &&
+        Array.isArray(grant.roles) &&
+        grant.roles.includes('admin')
+      )
+    })
+  }
+  googleMail(
+    app,
+    mailboxDir,
+    admin,
+    async (request) => {
+      if (!request.headers['x-cl-session']) return
+      return (
+        (await ctx.localIdentityService.resolveRequestUser(request, { requireSessionIdentity: true }))
+          .userId ?? undefined
+      )
+    },
+    async (actor, { manifest, contents }, receipt) => {
+      const view = await ctx.sourceReads!.view({ userId: actor })
+      if (
+        manifest.project &&
+        (!view.ids.has(manifest.project) || view.entries.get(manifest.project)?.kind !== 'study')
+      )
+        throw Error('Project unavailable')
+      if (!gather.list(actor, view.ids, manifest.id).length)
+        gather.create(actor, manifest, documents, view.ids)
+      db.prepare(
+        `INSERT OR IGNORE INTO mail_receipts(actor,batch,message,sender,mailbox,matched,configuredBy,acceptedAt,version,received,hashes)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
+        actor,
+        manifest.id,
+        receipt.message,
+        receipt.sender,
+        receipt.mailbox,
+        receipt.matched,
+        receipt.configuredBy,
+        receipt.acceptedAt,
+        receipt.version,
+        Date.now(),
+        JSON.stringify(
+          contents.map((s) => createHash('sha256').update(Buffer.from(s, 'base64')).digest('hex')),
+        ),
+      )
+      for (const [index, item] of manifest.items.entries()) {
+        const prior = db.prepare('SELECT name,state FROM jobs WHERE actor=? AND id=?').get(actor, item.id) as
+          | { name: string; state: string }
+          | undefined
+        if (!prior) throw Error('Missing intake item')
+        if (prior.state === 'pending')
+          await stageUpload(
+            actor,
+            item.id,
+            prior.name,
+            Readable.from(Buffer.from(contents[index]!, 'base64')),
+            'reference',
+          )
+      }
+    },
+    async (custodian, project) => {
+      if (!isActiveUser(await ctx.store.get(custodian))) return false
+      if (!project) return true
+      const record = await ctx.store.get(project)
+      return (
+        !!record &&
+        (record.payload as { kind?: string }).kind === 'study' &&
+        (await ctx.authorizationService.canAccess(custodian, 'write', record))
+      )
+    },
+  )
   app.addHook('onReady', async () => {
     workspace.jobs.start()
     start()
@@ -447,6 +606,7 @@ export async function registerDocumentLibrary(
         (await ctx.sourceReads!.view({ userId: actor })).ids,
         req.query.batch,
         req.query.doc,
+        !!req.headers['x-cl-session'],
       ),
     }
   })
@@ -547,69 +707,8 @@ export async function registerDocumentLibrary(
       }
       if (Number(request.headers['content-length']) > maxBytes)
         throw fail(413, 'Choose a document up to 128 MiB.')
-      const path = randomUUID()
-      const full = join(root, path)
-      const hash = createHash('sha256')
-      let size = 0,
-        keep = false
-      try {
-        await pipeline(
-          input,
-          new Transform({
-            transform(chunk, _encoding, callback) {
-              size += chunk.length
-              if (size > maxBytes) return callback(fail(413, 'Choose a document up to 128 MiB.'))
-              hash.update(chunk)
-              callback(null, chunk)
-            },
-          }),
-          createWriteStream(full, { flags: 'wx', mode: 0o600 }),
-        )
-        if (!size) throw fail(400, 'This file is empty.')
-        const sha = hash.digest('hex')
-        const prior = db.prepare('SELECT sha,state,name FROM jobs WHERE actor=? AND id=?').get(actor, id) as
-          | { sha: string; state: string; name: string }
-          | undefined
-        if (
-          replacing &&
-          (prior?.state === 'failed' || prior?.state === 'review' || prior?.state === 'abstract-only')
-        ) {
-          if (!(await documentFormatFor(name))) throw fail(415, 'Unsupported document type.')
-          db.transaction(() => {
-            const match = db
-              .prepare(
-                "UPDATE jobs SET path=?,sha=?,recordId=?,state='waiting',issue=NULL WHERE actor=? AND id=? AND (state='failed' OR (state IN ('review','abstract-only') AND recordId LIKE 'PSR-%'))",
-              )
-              .run(path, sha, 'VPDF-' + sha.slice(0, 12).toUpperCase(), actor, id)
-            if (!match.changes) throw fail(409, 'Source is no longer waiting for upload.')
-            db.prepare('UPDATE gathered SET attachment=?,route=NULL WHERE actor=? AND id=?').run(
-              name,
-              actor,
-              id,
-            )
-            gather.changed(actor, id)
-          })()
-          keep = true
-        } else if (prior?.state === 'pending' && member && prior.name === name) {
-          keep = !!db
-            .prepare(
-              "UPDATE jobs SET path=?,sha=?,recordId=?,state='waiting' WHERE actor=? AND id=? AND state='pending'",
-            )
-            .run(path, sha, 'VPDF-' + sha.slice(0, 12).toUpperCase(), actor, id).changes
-          if (!keep) throw fail(409, 'Transfer changed.')
-        } else if (prior && prior.sha !== sha) throw fail(409, 'Upload ID already used.')
-        if (!prior) {
-          db.prepare(
-            "INSERT INTO jobs(actor,id,name,path,sha,recordId,state,policy) VALUES(?,?,?,?,?,?,'waiting',?)",
-          ).run(actor, id, name, path, sha, 'VPDF-' + sha.slice(0, 12).toUpperCase(), policy)
-          keep = true
-        }
-        reply.code(202)
-        setImmediate(start)
-        return { id }
-      } finally {
-        if (!keep) await rm(full, { force: true })
-      }
+      const receipt = await stageUpload(actor, id, name, input, policy, !!replacing)
+      return reply.code(202).send(receipt)
     },
   )
   app.post<{ Params: { id: string }; Body: { publicOnly?: boolean } }>(

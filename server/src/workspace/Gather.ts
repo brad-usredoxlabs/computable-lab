@@ -81,6 +81,8 @@ export class Gather {
   constructor(private db: Database.Database) {
     db.exec(`CREATE TABLE IF NOT EXISTS batches(actor TEXT,id TEXT,digest TEXT,purpose TEXT,project TEXT,created INTEGER,summary TEXT,PRIMARY KEY(actor,id));
  CREATE TABLE IF NOT EXISTS gathered(actor TEXT,id TEXT,batch TEXT,kind TEXT,value TEXT,hint TEXT,workId TEXT,route TEXT,reused INTEGER DEFAULT 0,PRIMARY KEY(actor,id));
+ CREATE TABLE IF NOT EXISTS mail_receipts(actor TEXT,batch TEXT,message TEXT,sender TEXT,mailbox TEXT,matched TEXT,
+   configuredBy TEXT,acceptedAt TEXT,version TEXT,received INTEGER,hashes TEXT,PRIMARY KEY(actor,batch,mailbox,message));
  CREATE INDEX IF NOT EXISTS by_batch ON gathered(actor,batch);`)
     if (!db.prepare("SELECT 1 FROM pragma_table_info('gathered') WHERE name='adviceId'").get())
       db.exec('ALTER TABLE gathered ADD COLUMN adviceId TEXT')
@@ -321,7 +323,7 @@ export class Gather {
     }
     return !!batches.length
   }
-  list(actor: string, ids: ReadonlySet<string>, batch?: string, doc?: string) {
+  list(actor: string, ids: ReadonlySet<string>, batch?: string, doc?: string, includeMail = false) {
     if (!batch && doc) {
       if (!ids.has(doc)) return []
       const match = this.db
@@ -347,6 +349,9 @@ export class Gather {
       .all(actor, batch ?? null, batch ?? null) as { id: string; project?: string }[]
     return entries.map((b) => ({
       ...b,
+      ...(includeMail ? { mail: this.db
+        .prepare('SELECT sender,matched,received FROM mail_receipts WHERE actor=? AND batch=? ORDER BY received DESC LIMIT 1')
+        .get(actor, b.id) } : {}),
       project: b.project && ids.has(b.project) ? b.project : undefined,
       items: this.rows(actor, b.id).map((r) =>
         r.recordId && !ids.has(r.recordId)

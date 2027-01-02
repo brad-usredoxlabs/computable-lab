@@ -1,0 +1,8 @@
+reading: {type: number, label: Reading in interval units}
+unit: {type: string, label: Interval unit}
+lower: {type: number, label: Lower bound}
+upper: {type: number, label: Upper bound}
+include_lower: {type: boolean, label: Lower endpoint included}
+include_upper: {type: boolean, label: Upper endpoint included}
+relation: {type: string, label: Below within or above}
+distance: {type: number, label: Absolute distance outside interval}

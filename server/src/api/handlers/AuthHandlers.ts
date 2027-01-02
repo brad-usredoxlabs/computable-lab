@@ -3,7 +3,8 @@ import type { RecordStore } from '../../store/types.js';
 import type { CredentialStore } from '../../security/CredentialStore.js';
 import type { SessionStore } from '../../security/SessionStore.js';
 import type { LocalIdentityService } from '../../security/LocalIdentityService.js';
-import { LOCAL_ADMIN_USER_ID } from '../../security/LocalIdentityService.js';
+import type { RecordHandlers } from './RecordHandlers.js';
+import { isActiveUser, LOCAL_ADMIN_USER_ID } from '../../security/LocalIdentityService.js';
 import { verifyPassword, hashPassword } from '../../security/CredentialStore.js';
 import type { AuditEventService } from '../../governance/AuditEventService.js';
 
@@ -59,7 +60,53 @@ export function createAuthHandlers(options: AuthHandlerOptions) {
       .catch(() => {});
   };
 
+  // Only the authenticated installation operator can nominate a first admin.
+  // A scoped QMS administrator does not administer the lab.
+  async function setupState(request: FastifyRequest) {
+    const actor = await identityService?.resolveRequestUser(request, { requireSessionIdentity: true });
+    if (!actor?.userId) return null;
+    const grants = await store.list({ kind: 'role-grant', limit: 10000 });
+    for (const grant of grants) {
+      const g = payloadOf(grant);
+      if (!g.lifecycleId && Array.isArray(g.roles) && g.roles.includes('admin') &&
+          typeof g.userId === 'string' && g.userId !== LOCAL_ADMIN_USER_ID &&
+          isActiveUser(await store.get(g.userId))) return { needed: false };
+    }
+    if (actor.userId !== LOCAL_ADMIN_USER_ID) return { needed: true };
+    const candidates = [];
+    for (const user of await store.list({ kind: 'user', limit: 10000 })) {
+      if (user.recordId === LOCAL_ADMIN_USER_ID || !isActiveUser(user) ||
+          !(await credentialStore.hasCredential(user.recordId))) continue;
+      const p = payloadOf(user);
+      candidates.push({ id: user.recordId, name: String(p.displayName || p.username || user.recordId) });
+    }
+    return { needed: true, candidates };
+  }
+
   return {
+    async labSetup(request: FastifyRequest, reply: FastifyReply) {
+      reply.header('Cache-Control', 'no-store');
+      const state = await setupState(request);
+      if (!state) return reply.status(401).send({ message: 'Sign in to check lab setup.' });
+      return state;
+    },
+
+    async assignInitialAdmin(request: FastifyRequest<{ Body: { userId: string } }>, reply: FastifyReply,
+                             records: RecordHandlers) {
+      const state = await setupState(request);
+      if (!state?.needed) return reply.status(state ? 409 : 401).send({ message: 'Lab setup unavailable.' });
+      const userId = request.body?.userId;
+      if (!state.candidates?.some(c => c.id === userId))
+        return reply.status(403).send({ message: 'Sign in as local-admin and choose an active account with a password.' });
+      // A single record ID also protects against competing first-run submissions.
+      const body = {
+        schemaId: 'https://computable-lab.com/schema/computable-lab/role-grant.schema.yaml',
+        payload: { kind: 'role-grant', recordId: 'GRANT-INITIAL-LAB-ADMIN', userId, roles: ['admin'] },
+        message: 'Assign initial lab administrator ' + userId,
+      };
+      return records.createRecord(Object.assign(request, { body }), reply);
+    },
+
     // POST /auth/login  { username, password }
     async login(
       request: FastifyRequest<{ Body: { username?: string; password?: string } }>,

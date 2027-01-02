@@ -38,6 +38,7 @@ function makeReply() {
   let statusCode = 200;
   let body: unknown;
   const reply: FastifyReply = {
+    header() { return reply; },
     status(code: number) { statusCode = code; return reply; },
     send(payload: unknown) { body = payload; return reply; },
   } as unknown as FastifyReply;
@@ -310,3 +311,43 @@ describe('AuthHandlers', () => {
     expect((r.body as { success: boolean }).success).toBe(true);
   });
 })
+it('only lets a verified local admin nominate an active credentialed user before a lab-wide grant exists', async () => {
+  const users = [makeUserEnv(LOCAL_ADMIN_USER_ID, 'local-admin', 'Operator'),
+    makeUserEnv('USR-A', 'a', 'Alice'), makeUserEnv('USR-B', 'b', 'Bob'),
+    makeUserEnv('USR-C', 'c', 'C', 'inactive')];
+  const store = makeStore(users);
+  const grant = { ...users[1]!, payload: { userId: 'USR-A', roles: ['admin'], lifecycleId: 'one' } };
+  store.list = async filter => filter?.kind === 'role-grant' ? [grant] : users;
+  const credentialStore = new CredentialStore(tmp);
+  const sessionStore = new SessionStore(tmp);
+  for (const id of [LOCAL_ADMIN_USER_ID, 'USR-A', 'USR-C']) await credentialStore.setVerifier(id, 'fixture');
+  const identityService = new LocalIdentityService(store, sessionStore);
+  const handlers = createAuthHandlers({ store, sessionStore, identityService, credentialStore });
+  const token = await sessionStore.create(LOCAL_ADMIN_USER_ID);
+  const user = await sessionStore.create('USR-A');
+  const req = (session: string, userId = 'USR-A') => ({
+    headers: { 'x-cl-session': session, 'x-user-id': LOCAL_ADMIN_USER_ID }, body: { userId },
+  }) as unknown as FastifyRequest<{ Body: { userId: string } }>;
+  const writes: unknown[] = [];
+  const records = { createRecord: async (r: FastifyRequest) => { writes.push(r.body); return { success: true }; } } as unknown as Parameters<typeof handlers.assignInitialAdmin>[2];
+  expect(await handlers.labSetup(req(user), makeReply().reply)).toEqual({ needed: true });
+  expect(await handlers.labSetup(req(token), makeReply().reply)).toEqual({
+    needed: true, candidates: [{ id: 'USR-A', name: 'Alice' }],
+  });
+  for (const request of [req(''), req(user), req(token, 'USR-B'), req(token, 'USR-C'), req(token, LOCAL_ADMIN_USER_ID)]) {
+    const response = makeReply();
+    await handlers.assignInitialAdmin(request, response.reply, records);
+    expect([401, 403]).toContain(response.status);
+  }
+  expect(writes).toHaveLength(0);
+  await handlers.assignInitialAdmin(req(token), makeReply().reply, records);
+  expect(writes).toEqual([expect.objectContaining({ payload: {
+    kind: 'role-grant', recordId: 'GRANT-INITIAL-LAB-ADMIN', userId: 'USR-A', roles: ['admin'],
+  } })]);
+  Reflect.deleteProperty(grant.payload, 'lifecycleId');
+  expect(await handlers.labSetup(req(token), makeReply().reply)).toEqual({ needed: false });
+  const closed = makeReply();
+  await handlers.assignInitialAdmin(req(token), closed.reply, records);
+  expect(closed.status).toBe(409);
+  expect(writes).toHaveLength(1);
+});

@@ -42,6 +42,7 @@ type Item = {
   recordId?: string
 }
 type Batch = {
+  mail?: {sender:string,matched:string,received:number}
   parentBatch?: string
   project?: string
   id: string
@@ -562,6 +563,7 @@ export function Composer() {
                 ? 'Sources received. You can leave now. The bell will let you know when they’re ready.'
                 : receipt.purpose}
           </p>
+          {receipt.mail && <p>Received from <strong>{receipt.mail.sender}</strong> via Google Mail · {new Date(receipt.mail.received).toLocaleString()} · Reference only</p>}
           {receipt.items
             .slice()
             .sort(

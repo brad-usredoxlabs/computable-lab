@@ -129,6 +129,7 @@ async function open() {
           .join('\n') || ''
       send({
         type: 'result',
+        pins: e.result?.details?.pins,
         id: e.toolCallId,
         output: out.length > 24000 ? out.slice(0, 24000) + '\n[Preview clipped]' : out,
         code: e.isError ? (/sign in|forbidden|permission/i.test(out)?'authorization':
@@ -144,7 +145,7 @@ async function open() {
     }
     if (e.type === 'message_end') {
       const m = e.message
-      if (m.role === 'custom' && m.customType === 'pi-lab') note(String(m.content))
+      if (m.role === 'custom' && m.customType === 'pi-lab') send({ type: 'note', text: String(m.content), pins: m.details?.pins })
       if (m.role === 'assistant' && m.stopReason === 'error') turn.error = true
     }
     if (e.type === 'turn_start' && ++turn.steps > maxSteps) void s.abort()
